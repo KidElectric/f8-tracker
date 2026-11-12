@@ -1,0 +1,250 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* The project in RAM, its defaults and the names the screens show (model.h). */
+#include <string.h>
+#include "model.h"
+#include "../plat.h"
+
+fm8_project_t prj PLAT_POOL;
+
+static const char CMD_NAMES[][4] = {
+    "---",
+    "ARP", "CHA", "DEL", "GRV", "HOP", "KIL", "RND", "RNL", "RET", "REP", "NTH", "PSL", "PBN",
+    "PVB", "PVX", "SNG", "SED", "TBL", "THO", "TIC", "TBX", "TPO", "TSP", "OFF",
+    "VMV", "VT1", "VT2", "VT3", "VT4", "VT5", "VT6", "VT7", "VT8", "VCH", "VDE", "VRE",
+    "VOL", "PIT", "FIN", "CUT", "RES", "AMP", "LIM", "PAN", "DRY", "CHO", "DEL", "REV", "FLT",
+};
+static const char MOD_CMD[8][3] = { "EA", "AT", "HO", "DE", "ET", "LA", "LF", "LT" };
+static const char ENGINE_NAMES[][4] = {
+    "SHP", "SIZ", "MUL", "WRP", "MIR",
+    "ALG", "FM1", "FM2", "FM3", "FM4", "FMA", "FMB", "FMC", "FMD",
+};
+
+const char *fm8_cmd_name(int cmd)
+{
+    static char buf[4][4];
+    static int n;
+    if (cmd <= 0 || cmd >= FX_COUNT) return CMD_NAMES[0];
+    if (cmd < FX_MOD0) return CMD_NAMES[cmd];
+    if (cmd < FX_MOD_END) {
+        char *b = buf[n++ & 3];
+        int k = cmd - FX_MOD0;
+        b[0] = MOD_CMD[k & 7][0];
+        b[1] = MOD_CMD[k & 7][1];
+        b[2] = (char)('1' + (k >> 3));
+        b[3] = 0;
+        return b;
+    }
+    return ENGINE_NAMES[cmd - FX_MOD_END];
+}
+
+/* the commands an instrument type offers, in the help's order */
+static const uint8_t SEQ_CMDS[] = {
+    FX_ARP, FX_CHA, FX_DEL, FX_GRV, FX_HOP, FX_KIL, FX_RND, FX_RNL, FX_RET, FX_REP, FX_NTH, FX_PSL, FX_PBN,
+    FX_PVB, FX_PVX, FX_SNG, FX_SED, FX_TBL, FX_THO, FX_TIC, FX_TBX, FX_TPO, FX_TSP, FX_OFF,
+    FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VCH, FX_VDE, FX_VRE,
+};
+static const uint8_t INST_CMDS[] = {
+    FX_VOL, FX_PIT, FX_FIN, FX_CUT, FX_RES, FX_AMP, FX_LIM, FX_PAN, FX_DRY, FX_CHO, FX_DEL_SEND, FX_REV, FX_FLT,
+};
+static const uint8_t WAV_CMDS[] = { FX_SHP, FX_SIZ, FX_MUL, FX_WRP, FX_MIR };
+static const uint8_t FM_CMDS[] = { FX_ALG, FX_FM1, FX_FM2, FX_FM3, FX_FM4, FX_FMA, FX_FMB, FX_FMC, FX_FMD };
+
+int fm8_cmd_for(int inst_type, int i)
+{
+    int n = (int)sizeof SEQ_CMDS;
+    if (i < n) return SEQ_CMDS[i];
+    i -= n;
+    if (inst_type == IT_NONE) return -1;
+    n = (int)sizeof INST_CMDS;
+    if (i < n) return INST_CMDS[i];
+    i -= n;
+    if (i < 32) return FX_MOD0 + (i & 3) * 8 + (i >> 2);   /* EA1 AT1 .. grouped by slot: EA1, EA2, EA3, EA4, AT1 ... */
+    i -= 32;
+    if (inst_type == IT_WAVSYNTH) return i < (int)sizeof WAV_CMDS ? WAV_CMDS[i] : -1;
+    if (inst_type == IT_FMSYNTH) return i < (int)sizeof FM_CMDS ? FM_CMDS[i] : -1;
+    return -1;
+}
+
+const char *fm8_inst_type_name(int t)
+{
+    static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH" };
+    return t >= 0 && t < IT_COUNT ? N[t] : "?";
+}
+const char *fm8_mod_type_name(int t)
+{
+    static const char *N[] = { "OFF", "AHD ENV", "ADSR ENV", "DRUM ENV", "LFO", "TRIG ENV", "TRACKING" };
+    return t >= 0 && t < MT_COUNT ? N[t] : "?";
+}
+const char *fm8_mod_dest_name(int inst_type, int d)
+{
+    static const char *N[] = { "OFF", "VOLUME", "PITCH", "FINETUNE", "CUTOFF", "RES", "AMP", "PAN", "MOD AMT", "MOD RATE" };
+    static const char *W[] = { "SIZE", "MULT", "WARP", "MIRROR", "-", "-", "-", "-" };
+    static const char *F[] = { "MOD1", "MOD2", "MOD3", "MOD4", "-", "-", "-", "-" };
+    if (d < MD_ENGINE) return d >= 0 ? N[d] : "?";
+    d -= MD_ENGINE;
+    if (d >= 8) return "?";
+    return inst_type == IT_WAVSYNTH ? W[d] : inst_type == IT_FMSYNTH ? F[d] : "-";
+}
+const char *fm8_shape_name(int s)
+{
+    static const char *N[] = { "PULSE 12%", "PULSE 25%", "PULSE 50%", "PULSE 75%", "SAW", "TRIANGLE", "SINE",
+                               "NOISE PITCHED", "NOISE", "OVERFLOW" };
+    return s >= 0 && s < WS_SHAPES ? N[s] : "?";
+}
+const char *fm8_lim_name(int l)
+{
+    static const char *N[] = { "CLIP", "SIN", "FOLD", "WRAP", "POST", "POST:AD" };
+    return l >= 0 && l < LIM_COUNT ? N[l] : "?";
+}
+const char *fm8_filter_name(int f)
+{
+    static const char *N[] = { "OFF", "LOWPASS", "HIGHPASS", "BANDPASS", "BANDSTOP" };
+    return f >= 0 && f < FLT_COUNT ? N[f] : "?";
+}
+const char *fm8_lfo_shape_name(int s)
+{
+    static const char *N[] = { "TRI", "SIN", "RAMP DN", "RAMP UP", "EXP DN", "EXP UP", "SQU DN", "SQU UP", "RANDOM",
+                               "DRUNK" };
+    return s >= 0 && s < LFO_SHAPES ? N[s] : "?";
+}
+const char *fm8_lfo_trig_name(int t)
+{
+    static const char *N[] = { "FREE", "RETRIG", "HOLD", "ONCE" };
+    return t >= 0 && t < LFO_TRIGS ? N[t] : "?";
+}
+
+void model_inst_default(fm8_inst_t *in, int type)
+{
+    memset(in, 0, sizeof *in);
+    in->type = (uint8_t)type;
+    memset(in->name, '-', FM8_NAME - 1);
+    in->transp = 1;
+    in->tic = 1;
+    in->cutoff = 0xFF;
+    in->dry = 0xC0;
+    in->amp = 0;
+    in->lim = LIM_CLIP;
+    in->pan = 0x80;
+    for (int m = 0; m < 4; m++) {
+        in->mod[m].amt = 0xFF;
+        in->mod[m].c = 0x80;            /* AHD DEC 80 */
+    }
+    in->mod[0].type = in->mod[1].type = MT_AHD;
+    in->mod[0].dest = MD_VOL;           /* (the M8's default: the first envelope opens the volume) */
+    in->mod[2].type = in->mod[3].type = MT_LFO;
+    in->mod[2].a = in->mod[3].a = LFO_TRI;
+    in->mod[2].c = in->mod[3].c = 0x10; /* LFO FREQ 10 */
+    in->mod[2].b = in->mod[3].b = LFO_FREE;
+    if (type == IT_WAVSYNTH) {
+        in->p[WP_SHAPE] = WS_PULSE50;
+        in->p[WP_SIZE] = 0;
+        in->p[WP_MIRROR] = 0;
+    } else if (type == IT_FMSYNTH) {
+        in->p[FP_ALGO] = 0;
+        for (int o = 0; o < 4; o++) {
+            in->p[FP_OP + o * 3 + FP_OP_SHAPE] = 0;
+            in->p[FP_OP + o * 3 + FP_OP_RATIO] = 0x10;   /* 1.00 */
+            in->p[FP_OP + o * 3 + FP_OP_LEVEL] = 0x80;
+        }
+        in->p[FP_MOD] = 0xFF;
+    }
+}
+
+void model_new(void)
+{
+    memset(&prj, 0, sizeof prj);
+    memset(prj.name, '-', FM8_NAME - 1);
+    prj.tempo = 120;
+    prj.vol_main = 0xFF;
+    prj.vol_cho = prj.vol_del = prj.vol_rev = 0xFF;
+    for (int t = 0; t < FM8_TRACKS; t++) prj.vol_track[t] = 0xFF;
+    memset(prj.song, FM8_NONE, sizeof prj.song);
+    for (int c = 0; c < FM8_CHAINS; c++) memset(prj.chains[c].phrase, FM8_NONE, FM8_STEPS);
+    for (int p = 0; p < FM8_PHRASES; p++)
+        for (int s = 0; s < FM8_STEPS; s++)
+            prj.phrases[p].s[s].note = prj.phrases[p].s[s].vel = prj.phrases[p].s[s].inst = FM8_NONE;
+    for (int t = 0; t < FM8_TABLES; t++)
+        for (int s = 0; s < FM8_STEPS; s++)
+            prj.tables[t].s[s].vel = FM8_NONE;
+    for (int g = 0; g < FM8_GROOVES; g++) {
+        memset(prj.grooves[g].t, FM8_NONE, FM8_STEPS);
+        prj.grooves[g].t[0] = prj.grooves[g].t[1] = 6;
+    }
+    for (int i = 0; i < FM8_INSTS; i++) model_inst_default(&prj.insts[i], IT_NONE);
+}
+
+int model_chain_empty(int c)
+{
+    for (int i = 0; i < FM8_STEPS; i++)
+        if (prj.chains[c].phrase[i] != FM8_NONE) return 0;
+    return 1;
+}
+int model_phrase_empty(int p)
+{
+    for (int i = 0; i < FM8_STEPS; i++) {
+        const fm8_step_t *s = &prj.phrases[p].s[i];
+        if (s->note != FM8_NONE || s->inst != FM8_NONE || s->vel != FM8_NONE || s->fx[0].cmd || s->fx[1].cmd ||
+            s->fx[2].cmd)
+            return 0;
+    }
+    return 1;
+}
+int model_table_empty(int t)
+{
+    for (int i = 0; i < FM8_STEPS; i++) {
+        const fm8_tstep_t *s = &prj.tables[t].s[i];
+        if (s->n || s->vel != FM8_NONE || s->fx[0].cmd || s->fx[1].cmd || s->fx[2].cmd) return 0;
+    }
+    return 1;
+}
+int model_chain_len(int c)
+{
+    int n = 0;
+    while (n < FM8_STEPS && prj.chains[c].phrase[n] != FM8_NONE) n++;
+    return n;
+}
+int model_free_chain(void)
+{
+    for (int c = 0; c < FM8_CHAINS; c++) if (model_chain_empty(c)) return c;
+    return -1;
+}
+int model_free_phrase(void)
+{
+    for (int p = 0; p < FM8_PHRASES; p++) if (model_phrase_empty(p)) return p;
+    return -1;
+}
+int model_free_inst(void)
+{
+    for (int i = 0; i < FM8_INSTS; i++) if (prj.insts[i].type == IT_NONE) return i;
+    return -1;
+}
+int model_free_table(void)
+{
+    for (int t = 0x80; t < FM8_TABLES; t++) if (model_table_empty(t)) return t;
+    return -1;
+}
+int model_phrase_used_elsewhere(int p, int chain)
+{
+    int n = 0;
+    for (int c = 0; c < FM8_CHAINS; c++)
+        for (int i = 0; i < FM8_STEPS; i++)
+            if (prj.chains[c].phrase[i] == p) {
+                if (c != chain) return 1;
+                n++;
+            }
+    return n > 1;
+}
+
+void model_note_name(char *dst, int note)
+{
+    static const char N[12][3] = { "C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-" };
+    if (note == FM8_NONE) { memcpy(dst, "---", 4); return; }
+    if (note == FM8_NOTE_OFF) { memcpy(dst, "OFF", 4); return; }
+    if (note > 127) { memcpy(dst, "???", 4); return; }
+    dst[0] = N[note % 12][0];
+    dst[1] = N[note % 12][1];
+    dst[2] = (char)('0' + note / 12);   /* the M8's octaves: C-0 .. G-A; 10 shows as A */
+    if (note / 12 >= 10) dst[2] = 'A';
+    dst[3] = 0;
+}

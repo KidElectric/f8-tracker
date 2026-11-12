@@ -1,0 +1,37 @@
+# FM-8
+
+An M8-style tracker firmware for the M-VAVE FM-1: song, chains, phrases, tables and instruments as on the
+Dirtywave M8, on the FM-1's keys, knobs and 240 x 240 screen.
+
+**Status: early.** The tracker core runs in the browser emulator (and renders on the host); the FM-1 build is next.
+
+- `fw/core/` the app: `seq/` the project model and the player (the 24-PPQ clock, the eight tracks, the FX
+  commands, the tables), `snd/` the voices (WAVSYNTH, FMSYNTH, four modulation slots, the filter), `ui/` the views.
+- `fw/device/`, `fw/hal/`, `fw/stub/`, `fw/loader/`, `emulator/`, `panel/`: the FM-1's platform layers and the
+  browser emulator, taken from PT/FM (below).
+- `fw/tests/run_render.sh` builds the core natively and plays a small song; `python3 -I emulator/build.py` builds
+  the emulator (clang with the wasm32 target), then open `emulator/index.html?dev` in Chrome.
+
+## The controls
+
+| Control | Does |
+|---|---|
+| SELECT / ALGORITHM | the cursor: rows / columns |
+| K1 / K2 | the value at the cursor: small / big steps (SEL held: bigger) |
+| K3 | the previous / next item: phrase in the chain, chain in the song, instrument, table |
+| K4 | the tempo |
+| PRESETS | the track, 1-8 |
+| SEQ ARP EDIT FX ENV LFO GLO | SONG, CHAIN, PHRASE, TABLE, INSTRUMENT, MODS, PROJECT |
+| HOME | up a level (phrase > chain > song) |
+| SEL | insert the last value (the M8's EDIT); twice: a new unused chain, phrase or instrument |
+| REC | clear the value (an empty note becomes OFF) |
+| PLAY | play / stop what the view shows; SEL + PLAY: the song from the track's row |
+| SEL + REC / SEL + HOME | mute / solo the track |
+| OCT- / OCT+, the keys | the octave; the keys write notes in PHRASE and play the instrument |
+
+## Licence and credits
+
+GPL-3.0-only. The platform layers, the emulator, the drawing code and the build tools come from
+[PT/FM](https://github.com/hitosu/ptfm) by Vasily Kazantsev (GPL-3.0-only), which builds on Felucca / SLOOP by
+Leo Kuroshita and the second-core work of Charles Vestal, Kerem Kilic and zednaked; those files keep their
+copyright lines. The M8 and its manual are Dirtywave's; FM-8 is not affiliated with Dirtywave or M-VAVE.

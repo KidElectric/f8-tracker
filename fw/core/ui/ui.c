@@ -1,0 +1,991 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* The screens (ui.h).
+ *
+ * The FM-1's controls on the M8's grammar:
+ *   SELECT / ALGORITHM   the cursor, rows and columns          PRESETS   the track (1-8)
+ *   K1 / K2              the value at the cursor, small / big steps (SEL held: bigger)
+ *   K3                   the previous / next item (phrase in the chain, chain in the song, instrument, table)
+ *   K4                   the tempo
+ *   SEQ ARP EDIT FX ENV LFO GLO   SONG, CHAIN, PHRASE, TABLE, INSTRUMENT, MODS, PROJECT
+ *   HOME                 up a level (phrase > chain > song)
+ *   SEL                  insert the last value (the M8's EDIT); twice: a new unused chain / phrase / instrument
+ *   REC                  clear the value (an empty note becomes OFF)
+ *   PLAY                 play / stop what the view shows; SEL + PLAY: the song from the track's row
+ *   OCT- / OCT+          the keys' octave; the keys write notes in the PHRASE view and play the instrument */
+#include <string.h>
+#include "ui.h"
+#include "gfx.h"
+#include "../plat.h"
+#include "../seq/model.h"
+#include "../seq/player.h"
+
+enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_PROJECT, V_COUNT };
+static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "PROJECT" };
+
+static int view = V_SONG;
+static int cur_track;
+static int song_row, song_scroll;
+static int chain_row, chain_col;
+static int ph_row, ph_col;
+static int tb_row, tb_col, tb_num = -1;
+static int inst_num, inst_follow = 1;
+static int inst_field, mods_field, proj_field, name_pos;
+static int octave = 3;
+static int last_chain, last_phrase, last_inst, last_note = 60, last_vel = FM8_VEL_DEFAULT, last_cmd = FX_ARP;
+static uint32_t unsaved;
+static char toast[40];
+static uint32_t toast_t;
+static player_view_t pv;
+static int dirty = 1;
+static uint32_t last_draw;
+static plat_input_t in, last;
+static uint32_t btn_t[B_COUNT];
+static uint8_t btn_used[B_COUNT];
+static uint32_t sel_tap_t;
+static int preview_note = -1;
+
+uint32_t ui_unsaved(void) { return unsaved; }
+static void changed(void) { unsaved++; dirty = 1; }
+static void say(const char *s) { strncpy(toast, s, sizeof toast - 1); toast[sizeof toast - 1] = 0; toast_t = plat_ms(); dirty = 1; }
+
+/* ---- small formatting ---- */
+static const char HEX[] = "0123456789ABCDEF";
+static char fbuf[8][16];
+static int fn;
+static const char *hex2(int v) { char *b = fbuf[fn++ & 7]; b[0] = HEX[(v >> 4) & 15]; b[1] = HEX[v & 15]; b[2] = 0; return b; }
+static const char *hex1(int v) { char *b = fbuf[fn++ & 7]; b[0] = HEX[v & 15]; b[1] = 0; return b; }
+static const char *dec(int v)
+{
+    char *b = fbuf[fn++ & 7], t[12]; int n = 0, neg = v < 0;
+    if (neg) v = -v;
+    do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+    int i = 0;
+    if (neg) b[i++] = '-';
+    while (n) b[i++] = t[--n];
+    b[i] = 0;
+    return b;
+}
+static const char *shex(int v) { char *b = fbuf[fn++ & 7]; int8_t s = (int8_t)v; b[0] = s < 0 ? '-' : s > 0 ? '+' : ' '; int a = s < 0 ? -s : s; b[1] = HEX[(a >> 4) & 15]; b[2] = HEX[a & 15]; b[3] = 0; return b; }
+
+/* ---- the grid ---- */
+#define CW 6
+#define CH 12
+static void put(int col, int row, const char *s, int c) { g_text(col * CW, row * CH, &FONT_T, s, c); }
+static void cell(int col, int row, const char *s, int c, int sel)
+{
+    int w = (int)strlen(s);
+    if (sel) {
+        g_rect(col * CW, row * CH, w * CW, CH, C_WHITE);
+        g_text(col * CW, row * CH, &FONT_T, s, C_BLACK);
+    } else
+        g_text(col * CW, row * CH, &FONT_T, s, c);
+}
+
+/* ---- what the cursor points at ---- */
+static int cur_chain(void) { return prj.song[song_row][cur_track]; }
+static int cur_phrase(void)
+{
+    int c = cur_chain();
+    return c == FM8_NONE ? FM8_NONE : prj.chains[c].phrase[chain_row];
+}
+static int inst_at_cursor(void)
+{
+    int p = cur_phrase();
+    if (p == FM8_NONE) return last_inst;
+    for (int r = ph_row; r >= 0; r--)
+        if (prj.phrases[p].s[r].inst != FM8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
+    return last_inst;
+}
+static int cur_inst(void) { return inst_follow ? inst_at_cursor() : inst_num; }
+static int cur_table(void) { return tb_num >= 0 ? tb_num : cur_inst(); }
+
+/* ---- the FX commands' help ---- */
+static const char *cmd_help(int cmd)
+{
+    switch (cmd) {
+    case FX_ARP: return "ARPEGGIO: +X AND +Y SEMITONES, A TICK EACH";
+    case FX_CHA: return "CHANCE: NOTE X/F, FX Y/F";
+    case FX_DEL: return "DELAY THE ROW XX TICKS";
+    case FX_GRV: return "GROOVE XX FOR THE TRACK";
+    case FX_HOP: return "HOP TO ROW Y OF THE NEXT PHRASE; FF STOPS";
+    case FX_KIL: return "KILL THE NOTE AFTER XX TICKS";
+    case FX_RET: return "RETRIG EVERY Y TICKS, VOLUME X (8 = SAME)";
+    case FX_REP: return "REPEAT THE LAST FX, +XX A STEP; 00 STOPS";
+    case FX_NTH: return "EVERY XTH LOOP THE NOTE, YTH THE FX";
+    case FX_PSL: return "PITCH SLIDE: GLIDE NOTES OVER XX TICKS";
+    case FX_PBN: return "PITCH BEND XX A TICK (80-FF DOWN)";
+    case FX_PVB: return "VIBRATO: SPEED X, DEPTH Y";
+    case FX_PVX: return "EXTREME VIBRATO: SPEED X, DEPTH Y";
+    case FX_SNG: return "SONG HOP: XX ROWS FROM HERE";
+    case FX_SED: return "RANDOM SEED XX";
+    case FX_TBL: return "TABLE XX FOR THE INSTRUMENT";
+    case FX_THO: return "TABLE HOP TO ROW X";
+    case FX_TIC: return "TABLE TICKS A ROW: XX";
+    case FX_TBX: return "AUX TABLE XX (NOT YET)";
+    case FX_TPO: return "TEMPO XX (HEX BPM)";
+    case FX_TSP: return "TRANSPOSE THE SONG XX SEMITONES";
+    case FX_OFF: return "NOTE OFF AFTER XX TICKS";
+    case FX_VMV: return "MAIN VOLUME";
+    case FX_VCH: return "CHORUS VOLUME";
+    case FX_VDE: return "DELAY VOLUME";
+    case FX_VRE: return "REVERB VOLUME";
+    case FX_VOL: return "VOLUME";
+    case FX_PIT: return "PITCH XX SEMITONES";
+    case FX_FIN: return "FINE TUNE";
+    case FX_CUT: return "FILTER CUTOFF";
+    case FX_RES: return "FILTER RESONANCE";
+    case FX_AMP: return "AMP";
+    case FX_LIM: return "LIMIT: CLIP SIN FOLD WRAP POST POST:AD";
+    case FX_PAN: return "PAN";
+    case FX_DRY: return "DRY VOLUME";
+    case FX_CHO: return "CHORUS SEND";
+    case FX_DEL_SEND: return "DELAY SEND";
+    case FX_REV: return "REVERB SEND";
+    case FX_FLT: return "FILTER: OFF LP HP BP BS";
+    case FX_SHP: return "WAVSYNTH SHAPE";
+    case FX_SIZ: return "WAVSYNTH SIZE";
+    case FX_MUL: return "WAVSYNTH MULT";
+    case FX_WRP: return "WAVSYNTH WARP";
+    case FX_MIR: return "WAVSYNTH MIRROR";
+    case FX_ALG: return "FM ALGORITHM";
+    }
+    if (cmd >= FX_VT1 && cmd <= FX_VT8) return "TRACK VOLUME";
+    if (cmd >= FX_MOD0 && cmd < FX_MOD_END) {
+        static const char *H[8] = { "MOD AMOUNT", "ENV ATTACK", "ENV HOLD", "ENV DECAY", "ENV RETRIG",
+                                    "LFO AMOUNT", "LFO FREQ", "LFO RETRIG AT PHASE XX" };
+        return H[(cmd - FX_MOD0) & 7];
+    }
+    if (cmd >= FX_FM1 && cmd <= FX_FM4) return "FM MOD MACRO";
+    if (cmd >= FX_FMA && cmd <= FX_FMD) return "FM OPERATOR LEVEL";
+    return "";
+}
+
+/* the i-th of the commands an instrument offers, and a command's index there */
+static int cmd_index(int type, int cmd)
+{
+    for (int i = 0; ; i++) {
+        int c = fm8_cmd_for(type, i);
+        if (c < 0) return -1;
+        if (c == cmd) return i;
+    }
+}
+static int cmd_step(int type, int cmd, int delta)
+{
+    int i = cmd_index(type, cmd);
+    if (i < 0) i = 0;
+    i += delta;
+    if (i < 0) i = 0;
+    for (;;) {
+        int c = fm8_cmd_for(type, i);
+        if (c >= 0) return c;
+        i--;
+    }
+}
+
+/* ---- fields (INST, MODS, PROJECT) ---- */
+enum { FK_HEX, FK_SHEX, FK_ENUM, FK_ONOFF, FK_NAME, FK_TYPE, FK_U16, FK_DEC };
+typedef struct {
+    const char *label;
+    int row, col;
+    int kind;
+    uint8_t *p;
+    int lo, hi;
+    const char *(*name)(int);
+    int def;
+} field_t;
+#define MAXF 40
+static field_t fields[MAXF];
+static int nfields;
+static void field(const char *label, int row, int col, int kind, void *p, int lo, int hi, const char *(*name)(int), int def)
+{
+    if (nfields >= MAXF) return;
+    field_t *f = &fields[nfields++];
+    f->label = label; f->row = row; f->col = col; f->kind = kind; f->p = p; f->lo = lo; f->hi = hi; f->name = name; f->def = def;
+}
+
+static const char *onoff_name(int v) { return v ? "ON" : "OFF"; }
+static const char *mod_dest_name_cur(int d) { return fm8_mod_dest_name(prj.insts[cur_inst()].type, d); }
+static const char *fm_shape_name(int s)
+{
+    static const char *N[] = { "SIN", "SW2", "SW3", "SW4", "SW5", "TRI", "SAW", "SQU", "PUL", "IMP" };
+    return N[s % 10];
+}
+static const char *fm_algo_name(int a)
+{
+    static const char *N[] = { "A>B>C>D", "[A+B]>C>D", "[A>B+C]>D", "[A>B+A>C]>D", "[A+B+C]>D", "[A>B>C]+[A>B>D]",
+                               "[A>B]+[C>D]", "[A>B]+[A>C]+[A>D]", "[A>B]+[A>C]+D", "[A>B]+C+D", "A+B+C+D", "[A>B>C]+D" };
+    return N[a % 12];
+}
+
+static void inst_fields(fm8_inst_t *in)
+{
+    nfields = 0;
+    field("TYPE", 2, 0, FK_TYPE, &in->type, 0, IT_COUNT - 1, fm8_inst_type_name, IT_NONE);
+    field("NAME", 3, 0, FK_NAME, in->name, 0, 0, 0, 0);
+    field("TRANSP.", 4, 0, FK_ONOFF, &in->transp, 0, 1, onoff_name, 1);
+    field("TABLE TIC", 4, 18, FK_HEX, &in->tic, 0, 255, 0, 1);
+    if (in->type == IT_NONE) return;
+    if (in->type == IT_WAVSYNTH) {
+        field("SHAPE", 6, 0, FK_ENUM, &in->p[WP_SHAPE], 0, WS_SHAPES - 1, fm8_shape_name, WS_PULSE50);
+        field("SIZE", 7, 0, FK_HEX, &in->p[WP_SIZE], 0, 255, 0, 0);
+        field("MULT", 8, 0, FK_HEX, &in->p[WP_MULT], 0, 255, 0, 0);
+        field("WARP", 9, 0, FK_HEX, &in->p[WP_WARP], 0, 255, 0, 0);
+        field("MIRROR", 10, 0, FK_HEX, &in->p[WP_MIRROR], 0, 255, 0, 0);
+    } else {
+        field("ALGO", 6, 0, FK_ENUM, &in->p[FP_ALGO], 0, 11, fm_algo_name, 0);
+        static const char *OPN[4] = { "A", "B", "C", "D" };
+        for (int o = 0; o < 4; o++) {
+            uint8_t *op = &in->p[FP_OP + o * 3];
+            field(OPN[o], 7 + o, 0, FK_ENUM, &op[FP_OP_SHAPE], 0, 9, fm_shape_name, 0);
+            field("", 7 + o, 9, FK_HEX, &op[FP_OP_RATIO], 1, 255, 0, 0x10);
+            field("", 7 + o, 13, FK_HEX, &op[FP_OP_LEVEL], 0, 255, 0, 0x80);
+            field("", 7 + o, 17, FK_HEX, &op[FP_OP_FB], 0, 255, 0, 0);
+        }
+        field("MOD1", 11, 0, FK_HEX, &in->p[FP_MOD], 0, 255, 0, 0xFF);
+        field("MOD2", 11, 9, FK_HEX, &in->p[FP_MOD + 1], 0, 255, 0, 0);
+        field("MOD3", 12, 0, FK_HEX, &in->p[FP_MOD + 2], 0, 255, 0, 0);
+        field("MOD4", 12, 9, FK_HEX, &in->p[FP_MOD + 3], 0, 255, 0, 0);
+    }
+    field("FILTER", 13, 0, FK_ENUM, &in->filter, 0, FLT_COUNT - 1, fm8_filter_name, 0);
+    field("CUTOFF", 14, 0, FK_HEX, &in->cutoff, 0, 255, 0, 255);
+    field("RES", 15, 0, FK_HEX, &in->res, 0, 255, 0, 0);
+    field("AMP", 7, 21, FK_HEX, &in->amp, 0, 255, 0, 0);
+    field("LIM", 8, 21, FK_ENUM, &in->lim, 0, LIM_COUNT - 1, fm8_lim_name, 0);
+    field("PAN", 9, 21, FK_HEX, &in->pan, 0, 255, 0, 0x80);
+    field("DRY", 10, 21, FK_HEX, &in->dry, 0, 255, 0, 0xC0);
+    field("CHO", 11, 21, FK_HEX, &in->cho, 0, 255, 0, 0);
+    field("DEL", 12, 21, FK_HEX, &in->del, 0, 255, 0, 0);
+    field("REV", 13, 21, FK_HEX, &in->rev, 0, 255, 0, 0);
+}
+
+static void mods_fields(fm8_inst_t *in)
+{
+    nfields = 0;
+    static const char *SLOT[4] = { "MOD1", "MOD2", "MOD3", "MOD4" };
+    for (int i = 0; i < 4; i++) {
+        fm8_mod_t *m = &in->mod[i];
+        int row = i & 1 ? 10 : 2, col = i >= 2 ? 21 : 0;
+        field(SLOT[i], row, col, FK_ENUM, &m->type, 0, MT_COUNT - 1, fm8_mod_type_name, MT_OFF);
+        field("DEST", row + 1, col, FK_ENUM, &m->dest, 0, MD_ENGINE + 3, mod_dest_name_cur, MD_OFF);
+        switch (m->type) {
+        case MT_AHD:
+            field("AMT", row + 2, col, FK_HEX, &m->amt, 0, 255, 0, 255);
+            field("ATK", row + 3, col, FK_HEX, &m->a, 0, 255, 0, 0);
+            field("HOLD", row + 4, col, FK_HEX, &m->b, 0, 255, 0, 0);
+            field("DEC", row + 5, col, FK_HEX, &m->c, 0, 255, 0, 0x80);
+            break;
+        case MT_ADSR:
+            field("AMT", row + 2, col, FK_HEX, &m->amt, 0, 255, 0, 255);
+            field("ATK", row + 3, col, FK_HEX, &m->a, 0, 255, 0, 0);
+            field("DEC", row + 4, col, FK_HEX, &m->b, 0, 255, 0, 0x80);
+            field("SUS", row + 5, col, FK_HEX, &m->c, 0, 255, 0, 0x80);
+            field("REL", row + 6, col, FK_HEX, &m->d, 0, 255, 0, 0x80);
+            break;
+        case MT_DRUM:
+            field("AMT", row + 2, col, FK_HEX, &m->amt, 0, 255, 0, 255);
+            field("PEAK", row + 3, col, FK_HEX, &m->a, 0, 255, 0, 0x20);
+            field("BODY", row + 4, col, FK_HEX, &m->b, 0, 255, 0, 0x40);
+            field("DEC", row + 5, col, FK_HEX, &m->c, 0, 255, 0, 0x80);
+            break;
+        case MT_LFO:
+            field("AMT", row + 2, col, FK_SHEX, &m->amt, -128, 127, 0, 0x7F);
+            field("OSC", row + 3, col, FK_ENUM, &m->a, 0, LFO_SHAPES - 1, fm8_lfo_shape_name, 0);
+            field("TRIG", row + 4, col, FK_ENUM, &m->b, 0, LFO_TRIGS - 1, fm8_lfo_trig_name, 0);
+            field("FREQ", row + 5, col, FK_HEX, &m->c, 0, 255, 0, 0x10);
+            break;
+        case MT_TRIG:
+            field("AMT", row + 2, col, FK_SHEX, &m->amt, -128, 127, 0, 0x7F);
+            field("SRC", row + 3, col, FK_HEX, &m->src, 0, 0x87, 0, 0);
+            field("ATK", row + 4, col, FK_HEX, &m->a, 0, 255, 0, 0);
+            field("HOLD", row + 5, col, FK_HEX, &m->b, 0, 255, 0, 0);
+            field("DEC", row + 6, col, FK_HEX, &m->c, 0, 255, 0, 0x80);
+            break;
+        case MT_TRACK:
+            field("AMT", row + 2, col, FK_HEX, &m->amt, 0, 255, 0, 255);
+            field("SRC", row + 3, col, FK_ENUM, &m->src, 0, 1, onoff_name, 0);
+            field("LVAL", row + 4, col, FK_HEX, &m->b, 0, 255, 0, 0);
+            field("HVAL", row + 5, col, FK_HEX, &m->c, 0, 255, 0, 255);
+            break;
+        }
+    }
+}
+
+static void proj_fields(void)
+{
+    nfields = 0;
+    field("NAME", 2, 0, FK_NAME, prj.name, 0, 0, 0, 0);
+    field("TEMPO", 3, 0, FK_U16, &prj.tempo, 20, 400, 0, 120);
+    field("TRANSPOSE", 4, 0, FK_SHEX, &prj.transpose, -128, 127, 0, 0);
+    field("QUANTIZE", 5, 0, FK_HEX, &prj.quantize, 0, 16, 0, 0);
+    field("SWING A", 6, 0, FK_HEX, &prj.grooves[0].t[0], 1, 24, 0, 6);
+    field("SWING B", 7, 0, FK_HEX, &prj.grooves[0].t[1], 1, 24, 0, 6);
+    field("MAIN", 9, 0, FK_HEX, &prj.vol_main, 0, 255, 0, 255);
+    static const char *TN[8] = { "TRACK 1", "TRACK 2", "TRACK 3", "TRACK 4", "TRACK 5", "TRACK 6", "TRACK 7", "TRACK 8" };
+    for (int t = 0; t < 8; t++) field(TN[t], 10 + (t & 3), t < 4 ? 0 : 14, FK_HEX, &prj.vol_track[t], 0, 255, 0, 255);
+    field("CHORUS", 15, 0, FK_HEX, &prj.vol_cho, 0, 255, 0, 255);
+    field("DELAY", 16, 0, FK_HEX, &prj.vol_del, 0, 255, 0, 255);
+    field("REVERB", 17, 0, FK_HEX, &prj.vol_rev, 0, 255, 0, 255);
+}
+
+static void build_fields(void)
+{
+    if (view == V_INST) inst_fields(&prj.insts[cur_inst()]);
+    else if (view == V_MODS) mods_fields(&prj.insts[cur_inst()]);
+    else if (view == V_PROJECT) proj_fields();
+    else nfields = 0;
+}
+static int *field_cursor(void) { return view == V_INST ? &inst_field : view == V_MODS ? &mods_field : &proj_field; }
+
+static const char NAME_CHARS[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.";
+static void field_edit(field_t *f, int delta)
+{
+    int v;
+    switch (f->kind) {
+    case FK_NAME: {
+        char *s = (char *)f->p;
+        int i = 0;
+        const char *q = strchr(NAME_CHARS, s[name_pos]);
+        if (q) i = (int)(q - NAME_CHARS);
+        int n = (int)sizeof NAME_CHARS - 1;
+        i = ((i + delta) % n + n) % n;
+        s[name_pos] = NAME_CHARS[i];
+        break; }
+    case FK_TYPE: {
+        fm8_inst_t *in = (fm8_inst_t *)((uint8_t *)f->p - 0);   /* type is the first byte */
+        v = in->type + delta;
+        if (v < 0) v = 0;
+        if (v >= IT_COUNT) v = IT_COUNT - 1;
+        if (v != in->type) {
+            char name[FM8_NAME];
+            memcpy(name, in->name, FM8_NAME);
+            model_inst_default(in, v);
+            memcpy(in->name, name, FM8_NAME);
+        }
+        break; }
+    case FK_U16: {
+        uint16_t *p = (uint16_t *)f->p;
+        v = *p + delta;
+        if (v < f->lo) v = f->lo;
+        if (v > f->hi) v = f->hi;
+        *p = (uint16_t)v;
+        break; }
+    case FK_SHEX:
+        v = (int8_t)*f->p + delta;
+        if (v < -128) v = -128;
+        if (v > 127) v = 127;
+        *f->p = (uint8_t)(int8_t)v;
+        break;
+    case FK_ENUM: case FK_ONOFF:
+        v = *f->p + delta;
+        if (v < f->lo) v = f->hi;
+        if (v > f->hi) v = f->lo;
+        *f->p = (uint8_t)v;
+        break;
+    default:
+        v = *f->p + delta;
+        if (v < f->lo) v = f->lo;
+        if (v > f->hi) v = f->hi;
+        *f->p = (uint8_t)v;
+    }
+    changed();
+}
+
+static void field_draw(field_t *f, int sel)
+{
+    int lw = (int)strlen(f->label);
+    if (lw) put(f->col, f->row, f->label, C_LGREY);
+    int vc = f->col + (lw ? (lw < 6 ? 7 : lw + 1) : 0);
+    if (f->col >= 21 && lw) vc = f->col + 4;
+    if (f->kind == FK_NAME) {
+        char s[FM8_NAME];
+        memcpy(s, f->p, FM8_NAME - 1);
+        s[FM8_NAME - 1] = 0;
+        put(vc, f->row, s, C_WHITE);
+        if (sel) { char c[2] = { s[name_pos] ? s[name_pos] : ' ', 0 }; cell(vc + name_pos, f->row, c, C_WHITE, 1); }
+        return;
+    }
+    const char *vs;
+    switch (f->kind) {
+    case FK_U16: vs = dec(*(uint16_t *)f->p); break;
+    case FK_SHEX: vs = shex(*f->p); break;
+    case FK_DEC: vs = dec(*f->p); break;
+    default: vs = hex2(*f->p);
+    }
+    cell(vc, f->row, vs, C_WHITE, sel);
+    if (f->name) put(vc + 3, f->row, f->name(*f->p), C_LCYAN);
+}
+
+/* ---- drawing ---- */
+static void draw_header(void)
+{
+    const char *name = VIEW_NAMES[view];
+    put(0, 0, name, C_WHITE);
+    int col = (int)strlen(name) + 1;
+    switch (view) {
+    case V_CHAIN: { int c = cur_chain(); put(col, 0, c == FM8_NONE ? "--" : hex2(c), C_LCYAN); break; }
+    case V_PHRASE: { int p = cur_phrase(); put(col, 0, p == FM8_NONE ? "--" : hex2(p), C_LCYAN);
+        if (p != FM8_NONE && model_phrase_used_elsewhere(p, cur_chain())) put(col + 2, 0, "*", C_LGREY);
+        break; }
+    case V_TABLE: put(col, 0, hex2(cur_table()), C_LCYAN); break;
+    case V_INST: case V_MODS: put(col, 0, hex2(cur_inst()), C_LCYAN); break;
+    }
+    put(33, 0, pv.mode != PM_STOP ? ">" : " ", C_LGREEN);
+    put(34, 0, "T", C_LGREY);
+    put(35, 0, dec(pv.tempo), C_WHITE);
+}
+
+static void draw_tracks_pane(void)
+{
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        char nm[4];
+        model_note_name(nm, pv.note[t]);
+        int c = t == cur_track ? C_WHITE : C_LGREY;
+        put(31, 2 + t, dec(t + 1), player_muted(t) ? C_RED : player_soloed(t) ? C_YELLOW : c);
+        put(33, 2 + t, nm, pv.note[t] == FM8_NONE ? C_DGREY : C_LGREEN);
+        int lv = pv.level[t] / 64;
+        for (int i = 0; i < lv && i < 3; i++) put(37 + i, 2 + t, "|", C_GREEN);
+    }
+}
+
+static void draw_song(void)
+{
+    for (int t = 0; t < FM8_TRACKS; t++) put(3 + t * 3, 1, dec(t + 1), t == cur_track ? C_WHITE : C_LGREY);
+    for (int i = 0; i < 16; i++) {
+        int row = song_scroll + i;
+        put(0, 2 + i, hex2(row), row == song_row ? C_WHITE : C_DGREY);
+        for (int t = 0; t < FM8_TRACKS; t++) {
+            int c = prj.song[row][t];
+            int sel = row == song_row && t == cur_track;
+            int playing = pv.mode == PM_SONG && pv.playing[t] && pv.song_row[t] == row;
+            const char *s = c == FM8_NONE ? "--" : hex2(c);
+            int col = c == FM8_NONE ? C_DGREY : playing ? C_LGREEN : model_chain_empty(c) ? C_LGREY : C_LBLUE;
+            cell(3 + t * 3, 2 + i, s, col, sel);
+        }
+    }
+}
+
+static void draw_chain(void)
+{
+    int c = cur_chain();
+    put(2, 1, "PH", C_LGREY); put(6, 1, "TSP", C_LGREY);
+    if (c == FM8_NONE) { put(2, 4, "NO CHAIN HERE", C_LGREY); put(2, 5, "SEL IN SONG TO ADD ONE", C_DGREY); return; }
+    for (int r = 0; r < 16; r++) {
+        int p = prj.chains[c].phrase[r];
+        int playing = pv.playing[cur_track] && pv.chain[cur_track] == c && pv.chain_pos[cur_track] == r;
+        put(0, 2 + r, hex1(r), playing ? C_LGREEN : C_DGREY);
+        cell(2, 2 + r, p == FM8_NONE ? "--" : hex2(p), p == FM8_NONE ? C_DGREY : model_phrase_empty(p) ? C_LGREY : C_LBLUE,
+             r == chain_row && chain_col == 0);
+        cell(6, 2 + r, hex2((uint8_t)prj.chains[c].tsp[r]), C_LGREY, r == chain_row && chain_col == 1);
+    }
+}
+
+static void draw_fx(int col, int row, const fm8_fx_t *f, int sel_cmd, int sel_val)
+{
+    cell(col, row, f->cmd ? fm8_cmd_name(f->cmd) : "---", f->cmd ? C_LMAGENTA : C_DGREY, sel_cmd);
+    cell(col + 3, row, f->cmd ? hex2(f->val) : "00", f->cmd ? C_WHITE : C_DGREY, sel_val);
+}
+
+static void draw_phrase(void)
+{
+    int p = cur_phrase();
+    put(2, 1, "N", C_LGREY); put(6, 1, "V", C_LGREY); put(9, 1, "I", C_LGREY);
+    put(12, 1, "FX1", C_LGREY); put(18, 1, "FX2", C_LGREY); put(24, 1, "FX3", C_LGREY);
+    if (p == FM8_NONE) { put(2, 4, "NO PHRASE HERE", C_LGREY); put(2, 5, "SEL IN CHAIN TO ADD ONE", C_DGREY); return; }
+    for (int r = 0; r < 16; r++) {
+        const fm8_step_t *s = &prj.phrases[p].s[r];
+        int playing = pv.playing[cur_track] && pv.phrase[cur_track] == p && pv.step[cur_track] == r;
+        char nm[4];
+        model_note_name(nm, s->note);
+        put(0, 2 + r, hex1(r), playing ? C_LGREEN : (r & 3) ? C_DGREY : C_LGREY);
+        cell(2, 2 + r, nm, s->note == FM8_NONE ? C_DGREY : s->note == FM8_NOTE_OFF ? C_LRED : C_WHITE, r == ph_row && ph_col == 0);
+        cell(6, 2 + r, s->vel == FM8_NONE ? "--" : hex2(s->vel), s->vel == FM8_NONE ? C_DGREY : C_LCYAN, r == ph_row && ph_col == 1);
+        cell(9, 2 + r, s->inst == FM8_NONE ? "--" : hex2(s->inst), s->inst == FM8_NONE ? C_DGREY : C_YELLOW, r == ph_row && ph_col == 2);
+        for (int k = 0; k < 3; k++)
+            draw_fx(12 + k * 6, 2 + r, &s->fx[k], r == ph_row && ph_col == 3 + k * 2, r == ph_row && ph_col == 4 + k * 2);
+    }
+}
+
+static void draw_table(void)
+{
+    int t = cur_table();
+    put(2, 1, "N", C_LGREY); put(6, 1, "V", C_LGREY);
+    put(9, 1, "FX1", C_LGREY); put(15, 1, "FX2", C_LGREY); put(21, 1, "FX3", C_LGREY);
+    for (int r = 0; r < 16; r++) {
+        const fm8_tstep_t *s = &prj.tables[t].s[r];
+        int playing = pv.playing[cur_track] && pv.table_pos[cur_track] == r && pv.note[cur_track] != FM8_NONE;
+        put(0, 2 + r, hex1(r), playing ? C_LGREEN : C_DGREY);
+        cell(2, 2 + r, hex2(s->n), s->n ? C_WHITE : C_DGREY, r == tb_row && tb_col == 0);
+        cell(6, 2 + r, s->vel == FM8_NONE ? "--" : hex2(s->vel), s->vel == FM8_NONE ? C_DGREY : C_LCYAN, r == tb_row && tb_col == 1);
+        for (int k = 0; k < 3; k++)
+            draw_fx(9 + k * 6, 2 + r, &s->fx[k], r == tb_row && tb_col == 2 + k * 2, r == tb_row && tb_col == 3 + k * 2);
+    }
+}
+
+static void draw_fields(void)
+{
+    build_fields();
+    int *fc = field_cursor();
+    if (*fc >= nfields) *fc = nfields ? nfields - 1 : 0;
+    for (int i = 0; i < nfields; i++) field_draw(&fields[i], i == *fc);
+    if (view == V_INST && prj.insts[cur_inst()].type == IT_FMSYNTH) {
+        put(9, 6, "RAT", C_DGREY); put(13, 6, "LEV", C_DGREY); put(17, 6, "FB", C_DGREY);
+    }
+    if (view == V_INST && prj.insts[cur_inst()].type == IT_NONE) put(0, 6, "K1: PICK A TYPE", C_DGREY);
+}
+
+static void draw_footer(void)
+{
+    const char *h = "";
+    int p = cur_phrase();
+    if (view == V_PHRASE && p != FM8_NONE && ph_col >= 3) h = cmd_help(prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].cmd);
+    else if (view == V_TABLE && tb_col >= 2) h = cmd_help(prj.tables[cur_table()].s[tb_row].fx[(tb_col - 2) / 2].cmd);
+    else if (view == V_SONG) h = "SEL: ADD CHAIN  SEL SEL: NEW  REC: CLEAR  PLAY";
+    else if (view == V_CHAIN) h = "SEL: ADD PHRASE  K3: NEXT CHAIN";
+    else if (view == V_INST) h = "K3: NEXT INSTRUMENT  REC: DEFAULT";
+    else if (view == V_MODS) h = "K3: NEXT INSTRUMENT";
+    else if (view == V_PROJECT) h = "K4: TEMPO  SAVE: LATER";
+    put(0, 18, h, C_DGREY);
+    if (plat_ms() - toast_t < 2000 && toast[0]) put(0, 19, toast, C_YELLOW);
+    else {
+        put(0, 19, "TRK", C_DGREY); put(3, 19, dec(cur_track + 1), C_WHITE);
+        put(6, 19, "OCT", C_DGREY); put(9, 19, dec(octave), C_WHITE);
+        put(12, 19, "INS", C_DGREY); put(15, 19, hex2(cur_inst()), C_WHITE);
+        put(19, 19, prj.insts[cur_inst()].type == IT_NONE ? "" : fm8_inst_type_name(prj.insts[cur_inst()].type), C_LGREY);
+        if (unsaved) put(39, 19, "*", C_YELLOW);
+    }
+}
+
+static void draw(void)
+{
+    for (int band = 0; band < 2; band++) {
+        g_band(band);
+        g_clear(C_BLACK);
+        draw_header();
+        switch (view) {
+        case V_SONG: draw_song(); break;
+        case V_CHAIN: draw_chain(); break;
+        case V_PHRASE: draw_phrase(); break;
+        case V_TABLE: draw_table(); break;
+        default: draw_fields();
+        }
+        if (view <= V_TABLE) draw_tracks_pane();
+        draw_footer();
+        g_push();
+    }
+}
+
+/* ---- editing ---- */
+static int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
+
+static void edit_fx(fm8_fx_t *f, int on_cmd, int delta, int type)
+{
+    if (on_cmd) {
+        if (!f->cmd) f->cmd = (uint8_t)last_cmd;
+        else f->cmd = (uint8_t)cmd_step(type, f->cmd, delta);
+        last_cmd = f->cmd;
+    } else {
+        if (!f->cmd) { f->cmd = (uint8_t)last_cmd; }
+        f->val = (uint8_t)(f->val + delta);
+    }
+    changed();
+}
+
+static void edit_value(int delta, int big)
+{
+    int type = prj.insts[cur_inst()].type;
+    switch (view) {
+    case V_SONG: {
+        uint8_t *c = &prj.song[song_row][cur_track];
+        if (*c == FM8_NONE) *c = (uint8_t)last_chain;
+        else *c = (uint8_t)clampi(*c + delta * (big ? 16 : 1), 0, FM8_CHAINS - 1);
+        last_chain = *c;
+        changed();
+        break; }
+    case V_CHAIN: {
+        int c = cur_chain();
+        if (c == FM8_NONE) return;
+        if (chain_col == 0) {
+            uint8_t *p = &prj.chains[c].phrase[chain_row];
+            if (*p == FM8_NONE) *p = (uint8_t)last_phrase;
+            else *p = (uint8_t)clampi(*p + delta * (big ? 16 : 1), 0, FM8_PHRASES - 1);
+            last_phrase = *p;
+        } else
+            prj.chains[c].tsp[chain_row] = (int8_t)clampi(prj.chains[c].tsp[chain_row] + delta * (big ? 12 : 1), -128, 127);
+        changed();
+        break; }
+    case V_PHRASE: {
+        int p = cur_phrase();
+        if (p == FM8_NONE) return;
+        fm8_step_t *s = &prj.phrases[p].s[ph_row];
+        switch (ph_col) {
+        case 0:
+            if (s->note >= FM8_NOTE_OFF) s->note = (uint8_t)last_note;
+            else s->note = (uint8_t)clampi(s->note + delta * (big ? 12 : 1), 0, 127);
+            last_note = s->note;
+            break;
+        case 1:
+            if (s->vel == FM8_NONE) s->vel = (uint8_t)last_vel;
+            else s->vel = (uint8_t)clampi(s->vel + delta * (big ? 16 : 1), 0, 127);
+            last_vel = s->vel;
+            break;
+        case 2:
+            if (s->inst == FM8_NONE) s->inst = (uint8_t)last_inst;
+            else s->inst = (uint8_t)clampi(s->inst + delta * (big ? 16 : 1), 0, FM8_INSTS - 1);
+            last_inst = s->inst;
+            break;
+        default:
+            edit_fx(&s->fx[(ph_col - 3) / 2], !((ph_col - 3) & 1), delta * (big ? 16 : 1), type);
+            return;
+        }
+        changed();
+        break; }
+    case V_TABLE: {
+        fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
+        if (tb_col == 0) s->n = (uint8_t)clampi((int8_t)s->n + delta * (big ? 12 : 1), -128, 127);
+        else if (tb_col == 1) {
+            if (s->vel == FM8_NONE) s->vel = 0xFF - 1;
+            s->vel = (uint8_t)clampi(s->vel + delta * (big ? 16 : 1), 0, 254);
+        } else { edit_fx(&s->fx[(tb_col - 2) / 2], !((tb_col - 2) & 1), delta * (big ? 16 : 1), type); return; }
+        changed();
+        break; }
+    default: {
+        build_fields();
+        int *fc = field_cursor();
+        if (*fc < nfields) {
+            field_t *f = &fields[*fc];
+            int d = delta;
+            if (big) d *= f->kind == FK_HEX || f->kind == FK_SHEX ? 16 : f->kind == FK_U16 ? 10 : 1;
+            field_edit(f, d);
+        }
+    }
+    }
+}
+
+static void clear_value(void)
+{
+    switch (view) {
+    case V_SONG: prj.song[song_row][cur_track] = FM8_NONE; changed(); break;
+    case V_CHAIN: { int c = cur_chain(); if (c == FM8_NONE) return;
+        if (chain_col == 0) prj.chains[c].phrase[chain_row] = FM8_NONE; else prj.chains[c].tsp[chain_row] = 0;
+        changed(); break; }
+    case V_PHRASE: { int p = cur_phrase(); if (p == FM8_NONE) return;
+        fm8_step_t *s = &prj.phrases[p].s[ph_row];
+        if (ph_col == 0) s->note = s->note == FM8_NONE ? FM8_NOTE_OFF : FM8_NONE;
+        else if (ph_col == 1) s->vel = FM8_NONE;
+        else if (ph_col == 2) s->inst = FM8_NONE;
+        else { fm8_fx_t *f = &s->fx[(ph_col - 3) / 2]; f->cmd = FX_NONE; f->val = 0; }
+        changed(); break; }
+    case V_TABLE: { fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
+        if (tb_col == 0) s->n = 0; else if (tb_col == 1) s->vel = FM8_NONE;
+        else { fm8_fx_t *f = &s->fx[(tb_col - 2) / 2]; f->cmd = FX_NONE; f->val = 0; }
+        changed(); break; }
+    default: {
+        build_fields();
+        int *fc = field_cursor();
+        if (*fc < nfields) {
+            field_t *f = &fields[*fc];
+            if (f->kind == FK_NAME) memset(f->p, '-', FM8_NAME - 1);
+            else if (f->kind == FK_U16) *(uint16_t *)f->p = (uint16_t)f->def;
+            else if (f->kind != FK_TYPE) *f->p = (uint8_t)f->def;
+            changed();
+        }
+    }
+    }
+}
+
+static void insert_value(void)
+{
+    switch (view) {
+    case V_SONG: if (prj.song[song_row][cur_track] == FM8_NONE) edit_value(0, 0); break;
+    case V_CHAIN: { int c = cur_chain(); if (c != FM8_NONE && chain_col == 0 && prj.chains[c].phrase[chain_row] == FM8_NONE) edit_value(0, 0); break; }
+    case V_PHRASE: { int p = cur_phrase(); if (p == FM8_NONE) return;
+        fm8_step_t *s = &prj.phrases[p].s[ph_row];
+        if ((ph_col == 0 && s->note == FM8_NONE) || (ph_col == 1 && s->vel == FM8_NONE) || (ph_col == 2 && s->inst == FM8_NONE) ||
+            (ph_col >= 3 && !s->fx[(ph_col - 3) / 2].cmd)) edit_value(0, 0);
+        break; }
+    case V_TABLE: { fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
+        if ((tb_col == 1 && s->vel == FM8_NONE) || (tb_col >= 2 && !s->fx[(tb_col - 2) / 2].cmd)) edit_value(0, 0);
+        break; }
+    default:
+        if (view == V_INST || view == V_PROJECT) {
+            build_fields();
+            int *fc = field_cursor();
+            if (*fc < nfields && fields[*fc].kind == FK_NAME) { name_pos = (name_pos + 1) % (FM8_NAME - 1); dirty = 1; }
+        }
+    }
+}
+
+static void insert_new(void)
+{
+    switch (view) {
+    case V_SONG: { int c = model_free_chain(); if (c < 0) { say("NO FREE CHAIN"); return; }
+        prj.song[song_row][cur_track] = (uint8_t)c; last_chain = c; changed(); break; }
+    case V_CHAIN: { int c = cur_chain(); if (c == FM8_NONE) return;
+        int p = model_free_phrase(); if (p < 0) { say("NO FREE PHRASE"); return; }
+        prj.chains[c].phrase[chain_row] = (uint8_t)p; last_phrase = p; changed(); break; }
+    case V_PHRASE: { int p = cur_phrase(); if (p == FM8_NONE) return;
+        if (ph_col == 2) {
+            int i = model_free_inst(); if (i < 0) { say("NO FREE INSTRUMENT"); return; }
+            model_inst_default(&prj.insts[i], IT_WAVSYNTH);
+            prj.phrases[p].s[ph_row].inst = (uint8_t)i; last_inst = i; changed();
+            say("NEW INSTRUMENT");
+        } else if (ph_col >= 3 && (ph_col - 3) % 2 == 1 && prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].cmd == FX_TBL) {
+            int t = model_free_table(); if (t < 0) { say("NO FREE TABLE"); return; }
+            prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].val = (uint8_t)t; changed();
+        }
+        break; }
+    }
+}
+
+/* ---- navigation ---- */
+static void move_row(int d)
+{
+    switch (view) {
+    case V_SONG: song_row = clampi(song_row + d, 0, FM8_SONG_ROWS - 1);
+        if (song_row < song_scroll) song_scroll = song_row;
+        if (song_row >= song_scroll + 16) song_scroll = song_row - 15;
+        break;
+    case V_CHAIN: chain_row = clampi(chain_row + d, 0, 15); break;
+    case V_PHRASE: ph_row = clampi(ph_row + d, 0, 15); break;
+    case V_TABLE: tb_row = clampi(tb_row + d, 0, 15); break;
+    default: {
+        build_fields();
+        int *fc = field_cursor();
+        if (!nfields) return;
+        /* the next field down in the same column (or any) */
+        int best = -1, bd = 1000;
+        field_t *c = &fields[*fc];
+        for (int i = 0; i < nfields; i++) {
+            field_t *f = &fields[i];
+            if (f->col != c->col && !(c->col >= 21) == !(f->col >= 21) && f->col != c->col) continue;
+            int dr = (f->row - c->row) * d;
+            if (dr <= 0) continue;
+            if (dr < bd) { bd = dr; best = i; }
+        }
+        if (best < 0)
+            for (int i = 0; i < nfields; i++) { int dr = (fields[i].row - c->row) * d; if (dr > 0 && dr < bd) { bd = dr; best = i; } }
+        if (best >= 0) *fc = best;
+    }
+    }
+    dirty = 1;
+}
+static void move_col(int d)
+{
+    switch (view) {
+    case V_SONG: cur_track = clampi(cur_track + d, 0, FM8_TRACKS - 1); break;
+    case V_CHAIN: chain_col = clampi(chain_col + d, 0, 1); break;
+    case V_PHRASE: ph_col = clampi(ph_col + d, 0, 8); break;
+    case V_TABLE: tb_col = clampi(tb_col + d, 0, 7); break;
+    default: {
+        build_fields();
+        int *fc = field_cursor();
+        if (!nfields) return;
+        field_t *c = &fields[*fc];
+        if (c->kind == FK_NAME) { name_pos = clampi(name_pos + d, 0, FM8_NAME - 2); break; }
+        int best = -1, bd = 1000;
+        for (int i = 0; i < nfields; i++) {
+            field_t *f = &fields[i];
+            int dc = (f->col - c->col) * d;
+            if (dc <= 0) continue;
+            int cost = dc + (f->row > c->row ? f->row - c->row : c->row - f->row) * 4;
+            if (cost < bd) { bd = cost; best = i; }
+        }
+        if (best >= 0) *fc = best;
+    }
+    }
+    dirty = 1;
+}
+static void move_item(int d)
+{
+    switch (view) {
+    case V_SONG: cur_track = clampi(cur_track + d, 0, 7); break;
+    case V_CHAIN: {                     /* the previous / next chain of the track in the song */
+        int r = song_row;
+        do r += d; while (r >= 0 && r < FM8_SONG_ROWS && prj.song[r][cur_track] == FM8_NONE);
+        if (r >= 0 && r < FM8_SONG_ROWS) { song_row = r; if (song_row < song_scroll) song_scroll = song_row; if (song_row >= song_scroll + 16) song_scroll = song_row - 15; }
+        break; }
+    case V_PHRASE: chain_row = clampi(chain_row + d, 0, 15); break;
+    case V_TABLE: tb_num = clampi((tb_num < 0 ? cur_inst() : tb_num) + d, 0, 255); break;
+    case V_INST: case V_MODS: inst_follow = 0; inst_num = clampi((inst_follow ? cur_inst() : inst_num) + d, 0, FM8_INSTS - 1); break;
+    }
+    dirty = 1;
+}
+
+static void go(int v)
+{
+    if (v == view) return;
+    view = v;
+    if (v == V_INST || v == V_MODS) { inst_follow = 1; inst_num = inst_at_cursor(); }
+    if (v == V_TABLE) tb_num = -1;
+    dirty = 1;
+}
+
+/* ---- playing ---- */
+static void play_tap(int continue_song)
+{
+    if (continue_song) { player_play_song(song_row); say("SONG FROM HERE"); return; }
+    if (pv.mode != PM_STOP) { player_stop(); return; }
+    switch (view) {
+    case V_SONG: case V_PROJECT: player_play_song(view == V_SONG ? song_row : 0); break;
+    case V_CHAIN: { int c = cur_chain(); if (c == FM8_NONE) { say("NO CHAIN"); return; } player_play_chain(cur_track, c); break; }
+    default: { int p = cur_phrase(); if (p == FM8_NONE) { say("NO PHRASE"); return; } player_play_phrase(cur_track, p); }
+    }
+}
+
+static int key_note(int n) { return clampi(53 + n + (octave - 3) * 12, 0, 127); }
+
+static void key(int n, int down)
+{
+    int note = key_note(n);
+    if (!down) {
+        if (preview_note == note) { player_preview(cur_inst(), note, 0); preview_note = -1; }
+        return;
+    }
+    int p = cur_phrase();
+    if (view == V_PHRASE && p != FM8_NONE) {
+        fm8_step_t *s = &prj.phrases[p].s[ph_row];
+        s->note = (uint8_t)note;
+        last_note = note;
+        int has_inst = 0;
+        for (int r = ph_row; r >= 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) { has_inst = 1; break; }
+        if (!has_inst) {
+            if (prj.insts[last_inst].type == IT_NONE) { model_inst_default(&prj.insts[last_inst], IT_WAVSYNTH); say("INSTRUMENT MADE"); }
+            s->inst = (uint8_t)last_inst;
+        }
+        int inst = inst_at_cursor();
+        changed();
+        if (pv.mode == PM_STOP) player_preview_on_track(cur_track, inst, note);
+        else player_preview(inst, note, 1);
+        preview_note = note;
+        ph_row = (ph_row + 1) & 15;
+        return;
+    }
+    player_preview(cur_inst(), note, 1);
+    preview_note = note;
+}
+
+/* ---- the input ---- */
+static void knob(int k, int steps, int coarse)
+{
+    if (!steps) return;
+    switch (k) {
+    case K_SELECT: move_row(steps > 0 ? 1 : -1); for (int i = 1; i < (steps < 0 ? -steps : steps); i++) move_row(steps > 0 ? 1 : -1); break;
+    case K_ALG: move_col(steps > 0 ? 1 : -1); break;
+    case K_K1: edit_value(steps, coarse); break;
+    case K_K2: edit_value(steps, 1); break;
+    case K_K3: move_item(steps > 0 ? 1 : -1); break;
+    case K_K4: prj.tempo = (uint16_t)clampi(prj.tempo + steps * (coarse ? 10 : 1), 20, 400); changed(); break;
+    case K_PRESETS: cur_track = clampi(cur_track + (steps > 0 ? 1 : -1), 0, 7); dirty = 1; break;
+    }
+}
+
+static void tap(int b)
+{
+    switch (b) {
+    case B_SEQ: go(V_SONG); break;
+    case B_ARP: go(V_CHAIN); break;
+    case B_EDIT: go(V_PHRASE); break;
+    case B_FX: go(V_TABLE); break;
+    case B_ENV: go(V_INST); break;
+    case B_LFO: go(V_MODS); break;
+    case B_GLO: go(V_PROJECT); break;
+    case B_HOME:
+        go(view == V_PHRASE ? V_CHAIN : view == V_CHAIN ? V_SONG : view == V_SONG ? V_PROJECT : V_PHRASE);
+        break;
+    case B_SEL: {
+        uint32_t now = plat_ms();
+        if (now - sel_tap_t < 400) { insert_new(); sel_tap_t = 0; }
+        else { insert_value(); sel_tap_t = now; }
+        break; }
+    case B_REC: clear_value(); break;
+    case B_SAVE: say("SAVE: NOT YET (PROJECT IN RAM)"); break;
+    case B_OCTM: octave = clampi(octave - 1, 0, 7); dirty = 1; break;
+    case B_OCTP: octave = clampi(octave + 1, 0, 7); dirty = 1; break;
+    }
+}
+
+static void leds(void)
+{
+    for (int b = 0; b < B_COUNT; b++) {
+        int lv = 32;
+        switch (b) {
+        case B_SEQ: lv = view == V_SONG ? 255 : 48; break;
+        case B_ARP: lv = view == V_CHAIN ? 255 : 48; break;
+        case B_EDIT: lv = view == V_PHRASE ? 255 : 48; break;
+        case B_FX: lv = view == V_TABLE ? 255 : 48; break;
+        case B_ENV: lv = view == V_INST ? 255 : 48; break;
+        case B_LFO: lv = view == V_MODS ? 255 : 48; break;
+        case B_GLO: lv = view == V_PROJECT ? 255 : 48; break;
+        case B_PLAY: lv = pv.mode != PM_STOP ? 255 : 48; break;
+        case B_REC: lv = 32; break;
+        case B_SAVE: lv = unsaved ? 160 : 32; break;
+        }
+        plat_led(b, (uint8_t)lv);
+    }
+    plat_led(LED_PLAY_G, pv.mode != PM_STOP ? 255 : 0);
+    for (int n = 0; n < 27; n++) {
+        int note = key_note(n);
+        int lit = 0;
+        for (int t = 0; t < FM8_TRACKS; t++) if (pv.note[t] == note) lit = 1;
+        plat_led(LED_NOTE(n), lit ? 255 : (note % 12 == 0 ? 48 : 0));
+    }
+}
+
+void ui_init(void)
+{
+    g_theme(0);
+    memset(&in, 0, sizeof in);
+    memset(&last, 0, sizeof last);
+    plat_input(&last);
+    draw();
+}
+
+void ui_poll(void)
+{
+    uint32_t now = plat_ms();
+    memset(&in, 0, sizeof in);
+    plat_input(&in);
+    player_view(&pv);
+    int sel_held = (in.buttons >> B_SEL) & 1;
+    /* knobs */
+    for (int k = 0; k < K_COUNT; k++)
+        if (in.knob[k]) { knob(k, in.knob[k], sel_held); if (sel_held) btn_used[B_SEL] = 1; dirty = 1; }
+    /* buttons */
+    uint32_t pressed = in.buttons & ~last.buttons, released = last.buttons & ~in.buttons;
+    for (int b = 0; b < B_COUNT; b++) {
+        if (pressed & (1u << b)) {
+            btn_t[b] = now; btn_used[b] = 0;
+            if (b == B_PLAY) {
+                if (sel_held) { btn_used[B_SEL] = 1; play_tap(1); }
+                else play_tap(0);
+                dirty = 1;
+            } else if (sel_held && b != B_SEL) {
+                btn_used[B_SEL] = 1;
+                btn_used[b] = 1;
+                if (b == B_REC) { player_mute(cur_track, !player_muted(cur_track)); say(player_muted(cur_track) ? "TRACK MUTED" : "TRACK ON"); }
+                else if (b == B_HOME) { player_solo(cur_track); say(player_soloed(cur_track) ? "TRACK SOLO" : "SOLO OFF"); }
+                else tap(b);
+            }
+        }
+        if (released & (1u << b)) {
+            if (!btn_used[b] && b != B_PLAY) { tap(b); dirty = 1; }
+            btn_used[b] = 0;
+        }
+    }
+    /* keys */
+    uint32_t kdown = in.notes & ~last.notes, kup = last.notes & ~in.notes;
+    for (int n = 0; n < 27; n++) {
+        if (kdown & (1u << n)) { key(n, 1); dirty = 1; }
+        if (kup & (1u << n)) key(n, 0);
+    }
+    last = in;
+    /* the screen: on a change, and while something plays */
+    if (dirty || (pv.mode != PM_STOP && now - last_draw >= 40) || (toast[0] && now - toast_t < 2100 && now - last_draw >= 200)) {
+        if (plat_screen_lost()) g_invalidate();
+        draw();
+        dirty = 0;
+        last_draw = now;
+    }
+    leds();
+}

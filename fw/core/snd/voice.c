@@ -1,0 +1,534 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* The voices (voice.h): WAVSYNTH and FMSYNTH, the modulation slots, the filter, the mix. Integer only. */
+#include <string.h>
+#include "voice.h"
+#include "tables.h"
+#include "../plat.h"
+
+#define Q15 32767
+
+typedef struct {
+    uint8_t stage;                      /* 0 rest, 1 attack, 2 hold, 3 decay, 4 sustain, 5 release, 6 done */
+    int32_t v;                          /* Q15: 0..32767, or bipolar for an LFO / TRIG */
+    int32_t step;                       /* the stage's change a frame, Q15 (times SND_BLOCK a block) */
+    uint32_t left;                      /* frames left in a timed stage */
+    uint32_t ph;                        /* an LFO's phase, 2^32 a cycle */
+    int32_t rnd, rnd_to;                /* RANDOM / DRUNK */
+    uint32_t seed;
+    uint8_t cycles;                     /* an LFO's cycles done (HOLD / ONCE) */
+} mod_state_t;
+
+typedef struct {
+    uint8_t on, inst_num, killing;
+    fm8_inst_t in;
+    int note, vel, tvel;
+    int32_t pitch_q8;
+    uint32_t phase;
+    /* WAVSYNTH */
+    int8_t wave[256];
+    uint16_t wave_len;
+    uint8_t wave_key[5];
+    uint32_t lfsr;
+    /* FMSYNTH */
+    uint32_t fph[4];
+    int32_t fprev[4];
+    /* the filter */
+    int32_t lp, bp;
+    /* the modulators */
+    mod_state_t m[4];
+    /* the output */
+    int32_t gl, gr;                     /* the gains in use, Q15, slewed a block */
+    int32_t fade;                       /* a kill's fade, Q15 */
+    uint8_t level;
+} voice_t;
+
+static voice_t vc[SND_VOICES] PLAT_POOL;
+static uint32_t tick_frames_q8 = 919u << 8;
+
+void snd_init(void) { memset(vc, 0, sizeof vc); }
+const int16_t *snd_sin_tab(void) { return SIN_Q15; }
+void snd_tick_frames(uint32_t frames_q8) { tick_frames_q8 = frames_q8 ? frames_q8 : 256u; }
+
+static uint32_t rnd_next(uint32_t *s)
+{
+    uint32_t x = *s ? *s : 0x2545F491u;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    *s = x;
+    return x;
+}
+
+/* ---- the modulators ---- */
+static void mod_start(voice_t *v, int i)
+{
+    const fm8_mod_t *m = &v->in.mod[i];
+    mod_state_t *s = &v->m[i];
+    switch (m->type) {
+    case MT_AHD: case MT_DRUM:
+        s->stage = 1; s->v = 0; s->left = ENV_FRAMES[m->a];
+        s->step = (int32_t)(Q15 / (s->left ? s->left : 1));
+        if (m->type == MT_DRUM) { s->v = Q15; s->stage = 3; s->left = ENV_FRAMES[m->a]; s->step = (Q15 / 2) / (int32_t)(s->left ? s->left : 1); }
+        break;
+    case MT_ADSR:
+        s->stage = 1; s->v = 0; s->left = ENV_FRAMES[m->a];
+        s->step = (int32_t)(Q15 / (s->left ? s->left : 1));
+        break;
+    case MT_LFO:
+        if (m->b != LFO_FREE || !s->stage) { s->ph = 0; s->cycles = 0; }
+        s->stage = 1;
+        break;
+    case MT_TRIG:
+        s->stage = 0;                   /* waits for its source */
+        break;
+    case MT_TRACK: {
+        int src = m->src ? v->vel * 2 : v->note;
+        int lo = m->b, hi = m->c ? m->c : 255;
+        int32_t x = ((src - lo) * Q15) / (hi - lo ? hi - lo : 1);
+        s->v = x < 0 ? 0 : x > Q15 ? Q15 : x;
+        s->stage = 1;
+        break; }
+    default:
+        s->stage = 0; s->v = 0;
+    }
+}
+
+static void mod_release(voice_t *v, int i)
+{
+    const fm8_mod_t *m = &v->in.mod[i];
+    mod_state_t *s = &v->m[i];
+    if (m->type == MT_ADSR && s->stage && s->stage < 5) {
+        s->stage = 5;
+        s->left = ENV_FRAMES[m->d];
+        s->step = s->v / (int32_t)(s->left ? s->left : 1);
+        if (s->step < 1) s->step = 1;
+    }
+}
+
+/* the LFO's shapes: phase (2^32 a cycle) -> Q15 bipolar */
+static int32_t lfo_shape(mod_state_t *s, int shape)
+{
+    uint32_t p = s->ph;
+    int32_t x = (int32_t)(p >> 16);     /* 0..65535 */
+    switch (shape) {
+    case LFO_TRI: return x < 32768 ? x * 2 - 32767 : 32767 - (x - 32768) * 2;
+    case LFO_SIN: return SIN_Q15[p >> 22];
+    case LFO_RAMPDN: return 32767 - x;
+    case LFO_RAMPUP: return x - 32767;
+    case LFO_EXPDN: { int32_t y = (65535 - x) >> 1; return (y * y >> 15) * 2 - 32767; }
+    case LFO_EXPUP: { int32_t y = x >> 1; return (y * y >> 15) * 2 - 32767; }
+    case LFO_SQUDN: return x < 32768 ? -32767 : 32767;
+    case LFO_SQUUP: return x < 32768 ? 32767 : -32767;
+    case LFO_RANDOM: return s->rnd;
+    case LFO_DRUNK: return s->rnd + (int32_t)(((int64_t)(s->rnd_to - s->rnd) * x) >> 16);
+    }
+    return 0;
+}
+
+/* a block's worth of modulation: the slot's value after SND_BLOCK frames */
+static int32_t mod_block(voice_t *v, int i)
+{
+    const fm8_mod_t *m = &v->in.mod[i];
+    mod_state_t *s = &v->m[i];
+    if (!s->stage || m->type == MT_OFF) return 0;
+    switch (m->type) {
+    case MT_AHD: case MT_TRIG: case MT_ADSR: case MT_DRUM:
+        for (int n = 0; n < 2; n++) {   /* (two half-blocks: a stage change mid-block lands nearer) */
+            uint32_t fr = SND_BLOCK / 2;
+            if (s->stage == 4 || s->stage == 6 || !s->stage) break;
+            if (s->left <= fr) {
+                s->left = 0;
+                if (s->stage == 1) {    /* attack done */
+                    s->v = Q15;
+                    if (m->type == MT_ADSR) { s->stage = 3; s->left = ENV_FRAMES[m->b];
+                        int32_t sus = m->c * Q15 / 255; s->step = (Q15 - sus) / (int32_t)(s->left ? s->left : 1); }
+                    else { s->stage = 2; s->left = ENV_FRAMES[m->b]; }
+                } else if (s->stage == 2) {     /* hold done */
+                    s->stage = 3; s->left = ENV_FRAMES[m->c];
+                    s->step = (m->type == MT_DRUM ? s->v : Q15) / (int32_t)(s->left ? s->left : 1);
+                } else if (s->stage == 3) {     /* decay done */
+                    if (m->type == MT_ADSR) { s->v = m->c * Q15 / 255; s->stage = 4; }
+                    else if (m->type == MT_DRUM && s->left == 0 && s->v > Q15 / 2) { s->v = Q15 / 2; s->stage = 2;
+                        s->left = ENV_FRAMES[m->b]; }
+                    else { s->v = 0; s->stage = 6; }
+                } else if (s->stage == 5) { s->v = 0; s->stage = 6; }
+            } else {
+                s->left -= fr;
+                if (s->stage == 1) s->v += s->step * (int32_t)fr;
+                else if (s->stage == 3 || s->stage == 5) s->v -= s->step * (int32_t)fr;
+                if (s->v > Q15) s->v = Q15;
+                if (s->v < 0) s->v = 0;
+            }
+        }
+        return s->v;
+    case MT_LFO: {
+        /* FREQ: cycles a tick = c / 256 */
+        uint32_t inc = (uint32_t)(((uint64_t)m->c << 24) * 256u / tick_frames_q8);   /* a frame, 2^32 a cycle */
+        uint32_t was = s->ph;
+        s->ph += inc * SND_BLOCK;
+        if (s->ph < was) {              /* a cycle done */
+            s->cycles++;
+            s->rnd = s->rnd_to;
+            s->rnd_to = (int32_t)(rnd_next(&s->seed) >> 17) - 16384;
+            s->rnd_to *= 2;
+            if (m->b == LFO_ONCE) { s->stage = 2; return 0; }
+            if (m->b == LFO_HOLD) { s->stage = 3; s->ph = was; }
+        }
+        if (s->stage == 2) return 0;
+        if (s->stage == 3) return lfo_shape(s, m->a);
+        return lfo_shape(s, m->a);
+    }
+    case MT_TRACK:
+        return s->v;
+    }
+    return 0;
+}
+
+/* ---- WAVSYNTH's table ---- */
+static void wave_build(voice_t *v, const uint8_t *p)
+{
+    int shape = p[WP_SHAPE] % WS_SHAPES, size = p[WP_SIZE], mult = p[WP_MULT], warp = p[WP_WARP], mirror = p[WP_MIRROR];
+    int len = size ? size + 1 : 256;
+    int reps = 1 + mult / 32;
+    int w = 128 + warp / 2;             /* the skew's knee: 128 (none) .. 255 */
+    int mir = mirror * 2;               /* 0..510: the mirror's place in a 256-wide cycle; 0 none */
+    uint32_t seed = 0xACE1u;
+    v->wave_len = (uint16_t)len;
+    memcpy(v->wave_key, p, 5);
+    for (int i = 0; i < len; i++) {
+        int q = (i * 256 / len * reps) & 255;
+        if (w > 128) q = q < w ? q * 128 / w : 128 + (q - w) * 128 / (256 - w);
+        if (mir && q > mir) { q = 2 * mir - q; if (q < 0) q = 0; }
+        int s;
+        switch (shape) {
+        case WS_PULSE12: s = q < 32 ? 127 : -128; break;
+        case WS_PULSE25: s = q < 64 ? 127 : -128; break;
+        case WS_PULSE50: s = q < 128 ? 127 : -128; break;
+        case WS_PULSE75: s = q < 192 ? 127 : -128; break;
+        case WS_SAW: s = q - 128; break;
+        case WS_TRI: s = q < 128 ? q * 2 - 128 : 383 - q * 2; break;
+        case WS_SINE: s = SIN_Q15[(q * 4) & 1023] >> 8; break;
+        case WS_NOISE_PITCHED: case WS_NOISE: s = (int)(rnd_next(&seed) >> 24) - 128; break;
+        default: s = ((q * 3 + 64) & 255) - 128; break;   /* OVERFLOW: a wrapped, folded ramp */
+        }
+        v->wave[i] = (int8_t)s;
+    }
+}
+
+/* ---- the engines: a block of mono samples, 16-bit scale ---- */
+static void render_wav(voice_t *v, int32_t *out, uint32_t inc, int noise)
+{
+    uint32_t ph = v->phase;
+    uint32_t step = (uint32_t)(((uint64_t)inc * v->wave_len) >> 8);   /* the table: len * 2^24 a cycle */
+    if (noise) {
+        uint32_t l = v->lfsr ? v->lfsr : 0xBEEFu;
+        for (int i = 0; i < SND_BLOCK; i++) {
+            l ^= l << 13; l ^= l >> 17; l ^= l << 5;
+            out[i] = ((int32_t)(l >> 17) - 16384) * 2;
+        }
+        v->lfsr = l;
+        return;
+    }
+    for (int i = 0; i < SND_BLOCK; i++) {
+        out[i] = (int32_t)v->wave[ph >> 24] << 8;
+        ph += step;
+        if ((ph >> 24) >= v->wave_len) ph -= (uint32_t)v->wave_len << 24;
+    }
+    v->phase = ph;
+}
+
+/* the FM operators' shapes: phase -> Q15 */
+static inline int32_t op_wave(int shape, uint32_t ph)
+{
+    int32_t s = SIN_Q15[ph >> 22];
+    switch (shape % 10) {
+    case 0: return s;
+    case 1: return s < 0 ? -s : s;                          /* SW2: rectified */
+    case 2: return (int32_t)(((int64_t)s * (s < 0 ? -s : s)) >> 15);   /* SW3 */
+    case 3: return s > 0 ? s : 0;                            /* SW4: half */
+    case 4: return (int32_t)(((int64_t)s * s) >> 15) * (s < 0 ? -1 : 1);   /* SW5 */
+    case 5: { int32_t x = (int32_t)(ph >> 16); return x < 32768 ? x * 2 - 32767 : 32767 - (x - 32768) * 2; }
+    case 6: return (int32_t)(ph >> 16) - 32768;              /* SAW */
+    case 7: return ph < 0x80000000u ? 32767 : -32767;        /* SQU */
+    case 8: return ph < 0x40000000u ? 32767 : -32767;        /* PUL */
+    default: return ph < 0x08000000u ? 32767 : 0;            /* IMP */
+    }
+}
+
+/* the algorithms: for each operator, the bits of the operators that modulate it; and the carriers */
+static const uint8_t ALG_MOD[12][4] = {
+    { 0, 1, 2, 4 }, { 0, 0, 3, 4 }, { 0, 1, 0, 6 }, { 0, 1, 1, 6 }, { 0, 0, 0, 7 }, { 0, 1, 2, 2 },
+    { 0, 1, 0, 4 }, { 0, 1, 1, 1 }, { 0, 1, 1, 0 }, { 0, 1, 0, 0 }, { 0, 0, 0, 0 }, { 0, 1, 2, 0 },
+};
+static const uint8_t ALG_CAR[12] = { 8, 8, 8, 8, 8, 12, 10, 14, 14, 14, 15, 12 };
+
+static void render_fm(voice_t *v, int32_t *out, uint32_t inc)
+{
+    const uint8_t *p = v->in.p;
+    int alg = p[FP_ALGO] % 12;
+    uint32_t oinc[4];
+    int ncar = 0;
+    for (int o = 0; o < 4; o++) {
+        oinc[o] = (uint32_t)(((uint64_t)inc * p[FP_OP + o * 3 + FP_OP_RATIO]) >> 4);
+        if (ALG_CAR[alg] & (1 << o)) ncar++;
+    }
+    for (int i = 0; i < SND_BLOCK; i++) {
+        int32_t y[4], mix = 0;
+        for (int o = 0; o < 4; o++) {
+            const uint8_t *op = p + FP_OP + o * 3;
+            int64_t m = 0;
+            for (int k = 0; k < o; k++)
+                if (ALG_MOD[alg][o] & (1 << k)) m += y[k];
+            m = (m * op[FP_OP_LEVEL]) << 8;
+            m += ((int64_t)v->fprev[o] * op[FP_OP_FB]) << 6;
+            int32_t s = op_wave(op[FP_OP_SHAPE], v->fph[o] + (uint32_t)m);
+            v->fprev[o] = s;
+            v->fph[o] += oinc[o];
+            y[o] = s;
+            if (ALG_CAR[alg] & (1 << o)) mix += (s * op[FP_OP_LEVEL]) >> 8;
+        }
+        out[i] = mix / ncar;
+    }
+}
+
+/* ---- the voice's block ---- */
+static inline int32_t clamp16(int32_t x) { return x > 32767 ? 32767 : x < -32768 ? -32768 : x; }
+static inline int clampu8(int x) { return x < 0 ? 0 : x > 255 ? 255 : x; }
+
+static void voice_block(voice_t *v, int32_t *lr)
+{
+    const fm8_inst_t *in = &v->in;
+    int32_t mv[4];
+    int32_t volmod = -1, pit_q8 = 0;
+    int cutoff = in->cutoff, res = in->res, amp = in->amp, pan = in->pan;
+    int ep[4] = { in->p[1], in->p[2], in->p[3], in->p[4] };    /* the engine's modulated parameters */
+    for (int i = 0; i < 4; i++) {
+        const fm8_mod_t *m = &in->mod[i];
+        int32_t x = mod_block(v, i);
+        int32_t amt = m->type == MT_TRIG || m->type == MT_LFO ? (int8_t)m->amt * 2 : m->amt;
+        int32_t c = (int32_t)(((int64_t)x * amt) >> 15);   /* -255..255 */
+        mv[i] = x;
+        switch (m->dest) {
+        case MD_VOL: volmod = (volmod < 0 ? 0 : volmod) + c; break;
+        case MD_PIT: pit_q8 += c * 16; break;
+        case MD_FINE: pit_q8 += c; break;
+        case MD_CUTOFF: cutoff += c; break;
+        case MD_RES: res += c; break;
+        case MD_AMP: amp += c; break;
+        case MD_PAN: pan += c; break;
+        default:
+            if (m->dest >= MD_ENGINE && m->dest < MD_ENGINE + 4) ep[m->dest - MD_ENGINE] += c;
+        }
+    }
+    (void)mv;
+    int32_t vol = volmod < 0 ? 255 : volmod > 255 ? 255 : volmod;
+    cutoff = clampu8(cutoff); res = clampu8(res); amp = clampu8(amp); pan = clampu8(pan);
+
+    /* the pitch: note Q8 -> phase increment */
+    int32_t pq = v->pitch_q8 + pit_q8;
+    if (pq < 0) pq = 0;
+    if (pq > 127 * 256) pq = 127 * 256;
+    uint32_t inc = (uint32_t)(((uint64_t)NOTE_INC[pq >> 8] * FINE_Q16[pq & 255]) >> 16);
+
+    int32_t buf[SND_BLOCK];
+    if (in->type == IT_WAVSYNTH) {
+        uint8_t key[5] = { in->p[0], (uint8_t)clampu8(ep[0]), (uint8_t)clampu8(ep[1]), (uint8_t)clampu8(ep[2]),
+                           (uint8_t)clampu8(ep[3]) };
+        if (memcmp(key, v->wave_key, 5)) wave_build(v, key);
+        render_wav(v, buf, inc, in->p[WP_SHAPE] == WS_NOISE);
+    } else if (in->type == IT_FMSYNTH) {
+        render_fm(v, buf, inc);
+    } else {
+        memset(buf, 0, sizeof buf);
+    }
+
+    /* AMP and LIM before the filter (CLIP, SIN, FOLD, WRAP), or after (POST, POST:AD) */
+    int32_t g = 256 + amp * 8;          /* Q8: 1x .. 9x */
+    int post = in->lim >= LIM_POST;
+    if (!post && amp) {
+        for (int i = 0; i < SND_BLOCK; i++) {
+            int32_t x = (buf[i] * g) >> 8;
+            switch (in->lim) {
+            case LIM_SIN: x = SIN_Q15[((uint32_t)(x + 32768) >> 6) & 1023]; break;
+            case LIM_FOLD: while (x > 32767 || x < -32768) x = x > 32767 ? 65534 - x : -65536 - x; break;
+            case LIM_WRAP: x = (int16_t)x; break;
+            default: x = clamp16(x);
+            }
+            buf[i] = x;
+        }
+    }
+    /* the filter: a 2x oversampled state-variable filter */
+    if (in->filter != FLT_OFF) {
+        int32_t f = CUTOFF_F[cutoff];   /* Q16 */
+        int32_t q = 65536 - res * 250;  /* Q16 damping: 1 .. ~0.03 */
+        if (q < 1500) q = 1500;
+        int32_t lp = v->lp, bp = v->bp;
+        for (int i = 0; i < SND_BLOCK; i++) {
+            int32_t x = buf[i] << 8, hp = 0, o = 0;    /* Q8 inside */
+            for (int k = 0; k < 2; k++) {
+                lp += (int32_t)(((int64_t)f * bp) >> 16);
+                hp = x - lp - (int32_t)(((int64_t)q * bp) >> 16);
+                bp += (int32_t)(((int64_t)f * hp) >> 16);
+                if (lp > (1 << 26)) lp = 1 << 26;
+                if (lp < -(1 << 26)) lp = -(1 << 26);
+                if (bp > (1 << 26)) bp = 1 << 26;
+                if (bp < -(1 << 26)) bp = -(1 << 26);
+            }
+            switch (in->filter) {
+            case FLT_LP: o = lp; break;
+            case FLT_HP: o = hp; break;
+            case FLT_BP: o = bp; break;
+            default: o = x - bp;
+            }
+            buf[i] = o >> 8;
+        }
+        v->lp = lp; v->bp = bp;
+    }
+    if (post && amp) {
+        for (int i = 0; i < SND_BLOCK; i++) {
+            int32_t x = (buf[i] * g) >> 8;
+            if (in->lim == LIM_POSTAD) {        /* soft: x - x^3 / 3 on a 1.5x range */
+                int32_t y = x * 2 / 3;
+                if (y > 32767) y = 32767;
+                if (y < -32768) y = -32768;
+                x = y - (int32_t)(((int64_t)y * y >> 15) * y / 3 >> 15);
+                x = x * 3 / 2;
+            }
+            buf[i] = clamp16(x);
+        }
+    }
+
+    /* the gains: velocity, the table's, DRY, the modulated volume, pan; slewed over the block */
+    int32_t gain = (int32_t)(((int64_t)v->vel * v->tvel * in->dry * vol) / (127 * 255 * 255));   /* 0..255 */
+    int32_t gl = (gain * (pan <= 128 ? 256 : 512 - 2 * pan)) >> 1, gr = (gain * (pan >= 128 ? 256 : 2 * pan)) >> 1;
+    if (v->killing) { gl = gr = 0; }
+    int32_t dl = (gl - v->gl) / SND_BLOCK, dr = (gr - v->gr) / SND_BLOCK;
+    int32_t cl = v->gl, cr = v->gr;
+    uint32_t peak = 0;
+    for (int i = 0; i < SND_BLOCK; i++) {
+        cl += dl; cr += dr;
+        int32_t s = buf[i];
+        lr[2 * i] += (s * cl) >> 15;
+        lr[2 * i + 1] += (s * cr) >> 15;
+        uint32_t a = (uint32_t)(s < 0 ? -s : s);
+        if (a > peak) peak = a;
+    }
+    v->gl = gl; v->gr = gr;
+    v->level = (uint8_t)((peak >> 8) * gain / 256 > 255 ? 255 : (peak >> 8) * gain / 256);
+    if (v->killing && !gl && !gr && !dl && !dr) { v->on = 0; v->killing = 0; }
+    /* a voice whose volume envelopes have all ended is done */
+    if (volmod == 0) {
+        int alive = 0;
+        for (int i = 0; i < 4; i++)
+            if (in->mod[i].dest == MD_VOL && in->mod[i].type != MT_OFF && v->m[i].stage && v->m[i].stage != 6) alive = 1;
+        if (!alive) v->on = 0;
+    }
+}
+
+/* ---- the API ---- */
+void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
+{
+    voice_t *v = &vc[vi];
+    if (in->type == IT_NONE) { snd_kill(vi); return; }
+    v->in = *in;
+    v->inst_num = (uint8_t)inst;
+    v->note = note; v->vel = vel; v->tvel = 255;
+    v->pitch_q8 = note * 256;
+    v->on = 1; v->killing = 0;
+    v->phase = 0; v->lp = v->bp = 0;
+    memset(v->fph, 0, sizeof v->fph); memset(v->fprev, 0, sizeof v->fprev);
+    v->wave_key[0] = 0xFF;              /* (rebuilt at the first block) */
+    for (int i = 0; i < 4; i++) {
+        if (v->in.mod[i].type == MT_LFO && v->in.mod[i].b == LFO_FREE && v->m[i].stage) continue;
+        mod_start(v, i);
+    }
+    /* TRIG envelopes listening for this instrument or this track, on any voice */
+    for (int k = 0; k < SND_VOICES; k++) {
+        voice_t *o = &vc[k];
+        if (!o->on) continue;
+        for (int i = 0; i < 4; i++) {
+            const fm8_mod_t *m = &o->in.mod[i];
+            if (m->type != MT_TRIG) continue;
+            if (m->src == inst || (m->src >= 0x80 && m->src - 0x80 == vi)) {
+                mod_state_t *s = &o->m[i];
+                s->stage = 1; s->v = 0; s->left = ENV_FRAMES[m->a];
+                s->step = Q15 / (int32_t)(s->left ? s->left : 1);
+            }
+        }
+    }
+}
+void snd_note_off(int vi)
+{
+    voice_t *v = &vc[vi];
+    if (!v->on) return;
+    int any = 0;
+    for (int i = 0; i < 4; i++) {
+        if (v->in.mod[i].type == MT_ADSR && v->in.mod[i].dest == MD_VOL) any = 1;
+        mod_release(v, i);
+    }
+    if (!any) v->killing = 1;           /* no release to play: a short fade */
+}
+void snd_kill(int vi) { if (vc[vi].on) vc[vi].killing = 1; }
+void snd_retrig(int vi, int vel)
+{
+    voice_t *v = &vc[vi];
+    if (!v->on) return;
+    v->vel = vel < 0 ? 0 : vel > 127 ? 127 : vel;
+    v->phase = 0;
+    for (int i = 0; i < 4; i++)
+        if (v->in.mod[i].type != MT_LFO || v->in.mod[i].b == LFO_RETRIG) mod_start(v, i);
+}
+void snd_pitch(int vi, int32_t note_q8) { vc[vi].pitch_q8 = note_q8; }
+void snd_vol(int vi, int vel, int tvel) { vc[vi].vel = vel; vc[vi].tvel = tvel == 0xFF ? 255 : tvel; }
+int snd_active(int vi) { return vc[vi].on; }
+int snd_note(int vi) { return vc[vi].on ? vc[vi].note : -1; }
+uint8_t snd_level(int vi) { return vc[vi].on ? vc[vi].level : 0; }
+
+int snd_param(int vi, int cmd, int val)
+{
+    voice_t *v = &vc[vi];
+    fm8_inst_t *in = &v->in;
+    switch (cmd) {
+    case FX_VOL: v->vel = (v->vel * (val + 1)) >> 8; return 1;   /* (an offset in the M8; here a scale) */
+    case FX_CUT: in->cutoff = (uint8_t)val; return 1;
+    case FX_RES: in->res = (uint8_t)val; return 1;
+    case FX_AMP: in->amp = (uint8_t)val; return 1;
+    case FX_LIM: in->lim = (uint8_t)(val % LIM_COUNT); return 1;
+    case FX_PAN: in->pan = (uint8_t)val; return 1;
+    case FX_DRY: in->dry = (uint8_t)val; return 1;
+    case FX_CHO: in->cho = (uint8_t)val; return 1;
+    case FX_DEL_SEND: in->del = (uint8_t)val; return 1;
+    case FX_REV: in->rev = (uint8_t)val; return 1;
+    case FX_FLT: in->filter = (uint8_t)(val % FLT_COUNT); return 1;
+    case FX_SHP: in->p[WP_SHAPE] = (uint8_t)(val % WS_SHAPES); return 1;
+    case FX_SIZ: in->p[WP_SIZE] = (uint8_t)val; return 1;
+    case FX_MUL: in->p[WP_MULT] = (uint8_t)val; return 1;
+    case FX_WRP: in->p[WP_WARP] = (uint8_t)val; return 1;
+    case FX_MIR: in->p[WP_MIRROR] = (uint8_t)val; return 1;
+    case FX_ALG: in->p[FP_ALGO] = (uint8_t)(val % 12); return 1;
+    case FX_FM1: case FX_FM2: case FX_FM3: case FX_FM4: in->p[FP_MOD + cmd - FX_FM1] = (uint8_t)val; return 1;
+    case FX_FMA: case FX_FMB: case FX_FMC: case FX_FMD:
+        in->p[FP_OP + (cmd - FX_FMA) * 3 + FP_OP_LEVEL] = (uint8_t)val; return 1;
+    }
+    if (cmd >= FX_MOD0 && cmd < FX_MOD_END) {
+        int k = cmd - FX_MOD0, slot = k >> 3;
+        fm8_mod_t *m = &in->mod[slot];
+        switch (k & 7) {
+        case FX_MOD_AMT: case FX_MOD_LAMT: m->amt = (uint8_t)val; break;
+        case FX_MOD_ATK: m->a = (uint8_t)val; break;
+        case FX_MOD_HOLD: m->b = (uint8_t)val; break;
+        case FX_MOD_DEC: m->c = (uint8_t)val; break;
+        case FX_MOD_LFREQ: m->c = (uint8_t)val; break;
+        case FX_MOD_RETRIG: if (val) mod_start(v, slot); break;
+        case FX_MOD_LTRIG: mod_start(v, slot); v->m[slot].ph = (uint32_t)val << 24; break;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+void snd_render(int32_t *lr, int frames)
+{
+    for (int at = 0; at + SND_BLOCK <= frames; at += SND_BLOCK)
+        for (int i = 0; i < SND_VOICES; i++)
+            if (vc[i].on) voice_block(&vc[i], lr + 2 * at);
+}

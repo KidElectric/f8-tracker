@@ -1,0 +1,142 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* FM-8's project: the data an M8-style tracker edits and plays, whole in RAM.
+ *
+ *   song      256 rows x 8 tracks of chain numbers (FM8_NONE: empty)
+ *   chain     16 rows of phrase number + transpose
+ *   phrase    16 steps of note, velocity, instrument and three FX commands
+ *   table     16 rows of transpose, velocity and three FX commands; 00-7F each instrument's own, 80-FF free
+ *   groove    16 tick counts a step (FM8_NONE: end, loops)
+ *   inst      128 instruments: a type, its parameters, mixer sends and four modulation slots
+ *
+ * Numbers are hex on the screens, as on the M8. Everything is bytes so a project can be saved as is. */
+#ifndef FM8_MODEL_H
+#define FM8_MODEL_H
+#include <stdint.h>
+
+#define FM8_TRACKS      8
+#define FM8_SONG_ROWS   256
+#define FM8_CHAINS      255     /* 00-FE */
+#define FM8_PHRASES     255     /* 00-FE */
+#define FM8_INSTS       128     /* 00-7F */
+#define FM8_TABLES      256     /* 00-7F the instruments' own, 80-FF free */
+#define FM8_GROOVES     32
+#define FM8_STEPS       16
+#define FM8_NONE        0xFF
+#define FM8_NOTE_OFF    0xFE    /* in a step's note: OFF */
+#define FM8_VEL_DEFAULT 0x64
+#define FM8_NAME        12
+#define FM8_PPQ         24      /* ticks a quarter note; 6 a step by default */
+
+typedef struct { uint8_t cmd, val; } fm8_fx_t;                      /* cmd FX_NONE: empty */
+typedef struct { uint8_t note, vel, inst; fm8_fx_t fx[3]; } fm8_step_t;   /* 9 B */
+typedef struct { fm8_step_t s[FM8_STEPS]; } fm8_phrase_t;
+typedef struct { uint8_t phrase[FM8_STEPS]; int8_t tsp[FM8_STEPS]; } fm8_chain_t;
+typedef struct { uint8_t n, vel; fm8_fx_t fx[3]; } fm8_tstep_t;     /* n: transpose, signed in a byte; 8 B */
+typedef struct { fm8_tstep_t s[FM8_STEPS]; } fm8_table_t;
+typedef struct { uint8_t t[FM8_STEPS]; } fm8_groove_t;
+
+/* instrument types */
+enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_COUNT };
+
+/* modulation slots */
+enum { MT_OFF, MT_AHD, MT_ADSR, MT_DRUM, MT_LFO, MT_TRIG, MT_TRACK, MT_COUNT };
+/* their destinations: the common ones, then the engine's own from MD_ENGINE */
+enum { MD_OFF, MD_VOL, MD_PIT, MD_FINE, MD_CUTOFF, MD_RES, MD_AMP, MD_PAN, MD_MOD_AMT, MD_MOD_RATE, MD_ENGINE,
+       MD_COUNT = MD_ENGINE + 8 };
+enum { LFO_TRI, LFO_SIN, LFO_RAMPDN, LFO_RAMPUP, LFO_EXPDN, LFO_EXPUP, LFO_SQUDN, LFO_SQUUP, LFO_RANDOM, LFO_DRUNK,
+       LFO_SHAPES };
+enum { LFO_FREE, LFO_RETRIG, LFO_HOLD, LFO_ONCE, LFO_TRIGS };
+typedef struct {
+    uint8_t type, dest, amt;
+    uint8_t a, b, c, d;                 /* AHD: ATK HOLD DEC; ADSR: ATK DEC SUS REL; DRUM: PEAK BODY DEC;
+                                         * LFO: OSC TRIG FREQ; TRIG: ATK HOLD DEC (d = SRC); TRACK: SRC LVAL HVAL */
+    uint8_t src;                        /* TRIG: the source instrument (00-7F) or 80 + track; TRACK: 0 note, 1 vel */
+} fm8_mod_t;
+
+/* an instrument: the common part, then 16 bytes the engine lays out (fm8_wav_t / fm8_fm_t over p) */
+enum { LIM_CLIP, LIM_SIN, LIM_FOLD, LIM_WRAP, LIM_POST, LIM_POSTAD, LIM_COUNT };
+enum { FLT_OFF, FLT_LP, FLT_HP, FLT_BP, FLT_BS, FLT_COUNT };
+typedef struct {
+    uint8_t type;
+    char name[FM8_NAME];
+    uint8_t transp;                     /* 1: transposition applies */
+    uint8_t tic;                        /* TABLE TIC: ticks a table step (0: a step a trigger) */
+    uint8_t p[16];                      /* the engine's parameters */
+    uint8_t filter, cutoff, res;
+    uint8_t amp, lim, pan, dry, cho, del, rev;
+    fm8_mod_t mod[4];
+} fm8_inst_t;
+
+/* WAVSYNTH's parameters, over inst.p */
+enum { WS_PULSE12, WS_PULSE25, WS_PULSE50, WS_PULSE75, WS_SAW, WS_TRI, WS_SINE, WS_NOISE_PITCHED, WS_NOISE,
+       WS_OVERFLOW, WS_SHAPES };
+enum { WP_SHAPE, WP_SIZE, WP_MULT, WP_WARP, WP_MIRROR, WP_COUNT };
+/* FMSYNTH's parameters, over inst.p: ALGO, then for each operator A-D: SHAPE, RATIO (semitone offset style, see fm.c),
+ * LEVEL, FEEDBACK; then the four MOD macro values */
+enum { FP_ALGO, FP_OP = 1, FP_OP_SHAPE = 0, FP_OP_RATIO = 1, FP_OP_LEVEL = 2, FP_OP_FB = 3, FP_MOD = 13 };
+
+typedef struct {
+    char name[FM8_NAME];
+    uint16_t tempo;                     /* BPM */
+    int8_t transpose;
+    uint8_t quantize;                   /* LIVE QUANTIZE: 0 chain length, else steps */
+    uint8_t vol_main, vol_track[FM8_TRACKS], vol_cho, vol_del, vol_rev;
+    uint8_t song[FM8_SONG_ROWS][FM8_TRACKS];
+    fm8_chain_t chains[FM8_CHAINS];
+    fm8_phrase_t phrases[FM8_PHRASES];
+    fm8_table_t tables[FM8_TABLES];
+    fm8_groove_t grooves[FM8_GROOVES];
+    fm8_inst_t insts[FM8_INSTS];
+} fm8_project_t;
+
+extern fm8_project_t prj;
+
+/* ---- FX commands ----
+ * A command is a byte: 0 none, then the sequencer's, the mixer's, the instruments' common ones, the modulation
+ * slots' (8 each) and the engines' own. fm8_cmd_name gives its three letters. */
+enum {
+    FX_NONE,
+    /* sequencer */
+    FX_ARP, FX_CHA, FX_DEL, FX_GRV, FX_HOP, FX_KIL, FX_RND, FX_RNL, FX_RET, FX_REP, FX_NTH, FX_PSL, FX_PBN,
+    FX_PVB, FX_PVX, FX_SNG, FX_SED, FX_TBL, FX_THO, FX_TIC, FX_TBX, FX_TPO, FX_TSP, FX_OFF,
+    /* mixer */
+    FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VCH, FX_VDE, FX_VRE,
+    /* instrument, common */
+    FX_VOL, FX_PIT, FX_FIN, FX_CUT, FX_RES, FX_AMP, FX_LIM, FX_PAN, FX_DRY, FX_CHO, FX_DEL_SEND, FX_REV, FX_FLT,
+    /* the modulation slots: for slot n (0-3), FX_MOD0 + 8 n + k */
+    FX_MOD0,
+    FX_MOD_AMT = 0, FX_MOD_ATK, FX_MOD_HOLD, FX_MOD_DEC, FX_MOD_RETRIG, FX_MOD_LAMT, FX_MOD_LFREQ, FX_MOD_LTRIG,
+    FX_MOD_END = FX_MOD0 + 32,
+    /* WAVSYNTH */
+    FX_SHP = FX_MOD_END, FX_SIZ, FX_MUL, FX_WRP, FX_MIR,
+    /* FMSYNTH */
+    FX_ALG, FX_FM1, FX_FM2, FX_FM3, FX_FM4, FX_FMA, FX_FMB, FX_FMC, FX_FMD,
+    FX_COUNT
+};
+const char *fm8_cmd_name(int cmd);      /* "ARP"; "---" for none */
+int fm8_cmd_for(int inst_type, int i);  /* the i-th command an instrument type offers (the help list); -1 past the end */
+const char *fm8_inst_type_name(int t);
+const char *fm8_mod_type_name(int t);
+const char *fm8_mod_dest_name(int inst_type, int d);
+const char *fm8_shape_name(int s);
+const char *fm8_lim_name(int l);
+const char *fm8_filter_name(int f);
+const char *fm8_lfo_shape_name(int s);
+const char *fm8_lfo_trig_name(int t);
+
+/* ---- the project ---- */
+void model_new(void);                   /* an empty project: the defaults */
+void model_inst_default(fm8_inst_t *in, int type);   /* an instrument of type as the M8 makes one */
+int model_free_chain(void);             /* the first unused number, or -1 */
+int model_free_phrase(void);
+int model_free_inst(void);
+int model_free_table(void);             /* 80-FF */
+int model_chain_empty(int c);           /* no phrase in it */
+int model_phrase_empty(int p);          /* no note, instrument or command */
+int model_table_empty(int t);
+int model_chain_len(int c);             /* rows up to the first empty phrase */
+int model_phrase_used_elsewhere(int p, int chain);   /* in another chain, or twice in this one */
+void model_note_name(char *dst, int note);           /* "C-4", "---", "OFF" (4 B) */
+
+#endif
