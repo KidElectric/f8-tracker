@@ -68,6 +68,8 @@ SECTIONS
     .pool (NOLOAD) : {
         . = ALIGN(16); _pool_start = .;
         *core_fx_fx.o(.pool .pool.*)      /* the effects' lines and the punch-in buffer at the very bottom */
+        *core_seq_model.o(.pool .pool.*)  /* FM-8: its project (no effects yet), read and written by the CPU only and
+                                           * kept in RAM only, there instead: the DMA buffers above 0x01C08000 */
         _pool_fx_end = .;
         *(.pool .pool.*)
         . = ALIGN(4); _pool_end = .;

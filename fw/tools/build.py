@@ -81,7 +81,8 @@ APP_EXTRA = ["-fdata-sections"]
 # sound files whose code is the main loop's but for seldom work (LOOPS' source hooks: a song's or a pattern's start),
 # built -Oz as a whole
 OZ_FILES = ("core/play/live.c", "core/play/dj.c", "core/play/loops.c")
-HOT = ("core/eng/", "core/play/", "core/fx/")       # the sound's code: -O2
+HOT = ("core/eng/", "core/play/", "core/fx/", "core/snd/", "core/seq/")   # the sound's code (FM-8's: snd/, the
+                                                                         # player in seq/): -O2
 COLD = '-DPLAT_COLD=__attribute__((minsize,noinline))'   # (but what it runs seldom, marked: built for size, never
                                                           # inlined into what runs often; core/plat.h)
 SMALL = ("core/ui/", "core/ctlmode.c", "core/dbg.c", "core/remote.c", "core/store/", "core/midi/")
@@ -89,7 +90,8 @@ SMALL_NOT = ("gfx.c",)  # the screens', the controller's, the debug build's, the
                         # smallest (but the drawing's own); the device layer and the rest -Os
 POOL = '-DPLAT_POOL=__attribute__((section(".pool")))'
 SPARE_SEC = '-DPLAT_SPARE=__attribute__((section(".spare")))'   # the spare zone's own part: the data region's last
-SPARE_OWN = 24576                                               # object (spare.h's SPARE_OWN)
+SPARE_OWN = 0                                                   # object (PT/FM's spare.h: 24576; FM-8 has no
+                                                                # spare.c, PT/FM's edit memory, so none of its own)
 # core 2's room (core/plat.h, ../specs/second-core.md#ram): the code a block's job reaches and its constant tables,
 # linked into RAM (device/app.ld's C2RAM) and copied there from the image at power-on
 C2_SEC = ['-DPLAT_C2=__attribute__((section(".c2_text")))', '-DPLAT_C2_RO=__attribute__((section(".c2_rodata")))']
@@ -397,7 +399,7 @@ def build_app(version, code, bringup):
     dflags = [*CFLAGS, *APP_EXTRA, "-Ihal", "-Idevice", "-Icore", "-I" + rel(GEN_DEV), f'-DFW_ID="{PRODUCT}"', *C2_SEC,
               f'-DPTFM_VERSION="{version}"', f'-DPTFM_BUILD="{code}"',   # (the crash screens')
               *(["-DPTFM_BRINGUP"] if bringup else []), *debug]
-    rw = None if bringup else packed_copies()      # (the app's core compiled from the packed copies)
+    rw = None                                      # (FM-8 keeps its texts as plain strings: no packed copies)
     core_inc = rel(rw) if rw else "core"
     cflags = [*CFLAGS, *APP_EXTRA, "-I" + core_inc, "-Idevice/include", "-I" + rel(GEN), POOL, SPARE_SEC, *C2_SEC, COLD,
               f'-DPTFM_VERSION="{version}"', *(["-DUI_TXT_PACKED", "-Werror=int-conversion"] if rw else []), *debug]
@@ -648,7 +650,8 @@ def wide_divides(dis, map_text):
         pending = None
     callers, cur = {}, None
     for ln in dis.splitlines():
-        m = re.match(r"^[0-9a-f]+ <([^>]+)>:\s*$", ln)
+        # a function's head: "0200xxxx <name>:" (GNU objdump) or "name:" (JieLi's)
+        m = re.match(r"^[0-9a-f]+ <([^>]+)>:\s*$", ln) or re.match(r"^([A-Za-z_][\w.]*):\s*$", ln)
         if m:
             cur = m.group(1)
             continue
@@ -969,7 +972,8 @@ def main():
     print(report(by_object(map_text), int(top.group(1), 16) - int(lo.group(1), 16) if lo and top else 0))
     errors, notes = check(img, syms, dis, rt, ota)
     divs = wide_divides(dis, map_text)
-    hot = sorted(f"{f} ({o})" for f, o in divs.items() if o.startswith(("core_eng_", "core_play_", "core_fx_")))
+    hot = sorted(f"{f} ({o})" for f, o in divs.items()
+                 if o.startswith(("core_eng_", "core_play_", "core_fx_", "core_snd_", "core_seq_player")))
     if hot:
         errors.append("64-bit divides in the sound's code (slow, a bit at a time): " + ", ".join(hot))
     if divs:

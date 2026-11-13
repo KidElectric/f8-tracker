@@ -10,6 +10,7 @@ slice a hit. BREAK is a bar of them at 120 BPM, a slice a step. The same script 
 """
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -167,8 +168,19 @@ def ulaw_table():
     return out
 
 
+def root_inc():
+    """NOTE_INC[SMP_ROOT] (C-4, 48) from tables.h and PLAT_RATE from plat.h: the playback steps' constants are
+    made from them, so the sound's code multiplies where it would divide 64-bit numbers"""
+    t = open(os.path.join(ROOT, "fw", "core", "snd", "tables.h")).read()
+    inc = [int(v) for v in re.search(r"NOTE_INC\[128\] = \{(.*?)\};", t, re.S).group(1).replace("\n", " ").split(",")
+           if v.strip()]
+    rate = int(re.search(r"#define PLAT_RATE\s+(\d+)", open(os.path.join(ROOT, "fw", "core", "plat.h")).read()).group(1))
+    return inc[48], rate
+
+
 def main():
     dst = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "fw", "core", "snd", "samples.h")
+    c4, out_rate = root_inc()
     rng = np.random.default_rng(0x808)
     kit = hits(KIT_RATE, rng)
     data, samples, slices = [], [], []
@@ -188,6 +200,9 @@ def main():
     data += b
     for name, *_ in samples:
         assert len(name) <= 9, name
+    # a frame's step in the sample, Q16, is (note_inc * kstep) >> 32: rate / PLAT_RATE at C-4, the note's ratio to it
+    kstep = {rate: (rate << 48) // (c4 * out_rate) for rate in {s[3] for s in samples}}
+    assert all(0 < k < 1 << 32 for k in kstep.values())
 
     L = ["/* SPDX-License-Identifier: GPL-3.0-only",
          " * Copyright (C) 2026 FM-8 contributors */",
@@ -195,11 +210,14 @@ def main():
          " * read in place. A sample: its name, its first byte in SMP_DATA, its length, its rate (Hz at C-4), its slices'",
          " * first marker in SMP_SLICES and their number (markers: offsets into the sample). %d B of audio. */" % len(data),
          "#ifndef FM8_SAMPLES_H", "#define FM8_SAMPLES_H", "#include <stdint.h>", "",
-         "typedef struct { char name[10]; uint32_t off, len; uint16_t rate; uint8_t slice0, nslices; } smp_info_t;",
+         "typedef struct { char name[10]; uint32_t off, len; uint16_t rate; uint8_t slice0, nslices; uint32_t kstep; }",
+         "    smp_info_t;                       /* kstep: a frame's step (Q16) is (note_inc * kstep) >> 32 */",
+         "#define SMP_ROOT_RECIP %du          /* 2^48 / NOTE_INC[C-4]: a note's ratio to C-4, Q16, is "
+         "(note_inc * this) >> 32 */" % ((1 << 48) // c4),
          "#define SMP_COUNT %d" % len(samples),
          "static const smp_info_t SMP_INFO[SMP_COUNT] = {"]
     for name, off, n, rate, s0, ns in samples:
-        L.append('    { "%s", %d, %d, %d, %d, %d },' % (name, off, n, rate, s0, ns))
+        L.append('    { "%s", %d, %d, %d, %d, %d, %du },' % (name, off, n, rate, s0, ns, kstep[rate]))
     L += ["};", "static const uint32_t SMP_SLICES[%d] = {" % len(slices)]
     for i in range(0, len(slices), 12):
         L.append("    " + ", ".join(str(v) for v in slices[i:i + 12]) + ",")

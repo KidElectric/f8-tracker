@@ -56,10 +56,26 @@ typedef struct {
 
 static voice_t vc[SND_VOICES] PLAT_POOL;
 static uint32_t tick_frames_q8 = 919u << 8;
+/* 2^40 / tick_frames_q8, so the LFOs and the sampler's REPITCH multiply: no 64-bit divide in the sound's code (a
+ * slow call, a bit at a time, on the FM-1). Made with 32-bit divides when the tempo changes. */
+static uint32_t tick_recip = (uint32_t)((1ull << 40) / (919u << 8));
+static uint32_t recip40(uint32_t d)     /* 2^40 / d, d kept to 257 .. 2^24 - 1 (tempos of about 1.7 BPM and up; the player keeps 20 to 400) */
+{
+    if (d < 257u) d = 257u;
+    if (d > 0xFFFFFFu) d = 0xFFFFFFu;
+    uint32_t q = 0xFFFFFFFFu / d, r = 0xFFFFFFFFu - q * d + 1u;    /* 2^32 = q d + r */
+    if (r == d) { q++; r = 0; }
+    return (q << 8) + (r << 8) / d;
+}
 
 void snd_init(void) { memset(vc, 0, sizeof vc); }
 const int16_t *snd_sin_tab(void) { return SIN_Q15; }
-void snd_tick_frames(uint32_t frames_q8) { tick_frames_q8 = frames_q8 ? frames_q8 : 256u; }
+void snd_tick_frames(uint32_t frames_q8)
+{
+    if (!frames_q8) frames_q8 = 256u;
+    if (frames_q8 != tick_frames_q8) tick_recip = recip40(frames_q8);
+    tick_frames_q8 = frames_q8;
+}
 
 static uint32_t rnd_next(uint32_t *s)
 {
@@ -173,7 +189,7 @@ static int32_t mod_block(voice_t *v, int i)
         return s->v;
     case MT_LFO: {
         /* FREQ: cycles a tick = c / 256 */
-        uint32_t inc = (uint32_t)(((uint64_t)m->c << 24) * 256u / tick_frames_q8);   /* a frame, 2^32 a cycle */
+        uint32_t inc = (uint32_t)(((uint64_t)m->c * tick_recip) >> 8);   /* (c << 32) / tick frames: a frame, 2^32 a cycle */
         uint32_t was = s->ph;
         s->ph += inc * SND_BLOCK;
         if (s->ph < was) {              /* a cycle done */
@@ -240,7 +256,7 @@ static void render_wav(voice_t *v, int32_t *out, uint32_t inc, int noise)
         return;
     }
     for (int i = 0; i < SND_BLOCK; i++) {
-        out[i] = (int32_t)v->wave[ph >> 24] << 8;
+        out[i] = (int32_t)v->wave[ph >> 24] * 256;
         ph += step;
         if ((ph >> 24) >= v->wave_len) ph -= (uint32_t)v->wave_len << 24;
     }
@@ -372,11 +388,13 @@ static void render_smp(voice_t *v, int32_t *out, int32_t pq, const int *ep)
         step = ((int64_t)(r.end - r.loop) * note_inc(pq)) >> 16;
         if (base == SB_OSCPP) step *= 2;
     } else if (mode >= SM_REPITCH) {    /* the region over STEPS steps (6 ticks a step) */
-        int64_t frames = ((int64_t)tick_frames_q8 * 6 * (p[SP_STEPS] ? p[SP_STEPS] : 1)) >> 8;
-        step = ((int64_t)(r.end - r.start) << 16) / (frames ? frames : 1);
-        step = (step * (int64_t)(((uint64_t)note_inc(pq) << 16) / NOTE_INC[SMP_ROOT])) >> 16;
+        uint32_t steps = p[SP_STEPS] ? p[SP_STEPS] : 1u;
+        uint64_t x = ((uint64_t)(uint32_t)(r.end - r.start) * tick_recip) >> 16;    /* len 2^24 / tick frames Q8 */
+        if (x > 0xFFFFFFFFu) x = 0xFFFFFFFFu;
+        step = (uint32_t)x / (6u * steps);
+        step = (step * (int64_t)(((uint64_t)note_inc(pq) * SMP_ROOT_RECIP) >> 32)) >> 16;   /* the note's ratio */
     } else {
-        step = (int64_t)(((uint64_t)note_inc(pq) * si->rate << 16) / ((uint64_t)NOTE_INC[SMP_ROOT] * PLAT_RATE));
+        step = (int64_t)(((uint64_t)note_inc(pq) * si->kstep) >> 32);   /* rate / PLAT_RATE at C-4 */
     }
     if (step < 1) step = 1;
     if (step > SMP_MAXSTEP) step = SMP_MAXSTEP;
@@ -537,7 +555,8 @@ static void voice_block(voice_t *v, int32_t *lr)
     }
 
     /* the gains: velocity, the table's, DRY, the modulated volume, pan; slewed over the block */
-    int32_t gain = (int32_t)(((int64_t)v->vel * v->tvel * in->dry * vol) / (127 * 255 * 255));   /* 0..255 */
+    int32_t gain = (int32_t)((uint32_t)v->vel * (uint32_t)v->tvel * in->dry * (uint32_t)vol / (127u * 255u * 255u));
+                                        /* 0..255 (255^4 < 2^32: a 32-bit divide) */
     int32_t gl = (gain * (pan <= 128 ? 256 : 512 - 2 * pan)) >> 1, gr = (gain * (pan >= 128 ? 256 : 2 * pan)) >> 1;
     if (v->killing) { gl = gr = 0; }
     int32_t dl = (gl - v->gl) / SND_BLOCK, dr = (gr - v->gr) / SND_BLOCK;

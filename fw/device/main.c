@@ -127,14 +127,10 @@ static void midi_out_move(void)          /* TIMER5 */
 
 #include "plat.h"
 #include "app.h"
-#ifndef PTFM_BRINGUP
-#include "store/store.h"                 /* an update waits for a save being written */
-#include "store/seed.h"                  /* ... and for a seeding under way */
-#include "store/crc.h"                   /* (the debug build's debug part checked) */
-#else                                    /* (the bring-up app has neither) */
+/* (FM-8 has no store or seeding yet, as the bring-up app: an update never waits for either. PT/FM's were
+ * store/store.h, store/seed.h, and store/crc.h for the debug build's debug part, which FM-8 does not build yet) */
 static int store_saving(void) { return 0; }
 static int seed_active(void) { return 0; }
-#endif
 
 /* ---- the rest of libc that fw/core may call (libc.c has memset, memcpy, memcmp) ---- */
 void *memmove(void *d, const void *s, unsigned long n)

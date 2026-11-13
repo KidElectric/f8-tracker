@@ -6,6 +6,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "snd/voice.h"
+#include "snd/tables.h"
+#include "snd/samples.h"
+#include "plat.h"
 
 #define S_KICK 0
 #define S_RIM  4
@@ -57,6 +60,12 @@ static int near(int a, int b, int tol) { return abs(a - b) <= tol; }
 
 int main(void)
 {
+    /* the generated step constants are the 64-bit divides they stand for (gen_samples.py) */
+    CHECK(SMP_ROOT_RECIP == (uint32_t)((1ull << 48) / NOTE_INC[48]), "SMP_ROOT_RECIP %u", SMP_ROOT_RECIP);
+    for (int i = 0; i < SMP_COUNT; i++)
+        CHECK(SMP_INFO[i].kstep == (uint32_t)(((uint64_t)SMP_INFO[i].rate << 48) / ((uint64_t)NOTE_INC[48] * PLAT_RATE)),
+              "%s kstep %u", SMP_INFO[i].name, SMP_INFO[i].kstep);
+
     const int kick = KICK_LEN * 44100 / 24000;          /* 19,845 frames at C-4 */
     const int tol = 3 * SND_BLOCK;
 

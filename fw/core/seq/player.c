@@ -36,6 +36,7 @@ typedef struct {
     uint8_t last_cmd[3], last_val[3];
     /* the table */
     uint8_t table, tpos, ttic, tcount, thop_left, tbl_vel;
+    uint8_t tbl_now;                    /* a phrase's TBL: the new table's first row at the end of the step */
     int8_t tbl_tsp;
     uint8_t mute;
 } track_t;
@@ -203,6 +204,8 @@ static void play_step(int t, const fm8_step_t *st, int from_pending)
         }
         if (cmd && do_fx && cmd != FX_DEL && cmd != FX_CHA && cmd != FX_NTH) exec_cmd(t, cmd, val, 0);
     }
+    /* (here, not in exec_cmd: a table row runs commands, so exec_cmd never runs one, and no stack's tree recurses) */
+    if (s->tbl_now) { s->tbl_now = 0; table_row(t); }
 }
 
 static void exec_cmd(int t, int cmd, int val, int in_table)
@@ -228,7 +231,11 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
     case FX_PVX: s->vib_speed = (val >> 4) * 2; s->vib_depth = (val & 15) * 4; break;
     case FX_SNG: s->sng_on = 1; s->sng_rows = (int8_t)val; break;
     case FX_SED: s->seed = (uint32_t)val * 2654435761u; rng = s->seed ? s->seed : 1; break;
-    case FX_TBL: s->table = (uint8_t)val; s->tpos = 0; s->tcount = 0; if (!in_table) table_row(t); break;
+    case FX_TBL:                        /* from a phrase: its row 0 at the step's end; from a table: at the next
+                                         * advance (one back, as THO's) */
+        s->table = (uint8_t)val; s->tcount = 0;
+        if (in_table) s->tpos = 0xFF; else { s->tpos = 0; s->tbl_now = 1; }
+        break;
     case FX_THO: s->tpos = (uint8_t)((val & 15) - 1); break;
     case FX_TIC: s->ttic = (uint8_t)val; break;
     case FX_TBX: break;                 /* (aux tables: later) */
