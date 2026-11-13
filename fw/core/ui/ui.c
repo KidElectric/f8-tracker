@@ -19,6 +19,7 @@
 #include "../plat.h"
 #include "../seq/model.h"
 #include "../seq/player.h"
+#include "../snd/voice.h"
 
 enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_PROJECT, V_COUNT };
 static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "PROJECT" };
@@ -148,6 +149,12 @@ static const char *cmd_help(int cmd)
     case FX_MUL: return "WAVSYNTH MULT";
     case FX_WRP: return "WAVSYNTH WARP";
     case FX_MIR: return "WAVSYNTH MIRROR";
+    case FX_PLY: return "SAMPLER PLAY MODE";
+    case FX_STA: return "SAMPLE START: PLAYS FROM XX NOW";
+    case FX_LOP: return "SAMPLE LOOP START";
+    case FX_LEN: return "SAMPLE LENGTH";
+    case FX_SLI: return "PLAY SLICE XX NOW";
+    case FX_DEG: return "SAMPLE DEGRADE";
     case FX_ALG: return "FM ALGORITHM";
     }
     if (cmd >= FX_VT1 && cmd <= FX_VT8) return "TRACK VOLUME";
@@ -193,6 +200,7 @@ typedef struct {
     int lo, hi;
     const char *(*name)(int);
     int def;
+    int vc;                             /* the value's column; 0: after the label */
 } field_t;
 #define MAXF 40
 static field_t fields[MAXF];
@@ -202,7 +210,9 @@ static void field(const char *label, int row, int col, int kind, void *p, int lo
     if (nfields >= MAXF) return;
     field_t *f = &fields[nfields++];
     f->label = label; f->row = row; f->col = col; f->kind = kind; f->p = p; f->lo = lo; f->hi = hi; f->name = name; f->def = def;
+    f->vc = 0;
 }
+static void field_vc(int vc) { if (nfields) fields[nfields - 1].vc = vc; }   /* the last field's value at vc */
 
 static const char *onoff_name(int v) { return v ? "ON" : "OFF"; }
 static const char *mod_dest_name_cur(int d) { return fm8_mod_dest_name(prj.insts[cur_inst()].type, d); }
@@ -217,6 +227,7 @@ static const char *fm_algo_name(int a)
                                "[A>B]+[C>D]", "[A>B]+[A>C]+[A>D]", "[A>B]+[A>C]+D", "[A>B]+C+D", "A+B+C+D", "[A>B>C]+D" };
     return N[a % 12];
 }
+static const char *smp_name(int i) { return snd_sample_name(i); }
 
 static void inst_fields(fm8_inst_t *in)
 {
@@ -232,8 +243,19 @@ static void inst_fields(fm8_inst_t *in)
         field("MULT", 8, 0, FK_HEX, &in->p[WP_MULT], 0, 255, 0, 0);
         field("WARP", 9, 0, FK_HEX, &in->p[WP_WARP], 0, 255, 0, 0);
         field("MIRROR", 10, 0, FK_HEX, &in->p[WP_MIRROR], 0, 255, 0, 0);
+    } else if (in->type == IT_SAMPLER) {
+        int m = in->p[SP_PLAY] % SM_MODES;
+        field("SAMPLE", 5, 0, FK_ENUM, &in->p[SP_SAMPLE], 0, snd_sample_count() - 1, smp_name, 13);
+        field("PLAY", 6, 0, FK_ENUM, &in->p[SP_PLAY], 0, SM_MODES - 1, fm8_play_name, SM_FWD);
+        if (m >= SM_REPITCH) field("STEPS", 6, 21, FK_HEX, &in->p[SP_STEPS], 1, 255, 0, 0x10);
+        field("SLICE", 7, 0, FK_ONOFF, &in->p[SP_SLICE], 0, 1, onoff_name, 1);
+        field("START", 8, 0, FK_HEX, &in->p[SP_START], 0, 255, 0, 0);
+        field("LOOP ST", 9, 0, FK_HEX, &in->p[SP_LOOP], 0, 255, 0, 0);
+        field("LENGTH", 10, 0, FK_HEX, &in->p[SP_LENGTH], 0, 255, 0, 0xFF);
+        field("DETUNE", 11, 0, FK_HEX, &in->p[SP_DETUNE], 0, 255, 0, 0x80);
+        field("DEGRADE", 12, 0, FK_HEX, &in->p[SP_DEGRADE], 0, 255, 0, 0);
     } else {
-        field("ALGO", 6, 0, FK_ENUM, &in->p[FP_ALGO], 0, 11, fm_algo_name, 0);
+        field("ALGO", 5, 0, FK_ENUM, &in->p[FP_ALGO], 0, 11, fm_algo_name, 0);
         static const char *OPN[4] = { "A", "B", "C", "D" };
         for (int o = 0; o < 4; o++) {
             uint8_t *op = &in->p[FP_OP + o * 3];
@@ -243,9 +265,9 @@ static void inst_fields(fm8_inst_t *in)
             field("", 7 + o, 17, FK_HEX, &op[FP_OP_FB], 0, 255, 0, 0);
         }
         field("MOD1", 11, 0, FK_HEX, &in->p[FP_MOD], 0, 255, 0, 0xFF);
-        field("MOD2", 11, 9, FK_HEX, &in->p[FP_MOD + 1], 0, 255, 0, 0);
+        field("MOD2", 11, 11, FK_HEX, &in->p[FP_MOD + 1], 0, 255, 0, 0); field_vc(16);
         field("MOD3", 12, 0, FK_HEX, &in->p[FP_MOD + 2], 0, 255, 0, 0);
-        field("MOD4", 12, 9, FK_HEX, &in->p[FP_MOD + 3], 0, 255, 0, 0);
+        field("MOD4", 12, 11, FK_HEX, &in->p[FP_MOD + 3], 0, 255, 0, 0); field_vc(16);
     }
     field("FILTER", 13, 0, FK_ENUM, &in->filter, 0, FLT_COUNT - 1, fm8_filter_name, 0);
     field("CUTOFF", 14, 0, FK_HEX, &in->cutoff, 0, 255, 0, 255);
@@ -395,7 +417,7 @@ static void field_draw(field_t *f, int sel)
 {
     int lw = (int)strlen(f->label);
     if (lw) put(f->col, f->row, f->label, C_LGREY);
-    int vc = f->col + (lw ? (lw < 6 ? 7 : lw + 1) : 0);
+    int vc = f->vc ? f->vc : f->col + (lw ? (lw == 1 ? 2 : lw < 8 ? 8 : lw + 1) : 0);   /* a one-letter label (an FM operator) sits tight */
     if (f->kind == FK_NAME) {
         char s[FM8_NAME];
         memcpy(s, f->p, FM8_NAME - 1);
@@ -531,6 +553,10 @@ static void draw_fields(void)
         put(9, 6, "RAT", C_DGREY); put(13, 6, "LEV", C_DGREY); put(17, 6, "FB", C_DGREY);
     }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_NONE) put(0, 6, "K1: PICK A TYPE", C_DGREY);
+    if (view == V_INST && prj.insts[cur_inst()].type == IT_SAMPLER) {
+        int n = snd_sample_slices(prj.insts[cur_inst()].p[SP_SAMPLE]);
+        if (n) { put(21, 5, "SLICES", C_DGREY); put(29, 5, hex2(n), C_DGREY); }
+    }
 }
 
 static void draw_footer(void)

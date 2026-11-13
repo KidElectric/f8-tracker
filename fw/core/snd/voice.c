@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 FM-8 contributors */
-/* The voices (voice.h): WAVSYNTH and FMSYNTH, the modulation slots, the filter, the mix. Integer only. */
+/* The voices (voice.h): WAVSYNTH, FMSYNTH and SAMPLER, the modulation slots, the filter, the mix. Integer only. */
 #include <string.h>
 #include "voice.h"
 #include "tables.h"
+#include "samples.h"
 #include "../plat.h"
 
 #define Q15 32767
@@ -33,6 +34,16 @@ typedef struct {
     /* FMSYNTH */
     uint32_t fph[4];
     int32_t fprev[4];
+    /* SAMPLER */
+    int64_t spos;                       /* where it plays: frames into the sample, Q16 */
+    int8_t sdir;                        /* +1 forward, -1 backward */
+    uint8_t sseek;                      /* to the start at the next block (a trigger, RET, STA, SLI) */
+    uint8_t sdone;                      /* a one-shot's end reached */
+    uint8_t sended;                     /* the voice stopped there (RET and SLI start it again) */
+    uint8_t soff;                       /* let go (a one-shot playing out): not started again at its end */
+    uint8_t scue;                       /* SLI's slice, or FM8_NONE */
+    uint8_t shold;                      /* DEGRADE: frames left to hold sheld */
+    int32_t sheld;
     /* the filter */
     int32_t lp, bp;
     /* the modulators */
@@ -290,9 +301,135 @@ static void render_fm(voice_t *v, int32_t *out, uint32_t inc)
     }
 }
 
-/* ---- the voice's block ---- */
 static inline int32_t clamp16(int32_t x) { return x > 32767 ? 32767 : x < -32768 ? -32768 : x; }
 static inline int clampu8(int x) { return x < 0 ? 0 : x > 255 ? 255 : x; }
+
+/* ---- SAMPLER ---- */
+/* what each play mode does with the region: the REP and BPM modes play as FWD, REV or FWD PP at a locked speed */
+enum { SB_FWD, SB_REV, SB_FWDLOOP, SB_REVLOOP, SB_FWDPP, SB_REVPP, SB_OSC, SB_OSCREV, SB_OSCPP };
+static const uint8_t SM_BASE[SM_MODES] = { SB_FWD, SB_REV, SB_FWDLOOP, SB_REVLOOP, SB_FWDPP, SB_REVPP, SB_OSC,
+                                           SB_OSCREV, SB_OSCPP, SB_FWD, SB_REV, SB_FWDPP, SB_FWD, SB_REV, SB_FWDPP };
+#define SMP_ROOT    48                  /* C-4 plays a sample at its rate */
+#define SMP_SLICE0  53                  /* F-4, the lowest key at the default OCT 3, plays slice 00 */
+#define SMP_MAXSTEP (64 << 16)          /* a frame's step at most: 64 of the sample's frames */
+
+int snd_sample_count(void) { return SMP_COUNT; }
+const char *snd_sample_name(int i) { return i >= 0 && i < SMP_COUNT ? SMP_INFO[i].name : "?"; }
+int snd_sample_slices(int i) { return i >= 0 && i < SMP_COUNT ? SMP_INFO[i].nslices : 0; }
+
+static uint32_t note_inc(int32_t pq)
+{
+    if (pq < 0) pq = 0;
+    if (pq > 127 * 256) pq = 127 * 256;
+    return (uint32_t)(((uint64_t)NOTE_INC[pq >> 8] * FINE_Q16[pq & 255]) >> 16);
+}
+
+/* the region a note plays (frames into the sample): its start, loop start and end (exclusive); start < end, and
+ * start <= loop < end */
+typedef struct { int32_t start, loop, end; } smp_region_t;
+static void smp_region(const voice_t *v, const smp_info_t *si, int st, int lp, int ln, smp_region_t *r)
+{
+    int32_t r0 = 0, r1 = (int32_t)si->len;
+    /* a slice: SLI's, else with SLICE on the note's (F-4 the first, wrapping); a sample without markers is one */
+    if (si->nslices && (v->scue != FM8_NONE || v->in.p[SP_SLICE])) {
+        int k = (v->scue != FM8_NONE ? v->scue : v->note - SMP_SLICE0) % si->nslices;
+        if (k < 0) k += si->nslices;
+        r0 = (int32_t)SMP_SLICES[si->slice0 + k];
+        r1 = k + 1 < si->nslices ? (int32_t)SMP_SLICES[si->slice0 + k + 1] : (int32_t)si->len;
+    }
+    int32_t n = r1 - r0;
+    r->start = r0 + (int32_t)(((int64_t)n * st) >> 8);
+    r->end = r0 + (int32_t)(((int64_t)n * (ln + 1)) >> 8);
+    if (r->end <= r->start) r->end = r->start + 1;
+    r->loop = r->start + (int32_t)(((int64_t)(r->end - r->start) * lp) >> 8);
+}
+
+static void render_smp(voice_t *v, int32_t *out, int32_t pq, const int *ep)
+{
+    const uint8_t *p = v->in.p;
+    const smp_info_t *si = &SMP_INFO[p[SP_SAMPLE] % SMP_COUNT];
+    const uint8_t *data = SMP_DATA + si->off;
+    int mode = p[SP_PLAY] % SM_MODES, base = SM_BASE[mode];
+    smp_region_t r;
+    smp_region(v, si, clampu8(ep[0]), clampu8(ep[1]), clampu8(ep[2]), &r);
+    int deg = clampu8(ep[3]);
+
+    if (v->sseek) {
+        v->sseek = 0; v->sdone = 0; v->shold = 0;
+        int back = base == SB_REV || base == SB_REVLOOP || base == SB_REVPP || base == SB_OSCREV;
+        int32_t at = back ? r.end - 1 : base == SB_OSC || base == SB_OSCPP ? r.loop : r.start;
+        v->spos = (int64_t)at << 16;
+        v->sdir = (int8_t)(back ? -1 : 1);
+    }
+    if (v->sdone) { memset(out, 0, SND_BLOCK * sizeof *out); return; }
+
+    /* the step: a frame's advance in the sample, Q16 */
+    pq += (int32_t)p[SP_DETUNE] - 128;  /* DETUNE: +-1/2 semitone */
+    int nonote = p[SP_SLICE] || v->scue != FM8_NONE || mode >= SM_REPBPM;   /* the note picks a slice / is ignored */
+    if (nonote) pq += (SMP_ROOT - v->note) * 256;
+    int64_t step;
+    if (base >= SB_OSC) {               /* the loop region a cycle of the note's pitch */
+        step = ((int64_t)(r.end - r.loop) * note_inc(pq)) >> 16;
+        if (base == SB_OSCPP) step *= 2;
+    } else if (mode >= SM_REPITCH) {    /* the region over STEPS steps (6 ticks a step) */
+        int64_t frames = ((int64_t)tick_frames_q8 * 6 * (p[SP_STEPS] ? p[SP_STEPS] : 1)) >> 8;
+        step = ((int64_t)(r.end - r.start) << 16) / (frames ? frames : 1);
+        step = (step * (int64_t)(((uint64_t)note_inc(pq) << 16) / NOTE_INC[SMP_ROOT])) >> 16;
+    } else {
+        step = (int64_t)(((uint64_t)note_inc(pq) * si->rate << 16) / ((uint64_t)NOTE_INC[SMP_ROOT] * PLAT_RATE));
+    }
+    if (step < 1) step = 1;
+    if (step > SMP_MAXSTEP) step = SMP_MAXSTEP;
+
+    const int64_t startq = (int64_t)r.start << 16, loopq = (int64_t)r.loop << 16, endq = (int64_t)r.end << 16;
+    const int64_t lenq = endq - loopq;
+    const int32_t last = (int32_t)si->len - 1;
+    int hold = 1 + (deg >> 5);
+    int32_t mask = ~((1 << (deg / 24)) - 1);
+    int64_t pos = v->spos;
+    int dir = v->sdir;
+    int i = 0;
+    for (; i < SND_BLOCK; i++) {
+        int32_t idx = (int32_t)(pos >> 16);
+        if (idx < 0) idx = 0;
+        if (idx > last) idx = last;
+        int32_t x = SMP_ULAW[data[idx]];
+        if (!deg) {                     /* linear between this frame and the next */
+            int32_t y = SMP_ULAW[data[idx < last ? idx + 1 : idx]];
+            x += (int32_t)(((int64_t)(y - x) * (pos & 0xFFFF)) >> 16);
+        } else {                        /* DEGRADE: no interpolation, held frames, fewer bits */
+            if (!v->shold) { v->sheld = x & mask; v->shold = (uint8_t)hold; }
+            v->shold--;
+            x = v->sheld;
+        }
+        out[i] = x;
+        pos += dir > 0 ? step : -step;
+        switch (base) {
+        case SB_FWD:
+            if (pos >= endq) v->sdone = 1;
+            break;
+        case SB_REV:
+            if (pos < startq) v->sdone = 1;
+            break;
+        case SB_FWDLOOP: case SB_OSC:   /* (the overshoot is under a step, 2^22: a 32-bit remainder, seldom) */
+            if (pos >= endq) { int64_t d = pos - endq; if (d >= lenq) d = (int32_t)d % (int32_t)lenq; pos = loopq + d; }
+            break;
+        case SB_REVLOOP: case SB_OSCREV:
+            if (pos < loopq) { int64_t d = loopq - pos - 1; if (d >= lenq) d = (int32_t)d % (int32_t)lenq; pos = endq - 1 - d; }
+            break;
+        default:                        /* the ping-pongs, between LOOP ST and the end */
+            if (dir > 0 && pos >= endq) { pos = 2 * endq - pos - 1; dir = -1; if (pos < loopq) pos = loopq; }
+            else if (dir < 0 && pos < loopq) { pos = 2 * loopq - pos; dir = 1; if (pos >= endq) pos = endq - 1; }
+        }
+        if (v->sdone) { i++; break; }
+    }
+    for (; i < SND_BLOCK; i++) out[i] = 0;
+    v->spos = pos;
+    v->sdir = (int8_t)dir;
+    if (v->sdone) { v->killing = 1; v->sended = !v->soff; }   /* the end: the voice is done */
+}
+
+/* ---- the voice's block ---- */
 
 static void voice_block(voice_t *v, int32_t *lr)
 {
@@ -337,6 +474,8 @@ static void voice_block(voice_t *v, int32_t *lr)
         render_wav(v, buf, inc, in->p[WP_SHAPE] == WS_NOISE);
     } else if (in->type == IT_FMSYNTH) {
         render_fm(v, buf, inc);
+    } else if (in->type == IT_SAMPLER) {
+        render_smp(v, buf, v->pitch_q8 + pit_q8, ep);
     } else {
         memset(buf, 0, sizeof buf);
     }
@@ -437,6 +576,7 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
     v->phase = 0; v->lp = v->bp = 0;
     memset(v->fph, 0, sizeof v->fph); memset(v->fprev, 0, sizeof v->fprev);
     v->wave_key[0] = 0xFF;              /* (rebuilt at the first block) */
+    v->sseek = 1; v->sdone = 0; v->sended = 0; v->soff = 0; v->scue = FM8_NONE;
     for (int i = 0; i < 4; i++) {
         if (v->in.mod[i].type == MT_LFO && v->in.mod[i].b == LFO_FREE && v->m[i].stage) continue;
         mod_start(v, i);
@@ -459,21 +599,34 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
 void snd_note_off(int vi)
 {
     voice_t *v = &vc[vi];
+    v->sended = 0;
     if (!v->on) return;
     int any = 0;
     for (int i = 0; i < 4; i++) {
         if (v->in.mod[i].type == MT_ADSR && v->in.mod[i].dest == MD_VOL) any = 1;
         mod_release(v, i);
     }
+    if (!any && v->in.type == IT_SAMPLER) {   /* a one-shot plays out (as a drum machine's); a loop stops */
+        int b = SM_BASE[v->in.p[SP_PLAY] % SM_MODES];
+        if (b == SB_FWD || b == SB_REV) { v->soff = 1; return; }
+    }
     if (!any) v->killing = 1;           /* no release to play: a short fade */
 }
-void snd_kill(int vi) { if (vc[vi].on) vc[vi].killing = 1; }
+void snd_kill(int vi) { vc[vi].sended = 0; if (vc[vi].on) vc[vi].killing = 1; }
+static void smp_revive(voice_t *v)      /* a sample that played to its end, from its start again */
+{
+    if (v->on && !v->killing) return;
+    if (!v->sended) return;
+    v->on = 1; v->killing = 0; v->sended = 0;
+}
 void snd_retrig(int vi, int vel)
 {
     voice_t *v = &vc[vi];
+    smp_revive(v);
     if (!v->on) return;
     v->vel = vel < 0 ? 0 : vel > 127 ? 127 : vel;
     v->phase = 0;
+    v->sseek = 1;
     for (int i = 0; i < 4; i++)
         if (v->in.mod[i].type != MT_LFO || v->in.mod[i].b == LFO_RETRIG) mod_start(v, i);
 }
@@ -508,6 +661,12 @@ int snd_param(int vi, int cmd, int val)
     case FX_FM1: case FX_FM2: case FX_FM3: case FX_FM4: in->p[FP_MOD + cmd - FX_FM1] = (uint8_t)val; return 1;
     case FX_FMA: case FX_FMB: case FX_FMC: case FX_FMD:
         in->p[FP_OP + (cmd - FX_FMA) * 3 + FP_OP_LEVEL] = (uint8_t)val; return 1;
+    case FX_PLY: in->p[SP_PLAY] = (uint8_t)(val % SM_MODES); return 1;
+    case FX_STA: in->p[SP_START] = (uint8_t)val; v->sseek = 1; return 1;   /* (a sample offset: from there now) */
+    case FX_LOP: in->p[SP_LOOP] = (uint8_t)val; return 1;
+    case FX_LEN: in->p[SP_LENGTH] = (uint8_t)val; return 1;
+    case FX_SLI: v->scue = (uint8_t)val; v->sseek = 1; smp_revive(v); return 1;
+    case FX_DEG: in->p[SP_DEGRADE] = (uint8_t)val; return 1;
     }
     if (cmd >= FX_MOD0 && cmd < FX_MOD_END) {
         int k = cmd - FX_MOD0, slot = k >> 3;

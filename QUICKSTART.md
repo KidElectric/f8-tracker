@@ -44,8 +44,16 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 
 ## Shaping the sound
 
-- **ENV** opens the instrument. K1 on TYPE picks WAVSYNTH or FMSYNTH; SHAPE, FILTER, CUTOFF and RES are the
-  quick wins. Values are hex: `00` to `FF`.
+- **ENV** opens the instrument. K1 on TYPE picks WAVSYNTH, FMSYNTH or SAMPLER; SHAPE, FILTER, CUTOFF and RES are
+  the quick wins. Values are hex: `00` to `FF`.
+- **SAMPLER** plays the built-in sounds: thirteen drum hits, `KIT` (all of them, a slice each) and `BREAK` (a bar
+  at 120 BPM, a slice a step). A new SAMPLER starts as `KIT` with SLICE ON, so the keys play the drums: the lowest key (F-4 at the default OCT 3) is the kick, then a hit a key
+  (KICK, KICK 808, SNARE, CLAP, RIM, CL HAT, OP HAT, TOM LO, TOM HI, CRASH, COWBELL, SHAKER, CLAVE). PLAY has the
+  M8's modes: FWD and REV one-shots, loops and ping-pongs from LOOP ST to the end, OSC (the loop as a pitched
+  wave), and REPITCH / BPM, which stretch the sample over STEPS steps of the tempo (REP modes still follow the
+  note; BPM modes do not). Commands: `PLY` play mode, `STA` start (plays from there now), `LOP` loop start,
+  `LEN` length, `SLI` a slice now, `DEG` degrade. One-shots (FWD, REV, REPITCH, BPM) play to their end after the key
+  is let go or an `OFF`; loops stop. `KIL` cuts anything.
 - **LFO** opens its four modulation slots. MOD1 is an envelope on VOLUME: raise DEC for longer notes, or set the
   slot to ADSR ENV for notes that hold until OFF. Point an LFO at CUTOFF for movement.
 - **FX columns** in a phrase: move the cursor onto `---`, turn K1 to pick a command, move right and turn K1 for

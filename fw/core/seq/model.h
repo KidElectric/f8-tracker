@@ -37,7 +37,7 @@ typedef struct { fm8_tstep_t s[FM8_STEPS]; } fm8_table_t;
 typedef struct { uint8_t t[FM8_STEPS]; } fm8_groove_t;
 
 /* instrument types */
-enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_COUNT };
+enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_COUNT };
 
 /* modulation slots */
 enum { MT_OFF, MT_AHD, MT_ADSR, MT_DRUM, MT_LFO, MT_TRIG, MT_TRACK, MT_COUNT };
@@ -75,6 +75,14 @@ enum { WP_SHAPE, WP_SIZE, WP_MULT, WP_WARP, WP_MIRROR, WP_COUNT };
 /* FMSYNTH's parameters, over inst.p: ALGO, then for each operator A-D: SHAPE, RATIO (semitone offset style, see fm.c),
  * LEVEL, FEEDBACK; then the four MOD macro values */
 enum { FP_ALGO, FP_OP = 1, FP_OP_SHAPE = 0, FP_OP_RATIO = 1, FP_OP_LEVEL = 2, FP_OP_FB = 3, FP_MOD = 13 };
+/* SAMPLER's parameters, over inst.p: the four a modulation slot reaches first (p[1..4], as every engine's), then
+ * the rest. START, LOOP ST and LENGTH are 00-FF of the sample (or of its slice); LENGTH FF: to its end. */
+enum { SP_SAMPLE, SP_START, SP_LOOP, SP_LENGTH, SP_DEGRADE, SP_PLAY, SP_SLICE, SP_DETUNE, SP_STEPS, SP_COUNT };
+/* the play modes, the M8's: one-shots, loops (from LOOP ST to the end), ping-pongs, the loop region as an
+ * oscillator's cycle (OSC), and the region locked to STEPS steps of the song's tempo (REP: the note still transposes,
+ * BPM: it does not) */
+enum { SM_FWD, SM_REV, SM_FWDLOOP, SM_REVLOOP, SM_FWDPP, SM_REVPP, SM_OSC, SM_OSCREV, SM_OSCPP, SM_REPITCH, SM_REPREV,
+       SM_REPPP, SM_REPBPM, SM_BPMREV, SM_BPMPP, SM_MODES };
 
 typedef struct {
     char name[FM8_NAME];
@@ -112,6 +120,8 @@ enum {
     FX_SHP = FX_MOD_END, FX_SIZ, FX_MUL, FX_WRP, FX_MIR,
     /* FMSYNTH */
     FX_ALG, FX_FM1, FX_FM2, FX_FM3, FX_FM4, FX_FMA, FX_FMB, FX_FMC, FX_FMD,
+    /* SAMPLER */
+    FX_PLY, FX_STA, FX_LOP, FX_LEN, FX_SLI, FX_DEG,
     FX_COUNT
 };
 const char *fm8_cmd_name(int cmd);      /* "ARP"; "---" for none */
@@ -124,6 +134,7 @@ const char *fm8_lim_name(int l);
 const char *fm8_filter_name(int f);
 const char *fm8_lfo_shape_name(int s);
 const char *fm8_lfo_trig_name(int t);
+const char *fm8_play_name(int m);       /* SAMPLER's PLAY */
 
 /* ---- the project ---- */
 void model_new(void);                   /* an empty project: the defaults */

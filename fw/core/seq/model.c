@@ -18,6 +18,7 @@ static const char MOD_CMD[8][3] = { "EA", "AT", "HO", "DE", "ET", "LA", "LF", "L
 static const char ENGINE_NAMES[][4] = {
     "SHP", "SIZ", "MUL", "WRP", "MIR",
     "ALG", "FM1", "FM2", "FM3", "FM4", "FMA", "FMB", "FMC", "FMD",
+    "PLY", "STA", "LOP", "LEN", "SLI", "DEG",
 };
 
 const char *fm8_cmd_name(int cmd)
@@ -49,6 +50,7 @@ static const uint8_t INST_CMDS[] = {
 };
 static const uint8_t WAV_CMDS[] = { FX_SHP, FX_SIZ, FX_MUL, FX_WRP, FX_MIR };
 static const uint8_t FM_CMDS[] = { FX_ALG, FX_FM1, FX_FM2, FX_FM3, FX_FM4, FX_FMA, FX_FMB, FX_FMC, FX_FMD };
+static const uint8_t SMP_CMDS[] = { FX_PLY, FX_STA, FX_LOP, FX_LEN, FX_SLI, FX_DEG };
 
 int fm8_cmd_for(int inst_type, int i)
 {
@@ -63,12 +65,13 @@ int fm8_cmd_for(int inst_type, int i)
     i -= 32;
     if (inst_type == IT_WAVSYNTH) return i < (int)sizeof WAV_CMDS ? WAV_CMDS[i] : -1;
     if (inst_type == IT_FMSYNTH) return i < (int)sizeof FM_CMDS ? FM_CMDS[i] : -1;
+    if (inst_type == IT_SAMPLER) return i < (int)sizeof SMP_CMDS ? SMP_CMDS[i] : -1;
     return -1;
 }
 
 const char *fm8_inst_type_name(int t)
 {
-    static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH" };
+    static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH", "SAMPLER" };
     return t >= 0 && t < IT_COUNT ? N[t] : "?";
 }
 const char *fm8_mod_type_name(int t)
@@ -81,16 +84,23 @@ const char *fm8_mod_dest_name(int inst_type, int d)
     static const char *N[] = { "OFF", "VOLUME", "PITCH", "FINETUNE", "CUTOFF", "RES", "AMP", "PAN", "MOD AMT", "MOD RATE" };
     static const char *W[] = { "SIZE", "MULT", "WARP", "MIRROR", "-", "-", "-", "-" };
     static const char *F[] = { "MOD1", "MOD2", "MOD3", "MOD4", "-", "-", "-", "-" };
+    static const char *S[] = { "START", "LOOP ST", "LENGTH", "DEGRADE", "-", "-", "-", "-" };
     if (d < MD_ENGINE) return d >= 0 ? N[d] : "?";
     d -= MD_ENGINE;
     if (d >= 8) return "?";
-    return inst_type == IT_WAVSYNTH ? W[d] : inst_type == IT_FMSYNTH ? F[d] : "-";
+    return inst_type == IT_WAVSYNTH ? W[d] : inst_type == IT_FMSYNTH ? F[d] : inst_type == IT_SAMPLER ? S[d] : "-";
 }
 const char *fm8_shape_name(int s)
 {
     static const char *N[] = { "PULSE 12%", "PULSE 25%", "PULSE 50%", "PULSE 75%", "SAW", "TRIANGLE", "SINE",
                                "NOISE PITCHED", "NOISE", "OVERFLOW" };
     return s >= 0 && s < WS_SHAPES ? N[s] : "?";
+}
+const char *fm8_play_name(int m)
+{
+    static const char *N[] = { "FWD", "REV", "FWDLOOP", "REVLOOP", "FWD PP", "REV PP", "OSC", "OSC REV", "OSC PP",
+                               "REPITCH", "REP REV", "REP PP", "REP BPM", "BPM REV", "BPM PP" };
+    return m >= 0 && m < SM_MODES ? N[m] : "?";
 }
 const char *fm8_lim_name(int l)
 {
@@ -149,6 +159,13 @@ void model_inst_default(fm8_inst_t *in, int type)
             in->p[FP_OP + o * 3 + FP_OP_LEVEL] = 0x80;
         }
         in->p[FP_MOD] = 0xFF;
+    } else if (type == IT_SAMPLER) {
+        in->p[SP_SAMPLE] = 13;          /* KIT, sliced: a hit a key from the start (SLICE OFF: one sample, pitched) */
+        in->p[SP_SLICE] = 1;
+        in->p[SP_LENGTH] = 0xFF;
+        in->p[SP_DETUNE] = 0x80;
+        in->p[SP_STEPS] = 0x10;
+        in->mod[0].dest = MD_OFF;       /* (a hit plays out whole: no envelope closes it) */
     }
 }
 

@@ -102,6 +102,17 @@ int main(int argc, char **argv)
     run(100);
     shot("phrase-playing");
     player_view_t v; player_view(&v);
+    tap(B_ENV);                         /* the instrument again, made an FMSYNTH */
+    turn(K_SELECT, -20);                /* TYPE */
+    turn(K_K1, 1);
+    turn(K_SELECT, 3);                  /* ALGO */
+    turn(K_K1, 7);                      /* the longest name */
+    shot("inst-fm");
+    turn(K_SELECT, -20);                /* TYPE: SAMPLER */
+    turn(K_K1, 1);
+    turn(K_SELECT, 4);                  /* PLAY: REP BPM (STEPS shows); KIT and SLICE ON from the start */
+    turn(K_K1, 12);
+    shot("inst-smp");
     printf("playing: mode %d track0 step %d note %d\n", v.mode, v.step[0], v.note[0]);
     return v.mode == PM_SONG ? 0 : 1;
 }

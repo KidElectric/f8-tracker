@@ -17,7 +17,8 @@ void snd_tick_frames(uint32_t frames_q8);       /* a tick's length now (Q8 frame
 /* a note on voice v: the instrument copied (commands then change the copy until the next trigger), note MIDI, vel
  * 0-7F. Fires the TRIG envelopes listening to inst or track v. */
 void snd_note_on(int v, const fm8_inst_t *in, int inst, int note, int vel);
-void snd_note_off(int v);               /* the ADSR envelopes release; a voice without one plays on until killed */
+void snd_note_off(int v);               /* the ADSR envelopes release; a voice without one stops (a short fade), but
+                                         * a SAMPLER one-shot plays to its end; snd_kill cuts anything */
 void snd_kill(int v);                   /* silence now (a short fade) */
 void snd_retrig(int v, int vel);        /* RET: the note again from its start, at vel */
 void snd_pitch(int v, int32_t note_q8); /* the pitch to play: MIDI note in Q8 (transposes, bends, the arp in it) */
@@ -28,5 +29,8 @@ int snd_note(int v);                    /* the note it plays (MIDI), or -1 */
 void snd_render(int32_t *lr, int frames);   /* frames (a multiple of SND_BLOCK) added into lr, stereo interleaved */
 uint8_t snd_level(int v);               /* 0-255: how loud it is now (the screens' meters) */
 const int16_t *snd_sin_tab(void);       /* sin, 1024 entries a cycle, Q15 (the player's vibrato) */
+int snd_sample_count(void);             /* SAMPLER's built-in samples (samples.h) */
+const char *snd_sample_name(int i);
+int snd_sample_slices(int i);           /* its slice markers, 0 none */
 
 #endif

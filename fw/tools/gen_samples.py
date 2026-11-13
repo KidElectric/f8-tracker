@@ -1,0 +1,220 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 FM-8 contributors
+"""fw/core/snd/samples.h: SAMPLER's built-in samples (kept in the tree, as tables.h), synthesized here so they are
+FM-8's own: a drum kit and a one-bar break, 8-bit mu-law, read in place from the flash.
+
+    python3 -I fw/tools/gen_samples.py [OUT]      (from fm-8/; OUT defaults to fw/core/snd/samples.h)
+
+The hits lie one after another in one run of bytes; each hit is a sample of its own and KIT is the whole run, a
+slice a hit. BREAK is a bar of them at 120 BPM, a slice a step. The same script gives the same bytes (a fixed seed).
+"""
+import math
+import os
+import sys
+
+import numpy as np
+
+KIT_RATE = 24000
+BREAK_RATE = 16000
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def t_axis(sec, rate):
+    return np.arange(int(sec * rate)) / rate
+
+
+def env(t, decay):
+    return np.exp(-t / decay)
+
+
+def sweep(t, f0, f1, k):
+    """a sine whose frequency falls from f0 to f1, exp with time constant k"""
+    f = f1 + (f0 - f1) * np.exp(-t / k)
+    return np.sin(2 * np.pi * np.cumsum(f) / RATE[0])
+
+
+def onepole_lp(x, fc, rate):
+    a = math.exp(-2 * math.pi * fc / rate)
+    y = np.empty_like(x)
+    s = 0.0
+    for i, v in enumerate(x):
+        s = (1 - a) * v + a * s
+        y[i] = s
+    return y
+
+
+def hp(x, fc, rate):
+    return x - onepole_lp(x, fc, rate)
+
+
+def bp(x, f, q, rate):
+    """an RBJ band-pass"""
+    w = 2 * math.pi * f / rate
+    al = math.sin(w) / (2 * q)
+    b0, b2, a0, a1, a2 = al, -al, 1 + al, -2 * math.cos(w), 1 - al
+    y = np.zeros_like(x)
+    x1 = x2 = y1 = y2 = 0.0
+    for i, v in enumerate(x):
+        o = (b0 * v + b2 * x2 - a1 * y1 - a2 * y2) / a0
+        x2, x1, y2, y1 = x1, v, y1, o
+        y[i] = o
+    return y
+
+
+def square(t, f):
+    return np.sign(np.sin(2 * np.pi * f * t))
+
+
+RATE = [KIT_RATE]
+METAL = (205.3, 304.4, 369.6, 522.7, 540.0, 800.0)   # the 808's six oscillators
+
+
+def metal(t, mul, rate):
+    x = sum(square(t, f * mul) for f in METAL)
+    return hp(bp(x, 7500 if rate > 20000 else 6000, 0.9, rate), 4000, rate)
+
+
+def hits(rate, rng):
+    RATE[0] = rate
+    noise = lambda n: rng.uniform(-1, 1, n)
+    out = []
+
+    t = t_axis(0.45, rate)
+    k = sweep(t, 160, 48, 0.03) * env(t, 0.16)
+    k[:int(0.003 * rate)] += noise(int(0.003 * rate)) * 0.5
+    out.append(("KICK", np.tanh(k * 1.8)))
+
+    t = t_axis(0.7, rate)
+    out.append(("KICK 808", np.tanh(sweep(t, 90, 47, 0.05) * env(t, 0.3) * 1.3)))
+
+    t = t_axis(0.28, rate)
+    body = (np.sin(2 * np.pi * 185 * t) + 0.6 * np.sin(2 * np.pi * 330 * t)) * env(t, 0.05)
+    sn = hp(noise(len(t)), 1500, rate) * env(t, 0.08)
+    out.append(("SNARE", body * 0.7 + sn))
+
+    t = t_axis(0.32, rate)
+    e = np.zeros(len(t))
+    for d in (0.0, 0.011, 0.022):
+        i = int(d * rate)
+        e[i:] += env(t[:len(t) - i], 0.007)
+    e[int(0.033 * rate):] += env(t[:len(t) - int(0.033 * rate)], 0.09)
+    out.append(("CLAP", bp(noise(len(t)), 1200, 1.2, rate) * e))
+
+    t = t_axis(0.07, rate)
+    out.append(("RIM", (np.sin(2 * np.pi * 1700 * t) + 0.7 * np.sin(2 * np.pi * 460 * t)) * env(t, 0.012)))
+
+    t = t_axis(0.08, rate)
+    out.append(("CL HAT", (metal(t, 1.0, rate) + 0.3 * hp(noise(len(t)), 6000, rate)) * env(t, 0.018)))
+
+    t = t_axis(0.38, rate)
+    out.append(("OP HAT", (metal(t, 1.0, rate) + 0.3 * hp(noise(len(t)), 6000, rate)) * env(t, 0.12)))
+
+    t = t_axis(0.4, rate)
+    out.append(("TOM LO", np.tanh(sweep(t, 125, 85, 0.06) * env(t, 0.13) * 1.4)))
+
+    t = t_axis(0.3, rate)
+    out.append(("TOM HI", np.tanh(sweep(t, 200, 145, 0.05) * env(t, 0.1) * 1.4)))
+
+    t = t_axis(0.7, rate)
+    out.append(("CRASH", (metal(t, 1.37, rate) * 0.7 + hp(noise(len(t)), 3000, rate)) * env(t, 0.25)))
+
+    t = t_axis(0.22, rate)
+    cb = bp(square(t, 540) + square(t, 800), 900, 2.5, rate)
+    out.append(("COWBELL", cb * (0.3 * env(t, 0.008) + env(t, 0.07))))
+
+    t = t_axis(0.12, rate)
+    out.append(("SHAKER", hp(noise(len(t)), 5000, rate) * (1 - env(t, 0.012)) * env(t, 0.03)))
+
+    t = t_axis(0.05, rate)
+    out.append(("CLAVE", np.sin(2 * np.pi * 2500 * t) * env(t, 0.012)))
+
+    res = []
+    for name, x in out:
+        fade = int(0.004 * rate)                            # every hit ends at 0
+        x[-fade:] *= np.linspace(1, 0, fade)
+        res.append((name, x / np.max(np.abs(x)) * 0.97))
+    return res
+
+
+def break_bar(rng):
+    """a bar at 120 BPM of the kit's hits made at BREAK_RATE, a slice a step"""
+    h = dict(hits(BREAK_RATE, rng))
+    step = BREAK_RATE // 8                                  # a 16th at 120 BPM: 1/8 s
+    bar = np.zeros(step * 16 + BREAK_RATE // 2)
+    seq = [("KICK", 0, 1), ("CL HAT", 0, .5), ("CL HAT", 2, .4), ("KICK", 3, .6), ("SNARE", 4, 1), ("CL HAT", 4, .4),
+           ("CL HAT", 6, .5), ("SNARE", 7, .3), ("KICK", 8, .9), ("CL HAT", 8, .5), ("KICK", 10, .8),
+           ("CL HAT", 10, .4), ("SNARE", 12, 1), ("CL HAT", 12, .4), ("OP HAT", 14, .45), ("SNARE", 15, .35)]
+    for name, at, g in seq:
+        x = h[name] * g
+        bar[at * step: at * step + len(x)] += x
+    bar = bar[: step * 16]
+    fade = int(0.004 * BREAK_RATE)
+    bar[-fade:] *= np.linspace(1, 0, fade)
+    return bar / np.max(np.abs(bar)) * 0.97, [i * step for i in range(16)]
+
+
+def ulaw(x):
+    y = np.sign(x) * np.log1p(255 * np.abs(x)) / math.log(256)
+    return (np.round(y * 127).astype(int) & 0xFF).tolist()
+
+
+def ulaw_table():
+    out = []
+    for b in range(256):
+        q = max(b - 256 if b >= 128 else b, -127)        # (-128 is never written: as -127)
+        m = (256 ** (abs(q) / 127) - 1) / 255
+        out.append(int(round(math.copysign(m, q) * 32767)) if q else 0)
+    return out
+
+
+def main():
+    dst = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "fw", "core", "snd", "samples.h")
+    rng = np.random.default_rng(0x808)
+    kit = hits(KIT_RATE, rng)
+    data, samples, slices = [], [], []
+    kit_off, kit_slices = 0, []
+    for name, x in kit:
+        b = ulaw(x)
+        kit_slices.append(len(data))
+        samples.append((name, len(data), len(b), KIT_RATE, 0, 0))
+        data += b
+    kit_len = len(data)
+    slices += kit_slices
+    samples.append(("KIT", kit_off, kit_len, KIT_RATE, 0, len(kit_slices)))
+    bar, marks = break_bar(rng)
+    b = ulaw(bar)
+    samples.append(("BREAK", len(data), len(b), BREAK_RATE, len(slices), len(marks)))
+    slices += marks
+    data += b
+    for name, *_ in samples:
+        assert len(name) <= 9, name
+
+    L = ["/* SPDX-License-Identifier: GPL-3.0-only",
+         " * Copyright (C) 2026 FM-8 contributors */",
+         "/* SAMPLER's built-in samples, made by fw/tools/gen_samples.py (do not edit): 8-bit mu-law (SMP_ULAW decodes),",
+         " * read in place. A sample: its name, its first byte in SMP_DATA, its length, its rate (Hz at C-4), its slices'",
+         " * first marker in SMP_SLICES and their number (markers: offsets into the sample). %d B of audio. */" % len(data),
+         "#ifndef FM8_SAMPLES_H", "#define FM8_SAMPLES_H", "#include <stdint.h>", "",
+         "typedef struct { char name[10]; uint32_t off, len; uint16_t rate; uint8_t slice0, nslices; } smp_info_t;",
+         "#define SMP_COUNT %d" % len(samples),
+         "static const smp_info_t SMP_INFO[SMP_COUNT] = {"]
+    for name, off, n, rate, s0, ns in samples:
+        L.append('    { "%s", %d, %d, %d, %d, %d },' % (name, off, n, rate, s0, ns))
+    L += ["};", "static const uint32_t SMP_SLICES[%d] = {" % len(slices)]
+    for i in range(0, len(slices), 12):
+        L.append("    " + ", ".join(str(v) for v in slices[i:i + 12]) + ",")
+    L += ["};", "static const int16_t SMP_ULAW[256] = {"]
+    tab = ulaw_table()
+    for i in range(0, 256, 12):
+        L.append("    " + ", ".join(str(v) for v in tab[i:i + 12]) + ",")
+    L += ["};", "static const uint8_t SMP_DATA[%d] = {" % len(data)]
+    for i in range(0, len(data), 32):
+        L.append(",".join(str(v) for v in data[i:i + 32]) + ",")
+    L += ["};", "", "#endif", ""]
+    with open(dst, "w") as f:
+        f.write("\n".join(L))
+    print("gen_samples: %d samples, %d B of audio -> %s" % (len(samples), len(data), dst))
+
+
+if __name__ == "__main__":
+    main()
