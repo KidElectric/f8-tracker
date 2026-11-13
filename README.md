@@ -6,7 +6,7 @@ Dirtywave M8, on the FM-1's keys, knobs and 240 x 240 screen.
 **Status: early.** The tracker core runs in the browser emulator (and renders on the host); the FM-1 build is next.
 
 - `fw/core/` the app: `seq/` the project model and the player (the 24-PPQ clock, the eight tracks, the FX
-  commands, the tables), `snd/` the voices (WAVSYNTH, FMSYNTH, SAMPLER, four modulation slots, the filter), `ui/` the views.
+  commands, the tables), `snd/` the voices (WAVSYNTH, FMSYNTH, SAMPLER, MIDI OUT, four modulation slots, the filter), `ui/` the views.
   SAMPLER's built-in drum kit and break (`snd/samples.h`, about 127 KB of 8-bit mu-law in the flash) are made by
   `fw/tools/gen_samples.py`.
 - `fw/device/`, `fw/hal/`, `fw/stub/`, `fw/loader/`, `emulator/`, `panel/`: the FM-1's platform layers and the

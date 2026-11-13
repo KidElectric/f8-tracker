@@ -54,6 +54,10 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   note; BPM modes do not). Commands: `PLY` play mode, `STA` start (plays from there now), `LOP` loop start,
   `LEN` length, `SLI` a slice now, `DEG` degrade. One-shots (FWD, REV, REPITCH, BPM) play to their end after the key
   is let go or an `OFF`; loops stop. `KIL` cuts anything.
+- **MIDI OUT** plays other gear over USB-MIDI: CHANNEL, BANK and PROGRAM (sent when they change), and ten CC slots
+  (A-J: a controller number and a value; a value of OFF, one past `7F`, is not sent). A note ends at the track's next
+  note, `OFF`, `KIL` or STOP. Commands: `CCA`-`CCJ` send a slot's value now, `PGM` a program change. ARP, PIT and
+  table transposes do not change a note already sent.
 - **LFO** opens its four modulation slots. MOD1 is an envelope on VOLUME: raise DEC for longer notes, or set the
   slot to ADSR ENV for notes that hold until OFF. Point an LFO at CUTOFF for movement.
 - **FX columns** in a phrase: move the cursor onto `---`, turn K1 to pick a command, move right and turn K1 for

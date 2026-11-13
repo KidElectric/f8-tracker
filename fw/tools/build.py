@@ -140,7 +140,8 @@ SDK_SHA256 = {
 # firmwares check before staging it (its first bytes' mark, its load address, its size) and its USB identity.
 LOADER_SHA256 = "0e742802eed1d2910ec3094d87ea2bd0c9acd71b485bce27db95525906e7622e"   # (both FM-1 flash chips)
 
-PRODUCT = "FM-1_7101"               # the package identity: the installers need FM-1_<digits>
+PRODUCT = "FM-1_7108"               # the package identity: the installers need FM-1_<digits> (FM-8's own; PT/FM's
+                                    # is FM-1_7101)
 if not re.fullmatch(r"FM-1_\d+", PRODUCT):
     raise SystemExit(f"build: identity {PRODUCT!r}: the installers need FM-1_<digits>")
 # The RAM's parts come from device/app.ld's symbols (the data region _data_lo .. _data_top: the pool, then the

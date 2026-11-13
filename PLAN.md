@@ -1,0 +1,74 @@
+# FM-8 plan
+
+State at 2026-11-12. `main` is at `1032dc4` (the FM-1 build passes `fw/build.sh`'s checks). The work below under
+"Uncommitted" is in the working tree, built and host-tested, not committed.
+
+## Uncommitted (commit next)
+
+- **Own identity:** package `FM-1_7108` (PT/FM is `FM-1_7101`); USB names "FM-1 FM-8", manufacturer "FM-8",
+  serial "FM8" (`fw/tools/build.py`, `fw/device/main.c`, `fw/device/usb.c`). The pinned update loader is unchanged.
+- **MIDI OUT instrument** (`IT_MIDIOUT`): CHANNEL, BANK, PROGRAM (sent when changed), ten CC slots A-J (number +
+  value, OFF = `0x80`), FX `CCA`-`CCJ` and `PGM`. Notes end at the track's next note, OFF, KIL, key release, STOP.
+  No sound, no filter/mixer/mods. `inst.p` grew 16 -> 32 bytes. Tested in `fw/tests/player_test.c` (message order,
+  no hanging notes, no audio); UI screenshot `inst-midi` in `ui_test.c`. Not yet heard from the emulator's MIDI out
+  or the FM-1.
+- `fw/core/snd/tables.h`: the FM-1 *does* have a single-precision FPU (`-mcpu=r3 -mfprev1`, as Mutable Dreams
+  builds); FM-8 does not enable it.
+
+## MIDI OUT: fix before relying on it
+
+1. **Solo leaves notes hanging:** `player_solo` sends nothing; a soloed-out track skips `snd_note_on`, the only
+   thing that ends its MIDI note. Do as `player_mute`: `snd_note_off` the excluded tracks. Add a player test.
+2. **Dropped note-offs:** `midi_release` clears its flag even if `plat_midi_tx` fails. The device's audio-context
+   queue is `MTA` 64 messages (main loop `MTX` 16), the emulator's 4096 bytes. 8 tracks changing notes on one tick
+   = 16 messages plus CC slots (up to 10 a note): can exceed 64. Keep a failed note-off pending and retry it.
+3. **REC: DEFAULT on a CC number field** resets it to 00 (bank select); give each slot its real default
+   (1, 2, 7, 10, 11, 64, 71, 74, 73, 72) as the field's default.
+4. Note numbering: screen C-4 sends MIDI 48 (most gear calls it C3). Decide whether to keep.
+5. Try it: emulator page, pick a MIDI output; then on the FM-1.
+
+## Before more instruments
+
+1. **Flash the FM-1 and measure** the audio interrupt's load (8 tracks of SAMPLER / FMSYNTH). Nothing has run on
+   hardware yet. `build/fw/install.html`; recovery: `../firmware-backups/`, the m-flasher `.deb`.
+2. **Saving** projects (RAM only now; QUICKSTART says it comes next).
+3. Effects (chorus/delay/reverb): the sends exist, nothing processes them.
+
+## MACROSYN (Braids): evaluated, feasible
+
+Source: `pichenettes/eurorack` `braids/` (commit f4cfa76) + `pichenettes/stmlib`, both **MIT** (keep notices; fine
+in GPL-3). The M8's MACROSYN is Braids. Measured by compiling `macro_oscillator`, `analog_oscillator`,
+`digital_oscillator`, `resources` with the JieLi clang (-O2, C++11, no exceptions/RTTI):
+
+- **Flash ~83 KB** (code 24.4 KB, tables 57.9 KB, data 0.9 KB). FM-8 has ~373 KB free.
+- **RAM 17 KB a voice** (`MacroOscillator`; the 8192-sample comb buffer dominates). 9 voices = 153 KB of ~265 KB
+  spare; halving `kCombDelayLength` at 44.1 kHz (same time span as at 96 kHz) gives ~9 KB a voice.
+- **No C++ runtime needed:** no constructors in Braids' own objects, no RTTI/exceptions, no floats, no 64-bit
+  divide helpers. Undefined: `memset` and `stmlib::Random::rng_state_` (stmlib's `random.cc`).
+- **48 models** (M8 has ~45). Compiles for the device, the emulator (wasm clang, C++ mode) and the host (g++).
+- Headers: the toolchain has no libc headers. Mutable Dreams' `app/compat` (MIT: `algorithm cmath inttypes.h math.h
+  new string.h`) plus `cstring` (-> string.h) and empty `cstdio cstdlib cassert` were enough.
+
+Port work:
+1. Vendor `braids/` (the four files + headers) and the stmlib parts used, at a pinned commit, notices kept.
+2. **Regenerate the tables at 44.1 kHz** (`braids/resources/lookup_tables.py`: `sample_rate = 96000`); scale the
+   two `48000` drum delays in `digital_oscillator.cc`; halve the comb length. Then render all 48 models at the
+   lowest and highest notes and check for wraparound/silence (phase increments grow 2.2x).
+3. **Build support for `.cc`** in `fw/tools/build.py` (flags as Mutable Dreams: `-std=c++11 -fno-exceptions
+   -fno-rtti -fno-threadsafe-statics`), `emulator/build.py` (`clang -x c++`), and the host test scripts (g++).
+   FM-8's crt0 does not run `.init_array`: hold the voices so no constructor runs (Init() on zeroed storage, as
+   Mutable Dreams' `dreams.cpp` does with Plaits) and have the build fail on `.init_array` / `__cxa_atexit`.
+4. A C wrapper (`extern "C"`: init, shape, pitch, timbre/color, strike, render 24-sample blocks into FM-8's 64).
+5. MACROSYN instrument: SHAPE, TIMBRE, COLOR, DEGRADE, REDUX (the last two are in `braids.cc`'s app layer, not
+   `MacroOscillator`: reimplement), mod destinations TIMBRE/COLOR/DEGRADE/REDUX, FX commands, UI page, tests.
+6. Check what `-DTEST` switches in braids/stmlib (the measurement used it) so the size matches what ships.
+
+**The gate is CPU:** measure on the FM-1 first (heaviest models x 8 tracks). Rough bound: Braids fits one voice
+at 96 kHz on a 72 MHz Cortex-M3 (< ~750 cycles a sample); the FM-1 has ~8,160 cycles a sample per core at 360 MHz
+and 44.1 kHz, so 8 heavy voices could take most of a core. Core 2 is idle in FM-8 and can take voices. A per-model
+host benchmark was blocked by the sandbox (running downloaded code natively); allow it if a ranking is wanted.
+
+## Later
+
+- HYPERSYNTH (supersaw chords; CPU-heavy), EXTERNAL INST (needs audio input; unclear on the FM-1).
+- `--debug` builds no longer compile (no store/crc); output files are still named `ptfm.*`.

@@ -41,6 +41,8 @@ typedef struct {
     uint8_t sdone;                      /* a one-shot's end reached */
     uint8_t sended;                     /* the voice stopped there (RET and SLI start it again) */
     uint8_t soff;                       /* let go (a one-shot playing out): not started again at its end */
+    /* MIDI OUT */
+    uint8_t mheld, mnote, mch;          /* a note sent and not yet ended: its number and channel (0-15) */
     uint8_t scue;                       /* SLI's slice, or FM8_NONE */
     uint8_t shold;                      /* DEGRADE: frames left to hold sheld */
     int32_t sheld;
@@ -68,7 +70,44 @@ static uint32_t recip40(uint32_t d)     /* 2^40 / d, d kept to 257 .. 2^24 - 1 (
     return (q << 8) + (r << 8) / d;
 }
 
-void snd_init(void) { memset(vc, 0, sizeof vc); }
+/* ---- MIDI OUT: notes, CCs and programs over USB-MIDI; no sound ---- */
+static uint8_t midi_bank_sent[16], midi_prog_sent[16];   /* the last sent on each channel (MIDI_OFF: none yet) */
+static void midi3(int a, int b, int c)
+{
+    uint8_t m[3] = { (uint8_t)a, (uint8_t)(b & 0x7F), (uint8_t)(c & 0x7F) };
+    plat_midi_tx(m);
+}
+static void midi_release(voice_t *v)    /* the held note's end */
+{
+    if (v->mheld) { midi3(0x80 | v->mch, v->mnote, 0); v->mheld = 0; }
+}
+static void midi_start(voice_t *v)      /* a note: its bank and program when they changed, its CC values, the note */
+{
+    const uint8_t *p = v->in.p;
+    int ch = (p[MP_CHAN] - 1) & 15;
+    if (p[MP_BANK] != MIDI_OFF && p[MP_BANK] != midi_bank_sent[ch]) {
+        midi3(0xB0 | ch, 0, p[MP_BANK]);
+        midi_bank_sent[ch] = p[MP_BANK];
+        midi_prog_sent[ch] = MIDI_OFF;  /* (a new bank: the program again) */
+    }
+    if (p[MP_PROG] != MIDI_OFF && p[MP_PROG] != midi_prog_sent[ch]) {
+        midi3(0xC0 | ch, p[MP_PROG], 0);
+        midi_prog_sent[ch] = p[MP_PROG];
+    }
+    for (int i = 0; i < MIDI_CCS; i++)
+        if (p[MP_CCV + i] != MIDI_OFF) midi3(0xB0 | ch, p[MP_CC + i], p[MP_CCV + i]);
+    int note = v->note < 0 ? 0 : v->note > 127 ? 127 : v->note, vel = v->vel < 1 ? 1 : v->vel > 127 ? 127 : v->vel;
+    midi3(0x90 | ch, note, vel);
+    v->mheld = 1; v->mnote = (uint8_t)note; v->mch = (uint8_t)ch;
+    v->level = (uint8_t)(vel * 2);
+}
+
+void snd_init(void)
+{
+    memset(vc, 0, sizeof vc);
+    memset(midi_bank_sent, MIDI_OFF, sizeof midi_bank_sent);
+    memset(midi_prog_sent, MIDI_OFF, sizeof midi_prog_sent);
+}
 const int16_t *snd_sin_tab(void) { return SIN_Q15; }
 void snd_tick_frames(uint32_t frames_q8)
 {
@@ -452,6 +491,10 @@ static void render_smp(voice_t *v, int32_t *out, int32_t pq, const int *ep)
 static void voice_block(voice_t *v, int32_t *lr)
 {
     const fm8_inst_t *in = &v->in;
+    if (in->type == IT_MIDIOUT) {       /* no sound: the meter falls while the note is held */
+        v->level = (uint8_t)(v->level - (v->level >> 4));
+        return;
+    }
     int32_t mv[4];
     int32_t volmod = -1, pit_q8 = 0;
     int cutoff = in->cutoff, res = in->res, amp = in->amp, pan = in->pan;
@@ -586,6 +629,7 @@ static void voice_block(voice_t *v, int32_t *lr)
 void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
 {
     voice_t *v = &vc[vi];
+    midi_release(v);                    /* (a MIDI note this voice held ends: the next note, of any type) */
     if (in->type == IT_NONE) { snd_kill(vi); return; }
     v->in = *in;
     v->inst_num = (uint8_t)inst;
@@ -614,11 +658,13 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
             }
         }
     }
+    if (in->type == IT_MIDIOUT) midi_start(v);
 }
 void snd_note_off(int vi)
 {
     voice_t *v = &vc[vi];
     v->sended = 0;
+    if (v->in.type == IT_MIDIOUT) { midi_release(v); v->on = 0; return; }
     if (!v->on) return;
     int any = 0;
     for (int i = 0; i < 4; i++) {
@@ -631,7 +677,13 @@ void snd_note_off(int vi)
     }
     if (!any) v->killing = 1;           /* no release to play: a short fade */
 }
-void snd_kill(int vi) { vc[vi].sended = 0; if (vc[vi].on) vc[vi].killing = 1; }
+void snd_kill(int vi)
+{
+    voice_t *v = &vc[vi];
+    v->sended = 0;
+    if (v->in.type == IT_MIDIOUT) { midi_release(v); v->on = 0; return; }
+    if (v->on) v->killing = 1;
+}
 static void smp_revive(voice_t *v)      /* a sample that played to its end, from its start again */
 {
     if (v->on && !v->killing) return;
@@ -644,6 +696,14 @@ void snd_retrig(int vi, int vel)
     smp_revive(v);
     if (!v->on) return;
     v->vel = vel < 0 ? 0 : vel > 127 ? 127 : vel;
+    if (v->in.type == IT_MIDIOUT) {     /* RET: the note again (its end, then a new one at vel) */
+        midi_release(v);
+        int ch = v->mch, note = v->note < 0 ? 0 : v->note > 127 ? 127 : v->note;
+        midi3(0x90 | ch, note, v->vel < 1 ? 1 : v->vel);
+        v->mheld = 1; v->mnote = (uint8_t)note;
+        v->level = (uint8_t)(v->vel * 2);
+        return;
+    }
     v->phase = 0;
     v->sseek = 1;
     for (int i = 0; i < 4; i++)
@@ -686,6 +746,18 @@ int snd_param(int vi, int cmd, int val)
     case FX_LEN: in->p[SP_LENGTH] = (uint8_t)val; return 1;
     case FX_SLI: v->scue = (uint8_t)val; v->sseek = 1; smp_revive(v); return 1;
     case FX_DEG: in->p[SP_DEGRADE] = (uint8_t)val; return 1;
+    case FX_CCA: case FX_CCB: case FX_CCC: case FX_CCD: case FX_CCE:
+    case FX_CCF: case FX_CCG: case FX_CCH: case FX_CCI: case FX_CCJ:
+        if (in->type == IT_MIDIOUT)
+            midi3(0xB0 | ((in->p[MP_CHAN] - 1) & 15), in->p[MP_CC + cmd - FX_CCA], val);
+        return 1;
+    case FX_PGM:
+        if (in->type == IT_MIDIOUT) {
+            int ch = (in->p[MP_CHAN] - 1) & 15;
+            midi3(0xC0 | ch, val, 0);
+            midi_prog_sent[ch] = (uint8_t)(val & 0x7F);
+        }
+        return 1;
     }
     if (cmd >= FX_MOD0 && cmd < FX_MOD_END) {
         int k = cmd - FX_MOD0, slot = k >> 3;

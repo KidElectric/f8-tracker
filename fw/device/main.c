@@ -18,7 +18,7 @@
  * a row (stub_update_mode); the install page works from there. */
 #include <stdint.h>
 #ifndef FW_ID
-#define FW_ID "FM-1_7101"                /* package identity (tools/build.py passes it) */
+#define FW_ID "FM-1_7108"                /* package identity (tools/build.py passes it) */
 #endif
 #define FW_OTA 1                         /* the update path (ota.c); update mode is the start check's (fw/stub) */
 #define FW_OTA_RAMONLY 1                 /* the update record in RAM only: nothing reads a flash copy */

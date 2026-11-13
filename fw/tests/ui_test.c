@@ -113,6 +113,16 @@ int main(int argc, char **argv)
     turn(K_SELECT, 4);                  /* PLAY: REP BPM (STEPS shows); KIT and SLICE ON from the start */
     turn(K_K1, 12);
     shot("inst-smp");
+    turn(K_SELECT, -20);                /* TYPE: MIDI OUT */
+    turn(K_K1, 1);
+    turn(K_SELECT, 3);                  /* CHANNEL 10, PROGRAM 05, a CC value 40 */
+    turn(K_K1, 9);
+    turn(K_SELECT, 2);
+    turn(K_K1, -0x7B);
+    turn(K_SELECT, 3);
+    turn(K_ALG, 1);
+    turn(K_K1, -0x40);
+    shot("inst-midi");
     printf("playing: mode %d track0 step %d note %d\n", v.mode, v.step[0], v.note[0]);
     return v.mode == PM_SONG ? 0 : 1;
 }

@@ -37,7 +37,7 @@ typedef struct { fm8_tstep_t s[FM8_STEPS]; } fm8_table_t;
 typedef struct { uint8_t t[FM8_STEPS]; } fm8_groove_t;
 
 /* instrument types */
-enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_COUNT };
+enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MIDIOUT, IT_COUNT };
 
 /* modulation slots */
 enum { MT_OFF, MT_AHD, MT_ADSR, MT_DRUM, MT_LFO, MT_TRIG, MT_TRACK, MT_COUNT };
@@ -54,7 +54,7 @@ typedef struct {
     uint8_t src;                        /* TRIG: the source instrument (00-7F) or 80 + track; TRACK: 0 note, 1 vel */
 } fm8_mod_t;
 
-/* an instrument: the common part, then 16 bytes the engine lays out (fm8_wav_t / fm8_fm_t over p) */
+/* an instrument: the common part, then 32 bytes the engine lays out (the WP_, FP_, SP_ and MP_ layouts over p) */
 enum { LIM_CLIP, LIM_SIN, LIM_FOLD, LIM_WRAP, LIM_POST, LIM_POSTAD, LIM_COUNT };
 enum { FLT_OFF, FLT_LP, FLT_HP, FLT_BP, FLT_BS, FLT_COUNT };
 typedef struct {
@@ -62,7 +62,7 @@ typedef struct {
     char name[FM8_NAME];
     uint8_t transp;                     /* 1: transposition applies */
     uint8_t tic;                        /* TABLE TIC: ticks a table step (0: a step a trigger) */
-    uint8_t p[16];                      /* the engine's parameters */
+    uint8_t p[32];                      /* the engine's parameters */
     uint8_t filter, cutoff, res;
     uint8_t amp, lim, pan, dry, cho, del, rev;
     fm8_mod_t mod[4];
@@ -83,6 +83,11 @@ enum { SP_SAMPLE, SP_START, SP_LOOP, SP_LENGTH, SP_DEGRADE, SP_PLAY, SP_SLICE, S
  * BPM: it does not) */
 enum { SM_FWD, SM_REV, SM_FWDLOOP, SM_REVLOOP, SM_FWDPP, SM_REVPP, SM_OSC, SM_OSCREV, SM_OSCPP, SM_REPITCH, SM_REPREV,
        SM_REPPP, SM_REPBPM, SM_BPMREV, SM_BPMPP, SM_MODES };
+/* MIDI OUT's parameters, over inst.p: the channel (1-16), BANK and PROGRAM (MIDI_OFF: not sent), then the ten CC
+ * slots A-J: their controller numbers, then their values (MIDI_OFF: not sent with a note). Over USB-MIDI. */
+enum { MP_CHAN, MP_BANK, MP_PROG, MP_CC = 3, MP_CCV = 13, MP_COUNT = 23 };
+#define MIDI_OFF 0x80                   /* (one past 7F: a knob turns from 7F to OFF) */
+#define MIDI_CCS 10
 
 typedef struct {
     char name[FM8_NAME];
@@ -122,6 +127,8 @@ enum {
     FX_ALG, FX_FM1, FX_FM2, FX_FM3, FX_FM4, FX_FMA, FX_FMB, FX_FMC, FX_FMD,
     /* SAMPLER */
     FX_PLY, FX_STA, FX_LOP, FX_LEN, FX_SLI, FX_DEG,
+    /* MIDI OUT: a CC slot's value now, a program change now */
+    FX_CCA, FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ, FX_PGM,
     FX_COUNT
 };
 const char *fm8_cmd_name(int cmd);      /* "ARP"; "---" for none */

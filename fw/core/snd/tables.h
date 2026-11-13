@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 FM-8 contributors */
-/* The sound's tables, made by fw/tools/gen_snd_tables.py (kept in the tree: the FM-1 has no FPU). */
+/* The sound's tables, made by fw/tools/gen_snd_tables.py (kept in the tree; integer: the FM-1 has a single-precision FPU,
+ * -mcpu=r3 -mfprev1, but this build does not enable it). */
 #ifndef FM8_SND_TABLES_H
 #define FM8_SND_TABLES_H
 #include <stdint.h>

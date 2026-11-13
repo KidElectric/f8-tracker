@@ -155,6 +155,7 @@ static const char *cmd_help(int cmd)
     case FX_LEN: return "SAMPLE LENGTH";
     case FX_SLI: return "PLAY SLICE XX NOW";
     case FX_DEG: return "SAMPLE DEGRADE";
+    case FX_PGM: return "MIDI PROGRAM CHANGE XX NOW";
     case FX_ALG: return "FM ALGORITHM";
     }
     if (cmd >= FX_VT1 && cmd <= FX_VT8) return "TRACK VOLUME";
@@ -165,6 +166,7 @@ static const char *cmd_help(int cmd)
     }
     if (cmd >= FX_FM1 && cmd <= FX_FM4) return "FM MOD MACRO";
     if (cmd >= FX_FMA && cmd <= FX_FMD) return "FM OPERATOR LEVEL";
+    if (cmd >= FX_CCA && cmd <= FX_CCJ) return "MIDI CC SLOT A-J: VALUE XX NOW";
     return "";
 }
 
@@ -228,6 +230,7 @@ static const char *fm_algo_name(int a)
     return N[a % 12];
 }
 static const char *smp_name(int i) { return snd_sample_name(i); }
+static const char *midi_off_name(int v) { return v == MIDI_OFF ? "OFF" : ""; }
 
 static void inst_fields(fm8_inst_t *in)
 {
@@ -243,6 +246,19 @@ static void inst_fields(fm8_inst_t *in)
         field("MULT", 8, 0, FK_HEX, &in->p[WP_MULT], 0, 255, 0, 0);
         field("WARP", 9, 0, FK_HEX, &in->p[WP_WARP], 0, 255, 0, 0);
         field("MIRROR", 10, 0, FK_HEX, &in->p[WP_MIRROR], 0, 255, 0, 0);
+    } else if (in->type == IT_MIDIOUT) {
+        /* (no sound: no filter, mixer or modulation; the ten CC slots in two columns, A-E and F-J) */
+        static const char *CCN[MIDI_CCS] = { "CC A", "CC B", "CC C", "CC D", "CC E",
+                                             "CC F", "CC G", "CC H", "CC I", "CC J" };
+        field("CHANNEL", 5, 0, FK_DEC, &in->p[MP_CHAN], 1, 16, 0, 1);
+        field("BANK", 6, 0, FK_HEX, &in->p[MP_BANK], 0, MIDI_OFF, midi_off_name, MIDI_OFF);
+        field("PROGRAM", 7, 0, FK_HEX, &in->p[MP_PROG], 0, MIDI_OFF, midi_off_name, MIDI_OFF);
+        for (int i = 0; i < MIDI_CCS; i++) {
+            int row = 10 + i % 5, col = i < 5 ? 0 : 21;
+            field(CCN[i], row, col, FK_HEX, &in->p[MP_CC + i], 0, 127, 0, 0);
+            field("", row, col + 11, FK_HEX, &in->p[MP_CCV + i], 0, MIDI_OFF, midi_off_name, MIDI_OFF);
+        }
+        return;
     } else if (in->type == IT_SAMPLER) {
         int m = in->p[SP_PLAY] % SM_MODES;
         field("SAMPLE", 5, 0, FK_ENUM, &in->p[SP_SAMPLE], 0, snd_sample_count() - 1, smp_name, 13);
@@ -553,6 +569,9 @@ static void draw_fields(void)
         put(9, 6, "RAT", C_DGREY); put(13, 6, "LEV", C_DGREY); put(17, 6, "FB", C_DGREY);
     }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_NONE) put(0, 6, "K1: PICK A TYPE", C_DGREY);
+    if (view == V_INST && prj.insts[cur_inst()].type == IT_MIDIOUT) {
+        put(8, 9, "NUM VAL", C_DGREY); put(29, 9, "NUM VAL", C_DGREY);
+    }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_SAMPLER) {
         int n = snd_sample_slices(prj.insts[cur_inst()].p[SP_SAMPLE]);
         if (n) { put(21, 5, "SLICES", C_DGREY); put(29, 5, hex2(n), C_DGREY); }

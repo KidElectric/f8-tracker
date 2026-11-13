@@ -29,6 +29,17 @@ int plat_sysex_send(const uint8_t *m, uint32_t n) { (void)m; (void)n; return 0; 
 int plat_battery(void) { return -1; }
 void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2); }
 
+/* MIDI OUT: every message the firmware sends, in order */
+static uint8_t mo[4096][3];
+static int mo_n;
+int plat_midi_tx(const uint8_t m[3]) { if (mo_n < 4096) { memcpy(mo[mo_n], m, 3); mo_n++; } return 0; }
+static int mo_find(int from, int a, int b, int c)  /* the first a b c (c < 0: any) at or after from, or -1 */
+{
+    for (int i = from; i < mo_n; i++)
+        if (mo[i][0] == a && mo[i][1] == b && (c < 0 || mo[i][2] == c)) return i;
+    return -1;
+}
+
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
@@ -62,6 +73,40 @@ int main(void)
     player_play_phrase(0, 0);
     frames(PLAT_RATE / 4);              /* a few table ticks on (rows 1.. of table 81 are empty) */
     CHECK(prj.vol_main == 0x44, "the new table's row 0 never ran: vol_main %02X", prj.vol_main);
-    printf("player: %s\n", fails ? "FAILED" : "all passed");
+    /* MIDI OUT on channel 3: program 05 and CC A (1) 40 before the first note; the next note ends it first; a
+     * CCB command after its note; OFF ends the last; no sound */
+    player_stop();
+    frames(PLAT_HALF);
+    model_inst_default(&prj.insts[1], IT_MIDIOUT);
+    prj.insts[1].p[MP_CHAN] = 3; prj.insts[1].p[MP_PROG] = 0x05; prj.insts[1].p[MP_CCV + 0] = 0x40;
+    memset(&prj.phrases[1], FM8_NONE, sizeof prj.phrases[1]);
+    for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[1].s[i].fx[k].cmd = FX_NONE;
+    fm8_step_t *m = prj.phrases[1].s;
+    m[0].note = 48; m[0].inst = 1; m[0].vel = 0x64;
+    m[1].note = 50; m[1].fx[0].cmd = FX_CCB; m[1].fx[0].val = 0x10;
+    m[2].note = FM8_NOTE_OFF;
+    m[3].fx[0].cmd = FX_PGM; m[3].fx[0].val = 0x07;
+    mo_n = 0;
+    player_play_phrase(1, 1);
+    int32_t peak = 0;
+    for (int f = 0; f < 6 * 919 * 4 + 2000; f += PLAT_HALF) {
+        app_audio(buf, PLAT_HALF); now_ms += 6;
+        for (int i = 0; i < PLAT_HALF * 2; i++) if (abs(buf[i]) > peak) peak = abs(buf[i]);
+    }
+    player_stop();
+    frames(PLAT_HALF);
+    int pc = mo_find(0, 0xC2, 0x05, -1), cc = mo_find(0, 0xB2, 0x01, 0x40), n1 = mo_find(0, 0x92, 48, 0x64);
+    CHECK(pc >= 0 && cc > pc && n1 > cc, "program, CC A, then the note: %d %d %d", pc, cc, n1);
+    int o1 = mo_find(n1, 0x82, 48, 0), n2 = mo_find(n1, 0x92, 50, -1), ccb = mo_find(n1, 0xB2, 0x02, 0x10);
+    CHECK(o1 > n1 && n2 > o1 && ccb > n2, "note 1 off, note 2, then CC B: %d %d %d", o1, n2, ccb);
+    CHECK(mo_find(n1 + 1, 0xC2, 0x05, -1) < 0, "the program sent again with an unchanged program");
+    int o2 = mo_find(n2, 0x82, 50, 0);
+    CHECK(o2 > n2, "OFF did not end note 2");
+    CHECK(mo_find(o2, 0xC2, 0x07, -1) > o2, "PGM 07 not sent");
+    int ons = 0, offs = 0;
+    for (int i = 0; i < mo_n; i++) { if ((mo[i][0] & 0xF0) == 0x90) ons++; if ((mo[i][0] & 0xF0) == 0x80) offs++; }
+    CHECK(ons == offs, "%d notes on, %d off: a note left hanging", ons, offs);
+    CHECK(peak == 0, "a MIDI OUT track made sound: peak %d", peak);
+    printf("player: %d MIDI messages; %s\n", mo_n, fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
 }

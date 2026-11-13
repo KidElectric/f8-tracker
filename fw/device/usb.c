@@ -177,9 +177,10 @@ static const uint8_t STR1[] = {42, 3, 'H', 0, 0xFC, 0, 'g', 0, 'e', 0, 'l', 0, '
 static const uint8_t STR2[] = {30, 3, 'F', 0, 'e', 0, 'l', 0, 'u', 0, 'c', 0, 'c', 0, 'a', 0, ' ', 0, 'U', 0, 'p', 0,
                                'd', 0, 'a', 0, 't', 0, 'e', 0};
 #else
-static const uint8_t STR1[] = {12, 3, 'P', 0, 'T', 0, '/', 0, 'F', 0, 'M', 0};
-static const uint8_t STR2[] = {22, 3, 'F', 0, 'M', 0, '-', 0, '1', 0, ' ', 0, 'P', 0, 'T', 0, '/', 0, 'F', 0, 'M', 0};
-static const uint8_t STR3[] = {10, 3, 'P', 0, 'T', 0, 'F', 0, 'M', 0};   /* the serial number (USB_ISERIAL) */
+static const uint8_t STR1[] = {10, 3, 'F', 0, 'M', 0, '-', 0, '8', 0};
+static const uint8_t STR2[] = {20, 3, 'F', 0, 'M', 0, '-', 0, '1', 0, ' ', 0, 'F', 0, 'M', 0, '-', 0, '8', 0};   /* (the installers find "FM-1" in it) */
+static const uint8_t STR3[] = {8, 3, 'F', 0, 'M', 0, '8', 0};   /* the serial number (USB_ISERIAL): FM-8's own, so a
+                                                                  * computer does not take it for PT/FM */
 #endif
 
 static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)

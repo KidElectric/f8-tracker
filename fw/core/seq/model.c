@@ -19,6 +19,7 @@ static const char ENGINE_NAMES[][4] = {
     "SHP", "SIZ", "MUL", "WRP", "MIR",
     "ALG", "FM1", "FM2", "FM3", "FM4", "FMA", "FMB", "FMC", "FMD",
     "PLY", "STA", "LOP", "LEN", "SLI", "DEG",
+    "CCA", "CCB", "CCC", "CCD", "CCE", "CCF", "CCG", "CCH", "CCI", "CCJ", "PGM",
 };
 
 const char *fm8_cmd_name(int cmd)
@@ -51,6 +52,8 @@ static const uint8_t INST_CMDS[] = {
 static const uint8_t WAV_CMDS[] = { FX_SHP, FX_SIZ, FX_MUL, FX_WRP, FX_MIR };
 static const uint8_t FM_CMDS[] = { FX_ALG, FX_FM1, FX_FM2, FX_FM3, FX_FM4, FX_FMA, FX_FMB, FX_FMC, FX_FMD };
 static const uint8_t SMP_CMDS[] = { FX_PLY, FX_STA, FX_LOP, FX_LEN, FX_SLI, FX_DEG };
+static const uint8_t MIDI_CMDS[] = { FX_CCA, FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ,
+                                     FX_PGM };
 
 int fm8_cmd_for(int inst_type, int i)
 {
@@ -58,6 +61,7 @@ int fm8_cmd_for(int inst_type, int i)
     if (i < n) return SEQ_CMDS[i];
     i -= n;
     if (inst_type == IT_NONE) return -1;
+    if (inst_type == IT_MIDIOUT) return i < (int)sizeof MIDI_CMDS ? MIDI_CMDS[i] : -1;   /* (no sound: no VOL, CUT ...) */
     n = (int)sizeof INST_CMDS;
     if (i < n) return INST_CMDS[i];
     i -= n;
@@ -71,7 +75,7 @@ int fm8_cmd_for(int inst_type, int i)
 
 const char *fm8_inst_type_name(int t)
 {
-    static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH", "SAMPLER" };
+    static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH", "SAMPLER", "MIDI OUT" };
     return t >= 0 && t < IT_COUNT ? N[t] : "?";
 }
 const char *fm8_mod_type_name(int t)
@@ -166,6 +170,13 @@ void model_inst_default(fm8_inst_t *in, int type)
         in->p[SP_DETUNE] = 0x80;
         in->p[SP_STEPS] = 0x10;
         in->mod[0].dest = MD_OFF;       /* (a hit plays out whole: no envelope closes it) */
+    } else if (type == IT_MIDIOUT) {
+        static const uint8_t CC[MIDI_CCS] = { 1, 2, 7, 10, 11, 64, 71, 74, 73, 72 };   /* mod wheel, breath, volume,
+                                                       * pan, expression, sustain, resonance, cutoff, attack, release */
+        in->p[MP_CHAN] = 1;
+        in->p[MP_BANK] = in->p[MP_PROG] = MIDI_OFF;
+        for (int i = 0; i < MIDI_CCS; i++) { in->p[MP_CC + i] = CC[i]; in->p[MP_CCV + i] = MIDI_OFF; }
+        for (int m = 0; m < 4; m++) in->mod[m].type = MT_OFF;
     }
 }
 
