@@ -9,6 +9,7 @@ Dirtywave M8, on the FM-1's keys, knobs and 240 x 240 screen.
   commands, the tables), `snd/` the voices (WAVSYNTH, FMSYNTH, four modulation slots, the filter), `ui/` the views.
 - `fw/device/`, `fw/hal/`, `fw/stub/`, `fw/loader/`, `emulator/`, `panel/`: the FM-1's platform layers and the
   browser emulator, taken from PT/FM (below).
+- [QUICKSTART.md](QUICKSTART.md) is the one-page guide.
 - `fw/tests/run_render.sh` builds the core natively and plays a small song; `python3 -I emulator/build.py` builds
   the emulator (clang with the wasm32 target), then open `emulator/index.html?dev` in Chrome.
 

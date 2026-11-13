@@ -1,0 +1,61 @@
+# FM-8 quick start
+
+FM-8 is an M8-style tracker. Notes live only in **phrases**. A **chain** is a list of phrases, and the **song** is a
+grid of chains, one column per track. Write a phrase once and reuse it anywhere.
+
+```
+SONG (SEQ)            CHAIN (ARP)           PHRASE (EDIT)
+row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
+00   00 01 --         0    00  00           0     C-4  64 00 ARP37 ---00 ---00
+01   00 02 --         1    00  07           1     ---  -- -- ---00 ---00 ---00
+02   -- -- --         2    03  00           2     E-4  -- -- ---00 ---00 ---00
+```
+
+## Your first beat in seven presses
+
+1. **SEQ** opens the SONG view. The cursor is on track 1, row 00.
+2. **SEL** puts chain `00` there.
+3. **ARP** opens that chain. **SEL** puts phrase `00` in its first row.
+4. **EDIT** opens the phrase. **Play the piano keys**: each key writes a note on the cursor's row and moves down.
+   Instrument `00` is a WAVSYNTH that is there from the start.
+5. **PLAY** loops the phrase. **PLAY** again stops it.
+6. **SEQ**, then **PLAY** plays the whole song from the cursor's row.
+
+## The controls
+
+| Control | Does |
+|---|---|
+| SELECT / ALGORITHM | the cursor: rows / columns |
+| K1 / K2 | the value under the cursor: small / big steps (hold SEL for bigger) |
+| K3 | the previous / next item: phrase in the chain, chain in the song, instrument, table |
+| K4 | the tempo |
+| PRESETS | the track, 1 to 8 |
+| SEQ, ARP, EDIT | the SONG, CHAIN and PHRASE views |
+| FX, ENV, LFO, GLO | the TABLE, INSTRUMENT, MODS and PROJECT views |
+| HOME | up one level: phrase to chain to song |
+| SEL | insert the last value in an empty cell; **SEL twice**: a new unused chain, phrase or instrument |
+| REC | clear the cell; on an empty note it writes OFF |
+| PLAY | play / stop what the view shows; **SEL + PLAY**: the song from this row |
+| SEL + REC / SEL + HOME | mute / solo the track |
+| OCT- / OCT+ | the keys' octave |
+
+Every view follows the cursor: CHAIN shows the chain under the song cursor, PHRASE the phrase under the chain
+cursor, INSTRUMENT the instrument of the step under the phrase cursor.
+
+## Shaping the sound
+
+- **ENV** opens the instrument. K1 on TYPE picks WAVSYNTH or FMSYNTH; SHAPE, FILTER, CUTOFF and RES are the
+  quick wins. Values are hex: `00` to `FF`.
+- **LFO** opens its four modulation slots. MOD1 is an envelope on VOLUME: raise DEC for longer notes, or set the
+  slot to ADSR ENV for notes that hold until OFF. Point an LFO at CUTOFF for movement.
+- **FX columns** in a phrase: move the cursor onto `---`, turn K1 to pick a command, move right and turn K1 for
+  its value. The footer explains the command. Try `ARP37` (a chord arpeggio), `RET83` (a roll), `OFF04` (a short
+  note), `PVB48` (vibrato), `TPO8C` (tempo 140).
+- **FX** opens the instrument's table: a 16-row mini sequencer that runs under every note, with a transpose
+  column. Put `00 04 07` in N for an arpeggio, and set TABLE TIC in the instrument to its speed.
+
+## Good to know
+
+- The project lives in RAM for now: switching the FM-1 off loses it. Saving comes next.
+- An empty chain cell ends a track's song; the track loops back to the top of its run of chains.
+- Notes without an instrument number play the track's last instrument, so one `00` at the top is enough.
