@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* A scripted session on the host: the controls driven, the screen written as PPM images after each step.
+ *   sh fw/tests/run_ui.sh DIR */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "plat.h"
+#include "app.h"
+#include "seq/model.h"
+#include "seq/player.h"
+
+static uint32_t now_ms;
+static uint16_t fb[240 * 240];
+static plat_input_t next_in;
+static const char *outdir = ".";
+static int shot_n;
+
+uint32_t plat_ms(void) { return now_ms; }
+uint32_t plat_us(void) { return now_ms * 1000u; }
+void plat_input(plat_input_t *in) { *in = next_in; memset(next_in.knob, 0, sizeof next_in.knob); }
+uint32_t plat_notes(void) { return next_in.notes; }
+void plat_led(int id, uint8_t level) { (void)id; (void)level; }
+void plat_lcd_rows(int y, int h, const uint16_t *px) { memcpy(fb + y * 240, px, (size_t)h * 240 * 2); }
+int plat_screen_lost(void) { return 0; }
+void plat_cpu(plat_cpu_t *c, int reset) { memset(c, 0, sizeof *c); (void)reset; }
+void plat_output(int mono, int db) { (void)mono; (void)db; }
+void plat_usb_gain(int db) { (void)db; }
+const uint8_t *plat_flash_ptr(uint32_t a) { (void)a; return 0; }
+int plat_flash_read(uint32_t a, void *d, uint32_t n) { (void)a; (void)d; (void)n; return -1; }
+int plat_flash_erase(uint32_t a) { (void)a; return -1; }
+int plat_flash_prog(uint32_t a, const void *s, uint32_t n) { (void)a; (void)s; (void)n; return -1; }
+uint32_t plat_fw_end(void) { return 0x50000; }
+int plat_sysex_send(const uint8_t *m, uint32_t n) { (void)m; (void)n; return 0; }
+int plat_battery(void) { return -1; }
+void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2); }
+
+static int16_t audio[PLAT_HALF * 2];
+static void run(int ms)
+{
+    for (int i = 0; i < ms; i += 6) {
+        app_audio(audio, PLAT_HALF);
+        now_ms += 6;
+        app_poll();
+    }
+}
+static void shot(const char *name)
+{
+    char path[256];
+    snprintf(path, sizeof path, "%s/%02d-%s.ppm", outdir, shot_n++, name);
+    FILE *f = fopen(path, "wb");
+    fprintf(f, "P6\n240 240\n255\n");
+    for (int i = 0; i < 240 * 240; i++) {
+        uint16_t p = fb[i];
+        unsigned char rgb[3] = { (unsigned char)((p >> 11) << 3), (unsigned char)(((p >> 5) & 63) << 2), (unsigned char)((p & 31) << 3) };
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+static void press(int b) { next_in.buttons |= 1u << b; run(30); }
+static void release(int b) { next_in.buttons &= ~(1u << b); run(30); }
+static void tap(int b) { press(b); release(b); run(120); }
+static void turn(int k, int n) { next_in.knob[k] = (int16_t)n; run(30); }
+static void key(int n) { next_in.notes |= 1u << n; run(60); next_in.notes &= ~(1u << n); run(60); }
+
+int main(int argc, char **argv)
+{
+    if (argc > 1) outdir = argv[1];
+    app_init();
+    run(50);
+    shot("song-empty");
+    tap(B_SEL);                         /* a chain in the song */
+    shot("song-chain");
+    tap(B_ARP);                         /* the chain view */
+    tap(B_SEL);                         /* a phrase */
+    shot("chain");
+    tap(B_EDIT);                        /* the phrase view */
+    key(0); key(4); key(7); key(12);    /* F3 A3 C4 F4 written, the instrument made */
+    turn(K_SELECT, -4);                 /* back up */
+    turn(K_ALG, 3);                     /* to FX1's command */
+    turn(K_K1, 1);                      /* ARP */
+    turn(K_ALG, 1);
+    turn(K_K1, 0x37 - 0);               /* its value: 37 */
+    shot("phrase");
+    tap(B_ENV);
+    shot("inst");
+    turn(K_SELECT, 3);                  /* SHAPE */
+    turn(K_K1, 2);
+    turn(K_ALG, 1);                     /* AMP column */
+    shot("inst-edit");
+    tap(B_LFO);
+    shot("mods");
+    tap(B_FX);
+    shot("table");
+    tap(B_GLO);
+    shot("project");
+    tap(B_SEQ);
+    press(B_PLAY); release(B_PLAY);     /* the song plays */
+    run(700);
+    shot("song-playing");
+    tap(B_EDIT);
+    run(100);
+    shot("phrase-playing");
+    player_view_t v; player_view(&v);
+    printf("playing: mode %d track0 step %d note %d\n", v.mode, v.step[0], v.note[0]);
+    return v.mode == PM_SONG ? 0 : 1;
+}

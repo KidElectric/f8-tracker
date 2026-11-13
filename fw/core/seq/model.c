@@ -133,6 +133,7 @@ void model_inst_default(fm8_inst_t *in, int type)
     in->mod[0].type = in->mod[1].type = MT_AHD;
     in->mod[0].dest = MD_VOL;           /* (the M8's default: the first envelope opens the volume) */
     in->mod[2].type = in->mod[3].type = MT_LFO;
+    in->mod[2].amt = in->mod[3].amt = 0x7F; /* (an LFO's amount is signed) */
     in->mod[2].a = in->mod[3].a = LFO_TRI;
     in->mod[2].c = in->mod[3].c = 0x10; /* LFO FREQ 10 */
     in->mod[2].b = in->mod[3].b = LFO_FREE;

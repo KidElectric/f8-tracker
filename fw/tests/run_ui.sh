@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# The scripted UI session on the host: screenshots as PPM into DIR (default build/shots).
+set -e
+cd "$(dirname "$0")/../.."
+DIR=${1:-build/shots}
+mkdir -p "$DIR" build
+python3 -I fw/tools/gen.py build/gen >/dev/null
+gcc -O1 -Wall -Wno-unused-function -Ifw/core -Ibuild/gen fw/core/*.c fw/core/seq/*.c fw/core/snd/*.c fw/core/ui/*.c \
+    build/gen/fonts.c fw/tests/ui_test.c -o build/ui_test
+./build/ui_test "$DIR"

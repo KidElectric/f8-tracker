@@ -104,14 +104,14 @@ static int cur_table(void) { return tb_num >= 0 ? tb_num : cur_inst(); }
 static const char *cmd_help(int cmd)
 {
     switch (cmd) {
-    case FX_ARP: return "ARPEGGIO: +X AND +Y SEMITONES, A TICK EACH";
+    case FX_ARP: return "ARP: +X, +Y SEMITONES, A TICK EACH";
     case FX_CHA: return "CHANCE: NOTE X/F, FX Y/F";
     case FX_DEL: return "DELAY THE ROW XX TICKS";
     case FX_GRV: return "GROOVE XX FOR THE TRACK";
-    case FX_HOP: return "HOP TO ROW Y OF THE NEXT PHRASE; FF STOPS";
+    case FX_HOP: return "HOP: ROW Y OF THE NEXT PHRASE; FF STOPS";
     case FX_KIL: return "KILL THE NOTE AFTER XX TICKS";
-    case FX_RET: return "RETRIG EVERY Y TICKS, VOLUME X (8 = SAME)";
-    case FX_REP: return "REPEAT THE LAST FX, +XX A STEP; 00 STOPS";
+    case FX_RET: return "RETRIG EVERY Y TICKS, VOL X (8 SAME)";
+    case FX_REP: return "REPEAT LAST FX, +XX A STEP; 00 STOPS";
     case FX_NTH: return "EVERY XTH LOOP THE NOTE, YTH THE FX";
     case FX_PSL: return "PITCH SLIDE: GLIDE NOTES OVER XX TICKS";
     case FX_PBN: return "PITCH BEND XX A TICK (80-FF DOWN)";
@@ -136,7 +136,7 @@ static const char *cmd_help(int cmd)
     case FX_CUT: return "FILTER CUTOFF";
     case FX_RES: return "FILTER RESONANCE";
     case FX_AMP: return "AMP";
-    case FX_LIM: return "LIMIT: CLIP SIN FOLD WRAP POST POST:AD";
+    case FX_LIM: return "LIMIT: CLIP SIN FOLD WRAP POST POSTAD";
     case FX_PAN: return "PAN";
     case FX_DRY: return "DRY VOLUME";
     case FX_CHO: return "CHORUS SEND";
@@ -396,7 +396,6 @@ static void field_draw(field_t *f, int sel)
     int lw = (int)strlen(f->label);
     if (lw) put(f->col, f->row, f->label, C_LGREY);
     int vc = f->col + (lw ? (lw < 6 ? 7 : lw + 1) : 0);
-    if (f->col >= 21 && lw) vc = f->col + 4;
     if (f->kind == FK_NAME) {
         char s[FM8_NAME];
         memcpy(s, f->p, FM8_NAME - 1);
@@ -870,11 +869,11 @@ static void knob(int k, int steps, int coarse)
 {
     if (!steps) return;
     switch (k) {
-    case K_SELECT: move_row(steps > 0 ? 1 : -1); for (int i = 1; i < (steps < 0 ? -steps : steps); i++) move_row(steps > 0 ? 1 : -1); break;
-    case K_ALG: move_col(steps > 0 ? 1 : -1); break;
+    case K_SELECT: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_row(steps > 0 ? 1 : -1); break;
+    case K_ALG: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_col(steps > 0 ? 1 : -1); break;
     case K_K1: edit_value(steps, coarse); break;
     case K_K2: edit_value(steps, 1); break;
-    case K_K3: move_item(steps > 0 ? 1 : -1); break;
+    case K_K3: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_item(steps > 0 ? 1 : -1); break;
     case K_K4: prj.tempo = (uint16_t)clampi(prj.tempo + steps * (coarse ? 10 : 1), 20, 400); changed(); break;
     case K_PRESETS: cur_track = clampi(cur_track + (steps > 0 ? 1 : -1), 0, 7); dirty = 1; break;
     }
