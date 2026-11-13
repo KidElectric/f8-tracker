@@ -65,8 +65,12 @@ Port work:
 
 **The gate is CPU:** measure on the FM-1 first (heaviest models x 8 tracks). Rough bound: Braids fits one voice
 at 96 kHz on a 72 MHz Cortex-M3 (< ~750 cycles a sample); the FM-1 has ~8,160 cycles a sample per core at 360 MHz
-and 44.1 kHz, so 8 heavy voices could take most of a core. Core 2 is idle in FM-8 and can take voices. A per-model
-host benchmark was blocked by the sandbox (running downloaded code natively); allow it if a ranking is wanted.
+and 44.1 kHz, so 8 heavy voices could take most of a core. Core 2 is idle in FM-8 and can take voices.
+
+Host ranking (x86, ns a sample at 96 kHz, relative to CSAW 4.9 ns): HARMONICS 3.4x, TRIPLE_SQUARE 3.0x,
+SINE_TRIANGLE 2.7x, CYMBAL 2.5x, WAVE_PARAPHONIC and PLUCKED 2.4x; most models 1.5-2.1x; CLOCKED_NOISE 0.4x. No
+outlier: the whole spread is ~8x. Estimate for 8 voices of the heaviest at 44.1 kHz: ~25% (host-scaled) to ~75%
+(Braids' 750-cycle bound) of one 360 MHz core. **Device test: HARMONICS on all 8 tracks.**
 
 ## Later
 
