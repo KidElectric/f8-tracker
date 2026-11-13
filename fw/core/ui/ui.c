@@ -860,7 +860,13 @@ static void key(int n, int down)
         ph_row = (ph_row + 1) & 15;
         return;
     }
-    player_preview(cur_inst(), note, 1);
+    int inst = cur_inst();
+    if (prj.insts[inst].type == IT_NONE) {
+        model_inst_default(&prj.insts[inst], IT_WAVSYNTH);
+        say("INSTRUMENT MADE");
+        changed();
+    }
+    player_preview(inst, note, 1);
     preview_note = note;
 }
 

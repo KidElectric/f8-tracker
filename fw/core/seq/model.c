@@ -173,6 +173,8 @@ void model_new(void)
         prj.grooves[g].t[0] = prj.grooves[g].t[1] = 6;
     }
     for (int i = 0; i < FM8_INSTS; i++) model_inst_default(&prj.insts[i], IT_NONE);
+    model_inst_default(&prj.insts[0], IT_WAVSYNTH);   /* (so the keys sound from the start) */
+    memcpy(prj.insts[0].name, "INIT", 4);
 }
 
 int model_chain_empty(int c)
