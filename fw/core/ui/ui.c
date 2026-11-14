@@ -74,6 +74,19 @@ static const char *dec(int v)
 }
 static const char *shex(int v) { char *b = fbuf[fn++ & 7]; int8_t s = (int8_t)v; b[0] = s < 0 ? '-' : s > 0 ? '+' : ' '; int a = s < 0 ? -s : s; b[1] = HEX[(a >> 4) & 15]; b[2] = HEX[a & 15]; b[3] = 0; return b; }
 
+/* the battery, 7 x 10 at x, 2: standing, its nub on top; inside, three bars lit from the bottom; with none left, its
+ * shell red. Charging (a USB host has the FM-1 connected and powers it: no charger line tells more; or no battery
+ * reading), the bars fill from the bottom in turn, light blue, a step every half second */
+static void battery(int x)
+{
+    int bat = plat_battery(), usb = bat < 0 || plat_usb_power(), bars = bat >= 67 ? 3 : bat >= 34 ? 2 : bat >= 10 ? 1 : 0;
+    if (usb) bars = 1 + (int)(plat_ms() / 500u % 3u);
+    int bcol = usb ? C_LBLUE : bars >= 2 ? C_GREEN : C_YELLOW, shell = !usb && !bars ? C_RED : C_LGREY;
+    g_rect(x + 2, 2, 3, 1, shell);
+    g_box(x, 3, 7, 9, shell);
+    for (int i = 0; i < 3; i++) g_rect(x + 2, 9 - 2 * i, 3, 1, i < bars ? bcol : C_DGREY);
+}
+
 /* ---- the grid ---- */
 #define CW 6
 #define CH 12
@@ -769,6 +782,7 @@ static void draw(void)
         g_clear(C_BLACK);
         if (sv_open) { draw_save(); g_push(); continue; }
         draw_header();
+        battery(232);                           /* the battery: standing, 3 bars inside, 7 x 10 at 232, 2 */
         switch (view) {
         case V_SONG: draw_song(); break;
         case V_CHAIN: draw_chain(); break;
