@@ -604,7 +604,7 @@ static void voice_block(voice_t *v, int32_t *lr)
     } else if (in->type == IT_DRUMSYN) {
         if (!v->sdone) {
             int16_t db[SND_BLOCK];
-            drum_render((int)(v - vc), in->p[0], pq >> 8, in->p[1], in->p[2], in->p[3], in->p[4], db, SND_BLOCK);
+            drum_render((int)(v - vc), in->p[0], v->note, in->p[1], in->p[2], in->p[3], in->p[4], db, SND_BLOCK);
             for (int i = 0; i < SND_BLOCK; i++) buf[i] = db[i];  // int16 -> int32
             v->sdone = 1;   // drums play once and then end
         } else {
