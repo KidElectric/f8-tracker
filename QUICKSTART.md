@@ -98,7 +98,13 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   on again.
 - **CLOCK OUT** (PROJECT, ON at first): MIDI clock (24 a quarter), START and STOP over USB-MIDI while FM-8 plays, so
   other gear can follow its tempo.
-- **LFO** opens its four modulation slots. MOD1 is an envelope on VOLUME: raise DEC for longer notes, or set the
+- **LFO** opens its four modulation slots. With the cursor in a slot's settings below AMT, **K1-K4 turn that slot's
+  settings** in order (ADSR: ATK DEC SUS REL; AHD: ATK HOLD DEC; LFO: OSC TRIG FREQ; ...; a knob left over turns
+  AMT): those labels turn green and the footer says which knob. On a slot's MOD, DEST or AMT row, K1 edits that
+  field.
+- **ENV, knob groups:** with the cursor on one of a group, K1-K4 turn the group: WAVSYNTH SIZE MULT WARP MIRROR;
+  MACROSYN TIMBRE COLOR REDUX DEGRADE; FMSYNTH MOD1-MOD4, and on an operator (A-D) its SHAPE RAT LEV FB (SELECT
+  picks the operator); any type FILTER CUTOFF RES (K1-K3). Green labels and the footer show it. MOD1 is an envelope on VOLUME: raise DEC for longer notes, or set the
   slot to ADSR ENV for notes that hold until OFF. Point an LFO at CUTOFF for movement.
 - **FX columns** in a phrase: move the cursor onto `---`, turn K1 to pick a command, move right and turn K1 for
   its value. The footer explains the command. Try `ARP37` (a chord arpeggio), `RET83` (a roll), `OFF04` (a short
@@ -115,6 +121,8 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   moment.
 - **SAVE held** (half a second) opens the same list to **load**: SEL or SAVE loads the project picked (with changes
   not saved, it asks first; SEL or SAVE again loads). Loading stops the playing.
+- **REC** in any of these lists deletes the slot under the cursor (it asks first: REC, SEL or SAVE again deletes,
+  HOME keeps it). Saves made before 2026-11-14 show as (OLDER FORMAT): they cannot load; delete them this way.
 - **Instruments** (in INST. or MODS): **SEL + SAVE** (or the pad's SHIFT + SAVE) opens the instrument library,
   INST_001 to INST_120: SEL or SAVE saves the instrument shown there, with its table (a filled one asks first).
   **SEL + SAVE held** lists the saved instruments of the shown one's type (any type, if it has none yet): SEL or SAVE

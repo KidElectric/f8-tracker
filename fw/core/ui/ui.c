@@ -302,7 +302,7 @@ static void inst_fields(fm8_inst_t *in)
         field("ALGO", 5, 0, FK_ENUM, &in->p[FP_ALGO], 0, 11, fm_algo_name, 0);
         static const char *OPN[4] = { "A", "B", "C", "D" };
         for (int o = 0; o < 4; o++) {
-            uint8_t *op = &in->p[FP_OP + o * 3];
+            uint8_t *op = &in->p[FP_OP + o * FP_OP_SIZE];
             field(OPN[o], 7 + o, 0, FK_ENUM, &op[FP_OP_SHAPE], 0, 9, fm_shape_name, 0);
             field("", 7 + o, 9, FK_HEX, &op[FP_OP_RATIO], 1, 255, 0, 0x10);
             field("", 7 + o, 13, FK_HEX, &op[FP_OP_LEVEL], 0, 255, 0, 0x80);
@@ -638,14 +638,66 @@ static void draw_table(void)
     }
 }
 
+/* MODS: with the cursor in a slot's settings below AMT, K1-K4 turn its settings after AMT in order (ATK DEC SUS
+ * REL; ATK HOLD DEC; OSC TRIG FREQ; ...), and a knob left over turns AMT; the footer says which. On the slot's MOD,
+ * DEST or AMT row: none (K1 edits the cursor's field). The field knob ki (0-3) turns, or -1. (build_fields first.) */
+static int field_named(const char *l) { for (int i = 0; i < nfields; i++) if (!strcmp(fields[i].label, l)) return i; return -1; }
+/* INST.: groups of fields the knobs take while the cursor is on one of them (K1 the first, ...) */
+static const char *const KNOB_GROUPS[][4] = {
+    { "TIMBRE", "COLOR", "REDUX", "DEGRADE" },   /* MACROSYN */
+    { "SIZE", "MULT", "WARP", "MIRROR" },        /* WAVSYNTH */
+    { "FILTER", "CUTOFF", "RES", 0 },            /* (every type) */
+    { "MOD1", "MOD2", "MOD3", "MOD4" },          /* FMSYNTH's modulation amounts */
+};
+/* FMSYNTH's operator grid (rows 7-10: A-D; columns 0 SHAPE, 9 RAT, 13 LEV, 17 FB): the cursor in it, K1-K4 turn
+ * the cursor's operator's SHAPE RAT LEV FB (SELECT picks the operator) */
+static const uint8_t FM_COL[4] = { 0, 9, 13, 17 };
+static const char *const FM_COLN[4] = { "SHP", "RAT", "LEV", "FB" };
+static int fm_grid_col(int f)           /* field f's column in the grid (0-3), or -1 */
+{
+    if (view != V_INST || prj.insts[cur_inst()].type != IT_FMSYNTH || f < 0 || f >= nfields) return -1;
+    if (fields[f].row < 7 || fields[f].row > 10) return -1;
+    for (int c = 0; c < 4; c++) if (fields[f].col == FM_COL[c]) return c;
+    return -1;
+}
+static int knob_field(int ki)           /* the field knob ki (0-3) turns in this view, or -1 (build_fields first) */
+{
+    if (view == V_INST) {
+        if (inst_field >= nfields) return -1;
+        if (fm_grid_col(inst_field) >= 0) {
+            for (int i = 0; i < nfields; i++) if (fields[i].row == fields[inst_field].row && fields[i].col == FM_COL[ki]) return i;
+            return -1;
+        }
+        for (unsigned g = 0; g < sizeof KNOB_GROUPS / sizeof KNOB_GROUPS[0]; g++) {
+            int in = 0;
+            if (field_named(KNOB_GROUPS[g][0]) < 0) continue;   /* (the group's page: its first field there; a
+                                                                 * SAMPLER's DEGRADE is not MACROSYN's) */
+            for (int k = 0; k < 4; k++) if (KNOB_GROUPS[g][k] && !strcmp(fields[inst_field].label, KNOB_GROUPS[g][k])) in = 1;
+            if (in) return KNOB_GROUPS[g][ki] ? field_named(KNOB_GROUPS[g][ki]) : -1;
+        }
+        return -1;
+    }
+    if (view != V_MODS || mods_field >= nfields) return -1;
+    int start = mods_field;
+    while (start > 0 && strncmp(fields[start].label, "MOD", 3)) start--;
+    if (mods_field - start < 3) return -1;   /* (MOD, DEST, AMT: K1 edits the field) */
+    int n = 0;                          /* the slot's settings after AMT */
+    while (start + 3 + n < nfields && strncmp(fields[start + 3 + n].label, "MOD", 3)) n++;
+    return ki < n ? start + 3 + ki : ki == n ? start + 2 : -1;
+}
 static void draw_fields(void)
 {
     build_fields();
     int *fc = field_cursor();
     if (*fc >= nfields) *fc = nfields ? nfields - 1 : 0;
     for (int i = 0; i < nfields; i++) field_draw(&fields[i], i == *fc);
+    for (int k = 0; k < 4; k++) {       /* (the knobs' fields: their labels green; the footer says which knob) */
+        int f = knob_field(k);
+        if (f >= 0) put(fields[f].col, fields[f].row, fields[f].label, C_LGREEN);
+    }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_FMSYNTH) {
-        put(9, 6, "RAT", C_DGREY); put(13, 6, "LEV", C_DGREY); put(17, 6, "FB", C_DGREY);
+        int on = fm_grid_col(inst_field) >= 0;   /* (the knobs on an operator: the headers green) */
+        for (int c = 1; c < 4; c++) put(FM_COL[c], 6, FM_COLN[c], on ? C_LGREEN : C_DGREY);
     }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_NONE) put(0, 6, "K1: PICK A TYPE", C_DGREY);
     if (view == V_PROJECT) {            /* the audio interrupt's load: the last half's, the most, the dropouts */
@@ -678,8 +730,24 @@ static void draw_footer(void)
     else if (view == V_TABLE && tb_col >= 2) h = cmd_help(prj.tables[cur_table()].s[tb_row].fx[(tb_col - 2) / 2].cmd);
     else if (view == V_SONG) h = "SEL: NEW CHAIN  SEL SEL: LAST  REC: CLEAR";
     else if (view == V_CHAIN) h = "SEL: NEW PHRASE  SEL SEL: LAST  K3: NEXT";
-    else if (view == V_INST) h = "K3: NEXT INSTRUMENT  REC: DEFAULT";
-    else if (view == V_MODS) h = "K3: NEXT INSTRUMENT";
+    else if (view == V_MODS || view == V_INST) {   /* (the knobs' settings: "K1:ATK K2:DEC K3:SUS K4:REL") */
+        static char kb[44];
+        build_fields();
+        h = view == V_INST ? "K3: NEXT INSTRUMENT  REC: DEFAULT" : "K3: NEXT INSTRUMENT";
+        if (knob_field(0) >= 0) {
+            kb[0] = 0;
+            for (int k = 0; k < 4; k++) {
+                int f = knob_field(k);
+                if (f < 0) continue;
+                if (kb[0]) strcat(kb, " ");
+                int gc = fm_grid_col(f);
+                strcat(kb, "K"); strcat(kb, dec(k + 1)); strcat(kb, ":");
+                if (gc >= 0) { strcat(kb, fields[f].row == 7 ? "A " : fields[f].row == 8 ? "B " : fields[f].row == 9 ? "C " : "D "); strcat(kb, FM_COLN[gc]); }
+                else strcat(kb, fields[f].label);
+            }
+            h = kb;
+        }
+    }
     else if (view == V_PROJECT) h = "K4: TEMPO  SAVE: SAVE THE PROJECT";
     put(0, 18, h, C_DGREY);
     if (plat_ms() - toast_t < 2000 && toast[0]) put(0, 19, toast, C_YELLOW);
@@ -1150,6 +1218,7 @@ static void pad_switch(void)            /* KEY_MODE or OCT- + OCT+: the view's k
  * library (INST_001 ...) to save the instrument shown in, and held: the saved ones of its type to load into it.
  * The list takes all the input while open (knobs, buttons, keys). ---- */
 static uint8_t sv_confirm, sv_busy, sv_load, sv_pending, sv_inst;   /* sv_inst: the instruments' library */
+static uint8_t sv_del;                  /* REC on a filled slot: DELETE IT? */
 static int sv_cur, sv_top;
 static save_slot_t sv_list[SAVE_SLOTS];
 static inst_slot_t il_list[INST_SLOTS];
@@ -1182,6 +1251,14 @@ static void draw_save(void)
     if (sv_busy) {
         put(2, 8, sv_load ? "LOADING " : "SAVING ", C_WHITE); put(10, 8, slot_name(sl), C_LCYAN);
         if (!sv_load) put(2, 10, "(THE SOUND STOPS A MOMENT)", C_DGREY);
+        return;
+    }
+    if (sv_del) {
+        put(2, 5, "DELETE ", C_WHITE); put(9, 5, slot_name(sl), C_LCYAN); put(21, 5, "?", C_WHITE);
+        put(2, 7, sv_name(sl), C_YELLOW);
+        put(2, 9, "IT CANNOT BE UNDONE.", C_WHITE);
+        put(0, 18, "REC / SEL / SAVE: YES, DELETE IT", C_LGREY);
+        put(0, 19, "HOME: NO, BACK TO THE LIST", C_LGREY);
         return;
     }
     if (sv_confirm && sv_load) {
@@ -1223,7 +1300,8 @@ static void draw_save(void)
             if (s == save_current()) put(28, y, "< NOW", C_LGREEN);
         }
     }
-    put(0, 18, "SELECT/ARROWS: PICK  * FILLED", C_LGREY);
+    put(32, 1, "* FILLED", C_DGREY);
+    put(0, 18, "SELECT/ARROWS: PICK   REC: DELETE", C_LGREY);
     put(0, 19, sv_load ? "SEL / SAVE: LOAD IT   HOME: BACK" : "SEL / SAVE: SAVE HERE   HOME: BACK", C_LGREY);
 }
 static void save_open(int load)
@@ -1231,7 +1309,7 @@ static void save_open(int load)
     save_scan(sv_list);
     sv_cur = save_current() >= 0 ? save_current() : 0;
     sv_inst = 0; sv_top = 0;
-    sv_confirm = 0; sv_busy = 0; sv_pending = 0; sv_load = (uint8_t)load; sv_open = 1; dirty = 1;
+    sv_confirm = 0; sv_del = 0; sv_busy = 0; sv_pending = 0; sv_load = (uint8_t)load; sv_open = 1; dirty = 1;
 }
 static void inst_open(int load)         /* the instruments' library, for the instrument shown */
 {
@@ -1242,13 +1320,13 @@ static void inst_open(int load)         /* the instruments' library, for the ins
     for (int s = 0; s < INST_SLOTS; s++)
         if (il_list[s].used && (type == IT_NONE || il_list[s].type == type)) il_rows[il_n++] = (uint8_t)s;
     sv_cur = 0; sv_top = 0; sv_inst = 1;
-    sv_confirm = 0; sv_busy = 0; sv_pending = 0; sv_load = (uint8_t)load; sv_open = 1; dirty = 1;
+    sv_confirm = 0; sv_del = 0; sv_busy = 0; sv_pending = 0; sv_load = (uint8_t)load; sv_open = 1; dirty = 1;
     if (load) il_peek();
 }
 static void save_close(void)
 {
     if (aud_note >= 0) { player_audition(0, aud_note, 0); aud_note = -1; }
-    sv_open = 0; sv_confirm = 0; dirty = 1;
+    sv_open = 0; sv_confirm = 0; sv_del = 0; dirty = 1;
     sel_tap_t = 0;                      /* (the SEL that saved is no tap of the view's) */
     pad_edit_used = 1; memset(pad_held, 0, sizeof pad_held); arrow_key = -1;
 }
@@ -1290,8 +1368,26 @@ static void inst_go(void)               /* SEL or SAVE in the instruments' libra
     inst_lib_scan(il_list);
     say("SAVE FAILED: THE LAST SAVE STANDS");
 }
+static void del_go(void)                /* REC: a filled slot deleted (asks first) */
+{
+    if (!sv_rows()) return;
+    int sl = sv_slot(), used = sv_inst ? il_list[sl].used : sv_list[sl].used;
+    if (!used) { say("EMPTY: NOTHING TO DELETE"); return; }
+    if (!sv_del) { sv_del = 1; sv_confirm = 0; dirty = 1; return; }
+    sv_del = 0; sv_busy = 1; draw();
+    int rc = sv_inst ? inst_lib_delete(sl) : save_delete(sl);
+    sv_busy = 0; dirty = 1;
+    if (sv_inst) {                      /* (the list again: a LOAD list loses the row) */
+        int cur = sv_cur;
+        inst_open(sv_load);
+        sv_cur = sv_rows() ? (cur < sv_rows() ? cur : sv_rows() - 1) : 0;
+        if (sv_load) il_peek();
+    } else save_scan(sv_list);
+    say(rc == SAVE_OK ? "DELETED" : "DELETE FAILED");
+}
 static void save_go(void)               /* SEL or SAVE */
 {
+    if (sv_del) { del_go(); return; }
     if (sv_inst) { inst_go(); return; }
     if (sv_load) { load_go(); return; }
     if (!sv_confirm && sv_list[sv_cur].used) { sv_confirm = 1; dirty = 1; return; }
@@ -1311,12 +1407,12 @@ static void save_tap(int held)          /* SAVE: the projects; with SEL / SHIFT 
 }
 static void save_move(int d)
 {
-    if (sv_confirm || sv_busy || !sv_rows()) return;
+    if (sv_confirm || sv_del || sv_busy || !sv_rows()) return;
     sv_cur = sv_cur + d < 0 ? 0 : sv_cur + d >= sv_rows() ? sv_rows() - 1 : sv_cur + d;
     if (sv_inst && sv_load) il_peek();
     dirty = 1;
 }
-static void save_back(void) { if (sv_busy) return; if (sv_confirm) { sv_confirm = 0; dirty = 1; } else save_close(); }
+static void save_back(void) { if (sv_busy) return; if (sv_confirm || sv_del) { sv_confirm = sv_del = 0; dirty = 1; } else save_close(); }
 static void save_input(void)
 {
     if (sv_pending) { if (pv.mode == PM_STOP) load_now(); return; }
@@ -1327,6 +1423,7 @@ static void save_input(void)
         if (!(pressed & (1u << b))) continue;
         btn_used[b] = 1;                /* (no tap at its release, should the list close first) */
         if (b == B_SEL || b == B_SAVE) save_go();
+        else if (b == B_REC) del_go();
         else if (b == B_HOME) save_back();
         else if (b == B_OCTM || b == B_OCTP) { octave = clampi(octave + (b == B_OCTP ? 1 : -1), 0, 7); dirty = 1; }
         if (!sv_open) return;
@@ -1419,6 +1516,17 @@ static void key(int n, int down)
 static void knob(int k, int steps, int coarse)
 {
     if (!steps) return;
+    if ((view == V_MODS || view == V_INST) && k >= K_K1 && k <= K_K4) {   /* (knob_field's settings) */
+        build_fields();
+        int f = knob_field(k - K_K1);
+        if (f >= 0) {
+            int d = steps;
+            if (coarse && (fields[f].kind == FK_HEX || fields[f].kind == FK_SHEX)) d *= 16;
+            field_edit(&fields[f], d);
+            dirty = 1;
+            return;
+        }
+    }
     switch (k) {
     case K_SELECT: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_row(steps > 0 ? 1 : -1); break;
     case K_ALG: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_col(steps > 0 ? 1 : -1); break;

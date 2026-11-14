@@ -372,13 +372,13 @@ static void render_fm(voice_t *v, int32_t *out, uint32_t inc)
     uint32_t oinc[4];
     int ncar = 0;
     for (int o = 0; o < 4; o++) {
-        oinc[o] = (uint32_t)(((uint64_t)inc * p[FP_OP + o * 3 + FP_OP_RATIO]) >> 4);
+        oinc[o] = (uint32_t)(((uint64_t)inc * p[FP_OP + o * FP_OP_SIZE + FP_OP_RATIO]) >> 4);
         if (ALG_CAR[alg] & (1 << o)) ncar++;
     }
     for (int i = 0; i < SND_BLOCK; i++) {
         int32_t y[4], mix = 0;
         for (int o = 0; o < 4; o++) {
-            const uint8_t *op = p + FP_OP + o * 3;
+            const uint8_t *op = p + FP_OP + o * FP_OP_SIZE;
             int64_t m = 0;
             for (int k = 0; k < o; k++)
                 if (ALG_MOD[alg][o] & (1 << k)) m += y[k];
@@ -803,7 +803,7 @@ int snd_param(int vi, int cmd, int val)
     case FX_ALG: in->p[FP_ALGO] = (uint8_t)(val % 12); return 1;
     case FX_FM1: case FX_FM2: case FX_FM3: case FX_FM4: in->p[FP_MOD + cmd - FX_FM1] = (uint8_t)val; return 1;
     case FX_FMA: case FX_FMB: case FX_FMC: case FX_FMD:
-        in->p[FP_OP + (cmd - FX_FMA) * 3 + FP_OP_LEVEL] = (uint8_t)val; return 1;
+        in->p[FP_OP + (cmd - FX_FMA) * FP_OP_SIZE + FP_OP_LEVEL] = (uint8_t)val; return 1;
     case FX_PLY: in->p[SP_PLAY] = (uint8_t)(val % SM_MODES); return 1;
     case FX_STA: in->p[SP_START] = (uint8_t)val; v->sseek = 1; return 1;   /* (a sample offset: from there now) */
     case FX_LOP: in->p[SP_LOOP] = (uint8_t)val; return 1;

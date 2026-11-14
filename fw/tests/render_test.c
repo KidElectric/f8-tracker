@@ -40,7 +40,7 @@ int main(int argc, char **argv)
     prj.insts[0].p[WP_SHAPE] = WS_SAW; prj.insts[0].filter = FLT_LP; prj.insts[0].cutoff = 0x90; prj.insts[0].res = 0x60;
     prj.insts[0].mod[1].type = MT_AHD; prj.insts[0].mod[1].dest = MD_CUTOFF; prj.insts[0].mod[1].amt = 0x80; prj.insts[0].mod[1].c = 0x60;
     model_inst_default(&prj.insts[1], IT_FMSYNTH);
-    prj.insts[1].p[FP_ALGO] = 0; prj.insts[1].p[FP_OP + 0 * 3 + FP_OP_RATIO] = 0x20; prj.insts[1].p[FP_OP + 0 * 3 + FP_OP_LEVEL] = 0x60;
+    prj.insts[1].p[FP_ALGO] = 0; prj.insts[1].p[FP_OP + 0 * FP_OP_SIZE + FP_OP_RATIO] = 0x20; prj.insts[1].p[FP_OP + 0 * FP_OP_SIZE + FP_OP_LEVEL] = 0x60;
     prj.insts[1].mod[0].c = 0x70;
     model_inst_default(&prj.insts[2], IT_SAMPLER);      /* the built-in KIT, a hit a key from F-4 */
     prj.insts[2].p[SP_SAMPLE] = 13; prj.insts[2].p[SP_SLICE] = 1; prj.insts[2].dry = 0xA0;

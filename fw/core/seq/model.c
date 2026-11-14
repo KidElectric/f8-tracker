@@ -163,9 +163,9 @@ void model_inst_default(fm8_inst_t *in, int type)
     } else if (type == IT_FMSYNTH) {
         in->p[FP_ALGO] = 0;
         for (int o = 0; o < 4; o++) {
-            in->p[FP_OP + o * 3 + FP_OP_SHAPE] = 0;
-            in->p[FP_OP + o * 3 + FP_OP_RATIO] = 0x10;   /* 1.00 */
-            in->p[FP_OP + o * 3 + FP_OP_LEVEL] = 0x80;
+            in->p[FP_OP + o * FP_OP_SIZE + FP_OP_SHAPE] = 0;
+            in->p[FP_OP + o * FP_OP_SIZE + FP_OP_RATIO] = 0x10;   /* 1.00 */
+            in->p[FP_OP + o * FP_OP_SIZE + FP_OP_LEVEL] = 0x80;
         }
         in->p[FP_MOD] = 0xFF;
     } else if (type == IT_SAMPLER) {

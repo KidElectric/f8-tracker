@@ -160,8 +160,18 @@ int main(void)
         inst_lib_scan(IL); any = 0; for (int i = 0; i < INST_SLOTS; i++) any |= IL[i].used;
         CHECK(!any, "library: garbage listed");
         CHECK(inst_lib_write(60, 5) == SAVE_OK && inst_lib_load(60, 44) == SAVE_OK, "library: a save over garbage");
-        /* the projects' copies and the library apart: a project saved still loads */
+        /* deleting: the slot empty, its neighbours kept */
+        CHECK(inst_lib_write(61, 5) == SAVE_OK && inst_lib_delete(60) == SAVE_OK, "library: save 61, delete 60");
+        inst_lib_scan(IL);
+        CHECK(!IL[60].used && IL[61].used && inst_lib_load(60, 45) == SAVE_E_NONE, "library: 60 not deleted, or 61 lost");
     }
+
+    /* deleting a project: the slot empty (all its copies), the others kept */
+    ff_reset(0xFF);
+    some_project(5); save_write(4); save_write(4); some_project(6); save_write(6);
+    CHECK(save_delete(4) == SAVE_OK, "delete 4");
+    save_scan(L);
+    CHECK(!L[4].used && L[6].used && save_load(4) == SAVE_E_NONE && save_load(6) == SAVE_OK, "after deleting 4: %d %d", L[4].used, L[6].used);
 
     /* a typical project's size */
     some_project(4);

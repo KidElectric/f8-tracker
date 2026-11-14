@@ -74,7 +74,8 @@ enum { WS_PULSE12, WS_PULSE25, WS_PULSE50, WS_PULSE75, WS_SAW, WS_TRI, WS_SINE, 
 enum { WP_SHAPE, WP_SIZE, WP_MULT, WP_WARP, WP_MIRROR, WP_COUNT };
 /* FMSYNTH's parameters, over inst.p: ALGO, then for each operator A-D: SHAPE, RATIO (semitone offset style, see fm.c),
  * LEVEL, FEEDBACK; then the four MOD macro values */
-enum { FP_ALGO, FP_OP = 1, FP_OP_SHAPE = 0, FP_OP_RATIO = 1, FP_OP_LEVEL = 2, FP_OP_FB = 3, FP_MOD = 13 };
+enum { FP_ALGO, FP_OP = 1, FP_OP_SHAPE = 0, FP_OP_RATIO = 1, FP_OP_LEVEL = 2, FP_OP_FB = 3, FP_OP_SIZE = 4,
+       FP_MOD = FP_OP + 4 * FP_OP_SIZE };   /* (an operator 4 bytes: they were 3 apart, so FB was the next one's SHAPE) */
 /* SAMPLER's parameters, over inst.p: the four a modulation slot reaches first (p[1..4], as every engine's), then
  * the rest. START, LOOP ST and LENGTH are 00-FF of the sample (or of its slice); LENGTH FF: to its end. */
 enum { SP_SAMPLE, SP_START, SP_LOOP, SP_LENGTH, SP_DEGRADE, SP_PLAY, SP_SLICE, SP_DETUNE, SP_STEPS, SP_COUNT };

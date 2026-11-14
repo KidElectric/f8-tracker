@@ -27,7 +27,7 @@
 
 #define COPY_BYTES 0x4000u
 #define COPIES 23
-#define FORMAT 1
+#define FORMAT 2                        /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14) */
 
 static uint32_t copy_at(int c) { return c < 17 ? 0x93000u + (uint32_t)c * COPY_BYTES : 0xE5000u + (uint32_t)(c - 17) * COPY_BYTES; }
 
@@ -286,6 +286,16 @@ int save_write(int slot)
     return SAVE_OK;
 }
 
+int save_delete(int slot)               /* every copy of slot: its first block erased (its header gone) */
+{
+    if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_NONE;
+    scan();
+    int rc = SAVE_OK;
+    for (int c = 0; c < COPIES; c++) if (copy_slot[c] == slot && plat_flash_erase(copy_at(c))) rc = SAVE_E_FLASH;
+    if (cur_slot == slot) cur_slot = -1;
+    return rc;
+}
+
 int save_load(int slot)
 {
     if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_NONE;
@@ -404,9 +414,10 @@ void inst_lib_scan(inst_slot_t out[INST_SLOTS])
     }
 }
 
-int inst_lib_write(int slot, int inst)
+int inst_lib_delete(int slot) { return inst_lib_write(slot, -1); }
+int inst_lib_write(int slot, int inst)  /* (inst -1: the slot emptied) */
 {
-    if (slot < 0 || slot >= INST_SLOTS || inst < 0 || inst >= FM8_INSTS) return SAVE_E_FLASH;
+    if (slot < 0 || slot >= INST_SLOTS || inst < -1 || inst >= FM8_INSTS) return SAVE_E_FLASH;
     ib_scan();
     int g = slot / IB_PER, old = ib_newest(g), used[IB_BLOCKS];
     uint32_t seq = 0;
@@ -417,6 +428,7 @@ int inst_lib_write(int slot, int inst)
     if (to < 0 || plat_flash_erase(ib_at(to))) return SAVE_E_FLASH;
     for (int j = 1; j <= IB_PER; j++) {
         if (j == slot % IB_PER + 1) {
+            if (inst < 0) continue;     /* (deleted: the page stays erased) */
             memset(pg, 0xFF, sizeof pg);
             memset(&ie, 0, sizeof ie);
             ie.used = 1;

@@ -339,6 +339,16 @@ int main(void)
         player_view_t sv; player_view(&sv);
         WANT(prj.tempo == 133 && save_current() == 0 && ui_unsaved() == 0 && sv.mode == PM_STOP,
              "LOAD: tempo %d slot %d unsaved %u mode %d", prj.tempo, save_current(), (unsigned)ui_unsaved(), sv.mode);
+        /* REC in the list: asks; HOME keeps it; REC REC deletes (PROJECT_002) */
+        tap(B_SAVE); key(P_DOWN);                        /* (from PROJECT_001, the current) */
+        tap(B_REC); tap(B_HOME);
+        save_scan(L);
+        WANT(L[1].used, "REC then HOME deleted PROJECT_002");
+        tap(B_REC); tap(B_REC);
+        save_scan(L);
+        WANT(!L[1].used && L[0].used, "REC REC: PROJECT_002 %d, PROJECT_001 %d", L[1].used, L[0].used);
+        tap(B_HOME);
+        WANT(prj.tempo == 133, "deleting a slot changed the project");
         tap(B_SAVE); run(100);                           /* (a short press: the SAVE list, not LOAD) */
         tap(B_HOME);
         WANT(prj.tempo == 133, "a short SAVE press did more than open the list");
@@ -428,6 +438,82 @@ int main(void)
         WANT(prj.chains[c].phrase[3] == FM8_NONE && model_phrase_empty(ph[0]), "SHIFT + SEL on A: not deleted");
         /* a short SEL press is still SEL (no copy) */
         tap(B_SEQ);
+    }
+    /* MODS: K1-K4 turn the cursor's slot's settings (ADSR: ATK DEC SUS REL; AHD: ATK HOLD DEC, then AMT); on the
+     * MOD row K1 edits the type */
+    {
+        static fm8_inst_t snap[FM8_INSTS];
+        tap(B_EDIT); tap(B_LFO);
+        turn(K_ALG, -5); turn(K_SELECT, -30);           /* MOD1 */
+        memcpy(snap, prj.insts, sizeof snap);
+        turn(K_K1, MT_ADSR - MT_AHD);                   /* (new instruments' MOD1: AHD) */
+        int in = -1;
+        for (int i = 0; i < FM8_INSTS; i++) if (memcmp(&snap[i], &prj.insts[i], sizeof snap[i])) in = i;
+        WANT(in >= 0 && prj.insts[in].mod[0].type == MT_ADSR, "MODS: K1 on MOD1 did not make it ADSR");
+        if (in >= 0) {
+            fm8_mod_t m0 = prj.insts[in].mod[0];
+            turn(K_SELECT, 3);                          /* ATK */
+            turn(K_K1, 1); turn(K_K2, 2); turn(K_K3, -3); turn(K_K4, 4);
+            fm8_mod_t *m = &prj.insts[in].mod[0];
+            WANT(m->a == (uint8_t)(m0.a + 1) && m->b == (uint8_t)(m0.b + 2) && m->c == (uint8_t)(m0.c - 3) &&
+                 m->d == (uint8_t)(m0.d + 4) && m->amt == m0.amt, "ADSR knobs: %02X %02X %02X %02X amt %02X",
+                 m->a, m->b, m->c, m->d, m->amt);
+            turn(K_SELECT, -3); turn(K_K1, -1);         /* MOD1 back to AHD */
+            turn(K_SELECT, 4);                          /* HOLD */
+            m0 = *m;
+            turn(K_K4, -5); turn(K_K2, 1);
+            WANT(m->type == MT_AHD && m->amt == (uint8_t)(m0.amt - 5) && m->b == (uint8_t)(m0.b + 1),
+                 "AHD knobs: type %d amt %02X (want %02X) hold %02X", m->type, m->amt, (uint8_t)(m0.amt - 5), m->b);
+            turn(K_SELECT, -2); m0 = *m; turn(K_K1, -1); /* AMT row: K1 edits AMT */
+            WANT(m->amt == (uint8_t)(m0.amt - 1) && m->a == m0.a, "on AMT, K1 did not edit AMT");
+            turn(K_SELECT, -1); m0 = *m; turn(K_K1, 1);  /* DEST row: K1 edits DEST */
+            WANT(m->dest != m0.dest && m->a == m0.a, "on DEST, K1 did not edit DEST");
+        }
+        tap(B_EDIT);
+    }
+    /* INST.: MACROSYN, the cursor on TIMBRE: K1-K4 TIMBRE COLOR REDUX DEGRADE; on FILTER: K2 CUTOFF, K3 RES */
+    {
+        static fm8_inst_t snap[FM8_INSTS];
+        tap(B_ENV); turn(K_ALG, -5); turn(K_SELECT, -30);   /* TYPE */
+        memcpy(snap, prj.insts, sizeof snap);
+        turn(K_K1, -10); turn(K_K1, IT_MACROSYN);
+        int in = -1;
+        for (int i = 0; i < FM8_INSTS; i++) if (memcmp(&snap[i], &prj.insts[i], sizeof snap[i])) in = i;
+        WANT(in >= 0 && prj.insts[in].type == IT_MACROSYN, "INST.: not made a MACROSYN");
+        if (in >= 0) {
+            fm8_inst_t *x = &prj.insts[in], w = *x;
+            turn(K_SELECT, 4);                           /* NAME TRANSP. SHAPE TIMBRE */
+            turn(K_K1, 1); turn(K_K2, 2); turn(K_K3, 3); turn(K_K4, 4);
+            WANT(x->p[XP_TIMBRE] == (uint8_t)(w.p[XP_TIMBRE] + 1) && x->p[XP_COLOR] == (uint8_t)(w.p[XP_COLOR] + 2) &&
+                 x->p[XP_REDUX] == (uint8_t)(w.p[XP_REDUX] + 3) && x->p[XP_DEGRADE] == (uint8_t)(w.p[XP_DEGRADE] + 4),
+                 "MACROSYN knobs: %02X %02X %02X %02X", x->p[XP_TIMBRE], x->p[XP_COLOR], x->p[XP_REDUX], x->p[XP_DEGRADE]);
+            turn(K_SELECT, -30); turn(K_K1, -10); turn(K_K1, IT_WAVSYNTH);   /* WAVSYNTH: SIZE MULT WARP MIRROR */
+            turn(K_SELECT, 4);                           /* SIZE */
+            w = *x;
+            turn(K_K1, 1); turn(K_K2, 2); turn(K_K3, 3); turn(K_K4, 4);
+            WANT(x->type == IT_WAVSYNTH && x->p[WP_SIZE] == (uint8_t)(w.p[WP_SIZE] + 1) && x->p[WP_MULT] == (uint8_t)(w.p[WP_MULT] + 2) &&
+                 x->p[WP_WARP] == (uint8_t)(w.p[WP_WARP] + 3) && x->p[WP_MIRROR] == (uint8_t)(w.p[WP_MIRROR] + 4),
+                 "WAVSYNTH knobs: %02X %02X %02X %02X", x->p[WP_SIZE], x->p[WP_MULT], x->p[WP_WARP], x->p[WP_MIRROR]);
+            /* FMSYNTH: the grid: on operator B, K1-K4 its SHAPE RAT LEV FB (A's untouched) */
+            turn(K_SELECT, -30); turn(K_K1, -10); turn(K_K1, IT_FMSYNTH);
+            {   /* a new FMSYNTH: no operator's feedback on (D's was MOD1's FF, A-C's the next one's SHAPE) */
+                int fb = 0; for (int o = 0; o < 4; o++) fb |= x->p[FP_OP + o * FP_OP_SIZE + FP_OP_FB];
+                WANT(!fb && x->p[FP_MOD] == 0xFF, "a new FMSYNTH: feedback %02X, MOD1 %02X", fb, x->p[FP_MOD]);
+            }
+            turn(K_SELECT, 5); turn(K_ALG, -5);          /* NAME TRANSP. ALGO A B */
+            w = *x;
+            turn(K_K1, 1); turn(K_K2, 2); turn(K_K3, -3); turn(K_K4, 4);
+            const uint8_t *ob = &x->p[FP_OP + FP_OP_SIZE], *wb = &w.p[FP_OP + FP_OP_SIZE];
+            WANT(x->type == IT_FMSYNTH && ob[FP_OP_SHAPE] == (uint8_t)(wb[FP_OP_SHAPE] + 1) && ob[FP_OP_RATIO] == (uint8_t)(wb[FP_OP_RATIO] + 2) &&
+                 ob[FP_OP_LEVEL] == (uint8_t)(wb[FP_OP_LEVEL] - 3) && ob[FP_OP_FB] == (uint8_t)(wb[FP_OP_FB] + 4) &&
+                 !memcmp(&x->p[FP_OP], &w.p[FP_OP], FP_OP_SIZE) && !memcmp(&x->p[FP_OP + 2 * FP_OP_SIZE], &w.p[FP_OP + 2 * FP_OP_SIZE], 2 * FP_OP_SIZE + 4), "FM operator B knobs: %02X %02X %02X %02X", ob[0], ob[1], ob[2], ob[3]);
+            turn(K_SELECT, 30); turn(K_SELECT, -2);      /* RES (the last row), up to FILTER */
+            w = *x;
+            turn(K_K2, -3); turn(K_K3, 2);
+            WANT(x->cutoff == (uint8_t)(w.cutoff - 3) && x->res == (uint8_t)(w.res + 2) && x->filter == w.filter,
+                 "FILTER knobs: cutoff %02X res %02X filter %d", x->cutoff, x->res, x->filter);
+        }
+        tap(B_EDIT);
     }
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");
