@@ -141,6 +141,36 @@ int main(void)
     for (int a = 0; a < FM8_TRACKS; a++)
         printf(" %d:%02X/%02X/%02X", a + 1, prj.song[0][a], prj.chains[prj.song[0][a]].phrase[0], model_track_inst(a));
     printf("  (chain/phrase/instrument)\n");
+
+    /* as reported: K1 (not SEL) fills the cells, ENV before any note. Track 1 an FMSYNTH, track 2's new phrase:
+     * ENV must open a free instrument (cursor on TYPE), not track 1's, and K1 must not reuse track 1's chain or
+     * phrase */
+    tap(B_PLAY); run(100);
+    app_init(); run(600);
+    tap(B_SEQ); turn(K_ALG, -20); turn(K_SELECT, -20);
+    turn(K_K1, 1);                      /* chain */
+    tap(B_ARP); turn(K_K1, 1);          /* phrase */
+    tap(B_EDIT); tap(B_ENV);
+    turn(K_K1, -10); turn(K_K1, IT_FMSYNTH);    /* TYPE: down to NONE, up to FMSYNTH */
+    tap(B_EDIT); key(0); key(7);
+    tap(B_SEQ); turn(K_ALG, 1);
+    turn(K_K1, 1);
+    tap(B_ARP); turn(K_K1, 1);
+    tap(B_EDIT); tap(B_ENV);
+    turn(K_K1, IT_SAMPLER);             /* from NONE (a free one), at TYPE */
+    tap(B_EDIT); key(0); key(2);
+    c0 = prj.song[0][0]; c1 = prj.song[0][1];
+    WANT(c0 != FM8_NONE && c1 != FM8_NONE && c0 != c1, "K1: the tracks share chain %02X", c0);
+    p0 = c0 == FM8_NONE ? FM8_NONE : prj.chains[c0].phrase[0];
+    p1 = c1 == FM8_NONE ? FM8_NONE : prj.chains[c1].phrase[0];
+    WANT(p0 != FM8_NONE && p1 != FM8_NONE && p0 != p1, "K1: the tracks share phrase %02X", p0);
+    i0 = model_track_inst(0); i1 = model_track_inst(1);
+    WANT(i0 >= 0 && i1 >= 0 && i0 != i1, "ENV first: the tracks share instrument %02X", i0);
+    WANT(i0 >= 0 && prj.insts[i0].type == IT_FMSYNTH, "ENV first: track 1's instrument became %s",
+         i0 < 0 ? "-" : fm8_inst_type_name(prj.insts[i0].type));
+    WANT(i1 >= 0 && prj.insts[i1].type == IT_SAMPLER, "ENV first: track 2's instrument is %s",
+         i1 < 0 ? "-" : fm8_inst_type_name(prj.insts[i1].type));
+    printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
 }

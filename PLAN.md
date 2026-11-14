@@ -52,8 +52,12 @@ wraps, as on its ARM). Builds: device (image 285 KB of 578; no .init_array; the 
 tables through `stackdepth.py` patterns; worst interrupt stack 1136 B), emulator, host (`fw/tests/cxx.sh`).
 Tests: A-4 is 440 Hz; all models at notes 0/127 with random settings under ASan; time constants kept.
 
+**Measured on the FM-1 (2026-11-13), the CPU test's MAX (audio interrupt, one core, of the 5.8 ms half):
+HARMONICS X8 56%, MACRO HEAVY X8 50%, ENGINES MIX 44%.** MACROSYN fits on all 8 tracks on one core; core 2 stays
+free (for the effects, as PT/FM uses it). ENGINES MIX near the MACROSYN tests suggests the shared per-voice path
+(the 2x oversampled filter, on in every test; the mods; the mix) is much of the cost: the place to optimize first.
+
 Still open:
-- **Measure the CPU on the FM-1** (HARMONICS on 8 tracks) before relying on it; core 2 could take voices.
 - Time constants not rescaled yet (may run ~2.2x slow): physical-model damping (PLUCKED, BOWED, BLOWN, FLUTED),
   FOF, particle density. Listen against Braids and fix where audible.
 - Not heard on hardware or in the emulator yet.

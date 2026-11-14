@@ -161,6 +161,8 @@ int model_chain_empty(int c);           /* no phrase in it */
 int model_phrase_empty(int p);          /* no note, instrument or command */
 int model_table_empty(int t);
 int model_chain_len(int c);             /* rows up to the first empty phrase */
+int model_chain_on_other_track(int c, int t);        /* in a song cell of another track */
+int model_phrase_on_other_track(int p, int t);       /* in a chain another track's song cells hold */
 int model_phrase_used_elsewhere(int p, int chain);   /* in another chain, or twice in this one */
 void model_note_name(char *dst, int note);           /* "C-4", "---", "OFF" (4 B) */
 

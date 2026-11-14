@@ -93,13 +93,25 @@ static int cur_phrase(void)
     int c = cur_chain();
     return c == FM8_NONE ? FM8_NONE : prj.chains[c].phrase[chain_row];
 }
+/* the instrument for a phrase that names none yet: the track's own; else the last one, if no other track plays
+ * it; else a free one (so ENV on a new track's new phrase never opens, and retypes, another track's instrument) */
+static int track_inst(void)
+{
+    int i = model_track_inst(cur_track);
+    if (i >= 0) return i;
+    if (!model_inst_on_other_track(last_inst, cur_track)) return last_inst;
+    int f = model_free_inst();
+    return f >= 0 ? f : last_inst;
+}
 static int inst_at_cursor(void)
 {
     int p = cur_phrase();
-    if (p == FM8_NONE) return last_inst;
+    if (p == FM8_NONE) return track_inst();
     for (int r = ph_row; r >= 0; r--)
         if (prj.phrases[p].s[r].inst != FM8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
-    return last_inst;
+    for (int r = ph_row + 1; r < FM8_STEPS; r++)    /* (above the first one named: that one) */
+        if (prj.phrases[p].s[r].inst != FM8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
+    return track_inst();
 }
 static int cur_inst(void) { return inst_follow ? inst_at_cursor() : inst_num; }
 static int cur_table(void) { return tb_num >= 0 ? tb_num : cur_inst(); }
@@ -367,7 +379,7 @@ static void mods_fields(fm8_inst_t *in)
  * half's 5.8 ms), and projects that load it. A test is picked with K1 and loaded with SEL (it replaces the project);
  * SEL on "-" resets MAX. ---- */
 static uint8_t cpu_test;
-static uint32_t cpu_drawn;
+static uint32_t cpu_drawn, cpu_reset_at;   /* (cpu_reset_at: MAX reset once the test has played half a second) */
 enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_COUNT };
 static const char *cpu_test_name(int t)
 {
@@ -403,10 +415,11 @@ static void cpu_test_load(int which)
         for (int s = 0; s < FM8_STEPS; s++) prj.phrases[t].s[s].note = (uint8_t)(41 + t * 3 + (s * 7) % 12);
         prj.phrases[t].s[0].inst = (uint8_t)t;
     }
-    plat_cpu_t c;
-    plat_cpu(&c, 1);
     changed();
-    say("CPU TEST LOADED: PLAY, READ MAX");
+    player_play_song(0);                /* (it plays at once; MAX starts over once it is under way) */
+    cpu_reset_at = plat_ms() + 500u;
+    if (!cpu_reset_at) cpu_reset_at = 1;
+    say("CPU TEST PLAYING: READ MAX");
 }
 
 static void proj_fields(void)
@@ -427,14 +440,16 @@ static void proj_fields(void)
     field("REVERB", 17, 0, FK_HEX, &prj.vol_rev, 0, 255, 0, 255);
 }
 
+static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : &proj_field; }
 static void build_fields(void)
 {
     if (view == V_INST) inst_fields(&prj.insts[cur_inst()]);
     else if (view == V_MODS) mods_fields(&prj.insts[cur_inst()]);
     else if (view == V_PROJECT) proj_fields();
     else nfields = 0;
+    if (nfields && *field_cursor_of(view) >= nfields) *field_cursor_of(view) = 0;   /* (a shorter page: TYPE) */
 }
-static int *field_cursor(void) { return view == V_INST ? &inst_field : view == V_MODS ? &mods_field : &proj_field; }
+static int *field_cursor(void) { return field_cursor_of(view); }
 
 static const char NAME_CHARS[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.";
 static void field_edit(field_t *f, int delta)
@@ -715,7 +730,11 @@ static void edit_value(int delta, int big)
     switch (view) {
     case V_SONG: {
         uint8_t *c = &prj.song[song_row][cur_track];
-        if (*c == FM8_NONE) *c = (uint8_t)last_chain;
+        if (*c == FM8_NONE) {           /* the last chain; a new one if another track plays it */
+            int n = last_chain;
+            if (model_chain_on_other_track(n, cur_track) && (n = model_free_chain()) < 0) { say("NO FREE CHAIN"); return; }
+            *c = (uint8_t)n;
+        }
         else *c = (uint8_t)clampi(*c + delta * (big ? 16 : 1), 0, FM8_CHAINS - 1);
         last_chain = *c;
         changed();
@@ -725,7 +744,11 @@ static void edit_value(int delta, int big)
         if (c == FM8_NONE) return;
         if (chain_col == 0) {
             uint8_t *p = &prj.chains[c].phrase[chain_row];
-            if (*p == FM8_NONE) *p = (uint8_t)last_phrase;
+            if (*p == FM8_NONE) {       /* the last phrase; a new one if another track plays it */
+                int n = last_phrase;
+                if (model_phrase_on_other_track(n, cur_track) && (n = model_free_phrase()) < 0) { say("NO FREE PHRASE"); return; }
+                *p = (uint8_t)n;
+            }
             else *p = (uint8_t)clampi(*p + delta * (big ? 16 : 1), 0, FM8_PHRASES - 1);
             last_phrase = *p;
         } else
@@ -947,7 +970,12 @@ static void go(int v)
 {
     if (v == view) return;
     view = v;
-    if (v == V_INST || v == V_MODS) { inst_follow = 1; inst_num = inst_at_cursor(); }
+    if (v == V_INST || v == V_MODS) {
+        static int shown = -1;
+        inst_follow = 1; inst_num = inst_at_cursor();
+        last_inst = inst_num;           /* (a free one shown stays this phrase's once it is given a type) */
+        if (inst_num != shown) { inst_field = 0; mods_field = 0; shown = inst_num; }   /* another one: from TYPE */
+    }
     if (v == V_TABLE) tb_num = -1;
     dirty = 1;
 }
@@ -981,14 +1009,7 @@ static void key(int n, int down)
         int has_inst = 0;
         for (int r = ph_row; r >= 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) { has_inst = 1; break; }
         if (!has_inst) {                /* the track's own instrument; a new track's own new one */
-            int i = model_track_inst(cur_track);
-            if (i < 0) {
-                i = last_inst;
-                if (model_inst_on_other_track(i, cur_track)) {
-                    int f = model_free_inst();
-                    if (f >= 0) { model_inst_default(&prj.insts[f], IT_WAVSYNTH); i = f; say("NEW INSTRUMENT"); }
-                }
-            }
+            int i = track_inst();
             if (prj.insts[i].type == IT_NONE) { model_inst_default(&prj.insts[i], IT_WAVSYNTH); say("INSTRUMENT MADE"); }
             s->inst = (uint8_t)i;
             last_inst = i;
@@ -1099,6 +1120,7 @@ void ui_poll(void)
 {
     uint32_t now = plat_ms();
     if (view == V_PROJECT && now - cpu_drawn >= 250) { cpu_drawn = now; dirty = 1; }   /* (the CPU figures, live) */
+    if (cpu_reset_at && (int32_t)(now - cpu_reset_at) >= 0) { plat_cpu_t c; plat_cpu(&c, 1); cpu_reset_at = 0; }
     memset(&in, 0, sizeof in);
     plat_input(&in);
     player_view(&pv);

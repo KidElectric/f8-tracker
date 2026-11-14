@@ -137,10 +137,9 @@ int main(int argc, char **argv)
     turn(K_SELECT, -20);
     turn(K_SELECT, 6);
     turn(K_K1, 1);
-    tap(B_SEL);
-    shot("cpu-test");
-    press(B_PLAY); release(B_PLAY);
+    tap(B_SEL);                         /* (it loads and plays) */
     run(600);
+    shot("cpu-test");
     int sounding = 0;
     for (int t = 0; t < FM8_TRACKS; t++) sounding += snd_active(t);
     printf("cpu test: %s, %d of %d tracks sounding, instrument 0 %s shape %d\n", prj.name, sounding, FM8_TRACKS,

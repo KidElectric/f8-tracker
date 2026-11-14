@@ -291,6 +291,23 @@ int model_inst_on_other_track(int i, int t)
     for (int o = 0; o < FM8_TRACKS; o++) if (o != t && track_names(o, i)) return 1;
     return 0;
 }
+/* whether a song cell of another track than t holds chain c; a chain there holds phrase p */
+int model_chain_on_other_track(int c, int t)
+{
+    for (int r = 0; r < FM8_SONG_ROWS; r++)
+        for (int o = 0; o < FM8_TRACKS; o++) if (o != t && prj.song[r][o] == c) return 1;
+    return 0;
+}
+int model_phrase_on_other_track(int p, int t)
+{
+    for (int r = 0; r < FM8_SONG_ROWS; r++)
+        for (int o = 0; o < FM8_TRACKS; o++) {
+            int c = prj.song[r][o];
+            if (o == t || c == FM8_NONE) continue;
+            for (int k = 0; k < FM8_STEPS; k++) if (prj.chains[c].phrase[k] == p) return 1;
+        }
+    return 0;
+}
 int model_free_inst(void)
 {
     for (int i = 0; i < FM8_INSTS; i++) if (prj.insts[i].type == IT_NONE) return i;
