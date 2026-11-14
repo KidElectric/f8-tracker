@@ -56,6 +56,7 @@ static const uint8_t SMP_CMDS[] = { FX_PLY, FX_STA, FX_LOP, FX_LEN, FX_SLI, FX_D
 static const uint8_t MAC_CMDS[] = { FX_MSH, FX_TIM, FX_COL, FX_RDX, FX_DEG };
 static const uint8_t MIDI_CMDS[] = { FX_CCA, FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ,
                                      FX_PGM };
+static const uint8_t DRUM_CMDS[] = { FX_SHP, FX_SIZ, FX_MUL, FX_WRP, FX_MIR, FX_PLY, FX_DEG };
 
 int fm8_cmd_for(int inst_type, int i)
 {
@@ -73,12 +74,13 @@ int fm8_cmd_for(int inst_type, int i)
     if (inst_type == IT_FMSYNTH) return i < (int)sizeof FM_CMDS ? FM_CMDS[i] : -1;
     if (inst_type == IT_SAMPLER) return i < (int)sizeof SMP_CMDS ? SMP_CMDS[i] : -1;
     if (inst_type == IT_MACROSYN) return i < (int)sizeof MAC_CMDS ? MAC_CMDS[i] : -1;
+    if (inst_type == IT_DRUMSYN) return i < (int)sizeof DRUM_CMDS ? DRUM_CMDS[i] : -1;
     return -1;
 }
 
 const char *fm8_inst_type_name(int t)
 {
-    static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH", "SAMPLER", "MACROSYN", "MIDI OUT" };
+    static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH", "SAMPLER", "MACROSYN", "DRUMSYN", "MIDI OUT" };
     return t >= 0 && t < IT_COUNT ? N[t] : "?";
 }
 const char *fm8_mod_type_name(int t)
@@ -177,6 +179,9 @@ void model_inst_default(fm8_inst_t *in, int type)
         in->mod[0].dest = MD_OFF;       /* (a hit plays out whole: no envelope closes it) */
     } else if (type == IT_MACROSYN) {
         in->p[XP_TIMBRE] = in->p[XP_COLOR] = 0x80;   /* (CSAW, the middle of both) */
+    } else if (type == IT_DRUMSYN) {
+        in->p[0] = 0;                   /* BASS DRUM */
+        in->mod[0].dest = MD_OFF;       /* no envelope closes a drum hit */
     } else if (type == IT_MIDIOUT) {
         const uint8_t *CC = MIDI_CC_DEFAULT;
         in->p[MP_CHAN] = 1;

@@ -37,7 +37,7 @@ typedef struct { fm8_tstep_t s[FM8_STEPS]; } fm8_table_t;
 typedef struct { uint8_t t[FM8_STEPS]; } fm8_groove_t;
 
 /* instrument types */
-enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_MIDIOUT, IT_COUNT };
+enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN, IT_MIDIOUT, IT_COUNT };
 
 /* modulation slots */
 enum { MT_OFF, MT_AHD, MT_ADSR, MT_DRUM, MT_LFO, MT_TRIG, MT_TRACK, MT_COUNT };
@@ -149,6 +149,7 @@ const char *fm8_filter_name(int f);
 const char *fm8_lfo_shape_name(int s);
 const char *fm8_lfo_trig_name(int t);
 const char *fm8_play_name(int m);       /* SAMPLER's PLAY */
+const char *drum_model_name(int m);     /* DRUMSYN's MODEL */
 
 /* ---- the project ---- */
 void model_new(void);                   /* an empty project: the defaults */

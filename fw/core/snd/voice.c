@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 FM-8 contributors */
-/* The voices (voice.h): WAVSYNTH, FMSYNTH and SAMPLER, the modulation slots, the filter, the mix. Integer only. */
+/* The voices (voice.h): WAVSYNTH, FMSYNTH, SAMPLER, DRUMSYN and MIDI OUT, the modulation slots, the filter, the mix. Integer only. */
 #include <string.h>
 #include "voice.h"
 #include "tables.h"
 #include "samples.h"
 #include "macro.h"
+#include "drum.h"
 #include "../plat.h"
 
 #define Q15 32767
@@ -143,6 +144,7 @@ void snd_init(void)
 {
     memset(vc, 0, sizeof vc);
     macro_init(SND_VOICES);
+    drum_init(SND_VOICES);
     snd_midi_reset();
     midi_bl_r = midi_bl_w = 0;
 }
@@ -599,6 +601,10 @@ static void voice_block(voice_t *v, int32_t *lr)
         render_smp(v, buf, v->pitch_q8 + pit_q8, ep);
     } else if (in->type == IT_MACROSYN) {
         render_macro(v, buf, pq, ep);
+    } else if (in->type == IT_DRUMSYN) {
+        int16_t db[SND_BLOCK];
+        drum_render((int)(v - vc), in->p[0], pq >> 8, in->p[1], in->p[2], in->p[3], in->p[4], db, SND_BLOCK);
+        for (int i = 0; i < SND_BLOCK; i++) buf[i] = db[i];  // int16 -> int32
     } else {
         memset(buf, 0, sizeof buf);
     }
@@ -703,6 +709,7 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
     v->wave_key[0] = 0xFF;              /* (rebuilt at the first block) */
     v->sseek = 1; v->sdone = 0; v->sended = 0; v->soff = 0; v->scue = FM8_NONE; v->shold = 0;
     if (in->type == IT_MACROSYN) macro_strike(vi);
+    if (in->type == IT_DRUMSYN) drum_strike(vi);
     for (int i = 0; i < 4; i++) {
         if (v->in.mod[i].type == MT_LFO && v->in.mod[i].b == LFO_FREE && v->m[i].stage) continue;
         mod_start(v, i);

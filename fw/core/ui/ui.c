@@ -22,6 +22,7 @@
 #include "../store/save.h"
 #include "../snd/voice.h"
 #include "../snd/macro.h"
+#include "../snd/drum.h"
 
 enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_PROJECT, V_COUNT };
 static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "PROJECT" };
@@ -287,6 +288,12 @@ static void inst_fields(fm8_inst_t *in)
         field("COLOR", 8, 0, FK_HEX, &in->p[XP_COLOR], 0, 255, 0, 0x80);
         field("REDUX", 9, 0, FK_HEX, &in->p[XP_REDUX], 0, 255, 0, 0);
         field("DEGRADE", 10, 0, FK_HEX, &in->p[XP_DEGRADE], 0, 255, 0, 0);
+    } else if (in->type == IT_DRUMSYN) {
+        field("MODEL", 6, 0, FK_ENUM, &in->p[0], 0, DRUM_MODES - 1, drum_model_name, 0);
+        field("DECAY", 7, 0, FK_HEX, &in->p[1], 0, 255, 0, 0x80);
+        field("TONE", 8, 0, FK_HEX, &in->p[2], 0, 255, 0, 0x80);
+        field("SNAP", 9, 0, FK_HEX, &in->p[3], 0, 255, 0, 0x80);
+        field("SWEEP", 10, 0, FK_HEX, &in->p[4], 0, 255, 0, 0x80);
     } else if (in->type == IT_MIDIOUT) {
         /* (no sound: no filter, mixer or modulation; the ten CC slots in two columns, A-E and F-J) */
         static const char *CCN[MIDI_CCS] = { "CC A", "CC B", "CC C", "CC D", "CC E",
