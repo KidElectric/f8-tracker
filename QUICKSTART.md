@@ -44,10 +44,11 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 **The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them):
 
 ```
- black:    C#5 D#5          G#5    A#5
-            ^   ^           SHIFT  PLAY
- white: B-4  C-5 D-5 E-5 F-5   G-5    A-5
-         <        v       >    OPTION EDIT
+ black:   C#5 D#5          PIT   GLO
+          ^   ^           G#5   A#5
+                          SHIFT PLAY
+ white: B-4 C-5 D-5 E-5 F-5  (G-5)  A-5    B-5
+         <   <   v   >   >   gap  OPTION  EDIT
 ```
 
 | Pad | Does |
@@ -60,7 +61,7 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 | PLAY / SHIFT + PLAY | play / stop; the song from this row |
 
 The other keys sound the instrument (they do not write notes while the phrase view has the pad). In the emulator
-the pad is V (left), H and J (up), N (down), comma (right), period (OPTION), semicolon (SHIFT), slash (EDIT),
+the pad is V and B (left), H and J (up), N (down), M and comma (right), slash (OPTION), semicolon (SHIFT), Q (EDIT),
 quote (PLAY).
 
 Every view follows the cursor: CHAIN shows the chain under the song cursor, PHRASE the phrase under the chain

@@ -976,6 +976,11 @@ static void go(int v)
     if (v == view) return;
     view = v;
     want_col = -1;
+    if (v == V_CHAIN || v == V_PHRASE) {   /* another chain or phrase than the last shown: from its top */
+        static int shown_chain = -1, shown_phrase = -1;
+        if (cur_chain() != shown_chain) { chain_row = 0; chain_col = 0; shown_chain = cur_chain(); }
+        if (v == V_PHRASE && cur_phrase() != shown_phrase) { ph_row = 0; ph_col = 0; shown_phrase = cur_phrase(); }
+    }
     if (v == V_INST || v == V_MODS) {
         static int shown = -1;
         inst_follow = 1; inst_num = inst_at_cursor();
@@ -1002,8 +1007,8 @@ static void play_tap(int continue_song)
 static int key_note(int n) { return clampi(53 + n + (octave - 3) * 12, 0, 127); }
 
 /* ---- the pad: the M8's eight buttons on the keys (by position, the screen's names at OCT 3; OCT does not move
- * them). The arrows an inverted T: C#5 and D#5 up, D-5 down, B-4 left, F-5 right; to their right, as on the M8, a
- * 2x2 block: G-5 OPTION, A-5 EDIT (white), G#5 SHIFT, A#5 PLAY (black).
+ * them). The arrows an inverted T: C#5 and D#5 up, D-5 down, B-4 and C-5 left, E-5 and F-5 right; to their right, as on the M8, a
+ * 2x2 block past a gap (G-5): A-5 OPTION, B-5 EDIT (white), G#5 SHIFT, A#5 PLAY (black, the PIT and GLO keys).
  *   arrows: move (as SELECT / ALGORITHM; held, they repeat)   SHIFT + arrows: the views (the M8's map)
  *   EDIT tap: as SEL (twice: as SEL twice)   EDIT + arrows: the value, left/right 1, up/down 16 (as K1 / K2)
  *   OPTION + EDIT: clear (as REC)   PLAY: as PLAY   SHIFT + PLAY: the song from here (as SEL + PLAY)
@@ -1017,10 +1022,10 @@ static int pad_of(int n)
     switch (n) {
     case 8: case 10: return PK_UP;
     case 9: return PK_DOWN;
-    case 6: return PK_LEFT;
-    case 12: return PK_RIGHT;
-    case 14: return PK_OPTION;
-    case 16: return PK_EDIT;
+    case 6: case 7: return PK_LEFT;     /* (B-4 and C-5: the whites left of down) */
+    case 11: case 12: return PK_RIGHT;  /* (E-5 and F-5: the whites right of down) */
+    case 16: return PK_OPTION;          /* (G-5 left free: a gap after the arrows) */
+    case 18: return PK_EDIT;
     case 15: return PK_SHIFT;
     case 17: return PK_PLAY;
     }
@@ -1206,9 +1211,9 @@ static void leds(void)
         int lit = 0;
         for (int t = 0; t < FM8_TRACKS; t++) if (pv.note[t] == note) lit = 1;
         if (n == KEY_REST && view == V_PHRASE && !pad_on()) { plat_led(LED_NOTE(n), 128); continue; }   /* (the rest key, lit) */
-        if (pad_on()) {                 /* the pad: only its keys lit (a held modifier brighter) */
+        if (pad_on()) {                 /* the pad: only its keys lit (a held SHIFT, OPTION, EDIT, PLAY: full) */
             int a = pad_of(n);
-            plat_led(LED_NOTE(n), !a ? 0 : a >= PK_OPTION ? (pad_held[a] ? 255 : 64) : 128);
+            plat_led(LED_NOTE(n), !a ? 0 : a >= PK_OPTION && pad_held[a] ? 255 : 128);
             continue;
         }
         plat_led(LED_NOTE(n), lit ? 255 : (note % 12 == 0 ? 48 : 0));

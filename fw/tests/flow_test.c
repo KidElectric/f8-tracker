@@ -64,7 +64,7 @@ static void tap(int b) { press(b); release(b); run(120); }
 static void turn(int k, int n) { next_in.knob[k] = (int16_t)n; run(30); }
 static void khold(int n) { next_in.notes |= 1u << n; run(60); }
 static void krel(int n) { next_in.notes &= ~(1u << n); run(60); }
-enum { P_LEFT = 6, P_UP = 8, P_DOWN = 9, P_RIGHT = 12, P_OPTION = 14, P_SHIFT = 15, P_EDIT = 16, P_PLAY = 17 };
+enum { P_LEFT = 6, P_UP = 8, P_DOWN = 9, P_RIGHT = 12, P_OPTION = 16, P_SHIFT = 15, P_EDIT = 18, P_PLAY = 17 };
 static void key(int n) { next_in.notes |= 1u << n; run(60); next_in.notes &= ~(1u << n); run(60); }
 
 
@@ -236,6 +236,15 @@ int main(void)
         WANT(prj.phrases[pp].s[2].note < FM8_NOTE_OFF, "back to notes: key 0 wrote nothing on row 2 (%02X)",
              prj.phrases[pp].s[2].note);
     }
+    /* a new track's chain from its top: track 1's chain at row 3, then track 3's new chain: SEL makes its phrase
+     * on row 0 */
+    tap(B_SEQ); turn(K_ALG, -20); turn(K_SELECT, -20);
+    tap(B_ARP); turn(K_SELECT, 3);
+    tap(B_SEQ); turn(K_ALG, 2);
+    run(500); tap(B_SEL); tap(B_ARP); tap(B_SEL);
+    int c3 = prj.song[0][2];
+    WANT(c3 != FM8_NONE && prj.chains[c3].phrase[0] != FM8_NONE && prj.chains[c3].phrase[3] == FM8_NONE,
+         "the new chain's phrase not on row 0 (chain %02X)", c3);
     tap(B_EDIT);
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");
