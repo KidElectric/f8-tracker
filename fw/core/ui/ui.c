@@ -1302,10 +1302,11 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
         if (down) { pad_arrow(a, 0); arrow_key = n; arrow_next = plat_ms() + 350; }
         else if (arrow_key == n) arrow_key = -1;
         break;
-    case PK_EDIT:                       /* (SHIFT + SEL: as REC held; held: as SEL held) */
+    case PK_EDIT:                       /* (SHIFT + SEL: as REC held; held: as SEL held; UP/DOWN: FX help) */
         if (down) {
             pad_edit_used = 0; pad_sel_t = plat_ms();
             if (pad_held[PK_SHIFT]) { rec_held_act(); pad_edit_used = 1; }
+            else if (pad_held[PK_UP] || pad_held[PK_DOWN]) { fx_chooser(); pad_edit_used = 1; }
         } else if (!pad_edit_used) {
             if (plat_ms() - pad_sel_t >= 500) sel_held_act();
             else tap(B_SEL);
