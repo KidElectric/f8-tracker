@@ -1,0 +1,31 @@
+# FM-8 firmware build environment
+# This environment provides Python dependencies for building the FM-8 firmware
+name: fm8-build
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  # Python build tools
+  - python=3.11
+  - pip
+  
+  # Build dependencies
+  - clang=15.*  # Required toolchain for cross-compilation
+  - make
+  
+  # Python packages for build scripts
+  - pillow  # Image processing for fonts
+  - pyyaml  # YAML parsing
+  - pycryptodome  # Encryption for updates
+  
+  # Testing
+  - pytest
+  
+  # Development tools
+  - black
+  - flake8
+  
+  # pip packages for additional tools
+  - pip:
+    - lz4  # LZ4 compression for firmware packages
+    - progressbar2  # Progress bars in build output
