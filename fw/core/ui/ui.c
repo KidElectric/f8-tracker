@@ -1672,6 +1672,7 @@ static void tap(int b)
     case B_EDIT: go(V_PHRASE); break;
     case B_FX:
         if (view == V_PROJECT) go(V_MIXER);   /* M8: Mixer view */
+        else if (view == V_TABLE) go(V_MIXER);   /* B_FX in TABLE view goes to mixer */
         else go(V_TABLE); break;
     case B_ENV:
         if (view == V_INST) go(V_INST_POOL);   /* M8: Instrument Pool */
