@@ -24,8 +24,8 @@
 #include "../snd/macro.h"
 #include "../snd/drum.h"
 
-enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_PROJECT, V_COUNT };
-static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "PROJECT" };
+enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_COUNT };
+static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT" };
 
 static int view = V_SONG;
 static int cur_track;
@@ -584,6 +584,20 @@ static void draw_tracks_pane(void)
     }
 }
 
+static void draw_inst_pool(void)
+{
+    for (int t = 0; t < FM8_TRACKS; t++) put(3 + t * 3, 1, dec(t + 1), C_LGREY);
+    for (int i = 0; i < 16; i++) {
+        int row = inst_num + i;
+        put(0, 2 + i, hex2(row), row == inst_num ? C_WHITE : C_DGREY);
+        if (row < FM8_INSTS) {
+            const fm8_inst_t *in = &prj.insts[row];
+            put(15, 2 + i, in->name, C_LCYAN);
+            put(25, 2 + i, fm8_inst_type_name(in->type), C_LGREY);
+        }
+    }
+}
+
 static void draw_song(void)
 {
     for (int t = 0; t < FM8_TRACKS; t++) put(3 + t * 3, 1, dec(t + 1), t == cur_track ? C_WHITE : C_LGREY);
@@ -750,10 +764,11 @@ static void draw_footer(void)
     else if (view == V_TABLE && tb_col >= 2) h = cmd_help(prj.tables[cur_table()].s[tb_row].fx[(tb_col - 2) / 2].cmd);
     else if (view == V_SONG) h = "SEL: NEW CHAIN  SEL SEL: LAST  REC: CLEAR";
     else if (view == V_CHAIN) h = "SEL: NEW PHRASE  SEL SEL: LAST  K3: NEXT";
-    else if (view == V_MODS || view == V_INST) {   /* (the knobs' settings: "K1:ATK K2:DEC K3:SUS K4:REL") */
+    else if (view == V_MODS || view == V_INST || view == V_INST_POOL) {   /* (the knobs' settings: "K1:ATK K2:DEC K3:SUS K4:REL") */
         static char kb[44];
         build_fields();
         h = view == V_INST ? "K3: NEXT INSTRUMENT  REC: DEFAULT" : "K3: NEXT INSTRUMENT";
+        if (view == V_INST_POOL) h = "OPTION+LEFT/RIGHT: FIRST/LAST  OPTION+UP/DOWN: +/-8";
         if (knob_field(0) >= 0) {
             kb[0] = 0;
             for (int k = 0; k < 4; k++) {
@@ -795,7 +810,9 @@ static void draw(void)
         case V_CHAIN: draw_chain(); break;
         case V_PHRASE: draw_phrase(); break;
         case V_TABLE: draw_table(); break;
-        default: draw_fields();
+        case V_INST: draw_fields(); break;
+        case V_INST_POOL: draw_inst_pool(); break;
+        case V_MODS: draw_fields(); break;
         }
         if (view <= V_TABLE) draw_tracks_pane();
         draw_footer();
@@ -1192,6 +1209,13 @@ static void pad_arrow(int a, int repeat)
         else edit_value(a == PK_UP ? 1 : -1, 1);
         return;
     }
+    if (view == V_INST_POOL) {
+        if (a == PK_UP) { inst_num = clampi(inst_num - 8, 0, FM8_INSTS - 1); dirty = 1; }
+        else if (a == PK_DOWN) { inst_num = clampi(inst_num + 8, 0, FM8_INSTS - 1); dirty = 1; }
+        else if (a == PK_LEFT) { inst_num = 0; dirty = 1; }
+        else if (a == PK_RIGHT) { inst_num = FM8_INSTS - 1; dirty = 1; }
+        return;
+    }
     if (a == PK_UP || a == PK_DOWN) move_row(a == PK_UP ? -1 : 1);
     else move_col(a == PK_LEFT ? -1 : 1);
 }
@@ -1512,6 +1536,16 @@ static void key(int n, int down)
     if (n == KEY_MODE) { if (down) pad_switch(); return; }   /* (always: never a note) */
     if (pad_key(n, down)) return;
     int note = key_note(n);
+    
+    /* V_INST_POOL: notes select instruments */
+    if (view == V_INST_POOL) {
+        if (down) {
+            inst_num = clampi(note - 12, 0, FM8_INSTS - 1);   /* C-3 = instrument 0 */
+            dirty = 1;
+        }
+        return;
+    }
+    
     if (!down) {
         if (preview_note == note) { player_preview(cur_inst(), note, 0); preview_note = -1; }
         return;
@@ -1601,7 +1635,9 @@ static void tap(int b)
     case B_ARP: go(V_CHAIN); break;
     case B_EDIT: go(V_PHRASE); break;
     case B_FX: go(V_TABLE); break;
-    case B_ENV: go(V_INST); break;
+    case B_ENV:
+        if (view == V_INST) go(V_INST_POOL);   /* M8: Instrument Pool */
+        else go(V_INST); break;
     case B_LFO: go(V_MODS); break;
     case B_GLO: go(V_PROJECT); break;
     case B_HOME:
