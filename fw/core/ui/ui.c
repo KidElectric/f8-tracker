@@ -965,6 +965,14 @@ static void insert_value(void)
     }
 }
 
+/* M8: FX Command Help/Chooser - accessed via OPTION key */
+static void fx_chooser(void)
+{
+    if (view != V_PHRASE && view != V_TABLE) return;   /* only in phrase/table views */
+    say("FX CHOOSER: press [DIRECTION] to select FX command");
+    say("(TMP: no FX helper yet - use [EDIT]+[UP/DOWN] on FX columns)");
+}
+
 static void insert_new(void)
 {
     switch (view) {
@@ -1149,7 +1157,7 @@ static int key_note(int n) { return clampi(53 + n + (octave - 3) * 12, 0, 127); 
  *   HOME: as HOME
  * The menus start with the pad, the phrase view with notes; the last black key (KEY_MODE, always lit) or OCT- and
  * OCT+ together switch the view's keys. ---- */
-enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_HOME, PK_COUNT };   /* (EDIT: SEL; from it on, held keys) */
+enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_OPTION, PK_HOME, PK_COUNT };   /* (EDIT: SEL; from it on, held keys) */
 static uint8_t pad_menus = 1, pad_phrase;   /* the keys are the pad: in the menus, in the phrase view */
 static int pad_on(void) { return view == V_PHRASE ? pad_phrase : pad_menus; }
 static int pad_of(int n)
@@ -1163,6 +1171,7 @@ static int pad_of(int n)
     case 15: return PK_HOME;            /* (G-5 left free: a gap after the arrows) */
     case 17: return PK_EDIT;
     case 16: return PK_SHIFT;
+    case 14: return PK_OPTION;          /* (F3 white key next to SHIFT) */
     }
     return PK_NONE;
 }
@@ -1572,6 +1581,9 @@ static void tap(int b)
     case B_HOME:
         go(view == V_PHRASE ? V_CHAIN : view == V_CHAIN ? V_SONG : view == V_SONG ? V_PROJECT : V_PHRASE);
         break;
+    case B_OPTION:   /* M8: FX helper/chooser */
+        fx_chooser();
+        break;
     case B_SEL: {
         uint32_t now = plat_ms();
         if (now - sel_tap_t < 400 && sel_tap_view == view) {   /* (a double tap: in one view, not across two) */
@@ -1607,6 +1619,7 @@ static void leds(void)
         case B_PLAY: lv = pv.mode != PM_STOP ? 255 : 48; break;
         case B_REC: lv = 32; break;
         case B_SAVE: lv = unsaved ? 160 : 32; break;
+        case B_OPTION: lv = 64; break;   /* OPTION LED dimmed (M8 FX helper) */
         }
         plat_led(b, (uint8_t)lv);
     }

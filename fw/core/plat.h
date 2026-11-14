@@ -19,7 +19,7 @@ uint32_t plat_us(void);                 /* microseconds, wrapping: for CPU figur
  * Buttons by the FM-1's ids, notes by bit (bit 0 = F3 ... bit 26 = G5), the knobs' clicks counted since
  * the last plat_input(). Safe to call from the main loop; app_audio may read plat_notes() for timing. */
 enum { B_OCTM, B_OCTP, B_FX, B_SEL, B_ENV, B_LFO, B_EDIT, B_GLO, B_HOME, B_SAVE, B_ARP, B_SEQ, B_PLAY,
-       B_REC, B_COUNT };
+       B_REC, B_COUNT, B_OPTION };
 enum { K_SELECT, K_ALG, K_K1, K_K2, K_K3, K_K4, K_PRESETS, K_COUNT };
 typedef struct {
     uint32_t buttons;                   /* bit B_* held */
@@ -34,7 +34,7 @@ void plat_input(plat_input_t *in);
 uint32_t plat_notes(void);              /* the note keys held now (any context) */
 
 /* ---- LEDs ----
- * id: a button 0-13 (B_*), a note key 14 + n (n 0-26), PLAY's green 41. level 0 off .. 255 full; 64 is
+ * id: a button 0-14 (B_*), a note key 14 + n (n 0-26), PLAY's green 41. level 0 off .. 255 full; 64 is
  * the UI's "dim" (a quarter). */
 #define LED_NOTE(n)   (14 + (n))
 #define LED_PLAY_G    41
