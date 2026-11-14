@@ -88,6 +88,27 @@ static void battery(int x)
     for (int i = 0; i < 3; i++) g_rect(x + 2, 9 - 2 * i, 3, 1, i < bars ? bcol : C_DGREY);
 }
 
+/* the mini-map, 24 x 24 in bottom right: current view bright, others dim */
+static void minimap(void)
+{
+    int mx = 216, my = 216;   /* bottom right: 240 - 24 = 216 */
+    g_box(mx, my, 24, 24, C_LGREY);
+    
+    /* 8 views in a grid: SONG, CHAIN, PHRASE, TABLE, INST, MODS, POOL, PROJECT, MIXER */
+    /* views 0-7 in 3x3 grid, position 8 is empty */
+    static const int vx[] = { 1, 6, 11, 1, 6, 11, 1, 6, 11 };   /* column positions (scaled) */
+    static const int vy[] = { 1, 1, 1, 6, 6, 6, 11, 11, 11 };   /* row positions */
+    static const int vs[] = { 4, 4, 4, 4, 4, 4, 4, 4, 0 };     /* size (0 = empty) */
+    
+    for (int i = 0; i < 8; i++) {
+        int cx = mx + vx[i] * 2, cy = my + vy[i] * 2, sz = vs[i] * 2;
+        int bright = (view == V_SONG && i == 0) || (view == V_CHAIN && i == 1) || (view == V_PHRASE && i == 2) ||
+            (view == V_TABLE && i == 3) || (view == V_INST && i == 4) || (view == V_MODS && i == 5) ||
+            (view == V_INST_POOL && i == 6) || (view == V_PROJECT && i == 7) || (view == V_MIXER && i == 3);
+        g_rect(cx, cy, sz, sz, bright ? C_WHITE : C_DGREY);
+    }
+}
+
 /* ---- the grid ---- */
 #define CW 6
 #define CH 12
@@ -817,6 +838,7 @@ static void draw(void)
         if (sv_open) { draw_save(); g_push(); continue; }
         draw_header();
         battery(232);                           /* the battery: standing, 3 bars inside, 7 x 10 at 232, 2 */
+        minimap();                              /* the mini-map: bottom right, view indicator */
         switch (view) {
         case V_SONG: draw_song(); break;
         case V_CHAIN: draw_chain(); break;
