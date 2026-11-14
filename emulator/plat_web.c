@@ -551,6 +551,11 @@ WEB_EXPORT("web_button") void web_button(uint32_t id, uint32_t down)
     web_buttons = down ? web_buttons | 1u << id : web_buttons & ~(1u << id);
 }
 
+/* the output's delay (plat.h): two halves (the worklet's), and the browser's own, which the page sends */
+static int web_delay = 2 * PLAT_HALF;
+int plat_out_delay(void) { return web_delay; }
+WEB_EXPORT("web_latency") void web_latency(uint32_t frames) { web_delay = 2 * PLAT_HALF + (int)(frames > 44100u ? 44100u : frames); }
+
 WEB_EXPORT("web_note") void web_note(uint32_t n, uint32_t down)
 {
     if (n >= 27u)

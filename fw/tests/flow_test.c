@@ -27,10 +27,9 @@ int plat_screen_lost(void) { return 0; }
 void plat_cpu(plat_cpu_t *c, int reset) { memset(c, 0, sizeof *c); (void)reset; }
 void plat_output(int mono, int db) { (void)mono; (void)db; }
 void plat_usb_gain(int db) { (void)db; }
-const uint8_t *plat_flash_ptr(uint32_t a) { (void)a; return 0; }
-int plat_flash_read(uint32_t a, void *d, uint32_t n) { (void)a; (void)d; (void)n; return -1; }
-int plat_flash_erase(uint32_t a) { (void)a; return -1; }
-int plat_flash_prog(uint32_t a, const void *s, uint32_t n) { (void)a; (void)s; (void)n; return -1; }
+#include "fake_flash.h"
+#include "store/save.h"
+#include "ui/ui.h"
 uint32_t plat_fw_end(void) { return 0x50000; }
 int plat_sysex_send(const uint8_t *m, uint32_t n) { (void)m; (void)n; return 0; }
 int plat_battery(void) { return -1; }
@@ -85,6 +84,7 @@ static void dump(const char *what)
 }
 int main(void)
 {
+    ff_reset(0xFF);                     /* (an empty flash: app_init loads nothing) */
     app_init(); run(50);
     /* track 1: SEL (chain), ARP (chain view), SEL (phrase), EDIT (phrase view), four notes */
     tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);
@@ -174,14 +174,13 @@ int main(void)
          i0 < 0 ? "-" : fm8_inst_type_name(prj.insts[i0].type));
     WANT(i1 >= 0 && prj.insts[i1].type == IT_SAMPLER, "ENV first: track 2's instrument is %s",
          i1 < 0 ? "-" : fm8_inst_type_name(prj.insts[i1].type));
-    /* a rest typed: key, the rest key (G5: OFF, on a row), key */
+    /* a rest typed: key, the rest key (the last white: the step cleared, skipped), key */
     p1 = prj.chains[prj.song[0][1]].phrase[0];
-    for (int r = 0; r < 3; r++) prj.phrases[p1].s[r].note = FM8_NONE;
+    for (int r = 0; r < 3; r++) prj.phrases[p1].s[r].note = 60;
     turn(K_SELECT, -20);
     key(0); key(26); key(4);
-    WANT(prj.phrases[p1].s[0].note != FM8_NONE && prj.phrases[p1].s[1].note == FM8_NOTE_OFF &&
-         prj.phrases[p1].s[2].note < FM8_NOTE_OFF, "key REST key: %02X %02X %02X", prj.phrases[p1].s[0].note,
-         prj.phrases[p1].s[1].note, prj.phrases[p1].s[2].note);
+    WANT(prj.phrases[p1].s[0].note == 53 && prj.phrases[p1].s[1].note == FM8_NONE && prj.phrases[p1].s[2].note == 57,
+         "key REST key: %02X %02X %02X", prj.phrases[p1].s[0].note, prj.phrases[p1].s[1].note, prj.phrases[p1].s[2].note);
     /* the field cursor is a row/column one: PROJECT, TRACK 1, right (TRACK 5), down (TRACK 6), down to CHORUS (a
      * shorter row: the left) and up: the field above CHORUS (TRACK 4), not the one it came from */
     tap(B_GLO); turn(K_SELECT, -30);
@@ -230,7 +229,7 @@ int main(void)
         key(P_DOWN); key(0);
         WANT(prj.phrases[pp].s[1].note == FM8_NONE && prj.phrases[pp].s[2].note == FM8_NONE,
              "phrase view, pad: a key wrote a note (%02X %02X)", prj.phrases[pp].s[1].note, prj.phrases[pp].s[2].note);
-        press(B_OCTP); press(B_OCTM); release(B_OCTM); release(B_OCTP);
+        key(25);                                          /* (the last black key: back to notes) */
         key(0);
         WANT(prj.phrases[pp].s[2].note < FM8_NOTE_OFF, "back to notes: key 0 wrote nothing on row 2 (%02X)",
              prj.phrases[pp].s[2].note);
@@ -244,7 +243,7 @@ int main(void)
     khold(P_EDIT); key(P_LEFT); krel(P_EDIT);
     WANT(prj.vol_track[0] == 0x7F, "pad HOME from SONG: not PROJECT (TRACK 1 %02X)", prj.vol_track[0]);
     /* LIVE REC (on at first): track 2's phrase playing, a key lands on the step playing (or the next), not at the
-     * cursor (row 0); REC + PLAY turns it off: then at the cursor */
+     * cursor (row 0), and the cursor goes there; REC + PLAY turns it off: then at the cursor */
     {
         tap(B_SEQ); turn(K_ALG, -20); turn(K_ALG, 1); turn(K_SELECT, -20);
         int lp = prj.chains[prj.song[0][1]].phrase[0];
@@ -262,12 +261,31 @@ int main(void)
         prj.phrases[lp].s[hit < 0 ? 1 : hit].note = FM8_NONE;
         run(200);
         key(5);
-        WANT(prj.phrases[lp].s[0].note == key_note_of_test(5), "LIVE REC off: not at the cursor (row 0: %02X)",
-             prj.phrases[lp].s[0].note);
+        WANT(hit >= 0 && prj.phrases[lp].s[hit].note == key_note_of_test(5),
+             "LIVE REC off: not at the cursor (left on row %d by the live note: %02X)", hit, hit < 0 ? 0 : prj.phrases[lp].s[hit].note);
         player_view(&lv);
         WANT(lv.mode != PM_STOP, "REC + PLAY stopped the playing");
         tap(B_PLAY);
         press(B_REC); press(B_PLAY); release(B_PLAY); release(B_REC);   /* on again */
+        /* over OFFs (as the rest key leaves them): every key's note written, none left OFF where it went */
+        for (int r = 0; r < 16; r++) prj.phrases[lp].s[r].note = FM8_NOTE_OFF;
+        tap(B_PLAY);
+        int lost = 0;
+        for (int k = 0; k < 24; k++) {
+            run(37 + k * 11 % 50);
+            player_view(&lv);
+            int before = 0;
+            for (int r = 0; r < 16; r++) before += prj.phrases[lp].s[r].note == key_note_of_test(k % 5);
+            key(k % 5);
+            int after = 0;
+            for (int r = 0; r < 16; r++) after += prj.phrases[lp].s[r].note == key_note_of_test(k % 5);
+            if (after <= before && after == 0) { lost++; printf("  live over OFF: key %d at step %d tick %d/%d: not written\n", k, lv.step[1], lv.tick_in_step[1], lv.step_ticks[1]); }
+        }
+        WANT(!lost, "LIVE REC over OFFs: %d notes not written", lost);
+        printf("  over OFFs:");
+        for (int r = 0; r < 16; r++) { char nm[4]; model_note_name(nm, prj.phrases[lp].s[r].note); printf(" %s", nm); }
+        printf("\n");
+        tap(B_PLAY);
     }
     /* a new track's chain from its top: track 1's chain at row 3, then track 3's new chain: SEL makes its phrase
      * on row 0 */
@@ -279,6 +297,71 @@ int main(void)
     WANT(c3 != FM8_NONE && prj.chains[c3].phrase[0] != FM8_NONE && prj.chains[c3].phrase[3] == FM8_NONE,
          "the new chain's phrase not on row 0 (chain %02X)", c3);
     tap(B_EDIT);
+    /* SAVE: the list; keys and the pad write nothing while it is open; SEL on an empty slot saves (the list closes,
+     * the view unchanged by that SEL); a filled slot asks, HOME backs out with nothing written, SEL SEL writes; at
+     * start-up the newest save loads */
+    {
+        static fm8_project_t before;
+        tap(B_PLAY); run(100);
+        tap(B_EDIT);
+        memcpy(&before, &prj, sizeof prj);
+        tap(B_SAVE);
+        key(0); key(5); key(26);
+        WANT(!memcmp(&before, &prj, sizeof prj), "keys changed the project with the SAVE list open");
+        tap(B_SEL); run(500);                            /* (its release comes after the list closed) */
+        save_slot_t L[SAVE_SLOTS];
+        save_scan(L);
+        WANT(L[0].used, "SEL on the empty PROJECT_001 did not save");
+        WANT(!memcmp(&before, &prj, sizeof prj), "the SEL that saved changed the project");
+        WANT(ui_unsaved() == 0, "saved: the SAVE light still on (%u)", (unsigned)ui_unsaved());
+        prj.tempo = 133;
+        tap(B_SAVE); tap(B_SAVE);                       /* (PROJECT_001, the current: filled: asks) */
+        uint32_t w0 = ff_writes;
+        tap(B_HOME); tap(B_HOME);
+        WANT(ff_writes == w0, "HOME wrote %u times", (unsigned)(ff_writes - w0));
+        tap(B_SAVE); run(500); key(P_EDIT); run(500); key(P_EDIT); run(500);   /* (the pad's SEL, twice) */
+        WANT(ff_writes > w0, "the pad's SEL twice on a filled slot did not write");
+        prj.tempo = 77;
+        app_init(); run(50);
+        WANT(prj.tempo == 133 && save_current() == 0, "start-up: not the newest save (tempo %d, slot %d)", prj.tempo, save_current());
+        /* SAVE held: LOAD. PROJECT_002 saved at 150; a change (unsaved); playing; SAVE held, up to PROJECT_001, SEL
+         * (asks: unsaved), SEL: the player stops, PROJECT_001 (133) loads */
+        prj.tempo = 150;
+        tap(B_SAVE); key(P_DOWN); tap(B_SEL); run(300);
+        save_scan(L);
+        WANT(L[1].used && save_current() == 1, "PROJECT_002 not saved (current %d)", save_current());
+        turn(K_K4, 1);                                   /* (151: a change not saved) */
+        tap(B_SEQ); tap(B_PLAY); run(200);
+        press(B_SAVE); run(700); release(B_SAVE);
+        key(P_UP); tap(B_SEL);
+        WANT(prj.tempo == 151, "SEL loaded without asking (changes not saved)");
+        tap(B_SEL); run(400);
+        player_view_t sv; player_view(&sv);
+        WANT(prj.tempo == 133 && save_current() == 0 && ui_unsaved() == 0 && sv.mode == PM_STOP,
+             "LOAD: tempo %d slot %d unsaved %u mode %d", prj.tempo, save_current(), (unsigned)ui_unsaved(), sv.mode);
+        tap(B_SAVE); run(100);                           /* (a short press: the SAVE list, not LOAD) */
+        tap(B_HOME);
+        WANT(prj.tempo == 133, "a short SAVE press did more than open the list");
+        /* the instruments' library (ENV): SEL + SAVE saves the instrument shown in INST_001; a change; SEL + SAVE
+         * held lists that type's saved ones, SEL loads INST_001 back into it: one instrument restored */
+        static fm8_inst_t ib[FM8_INSTS];
+        tap(B_SEQ); turn(K_ALG, -20); turn(K_SELECT, -20); tap(B_ARP); tap(B_EDIT); tap(B_ENV);
+        press(B_SEL); press(B_SAVE); release(B_SAVE); release(B_SEL);
+        tap(B_SEL); run(300);
+        inst_slot_t IL[INST_SLOTS];
+        inst_lib_scan(IL);
+        WANT(IL[0].used && IL[0].type != IT_NONE, "SEL + SAVE in ENV: INST_001 not saved (%d %d)", IL[0].used, IL[0].type);
+        memcpy(ib, prj.insts, sizeof ib);
+        for (int i = 0; i < FM8_INSTS; i++) prj.insts[i].cutoff ^= 0x55;
+        press(B_SEL); press(B_SAVE); run(700); release(B_SAVE); release(B_SEL);
+        tap(B_SEL); run(300);
+        int back = 0, other = 0;
+        for (int i = 0; i < FM8_INSTS; i++) {
+            if (!memcmp(&prj.insts[i], &ib[i], sizeof ib[i])) { back++; if (ib[i].type != IL[0].type) other++; }
+        }
+        WANT(back == 1 && !other, "SEL + SAVE held, SEL: %d instruments restored (want 1 of type %d)", back, IL[0].type);
+        WANT(prj.tempo == 133, "the instrument load changed the project's tempo");
+    }
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

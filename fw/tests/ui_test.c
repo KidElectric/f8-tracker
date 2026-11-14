@@ -95,6 +95,8 @@ int main(int argc, char **argv)
     shot("table");
     tap(B_GLO);
     shot("project");
+    tap(B_SAVE); shot("save-list"); tap(B_HOME);
+    tap(B_ENV); press(B_SEL); press(B_SAVE); release(B_SAVE); release(B_SEL); shot("inst-lib"); tap(B_HOME); tap(B_GLO);
     tap(B_SEQ);
     press(B_PLAY); release(B_PLAY);     /* the song plays */
     run(700);

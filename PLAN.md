@@ -37,7 +37,10 @@ Still open:
    SEL loads it (replaces the project), PLAY, read MAX after ~30 s (SEL on "-" resets MAX). Under ~70%: fine;
    70-90%: move voices to core 2; over 100% or LATE > 0: dropouts. (The emulator shows the browser's figures:
    a preview only.)
-2. **Saving** projects (RAM only now; QUICKSTART says it comes next).
+2. **Saving** (2026-11-13: SAVE's list and the newest at power-on; `fw/core/store/save.c`, 22 slots in 23 16-KB
+   copies at 0x93000-0xD7000 and 0xE5000-0xFD000; the instrument library, 120, at 0xD7000-0xE0000, power-cut safe, tested in `save_test.c` and `flow_test.c`).
+   SAVE held: the LOAD list. Next: NEW PROJECT; export/import as files. The first save on an FM-1 erases whatever PT/FM kept in
+   that flash (its own saves).
 3. Effects (chorus/delay/reverb): the sends exist, nothing processes them.
 
 ## MACROSYN (Braids): ported (2026-11-13), not yet measured on the FM-1

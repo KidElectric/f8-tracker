@@ -219,6 +219,10 @@
             node.port.postMessage({ t: "load", wasm, flash, master: dev.state.master }, flash ? [wasm, flash] : [wasm]);
             if (ctx.state !== "running") ctx.resume().catch(() => {});   /* (not waited for: refused, the next tap asks) */
             await ready;
+            /* the browser's output delay (it settles once sound runs): LIVE REC takes it off the player's place */
+            const latency = () => { if (emu.ctx === ctx) send({ t: "latency", frames: Math.round(((ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * ctx.sampleRate) }); };
+            latency();
+            setInterval(latency, 2000);
             await convertKept();                     /* (an upload or DOWNLOAD DISK waits for it: they wait for the switching on) */
         })();
         starting.catch(e => {

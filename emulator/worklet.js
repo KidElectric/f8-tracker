@@ -86,6 +86,7 @@ PTFM.emuWorklet = function () {
             try {
                 if (m.t === "btn") ex.web_button(m.id, m.down ? 1 : 0);
                 else if (m.t === "note") ex.web_note(m.id, m.down ? 1 : 0);
+                else if (m.t === "latency" && ex.web_latency) ex.web_latency(m.frames);
                 else if (m.t === "knob") ex.web_knob(m.id, m.step);
                 else if (m.t === "master") ex.web_master(Math.round(m.v * 1023));
                 else if (m.t === "sysex") { this.pending.push(m.bytes); this.flushSysex(); }

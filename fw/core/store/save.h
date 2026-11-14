@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* Projects in the flash: SAVE_SLOTS of them, PROJECT_001 to PROJECT_022, and a library of INST_SLOTS instruments
+ * (save.c says how). Main loop only (the
+ * flash's erase and program borrow the screen's buffer and hold the audio off while they run: a save makes a gap
+ * in the sound). */
+#ifndef FM8_SAVE_H
+#define FM8_SAVE_H
+#include <stdint.h>
+#include "seq/model.h"
+
+#define SAVE_SLOTS 22
+
+typedef struct {
+    uint8_t used;                       /* a save is there */
+    uint8_t ok;                         /* this firmware can load it (0: another format: listed, not loadable) */
+    char name[FM8_NAME];                /* its project's NAME */
+} save_slot_t;
+
+enum { SAVE_OK, SAVE_E_BIG = -1, SAVE_E_FLASH = -2, SAVE_E_NONE = -3, SAVE_E_FORMAT = -4, SAVE_E_BAD = -5 };
+
+void save_scan(save_slot_t out[SAVE_SLOTS]);   /* what each slot holds */
+int save_write(int slot);               /* the project (prj) into slot: SAVE_OK, SAVE_E_BIG (it does not fit a
+                                         * slot: nothing written), SAVE_E_FLASH (a write failed: the slot's last
+                                         * save stands) */
+int save_load(int slot);                /* slot into prj: SAVE_OK, or an error and prj as it was */
+int save_boot(void);                    /* at start-up: the newest save loaded (its slot), or -1 (prj as it is) */
+int save_current(void);                 /* the slot last loaded or saved, or -1 */
+uint32_t save_size(void);               /* the bytes prj takes in a slot (its room: SAVE_ROOM) */
+#define SAVE_ROOM (0x4000u - 256u)
+
+/* the instruments' library: an instrument with its own table (tables 00-7F: the instrument's of that number) */
+#define INST_SLOTS 120
+typedef struct {
+    uint8_t used, type;                 /* type: IT_ */
+    char name[FM8_NAME];
+} inst_slot_t;
+void inst_lib_scan(inst_slot_t out[INST_SLOTS]);
+int inst_lib_write(int slot, int inst);   /* instrument inst (and table inst) into slot: SAVE_OK or SAVE_E_FLASH (the
+                                         * slot's last stands) */
+int inst_lib_load(int slot, int inst);  /* slot into instrument inst and its table: SAVE_OK, SAVE_E_NONE, SAVE_E_BAD */
+
+#endif

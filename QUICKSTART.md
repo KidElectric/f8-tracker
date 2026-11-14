@@ -16,7 +16,7 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 1. **SEQ** opens the SONG view. The cursor is on track 1, row 00.
 2. **SEL** puts a new chain there (`00` for the first).
 3. **ARP** opens that chain. **SEL** puts a new phrase in its first row.
-4. **EDIT** opens the phrase. **Play the piano keys**: each key writes a note on the cursor's row and moves down. The last white key (lit in this view) types a rest (OFF).
+4. **EDIT** opens the phrase. **Play the piano keys**: each key writes a note on the cursor's row and moves down. The last white key (lit in this view) types a rest: it clears the step and moves on.
    Instrument `00` is a WAVSYNTH that is there from the start.
 5. **PLAY** loops the phrase. **PLAY** again stops it.
 6. **SEQ**, then **PLAY** plays the whole song from the cursor's row.
@@ -38,9 +38,11 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 | PLAY | play / stop what the view shows; **SEL + PLAY**: the song from this row |
 | SEL + REC / SEL + HOME | mute / solo the track |
 | REC + PLAY | live recording on / off (on: keys write where the phrase plays) |
+| SAVE / SAVE held | the project list: save / load (see below) |
+| SEL + SAVE / held | in INST. or MODS: the instrument library: save / load |
 | OCT- / OCT+ | the keys' octave |
-| OCT- + OCT+ together | the keys of this kind of view: notes or the **M8 pad** (the menus start with the pad, the phrase view with notes) |
-| the last white key (G-6) | in the phrase view, with notes: a rest (OFF), lit |
+| the last black key (F#6), or OCT- + OCT+ together | the keys of this kind of view: notes or the **M8 pad** (the menus start with the pad, the phrase view with notes); that key is always lit and never plays |
+| the last white key (G-6) | in the phrase view, with notes: a rest (the step cleared and skipped), lit |
 
 **The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them):
 
@@ -89,8 +91,8 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   that a CC value goes only when it changes. The MIDI channel belongs to the instrument: tracks playing other
   instruments send no MIDI.
 - **Live recording** (on at first): while the phrase shown plays on the cursor's track, a key writes its note on
-  the step playing (pressed in a step's later half: the next step, heard as it comes round), not at the cursor. Play
-  along and the phrase fills in where you played. **REC + PLAY** turns it off (keys at the cursor while playing) and
+  the step you hear (the nearest; the output's delay allowed for), not at the cursor, and the cursor jumps there. Play
+  along and the phrase fills in where you played; the rest key clears the step you hear. **REC + PLAY** turns it off (keys at the cursor while playing) and
   on again.
 - **CLOCK OUT** (PROJECT, ON at first): MIDI clock (24 a quarter), START and STOP over USB-MIDI while FM-8 plays, so
   other gear can follow its tempo.
@@ -104,7 +106,17 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 
 ## Good to know
 
-- The project lives in RAM for now: switching the FM-1 off loses it. Saving comes next.
+- **SAVE** opens the list of projects, PROJECT_001 to PROJECT_022 (`*`: filled, with its NAME; `< NOW`: the one
+  loaded). SELECT, or the pad's up and down, picks one; SEL or SAVE saves there. A filled one asks first: SEL or SAVE
+  again saves over it, HOME goes back. HOME closes the list. The SAVE light is on while there are changes not
+  saved. At power-on the last project saved loads. Saves stay through firmware updates. Saving stops the sound for a
+  moment.
+- **SAVE held** (half a second) opens the same list to **load**: SEL or SAVE loads the project picked (with changes
+  not saved, it asks first; SEL or SAVE again loads). Loading stops the playing.
+- **Instruments** (in INST. or MODS): **SEL + SAVE** (or the pad's SHIFT + SAVE) opens the instrument library,
+  INST_001 to INST_120: SEL or SAVE saves the instrument shown there, with its table (a filled one asks first).
+  **SEL + SAVE held** lists the saved instruments of the shown one's type (any type, if it has none yet): SEL or SAVE
+  loads one into it. HOME closes either list.
 - An empty chain cell ends a track's song; the track loops back to the top of its run of chains.
 - Notes without an instrument number play the track's last instrument, so one at the top is enough. A new track's
   first note gets the track's own instrument: a new one if the last instrument belongs to another track.

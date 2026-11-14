@@ -508,6 +508,12 @@ void player_audio(int16_t *lr, int frames)
         for (int i = 0; i < frames * 2; i++) lr[i] = (int16_t)mix[i];
     /* the view */
     view.mode = mode;
+    view.tick_frames_q8 = tick_frames_q8;
+    {   /* (tick_acc_q8: frames to the next tick; 32-bit: tick_frames_q8 < 2^24) */
+        uint32_t tf = tick_frames_q8 ? tick_frames_q8 : 1, left = tick_acc_q8 < 0 ? 0 : (uint32_t)tick_acc_q8;
+        if (left > tf) left = tf;
+        view.tick_frac = (uint8_t)(((tf - left) >> 8) * 255u / ((tf >> 8) ? (tf >> 8) : 1));
+    }
     view.tempo = prj.tempo;
     for (int t = 0; t < FM8_TRACKS; t++) {
         view.playing[t] = tr[t].playing;

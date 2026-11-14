@@ -19,6 +19,7 @@
 #include "../plat.h"
 #include "../seq/model.h"
 #include "../seq/player.h"
+#include "../store/save.h"
 #include "../snd/voice.h"
 #include "../snd/macro.h"
 
@@ -679,7 +680,7 @@ static void draw_footer(void)
     else if (view == V_CHAIN) h = "SEL: NEW PHRASE  SEL SEL: LAST  K3: NEXT";
     else if (view == V_INST) h = "K3: NEXT INSTRUMENT  REC: DEFAULT";
     else if (view == V_MODS) h = "K3: NEXT INSTRUMENT";
-    else if (view == V_PROJECT) h = "K4: TEMPO  SAVE: LATER";
+    else if (view == V_PROJECT) h = "K4: TEMPO  SAVE: SAVE THE PROJECT";
     put(0, 18, h, C_DGREY);
     if (plat_ms() - toast_t < 2000 && toast[0]) put(0, 19, toast, C_YELLOW);
     else {
@@ -691,11 +692,14 @@ static void draw_footer(void)
     }
 }
 
+static uint8_t sv_open;                 /* the SAVE list is open (below: the pad's section's end) */
+static void draw_save(void);
 static void draw(void)
 {
     for (int band = 0; band < 2; band++) {
         g_band(band);
         g_clear(C_BLACK);
+        if (sv_open) { draw_save(); g_push(); continue; }
         draw_header();
         switch (view) {
         case V_SONG: draw_song(); break;
@@ -1001,7 +1005,8 @@ static void play_tap(int continue_song)
     }
 }
 
-#define KEY_REST 26                     /* the last white key (G-6 on the screen at OCT 3): in the phrase view, a rest (OFF) */
+#define KEY_MODE 25                     /* the last black key (F#6 on the screen at OCT 3): notes <-> the pad, lit, always */
+#define KEY_REST 26                     /* the last white key (G-6 on the screen at OCT 3): in the phrase view, a rest (the step cleared) */
 static int key_note(int n) { return clampi(53 + n + (octave - 3) * 12, 0, 127); }
 
 /* ---- the pad: the M8's buttons on the keys (by position, the screen's names at OCT 3; OCT does not move them).
@@ -1010,7 +1015,8 @@ static int key_note(int n) { return clampi(53 + n + (octave - 3) * 12, 0, 127); 
  *   arrows: move (as SELECT / ALGORITHM; held, they repeat)   SHIFT + arrows: the views (the M8's map)
  *   SEL tap: as SEL (twice: as SEL twice)   SEL + arrows: the value, left/right 1, up/down 16 (as K1 / K2)
  *   HOME: as HOME
- * The menus start with the pad, the phrase view with notes; OCT- and OCT+ together switch the view's keys. ---- */
+ * The menus start with the pad, the phrase view with notes; the last black key (KEY_MODE, always lit) or OCT- and
+ * OCT+ together switch the view's keys. ---- */
 enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_HOME, PK_COUNT };   /* (EDIT: SEL; from it on, held keys) */
 static uint8_t pad_menus = 1, pad_phrase;   /* the keys are the pad: in the menus, in the phrase view */
 static int pad_on(void) { return view == V_PHRASE ? pad_phrase : pad_menus; }
@@ -1080,7 +1086,7 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
     dirty = 1;
     return 1;
 }
-static void pad_switch(void)            /* OCT- + OCT+: the view's keys, notes <-> the pad */
+static void pad_switch(void)            /* KEY_MODE or OCT- + OCT+: the view's keys, notes <-> the pad */
 {
     uint8_t *m = view == V_PHRASE ? &pad_phrase : &pad_menus;
     *m = !*m;
@@ -1089,8 +1095,200 @@ static void pad_switch(void)            /* OCT- + OCT+: the view's keys, notes <
     say(*m ? "KEYS: M8 PAD" : "KEYS: NOTES");
 }
 
+/* ---- SAVE: the list of slots (PROJECT_001 ...; * filled); SEL or SAVE saves (a filled one: asks first, SEL or
+ * SAVE again writes), HOME back. SAVE held: the same list to load from (unsaved changes: asks first; the player
+ * stops, then the project loads). In the instrument views, SEL (or the pad's SHIFT) + SAVE: the instruments'
+ * library (INST_001 ...) to save the instrument shown in, and held: the saved ones of its type to load into it.
+ * The list takes all the input while open (knobs, buttons, keys). ---- */
+static uint8_t sv_confirm, sv_busy, sv_load, sv_pending, sv_inst;   /* sv_inst: the instruments' library */
+static int sv_cur, sv_top;
+static save_slot_t sv_list[SAVE_SLOTS];
+static inst_slot_t il_list[INST_SLOTS];
+static uint8_t il_rows[INST_SLOTS];     /* LOAD: the rows' slots (those of the instrument's type) */
+static int il_n, il_inst;               /* their number; the instrument saved or loaded into */
+static int sv_rows(void) { return !sv_inst ? SAVE_SLOTS : sv_load ? il_n : INST_SLOTS; }
+static int sv_slot(void) { return sv_inst && sv_load ? il_rows[sv_cur] : sv_cur; }
+static const char *slot_name(int s)
+{
+    static char b[12];
+    const char *pre = sv_inst ? "INST_" : "PROJECT_";
+    int k = (int)strlen(pre);
+    memcpy(b, pre, (size_t)k);
+    s++;
+    b[k] = (char)('0' + s / 100 % 10); b[k + 1] = (char)('0' + s / 10 % 10); b[k + 2] = (char)('0' + s % 10); b[k + 3] = 0;
+    return b;
+}
+static const char *sv_name(int sl) { return sv_inst ? il_list[sl].name : sv_list[sl].name; }
+static void draw_save(void)
+{
+    if (sv_inst) {
+        put(0, 0, sv_load ? "LOAD INSTRUMENT INTO" : "SAVE INSTRUMENT", C_WHITE);
+        put(sv_load ? 21 : 16, 0, hex2(il_inst), C_LCYAN);
+        if (prj.insts[il_inst].type != IT_NONE) put(sv_load ? 24 : 19, 0, fm8_inst_type_name(prj.insts[il_inst].type), C_LGREY);
+    } else put(0, 0, sv_load ? "LOAD PROJECT" : "SAVE PROJECT", C_WHITE);
+    int sl = sv_rows() ? sv_slot() : 0;
+    if (sv_busy) {
+        put(2, 8, sv_load ? "LOADING " : "SAVING ", C_WHITE); put(10, 8, slot_name(sl), C_LCYAN);
+        if (!sv_load) put(2, 10, "(THE SOUND STOPS A MOMENT)", C_DGREY);
+        return;
+    }
+    if (sv_confirm && sv_load) {
+        put(2, 5, "THE CHANGES NOT SAVED", C_WHITE); put(2, 6, "WILL BE LOST.", C_WHITE);
+        put(2, 8, "LOAD ", C_WHITE); put(7, 8, slot_name(sl), C_LCYAN); put(19, 8, "?", C_WHITE);
+        put(2, 9, sv_name(sl), C_YELLOW);
+        put(0, 18, "SEL / SAVE: YES, LOAD IT", C_LGREY);
+        put(0, 19, "HOME: NO, BACK TO THE LIST", C_LGREY);
+        return;
+    }
+    if (sv_confirm) {
+        put(2, 5, slot_name(sl), C_LCYAN); put(sv_inst ? 11 : 14, 5, "IS FILLED:", C_WHITE);
+        put(2, 7, sv_name(sl), C_YELLOW);
+        if (sv_inst) put(15, 7, fm8_inst_type_name(il_list[sl].type), C_LGREY);
+        put(2, 9, "SAVE OVER IT?", C_WHITE);
+        put(0, 18, "SEL / SAVE: YES, SAVE OVER IT", C_LGREY);
+        put(0, 19, "HOME: NO, BACK TO THE LIST", C_LGREY);
+        return;
+    }
+    if (!sv_rows()) {
+        put(2, 6, "NO SAVED", C_WHITE);
+        put(11, 6, fm8_inst_type_name(prj.insts[il_inst].type), C_LCYAN);
+        put(2, 7, "INSTRUMENTS YET", C_WHITE);
+        put(0, 19, "HOME: BACK", C_LGREY);
+        return;
+    }
+    if (sv_cur < sv_top) sv_top = sv_cur;
+    if (sv_cur >= sv_top + 15) sv_top = sv_cur - 14;
+    for (int i = 0; i < 15 && sv_top + i < sv_rows(); i++) {
+        int r = sv_top + i, y = 2 + i, s = sv_inst && sv_load ? il_rows[r] : r;
+        if (sv_inst) {
+            const inst_slot_t *e = &il_list[s];
+            cell(1, y, slot_name(s), e->used ? C_WHITE : C_LGREY, r == sv_cur);
+            if (e->used) { put(10, y, "*", C_LRED); put(12, y, e->name, C_YELLOW); put(24, y, fm8_inst_type_name(e->type), C_LGREY); }
+        } else {
+            const save_slot_t *e = &sv_list[s];
+            cell(1, y, slot_name(s), e->used ? C_WHITE : C_LGREY, r == sv_cur);
+            if (e->used) { put(13, y, "*", C_LRED); put(15, y, e->ok ? e->name : "(OLDER FORMAT)", e->ok ? C_YELLOW : C_DGREY); }
+            if (s == save_current()) put(28, y, "< NOW", C_LGREEN);
+        }
+    }
+    put(0, 18, "SELECT/ARROWS: PICK  * FILLED", C_LGREY);
+    put(0, 19, sv_load ? "SEL / SAVE: LOAD IT   HOME: BACK" : "SEL / SAVE: SAVE HERE   HOME: BACK", C_LGREY);
+}
+static void save_open(int load)
+{
+    save_scan(sv_list);
+    sv_cur = save_current() >= 0 ? save_current() : 0;
+    sv_inst = 0; sv_top = 0;
+    sv_confirm = 0; sv_busy = 0; sv_pending = 0; sv_load = (uint8_t)load; sv_open = 1; dirty = 1;
+}
+static void inst_open(int load)         /* the instruments' library, for the instrument shown */
+{
+    il_inst = cur_inst();
+    inst_lib_scan(il_list);
+    int type = prj.insts[il_inst].type;
+    il_n = 0;
+    for (int s = 0; s < INST_SLOTS; s++)
+        if (il_list[s].used && (type == IT_NONE || il_list[s].type == type)) il_rows[il_n++] = (uint8_t)s;
+    sv_cur = 0; sv_top = 0; sv_inst = 1;
+    sv_confirm = 0; sv_busy = 0; sv_pending = 0; sv_load = (uint8_t)load; sv_open = 1; dirty = 1;
+}
+static void save_close(void)
+{
+    sv_open = 0; sv_confirm = 0; dirty = 1;
+    sel_tap_t = 0;                      /* (the SEL that saved is no tap of the view's) */
+    pad_edit_used = 1; memset(pad_held, 0, sizeof pad_held); arrow_key = -1;
+}
+static void load_go(void)               /* SEL or SAVE in the LOAD list */
+{
+    const save_slot_t *e = &sv_list[sv_cur];
+    if (!e->used) { say("EMPTY: NOTHING TO LOAD"); return; }
+    if (!e->ok) { say("OLDER FORMAT: CANNOT LOAD"); return; }
+    if (!sv_confirm && unsaved) { sv_confirm = 1; dirty = 1; return; }
+    sv_busy = 1; sv_pending = 1; dirty = 1;
+    player_stop();                      /* (the load waits for the player to stop: ui_poll, load_now) */
+}
+static void load_now(void)              /* the player stopped: the project in */
+{
+    int rc = save_load(sv_cur);
+    sv_pending = 0; sv_busy = 0; sv_confirm = 0; dirty = 1;
+    if (rc != SAVE_OK) { save_scan(sv_list); say(rc == SAVE_E_FORMAT ? "OLDER FORMAT: CANNOT LOAD" : "LOAD FAILED: NOTHING CHANGED"); return; }
+    song_row = song_scroll = chain_row = chain_col = ph_row = ph_col = tb_row = tb_col = 0;
+    cur_track = 0; tb_num = -1; inst_follow = 1; inst_num = 0;
+    last_chain = last_phrase = last_inst = 0;
+    unsaved = 0;
+    save_close();
+    say("LOADED");
+}
+static void inst_go(void)               /* SEL or SAVE in the instruments' library */
+{
+    if (!sv_rows()) return;
+    int sl = sv_slot();
+    if (sv_load) {
+        if (inst_lib_load(sl, il_inst) != SAVE_OK) { say("LOAD FAILED: NOTHING CHANGED"); return; }
+        changed(); save_close(); say("INSTRUMENT LOADED");
+        return;
+    }
+    if (!sv_confirm && il_list[sl].used) { sv_confirm = 1; dirty = 1; return; }
+    sv_busy = 1; draw();
+    int rc = inst_lib_write(sl, il_inst);
+    sv_busy = 0; sv_confirm = 0; dirty = 1;
+    if (rc == SAVE_OK) { save_close(); say("INSTRUMENT SAVED"); return; }
+    inst_lib_scan(il_list);
+    say("SAVE FAILED: THE LAST SAVE STANDS");
+}
+static void save_go(void)               /* SEL or SAVE */
+{
+    if (sv_inst) { inst_go(); return; }
+    if (sv_load) { load_go(); return; }
+    if (!sv_confirm && sv_list[sv_cur].used) { sv_confirm = 1; dirty = 1; return; }
+    sv_busy = 1; draw();
+    int rc = save_write(sv_cur);
+    sv_busy = 0; sv_confirm = 0; dirty = 1;
+    if (rc == SAVE_OK) { unsaved = 0; say("SAVED"); save_close(); return; }
+    save_scan(sv_list);
+    say(rc == SAVE_E_BIG ? "TOO BIG FOR A SLOT: NOT SAVED" : "SAVE FAILED: THE LAST SAVE STANDS");
+}
+static uint8_t save_shift;              /* SEL or the pad's SHIFT held as SAVE went down */
+static void save_tap(int held)          /* SAVE: the projects; with SEL / SHIFT in the instrument views: the instruments */
+{
+    if (save_shift && (view == V_INST || view == V_MODS)) inst_open(held);
+    else save_open(held);
+    save_shift = 0;
+}
+static void save_move(int d)
+{
+    if (sv_confirm || sv_busy || !sv_rows()) return;
+    sv_cur = sv_cur + d < 0 ? 0 : sv_cur + d >= sv_rows() ? sv_rows() - 1 : sv_cur + d;
+    dirty = 1;
+}
+static void save_back(void) { if (sv_busy) return; if (sv_confirm) { sv_confirm = 0; dirty = 1; } else save_close(); }
+static void save_input(void)
+{
+    if (sv_pending) { if (pv.mode == PM_STOP) load_now(); return; }
+    if (in.knob[K_SELECT]) save_move(in.knob[K_SELECT]);
+    uint32_t pressed = in.buttons & ~last.buttons, released = last.buttons & ~in.buttons;
+    for (int b = 0; b < B_COUNT; b++) {
+        if (released & (1u << b)) btn_used[b] = 0;
+        if (!(pressed & (1u << b))) continue;
+        btn_used[b] = 1;                /* (no tap at its release, should the list close first) */
+        if (b == B_SEL || b == B_SAVE) save_go();
+        else if (b == B_HOME) save_back();
+        if (!sv_open) return;
+    }
+    uint32_t kdown = in.notes & ~last.notes;    /* the pad's places, whatever the keys' mode; no notes */
+    for (int n = 0; n < 27; n++) {
+        if (!(kdown & (1u << n))) continue;
+        if (n == 8 || n == 10) save_move(-1);
+        else if (n == 9) save_move(1);
+        else if (n == 17) save_go();
+        else if (n == 15) save_back();
+        if (!sv_open) return;
+    }
+}
+
 static void key(int n, int down)
 {
+    if (n == KEY_MODE) { if (down) pad_switch(); return; }   /* (always: never a note) */
     if (pad_key(n, down)) return;
     int note = key_note(n);
     if (!down) {
@@ -1098,18 +1296,24 @@ static void key(int n, int down)
         return;
     }
     int p = cur_phrase();
-    /* LIVE REC: the phrase shown playing on the cursor's track: the key goes to the step playing, or the next one
-     * when pressed in the step's later half (then not sounded now: the player plays it in a moment) */
+    /* LIVE REC: the phrase shown playing on the cursor's track: the key goes to the step heard (the player's place
+     * less the output's delay), rounded to the nearest; the cursor goes there. A step the player has not reached
+     * yet is not sounded now (it plays it in a moment). */
     int live = -1, ahead = 0;
     if (live_rec && view == V_PHRASE && p != FM8_NONE && !pad_on() && pv.mode != PM_STOP && pv.playing[cur_track] &&
         pv.phrase[cur_track] == p) {
-        live = pv.step[cur_track];
-        if (pv.step_ticks[cur_track] && pv.tick_in_step[cur_track] * 2 >= pv.step_ticks[cur_track]) { live = (live + 1) & 15; ahead = 1; }
+        int st = pv.step_ticks[cur_track] ? pv.step_ticks[cur_track] : 1;
+        uint32_t tf = pv.tick_frames_q8 ? pv.tick_frames_q8 : 256;
+        int32_t lat_q8 = (int32_t)(((uint32_t)plat_out_delay() << 16) / tf);   /* ticks, Q8 */
+        int32_t rel = pv.tick_in_step[cur_track] * 256 + pv.tick_frac - lat_q8 + st * 128;   /* (+ half a step: rounds) */
+        int32_t span = st * 256, idx = rel >= 0 ? rel / span : -((-rel + span - 1) / span);
+        live = (pv.step[cur_track] + idx) & 15;
+        ahead = idx > 0;
     }
     int row = live >= 0 ? live : ph_row;
-    if (view == V_PHRASE && p != FM8_NONE && n == KEY_REST && !pad_on()) {   /* a rest: OFF, and on to the next row */
-        prj.phrases[p].s[row].note = FM8_NOTE_OFF;
-        if (live < 0) ph_row = (ph_row + 1) & 15;
+    if (view == V_PHRASE && p != FM8_NONE && n == KEY_REST && !pad_on()) {   /* a rest: the step cleared, skipped */
+        prj.phrases[p].s[row].note = FM8_NONE;
+        ph_row = live >= 0 ? row : (ph_row + 1) & 15;
         changed();
         return;
     }
@@ -1130,7 +1334,7 @@ static void key(int n, int down)
         if (pv.mode == PM_STOP) player_preview_on_track(cur_track, inst, note);
         else if (!ahead) player_preview(inst, note, 1);
         preview_note = ahead ? -1 : note;
-        if (live < 0) ph_row = (ph_row + 1) & 15;
+        ph_row = live >= 0 ? row : (ph_row + 1) & 15;   /* (live: the cursor where it went) */
         return;
     }
     int inst = cur_inst();
@@ -1185,7 +1389,7 @@ static void tap(int b)
         else { insert_value(); sel_tap_t = now; sel_tap_view = view; }
         break; }
     case B_REC: clear_value(); break;
-    case B_SAVE: say("SAVE: NOT YET (PROJECT IN RAM)"); break;
+    case B_SAVE: save_tap(0); break;
     case B_OCTM: octave = clampi(octave - 1, 0, 7); dirty = 1; break;
     case B_OCTP: octave = clampi(octave + 1, 0, 7); dirty = 1; break;
     }
@@ -1214,6 +1418,7 @@ static void leds(void)
         int note = key_note(n);
         int lit = 0;
         for (int t = 0; t < FM8_TRACKS; t++) if (pv.note[t] == note) lit = 1;
+        if (n == KEY_MODE) { plat_led(LED_NOTE(n), 204); continue; }   /* (80%: the keys' mode switch) */
         if (n == KEY_REST && view == V_PHRASE && !pad_on()) { plat_led(LED_NOTE(n), 128); continue; }   /* (the rest key, lit) */
         if (pad_on()) {                 /* the pad: only its keys lit (a held SEL, SHIFT, HOME: full) */
             int a = pad_of(n);
@@ -1241,6 +1446,7 @@ void ui_poll(void)
     memset(&in, 0, sizeof in);
     plat_input(&in);
     player_view(&pv);
+    if (sv_open) save_input(); else {
     int sel_held = (in.buttons >> B_SEL) & 1;
     /* knobs */
     for (int k = 0; k < K_COUNT; k++)
@@ -1257,6 +1463,9 @@ void ui_poll(void)
                 btn_used[B_REC] = btn_used[B_PLAY] = 1;
                 live_rec = !live_rec;
                 say(live_rec ? "LIVE REC: KEYS WHERE IT PLAYS" : "LIVE REC OFF: KEYS AT THE CURSOR");
+            } else if (b == B_SAVE) {       /* (acts at its release, or held: save_shift says which library) */
+                save_shift = (uint8_t)(sel_held || pad_held[PK_SHIFT]);
+                if (sel_held) btn_used[B_SEL] = 1;
             } else if (b == B_PLAY) {
                 if (sel_held) { btn_used[B_SEL] = 1; play_tap(1); }
                 else play_tap(0);
@@ -1274,6 +1483,8 @@ void ui_poll(void)
             btn_used[b] = 0;
         }
     }
+    /* SAVE held half a second: the LOAD list (its release then no tap) */
+    if ((in.buttons >> B_SAVE) & 1 && !btn_used[B_SAVE] && now - btn_t[B_SAVE] >= 500) { btn_used[B_SAVE] = 1; save_tap(1); }
     /* keys */
     uint32_t kdown = in.notes & ~last.notes, kup = last.notes & ~in.notes;
     for (int n = 0; n < 27; n++) {
@@ -1284,6 +1495,7 @@ void ui_poll(void)
         int a = pad_of(arrow_key);
         if (!a || a > PK_RIGHT || !((in.notes >> arrow_key) & 1)) arrow_key = -1;
         else if ((int32_t)(now - arrow_next) >= 0) { pad_arrow(a, 1); arrow_next = now + 70; dirty = 1; }
+    }
     }
     last = in;
     /* the screen: on a change, and while something plays */

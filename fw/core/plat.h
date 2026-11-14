@@ -153,6 +153,10 @@ typedef struct {
 int plat_midi_rx(plat_midi_t *e);
 int plat_midi_tx(const uint8_t m[3]);
 int plat_midi_tx_at(const uint8_t m[3], int frame);
+/* frames from the end of the half app_audio made last to the sound heard now (the output's delay; LIVE REC takes
+ * it off the player's place): the FM-1 two halves (the half made plays after the one heard); the emulator adds the
+ * browser's */
+int plat_out_delay(void);
 void plat_master_set(uint16_t v);
 /* USB bus resets since power-on (unplugged, the computer restarting): MIRROR and the debug build's test tone
  * end at one (specs/connections.md#mirror-the-panel-from-a-page). A platform without USB: 0 (plat_weak.c's

@@ -3,6 +3,7 @@
 /* The app (app.h): the project, the sound, the player and the screens, tied to the platform (plat.h). */
 #include <string.h>
 #include "app.h"
+#include "store/save.h"
 #include "plat.h"
 #include "seq/model.h"
 #include "seq/player.h"
@@ -12,6 +13,7 @@
 void app_init(void)
 {
     model_new();
+    save_boot();                        /* (the newest save, if any) */
     snd_init();
     player_init();
     ui_init();

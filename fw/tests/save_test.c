@@ -1,0 +1,171 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* Projects in the flash (fw/core/store/save.c) on a fake flash with the FM-1's rules: a save loads back byte for
+ * byte; a save cut off at any write leaves the slot's last save; the copies cycle; garbage is free room; a project
+ * too big is refused with nothing written.   sh fw/tests/run_save.sh */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "plat.h"
+#include "seq/model.h"
+#include "store/save.h"
+#include "fake_flash.h"
+
+int save_fresh_ok(void);
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static fm8_project_t want;
+static uint32_t rng = 1;
+static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
+static void some_project(int seed)      /* a few of everything changed */
+{
+    model_new();
+    rng = (uint32_t)seed * 2654435761u + 1;
+    snprintf(prj.name, FM8_NAME, "SONG%d", seed);
+    prj.tempo = (uint16_t)(90 + seed);
+    for (int r = 0; r < 12; r++) for (int t = 0; t < 8; t++) if (rnd() & 1) prj.song[r * 3][t] = (uint8_t)(rnd() % 40);
+    for (int c = 0; c < 40; c++) for (int i = 0; i < 16; i++) if (rnd() & 1) prj.chains[c].phrase[i] = (uint8_t)(rnd() % 60);
+    for (int p = 0; p < 60; p++) for (int s = 0; s < 16; s++) if (rnd() % 3 == 0) {
+        prj.phrases[p].s[s].note = (uint8_t)(rnd() % 128); prj.phrases[p].s[s].inst = (uint8_t)(rnd() % 8);
+        prj.phrases[p].s[s].fx[1].cmd = (uint8_t)(rnd() % 50); prj.phrases[p].s[s].fx[1].val = (uint8_t)rnd();
+    }
+    for (int i = 0; i < 8; i++) { model_inst_default(&prj.insts[i], 1 + i % 5); prj.insts[i].cutoff = (uint8_t)rnd(); }
+    prj.tables[0x83].s[2].fx[0].cmd = 3; prj.grooves[1].t[0] = 4;
+    prj.insts[0].type = IT_NONE;        /* (instrument 0 made other than model_new's) */
+}
+
+int main(void)
+{
+    model_new();
+    CHECK(save_fresh_ok(), "save.c's idea of a new project is not model_new's (update fresh())");
+    save_slot_t L[SAVE_SLOTS];
+
+    /* empty flash, and one of 0x00 (as written by something else) or random: nothing listed, nothing loads */
+    for (int f = 0; f < 3; f++) {
+        ff_reset(f == 0 ? 0xFF : 0x00);
+        if (f == 2) for (uint32_t i = 0x93000; i < 0xFF000; i++) ff_mem[i] = (uint8_t)rnd();
+        save_scan(L);
+        int any = 0; for (int s = 0; s < SAVE_SLOTS; s++) any |= L[s].used;
+        CHECK(!any, "flash fill %d: a slot listed", f);
+        CHECK(save_boot() < 0, "flash fill %d: something loaded at boot", f);
+        some_project(7);
+        CHECK(save_write(3) == SAVE_OK, "flash fill %d: the save failed", f);
+        memcpy(&want, &prj, sizeof prj);
+        model_new();
+        CHECK(save_load(3) == SAVE_OK && !memcmp(&prj, &want, sizeof prj), "flash fill %d: not loaded back byte for byte", f);
+    }
+
+    /* the list, the boot load (the newest) */
+    ff_reset(0xFF);
+    some_project(1); CHECK(save_write(0) == SAVE_OK, "save 0");
+    some_project(2); CHECK(save_write(5) == SAVE_OK, "save 5");
+    memcpy(&want, &prj, sizeof prj);
+    save_scan(L);
+    CHECK(L[0].used && L[5].used && !L[1].used && L[0].ok && !strcmp(L[5].name, "SONG2"), "the list: %d %d %d %s",
+          L[0].used, L[5].used, L[1].used, L[5].name);
+    model_new();
+    CHECK(save_boot() == 5 && !memcmp(&prj, &want, sizeof prj) && save_current() == 5, "boot: not the newest (slot 5)");
+
+    /* overwriting one slot again and again: the copies cycle, every save loads, the other slot stays */
+    for (int k = 0; k < 60; k++) {
+        some_project(100 + k);
+        CHECK(save_write(5) == SAVE_OK, "overwrite %d failed", k);
+    }
+    memcpy(&want, &prj, sizeof prj);
+    model_new();
+    CHECK(save_load(5) == SAVE_OK && !memcmp(&prj, &want, sizeof prj), "after 60 overwrites: not the last");
+    some_project(1); memcpy(&want, &prj, sizeof prj); model_new();
+    CHECK(save_load(0) == SAVE_OK && !memcmp(&prj, &want, sizeof prj), "slot 0 changed by slot 5's saves");
+
+    /* a power cut at every write of a save: the slot loads either the old or (only when whole) the new */
+    some_project(2000); CHECK(save_write(9) == SAVE_OK, "save 9");
+    fm8_project_t *old = malloc(sizeof *old); memcpy(old, &prj, sizeof prj);
+    some_project(2001);
+    fm8_project_t *nu = malloc(sizeof *nu); memcpy(nu, &prj, sizeof prj);
+    ff_fail_after = -1; ff_writes = 0;
+    { uint8_t *keep = malloc(sizeof ff_mem); memcpy(keep, ff_mem, sizeof ff_mem);
+      CHECK(save_write(9) == SAVE_OK, "the full save");
+      uint32_t total = ff_writes;
+      int bad = 0;
+      for (uint32_t cut = 0; cut <= total; cut++) {
+          memcpy(ff_mem, keep, sizeof ff_mem);
+          memcpy(&prj, nu, sizeof prj);
+          ff_fail_after = (int)cut;
+          int rc = save_write(9);
+          ff_fail_after = -1;
+          model_new();
+          int lr = save_load(9);
+          int is_old = !memcmp(&prj, old, sizeof prj), is_new = !memcmp(&prj, nu, sizeof prj);
+          if (lr != SAVE_OK || !(is_old || is_new) || (rc == SAVE_OK && !is_new)) { bad++; printf("  cut after %u writes: save %d load %d old %d new %d\n", cut, rc, lr, is_old, is_new); }
+      }
+      CHECK(!bad, "power cuts: %d of %u left slot 9 wrong", bad, total + 1);
+      free(keep); }
+    free(old); free(nu);
+
+    /* too big: every phrase full, every instrument changed: refused, nothing written */
+    ff_reset(0xFF);
+    some_project(3); CHECK(save_write(2) == SAVE_OK, "save 2");
+    memcpy(&want, &prj, sizeof prj);
+    for (int p = 0; p < FM8_PHRASES; p++) for (int s = 0; s < 16; s++) prj.phrases[p].s[s].note = (uint8_t)(s + p);
+    ff_writes = 0;
+    CHECK(save_write(2) == SAVE_E_BIG && ff_writes == 0, "too big: %u writes", ff_writes);
+    model_new();
+    CHECK(save_load(2) == SAVE_OK && !memcmp(&prj, &want, sizeof prj), "too big: the old save changed");
+
+    /* the instruments' library: saved and loaded with the table; slots apart; many overwrites; power cuts */
+    {
+        static fm8_inst_t wi; static fm8_table_t wt;
+        ff_reset(0xFF);
+        inst_slot_t IL[INST_SLOTS];
+        inst_lib_scan(IL);
+        int any = 0; for (int i = 0; i < INST_SLOTS; i++) any |= IL[i].used;
+        CHECK(!any, "library: an empty flash lists instruments");
+        model_new();
+        model_inst_default(&prj.insts[5], IT_FMSYNTH); memcpy(prj.insts[5].name, "BELL", 4); prj.insts[5].cutoff = 0x42;
+        prj.tables[5].s[3].fx[0].cmd = 7; prj.tables[5].s[3].fx[0].val = 9;
+        wi = prj.insts[5]; wt = prj.tables[5];
+        CHECK(inst_lib_write(17, 5) == SAVE_OK, "library: save 17");
+        model_inst_default(&prj.insts[9], IT_SAMPLER); memcpy(prj.insts[9].name, "KIT2", 4);
+        CHECK(inst_lib_write(18, 9) == SAVE_OK && inst_lib_write(119, 9) == SAVE_OK && inst_lib_write(0, 9) == SAVE_OK,
+              "library: saves 18, 119, 0");
+        inst_lib_scan(IL);
+        CHECK(IL[17].used && IL[17].type == IT_FMSYNTH && !strncmp(IL[17].name, "BELL", 4) && IL[18].used &&
+              IL[18].type == IT_SAMPLER && IL[119].used && IL[0].used && !IL[16].used, "library: the list");
+        model_new();
+        CHECK(inst_lib_load(17, 40) == SAVE_OK && !memcmp(&prj.insts[40], &wi, sizeof wi) &&
+              !memcmp(&prj.tables[40], &wt, sizeof wt), "library: 17 not loaded back with its table");
+        CHECK(inst_lib_load(16, 40) == SAVE_E_NONE, "library: an empty slot loaded");
+        for (int k = 0; k < 50; k++) { prj.insts[9].cutoff = (uint8_t)k; CHECK(inst_lib_write(18 + k % 3, 9) == SAVE_OK, "overwrite %d", k); }
+        CHECK(inst_lib_load(17, 41) == SAVE_OK && !memcmp(&prj.insts[41], &wi, sizeof wi), "library: 17 changed by its neighbours' saves");
+        /* a cut at every write of a save of 17: 17 loads the old or the whole new */
+        uint8_t *keep = malloc(sizeof ff_mem); memcpy(keep, ff_mem, sizeof ff_mem);
+        fm8_inst_t nu = wi; nu.cutoff = 0x99;
+        prj.insts[5] = nu;
+        ff_writes = 0; CHECK(inst_lib_write(17, 5) == SAVE_OK, "library: the full save");
+        uint32_t total = ff_writes; int bad = 0;
+        for (uint32_t cut = 0; cut <= total; cut++) {
+            memcpy(ff_mem, keep, sizeof ff_mem);
+            ff_fail_after = (int)cut; int rc = inst_lib_write(17, 5); ff_fail_after = -1;
+            memset(&prj.insts[42], 0, sizeof prj.insts[42]);
+            int lr = inst_lib_load(17, 42);
+            int is_old = !memcmp(&prj.insts[42], &wi, sizeof wi), is_new = !memcmp(&prj.insts[42], &nu, sizeof nu);
+            int n18 = inst_lib_load(18, 43) == SAVE_OK;
+            if (lr != SAVE_OK || !(is_old || is_new) || (rc == SAVE_OK && !is_new) || !n18) bad++;
+        }
+        CHECK(!bad, "library power cuts: %d of %u wrong", bad, total + 1);
+        free(keep);
+        /* garbage there: nothing listed, saves work */
+        for (uint32_t i = 0xD7000; i < 0xE0000; i++) ff_mem[i] = (uint8_t)rnd();
+        inst_lib_scan(IL); any = 0; for (int i = 0; i < INST_SLOTS; i++) any |= IL[i].used;
+        CHECK(!any, "library: garbage listed");
+        CHECK(inst_lib_write(60, 5) == SAVE_OK && inst_lib_load(60, 44) == SAVE_OK, "library: a save over garbage");
+        /* the projects' copies and the library apart: a project saved still loads */
+    }
+
+    /* a typical project's size */
+    some_project(4);
+    printf("save: a project of 40 chains, 60 phrases, 8 instruments takes %u of %u bytes\n", save_size(), SAVE_ROOM);
+    printf("save: %s\n", fails ? "FAILED" : "all passed");
+    return fails ? 1 : 0;
+}
