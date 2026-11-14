@@ -23,6 +23,7 @@ typedef struct {
     uint32_t seed;
     /* commands */
     uint8_t arp_on, arp_x, arp_y, arp_i;
+    uint8_t arc_mode, arc_ticks;       /* M8: ARC arpeggio config */
     uint8_t pend_on, pend_ticks; fm8_step_t pend;
     uint8_t kill_on, kill_ticks, off_on, off_ticks;
     uint8_t ret_period, ret_count, ret_x, ret_single;
@@ -244,7 +245,13 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
     case FX_TBX: break;                 /* (aux tables: later) */
     case FX_TPO: set_tempo(val ? val : 1); break;
     case FX_TSP: prj.transpose = (int8_t)val; break;
-    case FX_VMV: prj.vol_main = (uint8_t)val; break;
+    /* M8-specific commands */
+    case FX_GGR: if (val < FM8_GROOVES) { for (int t = 0; t < FM8_TRACKS; t++) tr[t].groove = (uint8_t)val; } break;
+    case FX_RTO: break;                 /* (repeat min/max: later) */
+    case FX_RMX: break;                 /* (remix: later) */
+    case FX_TBC: break;                 /* (aux table commands: later) */
+    case FX_SNI: break;                 /* (snip: later) */
+    case FX_ARC: s->arc_mode = val >> 4; s->arc_ticks = val & 15; break;   /* arpeggio config */
     case FX_VT1: case FX_VT2: case FX_VT3: case FX_VT4: case FX_VT5: case FX_VT6: case FX_VT7: case FX_VT8:
         prj.vol_track[cmd - FX_VT1] = (uint8_t)val; break;
     case FX_VCH: prj.vol_cho = (uint8_t)val; break;

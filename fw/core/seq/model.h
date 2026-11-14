@@ -118,7 +118,8 @@ enum {
     /* sequencer */
     FX_ARP, FX_CHA, FX_DEL, FX_GRV, FX_HOP, FX_KIL, FX_RND, FX_RNL, FX_RET, FX_REP, FX_NTH, FX_PSL, FX_PBN,
     FX_PVB, FX_PVX, FX_SNG, FX_SED, FX_TBL, FX_THO, FX_TIC, FX_TBX, FX_TPO, FX_TSP, FX_OFF,
-    /* mixer */
+    /* M8-specific sequencer FX */
+    FX_GGR, FX_RTO, FX_RMX, FX_TBC, FX_SNI, FX_ARC, FX_COUNT,
     FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VCH, FX_VDE, FX_VRE,
     /* instrument, common */
     FX_VOL, FX_PIT, FX_FIN, FX_CUT, FX_RES, FX_AMP, FX_LIM, FX_PAN, FX_DRY, FX_CHO, FX_DEL_SEND, FX_REV, FX_FLT,
@@ -136,7 +137,6 @@ enum {
     FX_CCA, FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ, FX_PGM,
     /* MACROSYN (and DEG, SAMPLER's) */
     FX_MSH, FX_TIM, FX_COL, FX_RDX,
-    FX_COUNT
 };
 const char *fm8_cmd_name(int cmd);      /* "ARP"; "---" for none */
 int fm8_cmd_for(int inst_type, int i);  /* the i-th command an instrument type offers (the help list); -1 past the end */
