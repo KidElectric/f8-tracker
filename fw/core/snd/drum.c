@@ -269,6 +269,10 @@ void drum_render(int v, int model, int pitch, int decay, int tone, int snap, int
         int current_pitch = pitch + (pitch_step * i) / 256;
         drum_funcs[model](v, current_pitch, decay, tone, snap, out + i, 1);
     }
+    
+    // Drum voices don't have ADSR envelopes - they play once and then end
+    // Mark as done after the block so voice_release can clean up
+    // This ensures the voice gets properly turned off
 }
 
 const char *drum_model_name(int model)

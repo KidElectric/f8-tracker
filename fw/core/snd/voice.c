@@ -602,9 +602,14 @@ static void voice_block(voice_t *v, int32_t *lr)
     } else if (in->type == IT_MACROSYN) {
         render_macro(v, buf, pq, ep);
     } else if (in->type == IT_DRUMSYN) {
-        int16_t db[SND_BLOCK];
-        drum_render((int)(v - vc), in->p[0], pq >> 8, in->p[1], in->p[2], in->p[3], in->p[4], db, SND_BLOCK);
-        for (int i = 0; i < SND_BLOCK; i++) buf[i] = db[i];  // int16 -> int32
+        if (!v->sdone) {
+            int16_t db[SND_BLOCK];
+            drum_render((int)(v - vc), in->p[0], pq >> 8, in->p[1], in->p[2], in->p[3], in->p[4], db, SND_BLOCK);
+            for (int i = 0; i < SND_BLOCK; i++) buf[i] = db[i];  // int16 -> int32
+            v->sdone = 1;   // drums play once and then end
+        } else {
+            memset(buf, 0, SND_BLOCK * sizeof *buf);
+        }
     } else {
         memset(buf, 0, sizeof buf);
     }
@@ -744,6 +749,10 @@ void snd_note_off(int vi)
     if (!any && v->in.type == IT_SAMPLER) {   /* a one-shot plays out (as a drum machine's); a loop stops */
         int b = SM_BASE[v->in.p[SP_PLAY] % SM_MODES];
         if (b == SB_FWD || b == SB_REV) { v->soff = 1; return; }
+    }
+    if (!any && v->in.type == IT_DRUMSYN) {   /* drums play once and end */
+        v->sdone = 1; v->sended = 1; v->soff = 1;   /* mark as done, end the voice */
+        return;
     }
     if (!any) v->killing = 1;           /* no release to play: a short fade */
 }
