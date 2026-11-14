@@ -301,7 +301,12 @@ int save_load(int slot)
     if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_NONE;
     scan();
     int c = newest(slot);
-    if (c < 0 || !read_hdr(c)) return SAVE_E_NONE;
+    if (c < 0 || !read_hdr(c)) {
+        /* Empty slot: create new project */
+        model_new();
+        cur_slot = slot;
+        return SAVE_OK;
+    }
     if (!loadable()) return SAVE_E_FORMAT;
     uint32_t base = copy_at(c) + 256u, len = hdr.len, crc = 0;
     for (uint32_t at = 0; at < len; at += 256u) {
