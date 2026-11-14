@@ -1193,7 +1193,7 @@ static int pad_of(int n)
     case 15: return PK_HOME;            /* (G-5 left free: a gap after the arrows) */
     case 17: return PK_EDIT;
     case 16: return PK_SHIFT;
-    case 14: return PK_OPTION;          /* (F3 white key next to SHIFT) */
+    case 18: return PK_OPTION;          /* (G#3 white key to the RIGHT of SHIFT) */
     }
     return PK_NONE;
 }
