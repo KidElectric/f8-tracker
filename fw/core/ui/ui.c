@@ -33,6 +33,7 @@ static int ph_row, ph_col;
 static int tb_row, tb_col, tb_num = -1;
 static int inst_num, inst_follow = 1;
 static int inst_field, mods_field, proj_field, name_pos;
+static int want_col = -1;               /* the column SELECT keeps the field cursor near (-1: the cursor's own) */
 static int octave = 3;
 static int last_chain, last_phrase, last_inst, last_note = 60, last_vel = FM8_VEL_DEFAULT, last_cmd = FX_ARP;
 static int prev_chain, prev_phrase;     /* the last ones before SEL made a new one (SEL SEL puts them back) */
@@ -281,7 +282,7 @@ static void inst_fields(fm8_inst_t *in)
         field("PROGRAM", 7, 0, FK_HEX, &in->p[MP_PROG], 0, MIDI_OFF, midi_off_name, MIDI_OFF);
         for (int i = 0; i < MIDI_CCS; i++) {
             int row = 10 + i % 5, col = i < 5 ? 0 : 21;
-            field(CCN[i], row, col, FK_HEX, &in->p[MP_CC + i], 0, 127, 0, 0);
+            field(CCN[i], row, col, FK_HEX, &in->p[MP_CC + i], 0, 127, 0, MIDI_CC_DEFAULT[i]);
             field("", row, col + 11, FK_HEX, &in->p[MP_CCV + i], 0, MIDI_OFF, midi_off_name, MIDI_OFF);
         }
         return;
@@ -431,6 +432,7 @@ static void proj_fields(void)
     field("QUANTIZE", 5, 0, FK_HEX, &prj.quantize, 0, 16, 0, 0);
     field("SWING A", 6, 0, FK_HEX, &prj.grooves[0].t[0], 1, 24, 0, 6);
     field("SWING B", 7, 0, FK_HEX, &prj.grooves[0].t[1], 1, 24, 0, 6);
+    field("CLOCK OUT", 6, 14, FK_ONOFF, &prj.clock_out, 0, 1, onoff_name, 1);
     field("CPU TEST", 8, 0, FK_ENUM, &cpu_test, 0, CT_COUNT - 1, cpu_test_name, 0);
     field("MAIN", 9, 0, FK_HEX, &prj.vol_main, 0, 255, 0, 255);
     static const char *TN[8] = { "TRACK 1", "TRACK 2", "TRACK 3", "TRACK 4", "TRACK 5", "TRACK 6", "TRACK 7", "TRACK 8" };
@@ -907,18 +909,22 @@ static void move_row(int d)
         build_fields();
         int *fc = field_cursor();
         if (!nfields) return;
-        /* the next field down in the same column (or any) */
-        int best = -1, bd = 1000;
+        /* a row/column cursor: the nearest row up or down, and on it the field nearest the column the cursor was
+         * put in (ALGORITHM sets it; SELECT keeps it, so passing a shorter row does not lose it) */
         field_t *c = &fields[*fc];
+        if (want_col < 0) want_col = c->col;
+        int row = -1, bd = 1000;
         for (int i = 0; i < nfields; i++) {
-            field_t *f = &fields[i];
-            if (f->col != c->col && !(c->col >= 21) == !(f->col >= 21) && f->col != c->col) continue;
-            int dr = (f->row - c->row) * d;
-            if (dr <= 0) continue;
-            if (dr < bd) { bd = dr; best = i; }
+            int dr = (fields[i].row - c->row) * d;
+            if (dr > 0 && dr < bd) { bd = dr; row = fields[i].row; }
         }
-        if (best < 0)
-            for (int i = 0; i < nfields; i++) { int dr = (fields[i].row - c->row) * d; if (dr > 0 && dr < bd) { bd = dr; best = i; } }
+        if (row < 0) break;
+        int best = -1, bx = 1000;
+        for (int i = 0; i < nfields; i++) {
+            if (fields[i].row != row) continue;
+            int dx = fields[i].col - want_col; if (dx < 0) dx = -dx;
+            if (dx < bx) { bx = dx; best = i; }
+        }
         if (best >= 0) *fc = best;
     }
     }
@@ -937,15 +943,14 @@ static void move_col(int d)
         if (!nfields) return;
         field_t *c = &fields[*fc];
         if (c->kind == FK_NAME) { name_pos = clampi(name_pos + d, 0, FM8_NAME - 2); break; }
-        int best = -1, bd = 1000;
+        int best = -1, bd = 1000;       /* the next field left or right on the same row (none: stay) */
         for (int i = 0; i < nfields; i++) {
             field_t *f = &fields[i];
             int dc = (f->col - c->col) * d;
-            if (dc <= 0) continue;
-            int cost = dc + (f->row > c->row ? f->row - c->row : c->row - f->row) * 4;
-            if (cost < bd) { bd = cost; best = i; }
+            if (f->row != c->row || dc <= 0) continue;
+            if (dc < bd) { bd = dc; best = i; }
         }
-        if (best >= 0) *fc = best;
+        if (best >= 0) { *fc = best; want_col = fields[best].col; }
     }
     }
     dirty = 1;
@@ -970,6 +975,7 @@ static void go(int v)
 {
     if (v == view) return;
     view = v;
+    want_col = -1;
     if (v == V_INST || v == V_MODS) {
         static int shown = -1;
         inst_follow = 1; inst_num = inst_at_cursor();
@@ -992,6 +998,7 @@ static void play_tap(int continue_song)
     }
 }
 
+#define KEY_REST 26                     /* the last white key (G5): in the phrase view, a rest (OFF) */
 static int key_note(int n) { return clampi(53 + n + (octave - 3) * 12, 0, 127); }
 
 static void key(int n, int down)
@@ -1002,6 +1009,12 @@ static void key(int n, int down)
         return;
     }
     int p = cur_phrase();
+    if (view == V_PHRASE && p != FM8_NONE && n == KEY_REST) {   /* a rest: OFF, and on to the next row */
+        prj.phrases[p].s[ph_row].note = FM8_NOTE_OFF;
+        ph_row = (ph_row + 1) & 15;
+        changed();
+        return;
+    }
     if (view == V_PHRASE && p != FM8_NONE) {
         fm8_step_t *s = &prj.phrases[p].s[ph_row];
         s->note = (uint8_t)note;
@@ -1103,6 +1116,7 @@ static void leds(void)
         int note = key_note(n);
         int lit = 0;
         for (int t = 0; t < FM8_TRACKS; t++) if (pv.note[t] == note) lit = 1;
+        if (n == KEY_REST && view == V_PHRASE) { plat_led(LED_NOTE(n), 128); continue; }   /* (the rest key, lit) */
         plat_led(LED_NOTE(n), lit ? 255 : (note % 12 == 0 ? 48 : 0));
     }
 }

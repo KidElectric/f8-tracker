@@ -178,8 +178,7 @@ void model_inst_default(fm8_inst_t *in, int type)
     } else if (type == IT_MACROSYN) {
         in->p[XP_TIMBRE] = in->p[XP_COLOR] = 0x80;   /* (CSAW, the middle of both) */
     } else if (type == IT_MIDIOUT) {
-        static const uint8_t CC[MIDI_CCS] = { 1, 2, 7, 10, 11, 64, 71, 74, 73, 72 };   /* mod wheel, breath, volume,
-                                                       * pan, expression, sustain, resonance, cutoff, attack, release */
+        const uint8_t *CC = MIDI_CC_DEFAULT;
         in->p[MP_CHAN] = 1;
         in->p[MP_BANK] = in->p[MP_PROG] = MIDI_OFF;
         for (int i = 0; i < MIDI_CCS; i++) { in->p[MP_CC + i] = CC[i]; in->p[MP_CCV + i] = MIDI_OFF; }
@@ -187,11 +186,15 @@ void model_inst_default(fm8_inst_t *in, int type)
     }
 }
 
+/* mod wheel, breath, volume, pan, expression, sustain, resonance, cutoff, attack, release */
+const uint8_t MIDI_CC_DEFAULT[MIDI_CCS] = { 1, 2, 7, 10, 11, 64, 71, 74, 73, 72 };
+
 void model_new(void)
 {
     memset(&prj, 0, sizeof prj);
     memset(prj.name, '-', FM8_NAME - 1);
     prj.tempo = 120;
+    prj.clock_out = 1;
     prj.vol_main = 0xFF;
     prj.vol_cho = prj.vol_del = prj.vol_rev = 0xFF;
     for (int t = 0; t < FM8_TRACKS; t++) prj.vol_track[t] = 0xFF;

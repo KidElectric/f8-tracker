@@ -8,6 +8,7 @@
 #include "app.h"
 #include "seq/model.h"
 #include "seq/player.h"
+#include "snd/voice.h"
 
 static uint32_t now_ms;
 uint32_t plat_ms(void) { return now_ms; }
@@ -32,7 +33,9 @@ void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2);
 /* MIDI OUT: every message the firmware sends, in order */
 static uint8_t mo[4096][3];
 static int mo_n;
-int plat_midi_tx(const uint8_t m[3]) { if (mo_n < 4096) { memcpy(mo[mo_n], m, 3); mo_n++; } return 0; }
+static int mo_full;                     /* 1: the queue takes nothing (as a full one) */
+int plat_midi_tx(const uint8_t m[3]) { if (mo_full) return -1; if (mo_n < 4096) { memcpy(mo[mo_n], m, 3); mo_n++; } return 0; }
+static int mo_count(int a) { int n = 0; for (int i = 0; i < mo_n; i++) n += mo[i][0] == a; return n; }
 static int mo_find(int from, int a, int b, int c)  /* the first a b c (c < 0: any) at or after from, or -1 */
 {
     for (int i = from; i < mo_n; i++)
@@ -107,6 +110,58 @@ int main(void)
     for (int i = 0; i < mo_n; i++) { if ((mo[i][0] & 0xF0) == 0x90) ons++; if ((mo[i][0] & 0xF0) == 0x80) offs++; }
     CHECK(ons == offs, "%d notes on, %d off: a note left hanging", ons, offs);
     CHECK(peak == 0, "a MIDI OUT track made sound: peak %d", peak);
-    printf("player: %d MIDI messages; %s\n", mo_n, fails ? "FAILED" : "all passed");
+    CHECK(mo_find(n1 + 1, 0xB2, 0x01, 0x40) < 0, "CC A 40 sent again unchanged");
+    CHECK(mo_count(0xFA) == 1 && mo_find(0, 0xFA, 0, 0) < pc, "START not sent once, before the notes");
+    int f8 = mo_count(0xF8);
+    CHECK(f8 >= 4 * 6 && f8 <= 4 * 6 + 8, "%d clocks for 4 steps (24 a quarter: 6 a step)", f8);
+    CHECK(mo_count(0xFC) == 1 && mo[mo_n - 1][0] == 0xFC, "STOP not sent once, last");
+    int total = mo_n;
+
+    /* CLOCK OUT off: no clock, start or stop */
+    prj.clock_out = 0; mo_n = 0;
+    player_play_phrase(1, 1); frames(PLAT_RATE / 2); player_stop(); frames(PLAT_HALF);
+    CHECK(!mo_count(0xF8) && !mo_count(0xFA) && !mo_count(0xFC), "CLOCK OUT OFF sent the clock");
+    prj.clock_out = 1;
+
+    /* solo: another track soloed ends the MIDI note this one holds */
+    memset(&prj.phrases[2], FM8_NONE, sizeof prj.phrases[2]);
+    for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[2].s[i].fx[k].cmd = FX_NONE;
+    prj.phrases[2].s[0].note = 60; prj.phrases[2].s[0].inst = 1;
+    memset(prj.song, FM8_NONE, sizeof prj.song);
+    for (int c = 0; c < 2; c++) memset(prj.chains[c].phrase, FM8_NONE, 16);
+    prj.song[0][0] = 0; prj.chains[0].phrase[0] = 2;
+    prj.song[0][1] = 1; prj.chains[1].phrase[0] = 0;   /* (track 2: the WAVSYNTH phrase) */
+    mo_n = 0;
+    player_play_song(0); frames(PLAT_RATE / 10);
+    player_solo(1); frames(PLAT_HALF * 2);
+    CHECK(mo_find(0, 0x92, 60, -1) >= 0 && mo_find(0, 0x82, 60, 0) >= 0, "solo on track 2 left track 1's MIDI note on");
+    player_solo(1); player_stop(); frames(PLAT_HALF);
+
+    /* a full queue: eight MIDI OUT tracks, a note each a step, the queue refusing every other half: nothing lost,
+     * each channel's notes on and off in turn */
+    for (int t = 0; t < 8; t++) {
+        model_inst_default(&prj.insts[0x10 + t], IT_MIDIOUT);
+        prj.insts[0x10 + t].p[MP_CHAN] = (uint8_t)(t + 1);
+        for (int i = 0; i < 4; i++) prj.insts[0x10 + t].p[MP_CCV + i] = (uint8_t)(0x10 + i);
+        fm8_phrase_t *ph = &prj.phrases[0x10 + t];
+        memset(ph, FM8_NONE, sizeof *ph);
+        for (int i = 0; i < 16; i++) { for (int k = 0; k < 3; k++) ph->s[i].fx[k].cmd = FX_NONE; ph->s[i].note = (uint8_t)(48 + i); }
+        ph->s[0].inst = (uint8_t)(0x10 + t);
+        memset(prj.chains[0x10 + t].phrase, FM8_NONE, 16); prj.chains[0x10 + t].phrase[0] = (uint8_t)(0x10 + t);
+        prj.song[0][t] = (uint8_t)(0x10 + t);
+    }
+    mo_n = 0;
+    player_play_song(0);
+    for (int h = 0; h < 200; h++) { mo_full = h & 1; app_audio(buf, PLAT_HALF); now_ms += 6; }
+    mo_full = 0; player_stop(); frames(PLAT_HALF * 4);
+    int bad = 0, held[16] = { 0 }, on2 = 0, off2 = 0;
+    for (int i = 0; i < mo_n; i++) {
+        int st = mo[i][0] & 0xF0, ch = mo[i][0] & 15;
+        if (st == 0x90) { if (held[ch]) bad++; held[ch] = 1; on2++; }
+        if (st == 0x80) { if (!held[ch]) bad++; held[ch] = 0; off2++; }
+    }
+    CHECK(!bad && on2 == off2 && on2 >= 8 * 8, "full queue: %d out of turn, %d on, %d off", bad, on2, off2);
+    CHECK(snd_midi_lost() == 0, "full queue: %u dropped", (unsigned)snd_midi_lost());
+    printf("player: %d + %d MIDI messages; %s\n", total, mo_n, fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
 }

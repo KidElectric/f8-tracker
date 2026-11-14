@@ -15,17 +15,17 @@ State at 2026-11-12. `main` is at `1032dc4` (the FM-1 build passes `fw/build.sh`
 - `fw/core/snd/tables.h`: the FM-1 *does* have a single-precision FPU (`-mcpu=r3 -mfprev1`, as Mutable Dreams
   builds); FM-8 does not enable it.
 
-## MIDI OUT: fix before relying on it
+## MIDI OUT (2026-11-13: fixed, tested on the host; not yet heard from real gear)
 
-1. **Solo leaves notes hanging:** `player_solo` sends nothing; a soloed-out track skips `snd_note_on`, the only
-   thing that ends its MIDI note. Do as `player_mute`: `snd_note_off` the excluded tracks. Add a player test.
-2. **Dropped note-offs:** `midi_release` clears its flag even if `plat_midi_tx` fails. The device's audio-context
-   queue is `MTA` 64 messages (main loop `MTX` 16), the emulator's 4096 bytes. 8 tracks changing notes on one tick
-   = 16 messages plus CC slots (up to 10 a note): can exceed 64. Keep a failed note-off pending and retry it.
-3. **REC: DEFAULT on a CC number field** resets it to 00 (bank select); give each slot its real default
-   (1, 2, 7, 10, 11, 64, 71, 74, 73, 72) as the field's default.
-4. Note numbering: screen C-4 sends MIDI 48 (most gear calls it C3). Decide whether to keep.
-5. Try it: emulator page, pick a MIDI output; then on the FM-1.
+Done: solo and mute end the left-out tracks' notes (in the audio context); a message the platform's queue refuses
+waits in a 128-message backlog in order and goes first at the next half (tested: eight MIDI OUT tracks, the queue
+refusing every other half: nothing lost or out of turn); CC values a note sends go only when changed (reset at
+each play); messages go at their block's frame (`plat_midi_tx_at`) instead of the half's start; REC on a CC number
+field gives that slot's default; CLOCK OUT (PROJECT): F8 a tick (24 PPQ), FA at play, FC at stop.
+Still open:
+1. Note numbering: screen C-4 sends MIDI 48 (most gear calls it C3). Decide whether to keep.
+2. No song position pointer; no clock or transport in (FM-8 cannot follow other gear).
+3. Try it: emulator page with a MIDI output picked; then on the FM-1 with a synth or a DAW's MIDI monitor.
 
 ## Before more instruments
 

@@ -97,6 +97,7 @@ typedef struct {
     uint16_t tempo;                     /* BPM */
     int8_t transpose;
     uint8_t quantize;                   /* LIVE QUANTIZE: 0 chain length, else steps */
+    uint8_t clock_out;                  /* 1: MIDI clock, START and STOP out while playing */
     uint8_t vol_main, vol_track[FM8_TRACKS], vol_cho, vol_del, vol_rev;
     uint8_t song[FM8_SONG_ROWS][FM8_TRACKS];
     fm8_chain_t chains[FM8_CHAINS];
@@ -151,6 +152,7 @@ const char *fm8_play_name(int m);       /* SAMPLER's PLAY */
 /* ---- the project ---- */
 void model_new(void);                   /* an empty project: the defaults */
 void model_inst_default(fm8_inst_t *in, int type);   /* an instrument of type as the M8 makes one */
+extern const uint8_t MIDI_CC_DEFAULT[];   /* MIDI OUT's ten CC slots' numbers, new */
 int model_free_chain(void);             /* the first unused number, or -1 */
 int model_free_phrase(void);
 int model_free_inst(void);

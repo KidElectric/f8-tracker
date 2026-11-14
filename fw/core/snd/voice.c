@@ -71,12 +71,47 @@ static uint32_t recip40(uint32_t d)     /* 2^40 / d, d kept to 257 .. 2^24 - 1 (
     return (q << 8) + (r << 8) / d;
 }
 
-/* ---- MIDI OUT: notes, CCs and programs over USB-MIDI; no sound ---- */
+/* ---- MIDI OUT: notes, CCs and programs over USB-MIDI; no sound ----
+ * All of it is sent from the audio context, each message at the frame of the block it was made in (snd_midi_frame).
+ * A message the platform's queue cannot take waits in a backlog, and so does every message after it (in order: a
+ * note's end never passes the next note's start); the backlog goes first at the next half. CC values a note sends
+ * go only when they differ from the last sent on that channel; snd_midi_reset (the transport starting) forgets
+ * what was sent, so a play sends the bank, program and CC values again. */
 static uint8_t midi_bank_sent[16], midi_prog_sent[16];   /* the last sent on each channel (MIDI_OFF: none yet) */
-static void midi3(int a, int b, int c)
+static uint8_t midi_cc_sent[16][128] PLAT_POOL;          /* the last value sent (MIDI_OFF: none yet) */
+#define MBL 128u
+static uint32_t midi_bl[MBL];           /* the backlog: status, data 1, data 2 */
+static uint32_t midi_bl_r, midi_bl_w, midi_bl_lost;
+static int midi_at;                     /* the frame of the half being made the messages are for */
+static int midi_tx(uint32_t e)
 {
-    uint8_t m[3] = { (uint8_t)a, (uint8_t)(b & 0x7F), (uint8_t)(c & 0x7F) };
-    plat_midi_tx(m);
+    uint8_t m[3] = { (uint8_t)e, (uint8_t)(e >> 8), (uint8_t)(e >> 16) };
+    return plat_midi_tx_at(m, midi_at);
+}
+void snd_midi_flush(void)
+{
+    while (midi_bl_r != midi_bl_w && midi_tx(midi_bl[midi_bl_r % MBL]) == 0) midi_bl_r++;
+}
+void snd_midi_frame(int frame) { midi_at = frame; }
+void snd_midi_send(int a, int b, int c)
+{
+    uint32_t e = (uint32_t)(a & 0xFF) | (uint32_t)(b & 0x7F) << 8 | (uint32_t)(c & 0x7F) << 16;
+    if (midi_bl_r == midi_bl_w && midi_tx(e) == 0) return;
+    if (midi_bl_w - midi_bl_r < MBL) midi_bl[midi_bl_w++ % MBL] = e;
+    else midi_bl_lost++;                /* (a backlog of 128 full: dropped) */
+}
+void snd_midi_reset(void)
+{
+    memset(midi_bank_sent, MIDI_OFF, sizeof midi_bank_sent);
+    memset(midi_prog_sent, MIDI_OFF, sizeof midi_prog_sent);
+    memset(midi_cc_sent, MIDI_OFF, sizeof midi_cc_sent);
+}
+uint32_t snd_midi_lost(void) { return midi_bl_lost; }
+static void midi3(int a, int b, int c) { snd_midi_send(a, b, c); }
+static void midi_cc(int ch, int cc, int val)
+{
+    midi3(0xB0 | ch, cc, val);
+    midi_cc_sent[ch][cc & 0x7F] = (uint8_t)(val & 0x7F);
 }
 static void midi_release(voice_t *v)    /* the held note's end */
 {
@@ -96,7 +131,8 @@ static void midi_start(voice_t *v)      /* a note: its bank and program when the
         midi_prog_sent[ch] = p[MP_PROG];
     }
     for (int i = 0; i < MIDI_CCS; i++)
-        if (p[MP_CCV + i] != MIDI_OFF) midi3(0xB0 | ch, p[MP_CC + i], p[MP_CCV + i]);
+        if (p[MP_CCV + i] != MIDI_OFF && midi_cc_sent[ch][p[MP_CC + i] & 0x7F] != (p[MP_CCV + i] & 0x7F))
+            midi_cc(ch, p[MP_CC + i], p[MP_CCV + i]);
     int note = v->note < 0 ? 0 : v->note > 127 ? 127 : v->note, vel = v->vel < 1 ? 1 : v->vel > 127 ? 127 : v->vel;
     midi3(0x90 | ch, note, vel);
     v->mheld = 1; v->mnote = (uint8_t)note; v->mch = (uint8_t)ch;
@@ -107,8 +143,8 @@ void snd_init(void)
 {
     memset(vc, 0, sizeof vc);
     macro_init(SND_VOICES);
-    memset(midi_bank_sent, MIDI_OFF, sizeof midi_bank_sent);
-    memset(midi_prog_sent, MIDI_OFF, sizeof midi_prog_sent);
+    snd_midi_reset();
+    midi_bl_r = midi_bl_w = 0;
 }
 const int16_t *snd_sin_tab(void) { return SIN_Q15; }
 void snd_tick_frames(uint32_t frames_q8)
@@ -777,7 +813,7 @@ int snd_param(int vi, int cmd, int val)
     case FX_CCA: case FX_CCB: case FX_CCC: case FX_CCD: case FX_CCE:
     case FX_CCF: case FX_CCG: case FX_CCH: case FX_CCI: case FX_CCJ:
         if (in->type == IT_MIDIOUT)
-            midi3(0xB0 | ((in->p[MP_CHAN] - 1) & 15), in->p[MP_CC + cmd - FX_CCA], val);
+            midi_cc((in->p[MP_CHAN] - 1) & 15, in->p[MP_CC + cmd - FX_CCA], val);
         return 1;
     case FX_MSH: in->p[XP_SHAPE] = (uint8_t)(val % MACRO_SHAPES); return 1;
     case FX_TIM: in->p[XP_TIMBRE] = (uint8_t)val; return 1;

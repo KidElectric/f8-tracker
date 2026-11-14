@@ -170,6 +170,28 @@ int main(void)
          i0 < 0 ? "-" : fm8_inst_type_name(prj.insts[i0].type));
     WANT(i1 >= 0 && prj.insts[i1].type == IT_SAMPLER, "ENV first: track 2's instrument is %s",
          i1 < 0 ? "-" : fm8_inst_type_name(prj.insts[i1].type));
+    /* a rest typed: key, the rest key (G5: OFF, on a row), key */
+    p1 = prj.chains[prj.song[0][1]].phrase[0];
+    for (int r = 0; r < 3; r++) prj.phrases[p1].s[r].note = FM8_NONE;
+    turn(K_SELECT, -20);
+    key(0); key(26); key(4);
+    WANT(prj.phrases[p1].s[0].note != FM8_NONE && prj.phrases[p1].s[1].note == FM8_NOTE_OFF &&
+         prj.phrases[p1].s[2].note < FM8_NOTE_OFF, "key REST key: %02X %02X %02X", prj.phrases[p1].s[0].note,
+         prj.phrases[p1].s[1].note, prj.phrases[p1].s[2].note);
+    /* the field cursor is a row/column one: PROJECT, TRACK 1, right (TRACK 5), down (TRACK 6), down past the short
+     * rows to CHORUS and back up: still the right column (TRACK 8) */
+    tap(B_GLO); turn(K_SELECT, -30);
+    for (int i = 0; i < 8; i++) turn(K_SELECT, 1);      /* NAME (row 2), down eight rows: TRACK 1 (row 10) */
+    turn(K_ALG, 1); turn(K_SELECT, 1);
+    uint8_t v6 = prj.vol_track[5], v1 = prj.vol_track[1];
+    turn(K_K1, -1);
+    WANT(prj.vol_track[5] == (uint8_t)(v6 - 1) && prj.vol_track[1] == v1, "right then down: not TRACK 6 (T2 %02X T6 %02X)",
+         prj.vol_track[1], prj.vol_track[5]);
+    turn(K_SELECT, 3); turn(K_SELECT, -1);              /* TRACK 7, TRACK 8, CHORUS; up: TRACK 8 */
+    uint8_t v8 = prj.vol_track[7];
+    turn(K_K1, -1);
+    WANT(prj.vol_track[7] == (uint8_t)(v8 - 1), "down to CHORUS and up: not TRACK 8 (%02X)", prj.vol_track[7]);
+    tap(B_EDIT);
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

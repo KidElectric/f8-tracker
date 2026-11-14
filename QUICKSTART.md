@@ -16,7 +16,7 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 1. **SEQ** opens the SONG view. The cursor is on track 1, row 00.
 2. **SEL** puts a new chain there (`00` for the first).
 3. **ARP** opens that chain. **SEL** puts a new phrase in its first row.
-4. **EDIT** opens the phrase. **Play the piano keys**: each key writes a note on the cursor's row and moves down.
+4. **EDIT** opens the phrase. **Play the piano keys**: each key writes a note on the cursor's row and moves down. The last white key (lit in this view) types a rest (OFF).
    Instrument `00` is a WAVSYNTH that is there from the start.
 5. **PLAY** loops the phrase. **PLAY** again stops it.
 6. **SEQ**, then **PLAY** plays the whole song from the cursor's row.
@@ -60,7 +60,11 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 - **MIDI OUT** plays other gear over USB-MIDI: CHANNEL, BANK and PROGRAM (sent when they change), and ten CC slots
   (A-J: a controller number and a value; a value of OFF, one past `7F`, is not sent). A note ends at the track's next
   note, `OFF`, `KIL` or STOP. Commands: `CCA`-`CCJ` send a slot's value now, `PGM` a program change. ARP, PIT and
-  table transposes do not change a note already sent.
+  table transposes do not change a note already sent. Each play sends the bank, program and CC values again; after
+  that a CC value goes only when it changes. The MIDI channel belongs to the instrument: tracks playing other
+  instruments send no MIDI.
+- **CLOCK OUT** (PROJECT, ON at first): MIDI clock (24 a quarter), START and STOP over USB-MIDI while FM-8 plays, so
+  other gear can follow its tempo.
 - **LFO** opens its four modulation slots. MOD1 is an envelope on VOLUME: raise DEC for longer notes, or set the
   slot to ADSR ENV for notes that hold until OFF. Point an LFO at CUTOFF for movement.
 - **FX columns** in a phrase: move the cursor onto `---`, turn K1 to pick a command, move right and turn K1 for

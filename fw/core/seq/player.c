@@ -381,6 +381,13 @@ static void track_start_song(int t, int row)
     if (s->playing) start_step(t);
 }
 
+static volatile uint8_t cut_req;        /* tracks whose notes mute or solo end (in the audio context) */
+static void clock_msg(int st) { if (prj.clock_out) snd_midi_send(st, 0, 0); }   /* F8 clock, FA start, FC stop */
+static void transport_start(void)
+{
+    snd_midi_reset();                   /* (the bank, program and CC values again at the first notes) */
+    clock_msg(0xFA);
+}
 static void stop_all(void)
 {
     for (int t = 0; t < FM8_TRACKS; t++) { tr[t].playing = 0; snd_note_off(t); tr[t].arp_on = 0; tr[t].pend_on = 0; }
@@ -392,14 +399,16 @@ static void apply_requests(void)
     int r = rq;
     if (r) {
         rq = RQ_NONE;
-        if (r == RQ_STOP) stop_all();
+        if (r == RQ_STOP) { if (mode != PM_STOP) clock_msg(0xFC); stop_all(); }
         else if (r == RQ_SONG) {
             stop_all();
+            transport_start();
             mode = PM_SONG;
             tick_acc_q8 = 0;
             for (int t = 0; t < FM8_TRACKS; t++) track_start_song(t, rq_a);
         } else if (r == RQ_CHAIN || r == RQ_PHRASE) {
             stop_all();
+            transport_start();
             mode = r == RQ_CHAIN ? PM_CHAIN : PM_PHRASE;
             tick_acc_q8 = 0;
             int t = rq_a;
@@ -416,8 +425,13 @@ static void apply_requests(void)
             s->step = 0;
             s->playing = s->phrase != FM8_NONE;
             if (s->playing) start_step(t);
-            else mode = PM_STOP;
+            else { mode = PM_STOP; clock_msg(0xFC); }
         }
+    }
+    if (cut_req) {                      /* mute, solo: the tracks left out end their notes (MIDI OUT's too) */
+        uint8_t c = cut_req;
+        cut_req = 0;
+        for (int t = 0; t < FM8_TRACKS; t++) if (c & (1u << t)) snd_note_off(t);
     }
     if (prev_seq != prev_seen) {
         prev_seen = prev_seq;
@@ -449,8 +463,12 @@ void player_preview_on_track(int track, int inst, int note)
 {
     prev_inst = (uint8_t)inst; prev_note = (uint8_t)note; prev_on = 1; prev_track = (uint8_t)track; prev_seq++;
 }
-void player_mute(int track, int on) { tr[track].mute = (uint8_t)on; if (on) snd_note_off(track); }
-void player_solo(int track) { solo = solo == track ? FM8_NONE : (uint8_t)track; }
+void player_mute(int track, int on) { tr[track].mute = (uint8_t)on; if (on) cut_req |= (uint8_t)(1u << track); }
+void player_solo(int track)
+{
+    solo = solo == track ? FM8_NONE : (uint8_t)track;
+    if (solo != FM8_NONE) cut_req |= (uint8_t)~(1u << solo);
+}
 int player_muted(int track) { return tr[track].mute; }
 int player_soloed(int track) { return solo == track; }
 
@@ -460,15 +478,18 @@ void player_view(player_view_t *v) { *v = view; }
 void player_audio(int16_t *lr, int frames)
 {
     uint32_t t0 = plat_us();
+    snd_midi_frame(0);
+    snd_midi_flush();                   /* (what waited, before anything new) */
     apply_requests();
     memset(mix, 0, sizeof(int32_t) * 2 * (uint32_t)frames);
     for (int at = 0; at < frames; at += SND_BLOCK) {
+        snd_midi_frame(at);
         if (mode != PM_STOP) {
             tick_acc_q8 -= SND_BLOCK << 8;
-            while (tick_acc_q8 <= 0) { tick(); tick_acc_q8 += (int32_t)tick_frames_q8; }
+            while (tick_acc_q8 <= 0) { clock_msg(0xF8); tick(); tick_acc_q8 += (int32_t)tick_frames_q8; }
             int any = 0;
             for (int t = 0; t < FM8_TRACKS; t++) any |= tr[t].playing;
-            if (!any) mode = PM_STOP;
+            if (!any) { mode = PM_STOP; clock_msg(0xFC); }
         }
         snd_render(mix + 2 * at, SND_BLOCK);
         /* the mixer: main volume, a soft ceiling */
