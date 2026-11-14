@@ -965,15 +965,7 @@ static void insert_value(void)
     }
 }
 
-/* M8: FX Command Help/Chooser - accessed via OPTION key */
-static void fx_chooser(void)
-{
-    if (view != V_PHRASE && view != V_TABLE) return;   /* only in phrase/table views */
-    say("FX CHOOSER: press [DIRECTION] to select FX command");
-    say("(TMP: no FX helper yet - use [EDIT]+[UP/DOWN] on FX columns)");
-}
-
-static void insert_new(void)
+/* M8: FX Command Help/Chooser - accessed via OPTION key */static void insert_new(void)
 {
     switch (view) {
     case V_SONG: { int c = model_free_chain(); if (c < 0) { say("NO FREE CHAIN"); return; }
@@ -1203,6 +1195,40 @@ static void pad_arrow(int a, int repeat)
     if (a == PK_UP || a == PK_DOWN) move_row(a == PK_UP ? -1 : 1);
     else move_col(a == PK_LEFT ? -1 : 1);
 }
+
+/* M8: FX Command Help/Chooser - accessed via OPTION key */
+static void fx_chooser(void)
+{
+    if (view != V_PHRASE && view != V_TABLE) return;   /* only in phrase/table views */
+    if (ph_col < 3) return;   /* only on FX columns */
+    
+    static int fx_idx = 0;
+    static int last_view = -1;
+    static const uint8_t fx_list[] = {
+        FX_ARP, FX_CHA, FX_DEL, FX_GRV, FX_HOP, FX_KIL, FX_RND, FX_REP,
+        FX_TBL, FX_TIC, FX_TSP, FX_OFF
+    };
+    static const int fx_count = sizeof(fx_list) / sizeof(fx_list[0]);
+    
+    if (view != last_view) {
+        last_view = view;
+        fx_idx = 0;
+    }
+    
+    /* Cycle through FX commands with DIRECTION keys */
+    int dir = 0;
+    if (pad_held[PK_UP]) dir = 1;
+    else if (pad_held[PK_DOWN]) dir = -1;
+    else if (pad_held[PK_LEFT]) { fx_idx = (fx_idx + fx_count - 1) % fx_count; dir = 0; }
+    else if (pad_held[PK_RIGHT]) { fx_idx = (fx_idx + 1) % fx_count; dir = 0; }
+    
+    if (dir != 0) {
+        fx_idx = (fx_idx + dir + fx_count) % fx_count;
+        const char *name = fm8_cmd_name(fx_list[fx_idx]);
+        say("FX: "); say(name);
+    }
+}
+
 static void tap(int b);
 static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
 {
@@ -1721,3 +1747,4 @@ void ui_poll(void)
     }
     leds();
 }
+
