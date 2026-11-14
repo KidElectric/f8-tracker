@@ -35,6 +35,7 @@ typedef struct {
     uint8_t note[FM8_TRACKS];           /* the note sounding, FM8_NONE none */
     uint8_t level[FM8_TRACKS];
     uint8_t table_pos[FM8_TRACKS];
+    uint8_t tick_in_step[FM8_TRACKS], step_ticks[FM8_TRACKS];   /* where in the step (LIVE REC rounds by it) */
     uint16_t tempo;
     uint32_t cpu_us;                    /* the last half's time */
 } player_view_t;

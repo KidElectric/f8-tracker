@@ -517,6 +517,7 @@ void player_audio(int16_t *lr, int frames)
         view.note[t] = n < 0 ? FM8_NONE : (uint8_t)n;
         view.level[t] = snd_level(t);
         view.table_pos[t] = tr[t].tpos;
+        view.tick_in_step[t] = tr[t].tick_in_step; view.step_ticks[t] = tr[t].step_ticks;
     }
     view.cpu_us = plat_us() - t0;
 }

@@ -33,7 +33,7 @@ static int ph_row, ph_col;
 static int tb_row, tb_col, tb_num = -1;
 static int inst_num, inst_follow = 1;
 static int inst_field, mods_field, proj_field, name_pos;
-static int want_col = -1;               /* the column SELECT keeps the field cursor near (-1: the cursor's own) */
+static uint8_t live_rec = 1;            /* LIVE REC: keys write where the playing phrase is, not at the cursor (REC + PLAY) */
 static int octave = 3;
 static int last_chain, last_phrase, last_inst, last_note = 60, last_vel = FM8_VEL_DEFAULT, last_cmd = FX_ARP;
 static int prev_chain, prev_phrase;     /* the last ones before SEL made a new one (SEL SEL puts them back) */
@@ -909,10 +909,9 @@ static void move_row(int d)
         build_fields();
         int *fc = field_cursor();
         if (!nfields) return;
-        /* a row/column cursor: the nearest row up or down, and on it the field nearest the column the cursor was
-         * put in (ALGORITHM sets it; SELECT keeps it, so passing a shorter row does not lose it) */
+        /* a row/column cursor: the nearest row up or down, and on it the field nearest the cursor's column (up
+         * then down, or down then up, comes back only when the rows line up: no column is remembered) */
         field_t *c = &fields[*fc];
-        if (want_col < 0) want_col = c->col;
         int row = -1, bd = 1000;
         for (int i = 0; i < nfields; i++) {
             int dr = (fields[i].row - c->row) * d;
@@ -922,7 +921,7 @@ static void move_row(int d)
         int best = -1, bx = 1000;
         for (int i = 0; i < nfields; i++) {
             if (fields[i].row != row) continue;
-            int dx = fields[i].col - want_col; if (dx < 0) dx = -dx;
+            int dx = fields[i].col - c->col; if (dx < 0) dx = -dx;
             if (dx < bx) { bx = dx; best = i; }
         }
         if (best >= 0) *fc = best;
@@ -950,7 +949,7 @@ static void move_col(int d)
             if (f->row != c->row || dc <= 0) continue;
             if (dc < bd) { bd = dc; best = i; }
         }
-        if (best >= 0) { *fc = best; want_col = fields[best].col; }
+        if (best >= 0) *fc = best;
     }
     }
     dirty = 1;
@@ -975,7 +974,6 @@ static void go(int v)
 {
     if (v == view) return;
     view = v;
-    want_col = -1;
     if (v == V_CHAIN || v == V_PHRASE) {   /* another chain or phrase than the last shown: from its top */
         static int shown_chain = -1, shown_phrase = -1;
         if (cur_chain() != shown_chain) { chain_row = 0; chain_col = 0; shown_chain = cur_chain(); }
@@ -1006,14 +1004,14 @@ static void play_tap(int continue_song)
 #define KEY_REST 26                     /* the last white key (G-6 on the screen at OCT 3): in the phrase view, a rest (OFF) */
 static int key_note(int n) { return clampi(53 + n + (octave - 3) * 12, 0, 127); }
 
-/* ---- the pad: the M8's eight buttons on the keys (by position, the screen's names at OCT 3; OCT does not move
- * them). The arrows an inverted T: C#5 and D#5 up, D-5 down, B-4 and C-5 left, E-5 and F-5 right; to their right, as on the M8, a
- * 2x2 block past a gap (G-5): A-5 OPTION, B-5 EDIT (white), G#5 SHIFT, A#5 PLAY (black, the PIT and GLO keys).
+/* ---- the pad: the M8's buttons on the keys (by position, the screen's names at OCT 3; OCT does not move them).
+ * The arrows an inverted T: C#5 and D#5 up, D-5 down, B-4 and C-5 left, E-5 and F-5 right; past a gap (G-5):
+ * G#5 HOME and A#5 SEL (black, the PIT and GLO keys), A-5 SHIFT (white). No PLAY (the FM-1's), no OPTION (REC clears).
  *   arrows: move (as SELECT / ALGORITHM; held, they repeat)   SHIFT + arrows: the views (the M8's map)
- *   EDIT tap: as SEL (twice: as SEL twice)   EDIT + arrows: the value, left/right 1, up/down 16 (as K1 / K2)
- *   OPTION + EDIT: clear (as REC)   PLAY: as PLAY   SHIFT + PLAY: the song from here (as SEL + PLAY)
+ *   SEL tap: as SEL (twice: as SEL twice)   SEL + arrows: the value, left/right 1, up/down 16 (as K1 / K2)
+ *   HOME: as HOME
  * The menus start with the pad, the phrase view with notes; OCT- and OCT+ together switch the view's keys. ---- */
-enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_OPTION, PK_EDIT, PK_SHIFT, PK_PLAY };
+enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_HOME, PK_COUNT };   /* (EDIT: SEL; from it on, held keys) */
 static uint8_t pad_menus = 1, pad_phrase;   /* the keys are the pad: in the menus, in the phrase view */
 static int pad_on(void) { return view == V_PHRASE ? pad_phrase : pad_menus; }
 static int pad_of(int n)
@@ -1024,14 +1022,13 @@ static int pad_of(int n)
     case 9: return PK_DOWN;
     case 6: case 7: return PK_LEFT;     /* (B-4 and C-5: the whites left of down) */
     case 11: case 12: return PK_RIGHT;  /* (E-5 and F-5: the whites right of down) */
-    case 16: return PK_OPTION;          /* (G-5 left free: a gap after the arrows) */
-    case 18: return PK_EDIT;
-    case 15: return PK_SHIFT;
-    case 17: return PK_PLAY;
+    case 15: return PK_HOME;            /* (G-5 left free: a gap after the arrows) */
+    case 17: return PK_EDIT;
+    case 16: return PK_SHIFT;
     }
     return PK_NONE;
 }
-static uint8_t pad_held[PK_PLAY + 1];   /* (by function) */
+static uint8_t pad_held[PK_COUNT];   /* (by function) */
 static uint8_t pad_edit_used;           /* EDIT did something with another key: no tap at its release */
 static int arrow_key = -1;              /* the arrow held, and when it acts again */
 static uint32_t arrow_next;
@@ -1066,20 +1063,18 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
         if (!down && n == arrow_key) arrow_key = -1;
         return 0;
     }
-    if (a >= PK_OPTION) pad_held[a] = (uint8_t)down;
+    if (a >= PK_EDIT) pad_held[a] = (uint8_t)down;
     switch (a) {
     case PK_UP: case PK_DOWN: case PK_LEFT: case PK_RIGHT:
         if (down) { pad_arrow(a, 0); arrow_key = n; arrow_next = plat_ms() + 350; }
         else if (arrow_key == n) arrow_key = -1;
         break;
     case PK_EDIT:
-        if (down) {
-            pad_edit_used = 0;
-            if (pad_held[PK_OPTION]) { clear_value(); pad_edit_used = 1; }
-        } else if (!pad_edit_used) tap(B_SEL);
+        if (down) pad_edit_used = 0;
+        else if (!pad_edit_used) tap(B_SEL);
         break;
-    case PK_PLAY:
-        if (down) play_tap(pad_held[PK_SHIFT]);
+    case PK_HOME:
+        if (down) tap(B_HOME);
         break;
     }
     dirty = 1;
@@ -1103,30 +1098,39 @@ static void key(int n, int down)
         return;
     }
     int p = cur_phrase();
+    /* LIVE REC: the phrase shown playing on the cursor's track: the key goes to the step playing, or the next one
+     * when pressed in the step's later half (then not sounded now: the player plays it in a moment) */
+    int live = -1, ahead = 0;
+    if (live_rec && view == V_PHRASE && p != FM8_NONE && !pad_on() && pv.mode != PM_STOP && pv.playing[cur_track] &&
+        pv.phrase[cur_track] == p) {
+        live = pv.step[cur_track];
+        if (pv.step_ticks[cur_track] && pv.tick_in_step[cur_track] * 2 >= pv.step_ticks[cur_track]) { live = (live + 1) & 15; ahead = 1; }
+    }
+    int row = live >= 0 ? live : ph_row;
     if (view == V_PHRASE && p != FM8_NONE && n == KEY_REST && !pad_on()) {   /* a rest: OFF, and on to the next row */
-        prj.phrases[p].s[ph_row].note = FM8_NOTE_OFF;
-        ph_row = (ph_row + 1) & 15;
+        prj.phrases[p].s[row].note = FM8_NOTE_OFF;
+        if (live < 0) ph_row = (ph_row + 1) & 15;
         changed();
         return;
     }
     if (view == V_PHRASE && p != FM8_NONE && !pad_on()) {   /* (the pad on: the other keys only sound) */
-        fm8_step_t *s = &prj.phrases[p].s[ph_row];
+        fm8_step_t *s = &prj.phrases[p].s[row];
         s->note = (uint8_t)note;
         last_note = note;
-        int has_inst = 0;
-        for (int r = ph_row; r >= 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) { has_inst = 1; break; }
-        if (!has_inst) {                /* the track's own instrument; a new track's own new one */
+        int inst = -1;
+        for (int r = row; r >= 0 && inst < 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
+        if (inst < 0) {                 /* the track's own instrument; a new track's own new one */
             int i = track_inst();
             if (prj.insts[i].type == IT_NONE) { model_inst_default(&prj.insts[i], IT_WAVSYNTH); say("INSTRUMENT MADE"); }
             s->inst = (uint8_t)i;
             last_inst = i;
+            inst = i;
         }
-        int inst = inst_at_cursor();
         changed();
         if (pv.mode == PM_STOP) player_preview_on_track(cur_track, inst, note);
-        else player_preview(inst, note, 1);
-        preview_note = note;
-        ph_row = (ph_row + 1) & 15;
+        else if (!ahead) player_preview(inst, note, 1);
+        preview_note = ahead ? -1 : note;
+        if (live < 0) ph_row = (ph_row + 1) & 15;
         return;
     }
     int inst = cur_inst();
@@ -1211,9 +1215,9 @@ static void leds(void)
         int lit = 0;
         for (int t = 0; t < FM8_TRACKS; t++) if (pv.note[t] == note) lit = 1;
         if (n == KEY_REST && view == V_PHRASE && !pad_on()) { plat_led(LED_NOTE(n), 128); continue; }   /* (the rest key, lit) */
-        if (pad_on()) {                 /* the pad: only its keys lit (a held SHIFT, OPTION, EDIT, PLAY: full) */
+        if (pad_on()) {                 /* the pad: only its keys lit (a held SEL, SHIFT, HOME: full) */
             int a = pad_of(n);
-            plat_led(LED_NOTE(n), !a ? 0 : a >= PK_OPTION && pad_held[a] ? 255 : 128);
+            plat_led(LED_NOTE(n), !a ? 0 : a >= PK_EDIT && pad_held[a] ? 255 : 128);
             continue;
         }
         plat_led(LED_NOTE(n), lit ? 255 : (note % 12 == 0 ? 48 : 0));
@@ -1249,6 +1253,10 @@ void ui_poll(void)
             if ((b == B_OCTM || b == B_OCTP) && (in.buttons >> (b == B_OCTM ? B_OCTP : B_OCTM)) & 1) {
                 btn_used[B_OCTM] = btn_used[B_OCTP] = 1;   /* (both: the keys' mode, no octave change) */
                 pad_switch();
+            } else if (b == B_PLAY && (in.buttons >> B_REC) & 1) {   /* REC + PLAY: LIVE REC on / off (no clear) */
+                btn_used[B_REC] = btn_used[B_PLAY] = 1;
+                live_rec = !live_rec;
+                say(live_rec ? "LIVE REC: KEYS WHERE IT PLAYS" : "LIVE REC OFF: KEYS AT THE CURSOR");
             } else if (b == B_PLAY) {
                 if (sel_held) { btn_used[B_SEL] = 1; play_tap(1); }
                 else play_tap(0);

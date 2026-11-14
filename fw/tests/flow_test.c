@@ -64,7 +64,8 @@ static void tap(int b) { press(b); release(b); run(120); }
 static void turn(int k, int n) { next_in.knob[k] = (int16_t)n; run(30); }
 static void khold(int n) { next_in.notes |= 1u << n; run(60); }
 static void krel(int n) { next_in.notes &= ~(1u << n); run(60); }
-enum { P_LEFT = 6, P_UP = 8, P_DOWN = 9, P_RIGHT = 12, P_OPTION = 16, P_SHIFT = 15, P_EDIT = 18, P_PLAY = 17 };
+enum { P_LEFT = 6, P_UP = 8, P_DOWN = 9, P_RIGHT = 12, P_HOME = 15, P_SHIFT = 16, P_EDIT = 17 };
+static int key_note_of_test(int n) { return 53 + n; }   /* (OCT 3) */
 static void key(int n) { next_in.notes |= 1u << n; run(60); next_in.notes &= ~(1u << n); run(60); }
 
 
@@ -181,8 +182,8 @@ int main(void)
     WANT(prj.phrases[p1].s[0].note != FM8_NONE && prj.phrases[p1].s[1].note == FM8_NOTE_OFF &&
          prj.phrases[p1].s[2].note < FM8_NOTE_OFF, "key REST key: %02X %02X %02X", prj.phrases[p1].s[0].note,
          prj.phrases[p1].s[1].note, prj.phrases[p1].s[2].note);
-    /* the field cursor is a row/column one: PROJECT, TRACK 1, right (TRACK 5), down (TRACK 6), down past the short
-     * rows to CHORUS and back up: still the right column (TRACK 8) */
+    /* the field cursor is a row/column one: PROJECT, TRACK 1, right (TRACK 5), down (TRACK 6), down to CHORUS (a
+     * shorter row: the left) and up: the field above CHORUS (TRACK 4), not the one it came from */
     tap(B_GLO); turn(K_SELECT, -30);
     for (int i = 0; i < 8; i++) turn(K_SELECT, 1);      /* NAME (row 2), down eight rows: TRACK 1 (row 10) */
     turn(K_ALG, 1); turn(K_SELECT, 1);
@@ -190,10 +191,10 @@ int main(void)
     turn(K_K1, -1);
     WANT(prj.vol_track[5] == (uint8_t)(v6 - 1) && prj.vol_track[1] == v1, "right then down: not TRACK 6 (T2 %02X T6 %02X)",
          prj.vol_track[1], prj.vol_track[5]);
-    turn(K_SELECT, 3); turn(K_SELECT, -1);              /* TRACK 7, TRACK 8, CHORUS; up: TRACK 8 */
-    uint8_t v8 = prj.vol_track[7];
+    turn(K_SELECT, 3); turn(K_SELECT, -1);              /* TRACK 7, TRACK 8, CHORUS (col 0); up: TRACK 4, above it */
+    uint8_t v4 = prj.vol_track[3];
     turn(K_K1, -1);
-    WANT(prj.vol_track[7] == (uint8_t)(v8 - 1), "down to CHORUS and up: not TRACK 8 (%02X)", prj.vol_track[7]);
+    WANT(prj.vol_track[3] == (uint8_t)(v4 - 1), "down to CHORUS and up: not TRACK 4, above it (%02X)", prj.vol_track[3]);
     /* the same with the arrow keys (outside the phrase view): up to NAME, D-5 down eight, F-5 right, D-5 down:
      * TRACK 6; B-4 left: TRACK 2 */
     for (int i = 0; i < 12; i++) key(8);                /* C#5: up to NAME */
@@ -206,8 +207,8 @@ int main(void)
     v1 = prj.vol_track[1];
     turn(K_K1, -1);
     WANT(prj.vol_track[1] == (uint8_t)(v1 - 1), "arrow left: not TRACK 2 (%02X)", prj.vol_track[1]);
-    /* the M8 pad: SHIFT + up from SONG is PROJECT; arrows to TRACK 1; EDIT + left -1, EDIT + down -16; OPTION + EDIT
-     * clears (FF); SHIFT + down: SONG, SHIFT + right twice: PHRASE */
+    /* the M8 pad: SHIFT + up from SONG is PROJECT; arrows to TRACK 1; EDIT + left -1, EDIT + down -16;
+     * SHIFT + down: SONG, SHIFT + right twice: PHRASE */
     tap(B_SEQ);
     khold(P_SHIFT); key(P_UP); krel(P_SHIFT);
     for (int i = 0; i < 12; i++) key(P_UP);
@@ -215,8 +216,6 @@ int main(void)
     prj.vol_track[0] = 0x80;
     khold(P_EDIT); key(P_LEFT); key(P_DOWN); krel(P_EDIT);
     WANT(prj.vol_track[0] == 0x80 - 1 - 16, "EDIT + arrows: TRACK 1 %02X, not 6F", prj.vol_track[0]);
-    khold(P_OPTION); key(P_EDIT); krel(P_OPTION);
-    WANT(prj.vol_track[0] == 0xFF, "OPTION + EDIT: TRACK 1 %02X, not cleared to FF", prj.vol_track[0]);
     khold(P_SHIFT); key(P_DOWN); key(P_RIGHT); key(P_RIGHT); krel(P_SHIFT);
     /* in the phrase view: notes (key 0 writes); OCT- + OCT+: the pad (D-5 moves down, key 0 does not write);
      * again: notes */
@@ -235,6 +234,40 @@ int main(void)
         key(0);
         WANT(prj.phrases[pp].s[2].note < FM8_NOTE_OFF, "back to notes: key 0 wrote nothing on row 2 (%02X)",
              prj.phrases[pp].s[2].note);
+    }
+    /* the pad's HOME: from SONG up to PROJECT (then the arrows and SEL + left edit TRACK 1 there) */
+    tap(B_SEQ);
+    key(P_HOME);
+    for (int i = 0; i < 12; i++) key(P_UP);
+    for (int i = 0; i < 8; i++) key(P_DOWN);
+    prj.vol_track[0] = 0x80;
+    khold(P_EDIT); key(P_LEFT); krel(P_EDIT);
+    WANT(prj.vol_track[0] == 0x7F, "pad HOME from SONG: not PROJECT (TRACK 1 %02X)", prj.vol_track[0]);
+    /* LIVE REC (on at first): track 2's phrase playing, a key lands on the step playing (or the next), not at the
+     * cursor (row 0); REC + PLAY turns it off: then at the cursor */
+    {
+        tap(B_SEQ); turn(K_ALG, -20); turn(K_ALG, 1); turn(K_SELECT, -20);
+        int lp = prj.chains[prj.song[0][1]].phrase[0];
+        for (int r = 1; r < 16; r++) prj.phrases[lp].s[r].note = FM8_NONE;
+        tap(B_ARP); tap(B_EDIT); turn(K_SELECT, -20);
+        tap(B_PLAY); run(125 * 6 + 20);                  /* (a step is 125 ms at 120 BPM: into step 6) */
+        player_view_t lv; player_view(&lv);
+        int at = lv.step[1];
+        key(5);
+        int hit = -1, hits = 0;
+        for (int r = 0; r < 16; r++) if (prj.phrases[lp].s[r].note == key_note_of_test(5)) { hit = r; hits++; }
+        WANT(hits == 1 && hit >= at - 1 && hit <= at + 1 && hit != 0, "LIVE REC: the note on row %d (%d of them), playing step %d",
+             hit, hits, at);
+        press(B_REC); press(B_PLAY); release(B_PLAY); release(B_REC);   /* LIVE REC off (still playing) */
+        prj.phrases[lp].s[hit < 0 ? 1 : hit].note = FM8_NONE;
+        run(200);
+        key(5);
+        WANT(prj.phrases[lp].s[0].note == key_note_of_test(5), "LIVE REC off: not at the cursor (row 0: %02X)",
+             prj.phrases[lp].s[0].note);
+        player_view(&lv);
+        WANT(lv.mode != PM_STOP, "REC + PLAY stopped the playing");
+        tap(B_PLAY);
+        press(B_REC); press(B_PLAY); release(B_PLAY); release(B_REC);   /* on again */
     }
     /* a new track's chain from its top: track 1's chain at row 3, then track 3's new chain: SEL makes its phrase
      * on row 0 */

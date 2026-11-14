@@ -37,6 +37,7 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 | REC | clear the cell; on an empty note it writes OFF |
 | PLAY | play / stop what the view shows; **SEL + PLAY**: the song from this row |
 | SEL + REC / SEL + HOME | mute / solo the track |
+| REC + PLAY | live recording on / off (on: keys write where the phrase plays) |
 | OCT- / OCT+ | the keys' octave |
 | OCT- + OCT+ together | the keys of this kind of view: notes or the **M8 pad** (the menus start with the pad, the phrase view with notes) |
 | the last white key (G-6) | in the phrase view, with notes: a rest (OFF), lit |
@@ -44,25 +45,24 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 **The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them):
 
 ```
- black:   C#5 D#5          PIT   GLO
-          ^   ^           G#5   A#5
-                          SHIFT PLAY
- white: B-4 C-5 D-5 E-5 F-5  (G-5)  A-5    B-5
-         <   <   v   >   >   gap  OPTION  EDIT
+ black:   C#5 D#5         PIT   GLO
+          ^   ^          HOME   SEL
+ white: B-4 C-5 D-5 E-5 F-5  G-5   A-5
+         <   <   v   >   >   gap  SHIFT
 ```
 
 | Pad | Does |
 |---|---|
 | arrows | move the cursor (held: repeat) |
 | SHIFT + arrows | the views: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG; MODS below INST. |
-| EDIT | as SEL (twice: as SEL twice) |
-| EDIT + arrows | the value: left/right 1, up/down 16 |
-| OPTION + EDIT | clear (as REC) |
-| PLAY / SHIFT + PLAY | play / stop; the song from this row |
+| SEL | as SEL (twice: as SEL twice) |
+| SEL + arrows | the value: left/right 1, up/down 16 |
+| HOME | as HOME (up a level) |
+
+No PLAY or OPTION on the pad: the FM-1's PLAY (SEL + PLAY: the song from this row) and REC (clear).
 
 The other keys sound the instrument (they do not write notes while the phrase view has the pad). In the emulator
-the pad is V and B (left), H and J (up), N (down), M and comma (right), slash (OPTION), semicolon (SHIFT), Q (EDIT),
-quote (PLAY).
+the pad is V and B (left), H and J (up), N (down), M and comma (right), semicolon (HOME), quote (SEL), slash (SHIFT).
 
 Every view follows the cursor: CHAIN shows the chain under the song cursor, PHRASE the phrase under the chain
 cursor, INSTRUMENT the instrument of the step under the phrase cursor.
@@ -88,6 +88,10 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   table transposes do not change a note already sent. Each play sends the bank, program and CC values again; after
   that a CC value goes only when it changes. The MIDI channel belongs to the instrument: tracks playing other
   instruments send no MIDI.
+- **Live recording** (on at first): while the phrase shown plays on the cursor's track, a key writes its note on
+  the step playing (pressed in a step's later half: the next step, heard as it comes round), not at the cursor. Play
+  along and the phrase fills in where you played. **REC + PLAY** turns it off (keys at the cursor while playing) and
+  on again.
 - **CLOCK OUT** (PROJECT, ON at first): MIDI clock (24 a quarter), START and STOP over USB-MIDI while FM-8 plays, so
   other gear can follow its tempo.
 - **LFO** opens its four modulation slots. MOD1 is an envelope on VOLUME: raise DEC for longer notes, or set the
