@@ -34,7 +34,7 @@ static int chain_row, chain_col;
 static int ph_row, ph_col;
 static int tb_row, tb_col, tb_num = -1;
 static int inst_num, inst_follow = 1;
-static int inst_field, mods_field, proj_field, name_pos;
+static int inst_field, mods_field, proj_field, mixer_field, name_pos;
 static uint8_t live_rec = 1;            /* LIVE REC: keys write where the playing phrase is, not at the cursor (REC + PLAY) */
 static int octave = 3;
 static int last_chain, last_phrase, last_inst, last_note = 60, last_vel = FM8_VEL_DEFAULT, last_cmd = FX_ARP;
@@ -484,12 +484,14 @@ static void proj_fields(void)
     field("REVERB", 17, 0, FK_HEX, &prj.vol_rev, 0, 255, 0, 255);
 }
 
-static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : &proj_field; }
+static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : &proj_field; }
+static void mixer_fields(void);
 static void build_fields(void)
 {
     if (view == V_INST) inst_fields(&prj.insts[cur_inst()]);
     else if (view == V_MODS) mods_fields(&prj.insts[cur_inst()]);
     else if (view == V_PROJECT) proj_fields();
+    else if (view == V_MIXER) mixer_fields();
     else nfields = 0;
     if (nfields && *field_cursor_of(view) >= nfields) *field_cursor_of(view) = 0;   /* (a shorter page: TYPE) */
 }
@@ -761,6 +763,16 @@ static int knob_field(int ki)           /* the field knob ki (0-3) turns in this
     int n = 0;                          /* the slot's settings after AMT */
     while (start + 3 + n < nfields && strncmp(fields[start + 3 + n].label, "MOD", 3)) n++;
     return ki < n ? start + 3 + ki : ki == n ? start + 2 : -1;
+}
+static void mixer_fields(void)
+{
+    nfields = 0;
+    static const char *TN[8] = { "TRACK 1", "TRACK 2", "TRACK 3", "TRACK 4", "TRACK 5", "TRACK 6", "TRACK 7", "TRACK 8" };
+    for (int t = 0; t < 8; t++) field(TN[t], 3, 2 + t, FK_HEX, &prj.vol_track[t], 0, 255, 0, 0xFF);
+    field("MAIN", 10, 11, FK_HEX, &prj.vol_main, 0, 255, 0, 0xFF);
+    field("CHOR", 10, 12, FK_HEX, &prj.vol_cho, 0, 255, 0, 0xFF);
+    field("DELY", 10, 13, FK_HEX, &prj.vol_del, 0, 255, 0, 0xFF);
+    field("RVER", 10, 14, FK_HEX, &prj.vol_rev, 0, 255, 0, 0xFF);
 }
 static void draw_fields(void)
 {
