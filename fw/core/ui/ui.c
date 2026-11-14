@@ -607,14 +607,24 @@ static void draw_tracks_pane(void)
 
 static void draw_mixer(void)
 {
-    for (int t = 0; t < FM8_TRACKS; t++) put(3 + t * 3, 1, dec(t + 1), C_LGREY);
-    for (int i = 0; i < 16; i++) {
-        put(0, 2 + i, i == 0 ? "MAIN" : i == 1 ? "CHOR" : i == 2 ? "DELY" : i == 3 ? "RVER" : "", C_LCYAN);
-        if (i < 4) {
-            uint8_t *v = i == 0 ? &prj.vol_main : i == 1 ? &prj.vol_cho : i == 2 ? &prj.vol_del : &prj.vol_rev;
-            put(15, 2 + i, hex2(*v), C_WHITE);
+    put(0, 0, "MIXER", C_LCYAN);
+    put(15, 0, "MX", C_LCYAN); put(20, 0, dec((int)prj.vol_main), C_WHITE);
+    
+    /* 8 tracks */
+    for (int t = 0; t < 8; t++) {
+        put(0, 2 + t, dec(t + 1), C_LGREY);
+        put(3, 2 + t, dec((int)prj.vol_track[t]), C_WHITE);
+        /* amplitude bar */
+        int bars = prj.vol_track[t] / 32;
+        for (int i = 0; i < 8; i++) {
+            put(10 + i, 2 + t, i < bars ? "|" : " ", i < 5 ? C_GREEN : C_YELLOW);
         }
     }
+    
+    /* Send effects */
+    put(0, 11, "CHORUS", C_LCYAN); put(10, 11, dec((int)prj.vol_cho), C_WHITE);
+    put(0, 12, "DELAY", C_LCYAN); put(10, 12, dec((int)prj.vol_del), C_WHITE);
+    put(0, 13, "REVERB", C_LCYAN); put(10, 13, dec((int)prj.vol_rev), C_WHITE);
 }
 
 static void draw_inst_pool(void)
