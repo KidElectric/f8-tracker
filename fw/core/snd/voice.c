@@ -690,11 +690,11 @@ static void voice_block(voice_t *v, int32_t *lr)
     v->level = (uint8_t)((peak >> 8) * gain / 256 > 255 ? 255 : (peak >> 8) * gain / 256);
     if (v->killing && !gl && !gr && !dl && !dr) { v->on = 0; v->killing = 0; }
     /* a voice whose volume envelopes have all ended is done */
-    if (volmod == 0) {
-        int alive = 0;
+    {
+        int vol_done = 1;
         for (int i = 0; i < 4; i++)
-            if (in->mod[i].dest == MD_VOL && in->mod[i].type != MT_OFF && v->m[i].stage && v->m[i].stage != 6) alive = 1;
-        if (!alive) v->on = 0;
+            if (in->mod[i].dest == MD_VOL && in->mod[i].type != MT_OFF && v->m[i].stage && v->m[i].stage != 6) { vol_done = 0; break; }
+        if (vol_done && v->sended) v->on = 0;
     }
 }
 
