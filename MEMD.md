@@ -10,6 +10,13 @@
 - **ARC command**: Partially implemented with arc_mode/arc_ticks fields - needs full implementation in voice rendering
 - **GGR command**: Basic implementation - sets groove for all tracks
 - **RMX/RTO/SNI/TBC**: Marked as "later" in player.c
+- **Project View**: Added via B_GLO key
+- **Mixer View**: Added via B_FX when already in PROJECT view (toggles between TABLE and MIXER)
+- **Instrument Pool view**: Added V_INST_POOL accessed via B_ENV when already in V_INST. Shows all instrument slots with type. Notes select instruments.
+- **M8 FX commands**: Added FX_GGR, FX_RTO, FX_RMX, FX_TBC, FX_SNI, FX_ARC to enum with arc_mode/arc_ticks fields
+- **OPTION button**: Added B_OPTION (bit 14), PK_OPTION mapped to key 14 (F3 white key next to SHIFT), fx_chooser() function
+- **FX Command Help/Chooser**: fx_chooser() cycles through FX commands with OPTION + DIRECTION keys
+- **Bug fixes**: ADSR modulation release fix, drum notes fix
 
 ## Bugs & Fixes
 
