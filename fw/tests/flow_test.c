@@ -1,0 +1,146 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* Two tracks built through the controls as a user does (SEQ, SEL, chain, phrase, keys, ENV): each gets its own
+ * chain, phrase and instrument, and both play.   sh fw/tests/run_flow.sh */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "plat.h"
+#include "app.h"
+#include "seq/model.h"
+#include "seq/player.h"
+#include "snd/voice.h"
+
+static uint32_t now_ms;
+static uint16_t fb[240 * 240];
+static plat_input_t next_in;
+static const char *outdir = ".";
+static int shot_n;
+
+uint32_t plat_ms(void) { return now_ms; }
+uint32_t plat_us(void) { return now_ms * 1000u; }
+void plat_input(plat_input_t *in) { *in = next_in; memset(next_in.knob, 0, sizeof next_in.knob); }
+uint32_t plat_notes(void) { return next_in.notes; }
+void plat_led(int id, uint8_t level) { (void)id; (void)level; }
+void plat_lcd_rows(int y, int h, const uint16_t *px) { memcpy(fb + y * 240, px, (size_t)h * 240 * 2); }
+int plat_screen_lost(void) { return 0; }
+void plat_cpu(plat_cpu_t *c, int reset) { memset(c, 0, sizeof *c); (void)reset; }
+void plat_output(int mono, int db) { (void)mono; (void)db; }
+void plat_usb_gain(int db) { (void)db; }
+const uint8_t *plat_flash_ptr(uint32_t a) { (void)a; return 0; }
+int plat_flash_read(uint32_t a, void *d, uint32_t n) { (void)a; (void)d; (void)n; return -1; }
+int plat_flash_erase(uint32_t a) { (void)a; return -1; }
+int plat_flash_prog(uint32_t a, const void *s, uint32_t n) { (void)a; (void)s; (void)n; return -1; }
+uint32_t plat_fw_end(void) { return 0x50000; }
+int plat_sysex_send(const uint8_t *m, uint32_t n) { (void)m; (void)n; return 0; }
+int plat_battery(void) { return -1; }
+void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2); }
+
+static int16_t audio[PLAT_HALF * 2];
+static void run(int ms)
+{
+    for (int i = 0; i < ms; i += 6) {
+        app_audio(audio, PLAT_HALF);
+        now_ms += 6;
+        app_poll();
+    }
+}
+static void shot(const char *name)
+{
+    char path[256];
+    snprintf(path, sizeof path, "%s/%02d-%s.ppm", outdir, shot_n++, name);
+    FILE *f = fopen(path, "wb");
+    fprintf(f, "P6\n240 240\n255\n");
+    for (int i = 0; i < 240 * 240; i++) {
+        uint16_t p = fb[i];
+        unsigned char rgb[3] = { (unsigned char)((p >> 11) << 3), (unsigned char)(((p >> 5) & 63) << 2), (unsigned char)((p & 31) << 3) };
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+static void press(int b) { next_in.buttons |= 1u << b; run(30); }
+static void release(int b) { next_in.buttons &= ~(1u << b); run(30); }
+static void tap(int b) { press(b); release(b); run(120); }
+static void turn(int k, int n) { next_in.knob[k] = (int16_t)n; run(30); }
+static void key(int n) { next_in.notes |= 1u << n; run(60); next_in.notes &= ~(1u << n); run(60); }
+
+
+#include "snd/voice.h"
+static void dump(const char *what)
+{
+    player_view_t v; player_view(&v);
+    printf("%-34s", what);
+    for (int t = 0; t < 2; t++) {
+        int c = prj.song[0][t], ph = c == FM8_NONE ? -1 : prj.chains[c].phrase[0];
+        int in = -1;
+        for (int k = 0; ph >= 0 && k < 16 && in < 0; k++) if (prj.phrases[ph].s[k].inst != FM8_NONE) in = prj.phrases[ph].s[k].inst;
+        printf(" | T%d chain %02X phrase %02X inst %02X %-8s step %2d", t + 1, c, ph & 0xFF, in & 0xFF,
+               in >= 0 && in < 128 ? fm8_inst_type_name(prj.insts[in].type) : "-", v.step[t]);
+    }
+    printf("\n");
+}
+int main(void)
+{
+    app_init(); run(50);
+    /* track 1: SEL (chain), ARP (chain view), SEL (phrase), EDIT (phrase view), four notes */
+    tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);
+    key(0); key(4); key(7); key(12);
+    tap(B_SEQ);
+    /* track 2: one slot right, the same, then make its instrument a SAMPLER (drums) */
+    turn(K_ALG, 1);
+    tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);
+    key(0); key(2); key(5);
+    dump("after writing both phrases:");
+    tap(B_ENV); turn(K_SELECT, -20); turn(K_K1, 2);    /* TYPE: WAVSYNTH -> SAMPLER */
+    dump("after track 2's inst -> SAMPLER:");
+    tap(B_SEQ);
+    press(B_PLAY); release(B_PLAY); run(800);
+    dump("playing the song:");
+    int fails = 0;
+#define WANT(c, ...) do { if (!(c)) { fails++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
+    int c0 = prj.song[0][0], c1 = prj.song[0][1];
+    WANT(c0 != FM8_NONE && c1 != FM8_NONE && c0 != c1, "the tracks share chain %02X", c0);
+    int p0 = prj.chains[c0].phrase[0], p1 = prj.chains[c1].phrase[0];
+    WANT(p0 != FM8_NONE && p1 != FM8_NONE && p0 != p1, "the tracks share phrase %02X", p0);
+    int i0 = model_track_inst(0), i1 = model_track_inst(1);
+    WANT(i0 >= 0 && i1 >= 0 && i0 != i1, "the tracks share instrument %02X", i0);
+    WANT(prj.insts[i0].type == IT_WAVSYNTH, "track 1's instrument became %s", fm8_inst_type_name(prj.insts[i0].type));
+    WANT(prj.insts[i1].type == IT_SAMPLER, "track 2's instrument is %s", fm8_inst_type_name(prj.insts[i1].type));
+    player_view_t v; player_view(&v);
+    WANT(v.mode == PM_SONG && v.step[0] > 0 && v.step[1] > 0, "not both tracks play (steps %d %d)", v.step[0], v.step[1]);
+    /* SEL SEL in the song view: the last chain (reuse on purpose) */
+    turn(K_ALG, 1);
+    tap(B_SEL); next_in.buttons |= 1u << B_SEL; run(30); next_in.buttons &= ~(1u << B_SEL); run(30);
+    WANT(prj.song[0][2] == c1, "SEL SEL put chain %02X, not the last (%02X)", prj.song[0][2], c1);
+    /* all eight: tracks 3-8 built the same way (track 3's SEL SEL cell cleared first), the song played: eight
+     * chains, eight phrases, eight instruments, each track on its own and playing */
+    tap(B_PLAY); run(100);
+    turn(K_ALG, -20);
+    turn(K_ALG, 2);
+    tap(B_REC);                         /* (clear the cell SEL SEL filled) */
+    for (int t = 2; t < FM8_TRACKS; t++) {
+        run(500);                       /* (no double taps between tracks) */
+        tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);
+        key(t); key(t + 3);
+        tap(B_SEQ);
+        turn(K_ALG, 1);
+    }
+    press(B_PLAY); release(B_PLAY); run(800);
+    player_view(&v);
+    for (int a = 0; a < FM8_TRACKS; a++) {
+        int ca = prj.song[0][a], pa = ca == FM8_NONE ? FM8_NONE : prj.chains[ca].phrase[0], ia = model_track_inst(a);
+        WANT(ca != FM8_NONE && pa != FM8_NONE && ia >= 0, "track %d: chain %02X phrase %02X inst %02X", a + 1, ca, pa, ia & 0xFF);
+        WANT(v.step[a] > 0, "track %d does not play (step %d)", a + 1, v.step[a]);
+        for (int b = 0; b < a; b++) {
+            WANT(prj.song[0][b] != ca, "tracks %d and %d share chain %02X", b + 1, a + 1, ca);
+            WANT(prj.chains[prj.song[0][b]].phrase[0] != pa, "tracks %d and %d share phrase %02X", b + 1, a + 1, pa);
+            WANT(model_track_inst(b) != ia, "tracks %d and %d share instrument %02X", b + 1, a + 1, ia);
+        }
+    }
+    printf("eight tracks:");
+    for (int a = 0; a < FM8_TRACKS; a++)
+        printf(" %d:%02X/%02X/%02X", a + 1, prj.song[0][a], prj.chains[prj.song[0][a]].phrase[0], model_track_inst(a));
+    printf("  (chain/phrase/instrument)\n");
+    printf("flow: %s\n", fails ? "FAILED" : "all passed");
+    return fails ? 1 : 0;
+}

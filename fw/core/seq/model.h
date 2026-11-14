@@ -154,6 +154,8 @@ void model_inst_default(fm8_inst_t *in, int type);   /* an instrument of type as
 int model_free_chain(void);             /* the first unused number, or -1 */
 int model_free_phrase(void);
 int model_free_inst(void);
+int model_track_inst(int track);        /* the first instrument the track's phrases name, or -1 */
+int model_inst_on_other_track(int inst, int track);   /* 1: another track's phrases name it */
 int model_free_table(void);             /* 80-FF */
 int model_chain_empty(int c);           /* no phrase in it */
 int model_phrase_empty(int p);          /* no note, instrument or command */

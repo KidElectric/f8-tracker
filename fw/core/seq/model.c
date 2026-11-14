@@ -242,15 +242,54 @@ int model_chain_len(int c)
     while (n < FM8_STEPS && prj.chains[c].phrase[n] != FM8_NONE) n++;
     return n;
 }
+/* a free chain: empty and in no song cell; a free phrase: empty and in no chain (else two tracks given a "new"
+ * one in a row would share it) */
+static int chain_in_song(int c)
+{
+    for (int r = 0; r < FM8_SONG_ROWS; r++)
+        for (int t = 0; t < FM8_TRACKS; t++) if (prj.song[r][t] == c) return 1;
+    return 0;
+}
+static int phrase_in_chain(int p)
+{
+    for (int c = 0; c < FM8_CHAINS; c++)
+        for (int i = 0; i < FM8_STEPS; i++) if (prj.chains[c].phrase[i] == p) return 1;
+    return 0;
+}
 int model_free_chain(void)
 {
-    for (int c = 0; c < FM8_CHAINS; c++) if (model_chain_empty(c)) return c;
+    for (int c = 0; c < FM8_CHAINS; c++) if (model_chain_empty(c) && !chain_in_song(c)) return c;
     return -1;
 }
 int model_free_phrase(void)
 {
-    for (int p = 0; p < FM8_PHRASES; p++) if (model_phrase_empty(p)) return p;
+    for (int p = 0; p < FM8_PHRASES; p++) if (model_phrase_empty(p) && !phrase_in_chain(p)) return p;
     return -1;
+}
+/* the first instrument the phrases of track t's chains name (-1: none); and whether any other track's do name i */
+static int track_names(int t, int i)        /* i < 0: the first one named; else 1 if i is named */
+{
+    for (int r = 0; r < FM8_SONG_ROWS; r++) {
+        int c = prj.song[r][t];
+        if (c == FM8_NONE) continue;
+        for (int k = 0; k < FM8_STEPS; k++) {
+            int p = prj.chains[c].phrase[k];
+            if (p == FM8_NONE) continue;
+            for (int s = 0; s < FM8_STEPS; s++) {
+                int n = prj.phrases[p].s[s].inst;
+                if (n == FM8_NONE) continue;
+                if (i < 0) return n;
+                if (n == i) return 1;
+            }
+        }
+    }
+    return i < 0 ? -1 : 0;
+}
+int model_track_inst(int t) { return track_names(t, -1); }
+int model_inst_on_other_track(int i, int t)
+{
+    for (int o = 0; o < FM8_TRACKS; o++) if (o != t && track_names(o, i)) return 1;
+    return 0;
 }
 int model_free_inst(void)
 {

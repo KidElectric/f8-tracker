@@ -14,8 +14,8 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 ## Your first beat in seven presses
 
 1. **SEQ** opens the SONG view. The cursor is on track 1, row 00.
-2. **SEL** puts chain `00` there.
-3. **ARP** opens that chain. **SEL** puts phrase `00` in its first row.
+2. **SEL** puts a new chain there (`00` for the first).
+3. **ARP** opens that chain. **SEL** puts a new phrase in its first row.
 4. **EDIT** opens the phrase. **Play the piano keys**: each key writes a note on the cursor's row and moves down.
    Instrument `00` is a WAVSYNTH that is there from the start.
 5. **PLAY** loops the phrase. **PLAY** again stops it.
@@ -33,7 +33,7 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 | SEQ, ARP, EDIT | the SONG, CHAIN and PHRASE views |
 | FX, ENV, LFO, GLO | the TABLE, INSTRUMENT, MODS and PROJECT views |
 | HOME | up one level: phrase to chain to song |
-| SEL | insert the last value in an empty cell; **SEL twice**: a new unused chain, phrase or instrument |
+| SEL | in an empty song or chain cell: a **new** chain or phrase (never one another track plays); elsewhere the last value. **SEL twice**: the last chain or phrase instead (to reuse it), a new instrument in the instrument column |
 | REC | clear the cell; on an empty note it writes OFF |
 | PLAY | play / stop what the view shows; **SEL + PLAY**: the song from this row |
 | SEL + REC / SEL + HOME | mute / solo the track |
@@ -73,4 +73,5 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 
 - The project lives in RAM for now: switching the FM-1 off loses it. Saving comes next.
 - An empty chain cell ends a track's song; the track loops back to the top of its run of chains.
-- Notes without an instrument number play the track's last instrument, so one `00` at the top is enough.
+- Notes without an instrument number play the track's last instrument, so one at the top is enough. A new track's
+  first note gets the track's own instrument: a new one if the last instrument belongs to another track.

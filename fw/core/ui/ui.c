@@ -35,6 +35,7 @@ static int inst_num, inst_follow = 1;
 static int inst_field, mods_field, proj_field, name_pos;
 static int octave = 3;
 static int last_chain, last_phrase, last_inst, last_note = 60, last_vel = FM8_VEL_DEFAULT, last_cmd = FX_ARP;
+static int prev_chain, prev_phrase;     /* the last ones before SEL made a new one (SEL SEL puts them back) */
 static uint32_t unsaved;
 static char toast[40];
 static uint32_t toast_t;
@@ -45,6 +46,7 @@ static plat_input_t in, last;
 static uint32_t btn_t[B_COUNT];
 static uint8_t btn_used[B_COUNT];
 static uint32_t sel_tap_t;
+static int sel_tap_view = -1;         /* the view SEL was last tapped in */
 static int preview_note = -1;
 
 uint32_t ui_unsaved(void) { return unsaved; }
@@ -656,8 +658,8 @@ static void draw_footer(void)
     int p = cur_phrase();
     if (view == V_PHRASE && p != FM8_NONE && ph_col >= 3) h = cmd_help(prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].cmd);
     else if (view == V_TABLE && tb_col >= 2) h = cmd_help(prj.tables[cur_table()].s[tb_row].fx[(tb_col - 2) / 2].cmd);
-    else if (view == V_SONG) h = "SEL: ADD CHAIN  SEL SEL: NEW  REC: CLEAR  PLAY";
-    else if (view == V_CHAIN) h = "SEL: ADD PHRASE  K3: NEXT CHAIN";
+    else if (view == V_SONG) h = "SEL: NEW CHAIN  SEL SEL: LAST  REC: CLEAR";
+    else if (view == V_CHAIN) h = "SEL: NEW PHRASE  SEL SEL: LAST  K3: NEXT";
     else if (view == V_INST) h = "K3: NEXT INSTRUMENT  REC: DEFAULT";
     else if (view == V_MODS) h = "K3: NEXT INSTRUMENT";
     else if (view == V_PROJECT) h = "K4: TEMPO  SAVE: LATER";
@@ -810,11 +812,15 @@ static void clear_value(void)
     }
 }
 
+static void insert_new(void);
 static void insert_value(void)
 {
     switch (view) {
-    case V_SONG: if (prj.song[song_row][cur_track] == FM8_NONE) edit_value(0, 0); break;
-    case V_CHAIN: { int c = cur_chain(); if (c != FM8_NONE && chain_col == 0 && prj.chains[c].phrase[chain_row] == FM8_NONE) edit_value(0, 0); break; }
+    /* (SEL on an empty cell: a new chain or phrase, never one another track plays; SEL SEL: the last one instead) */
+    case V_SONG: if (prj.song[song_row][cur_track] == FM8_NONE) { prev_chain = last_chain; insert_new(); } break;
+    case V_CHAIN: { int c = cur_chain();
+        if (c != FM8_NONE && chain_col == 0 && prj.chains[c].phrase[chain_row] == FM8_NONE) { prev_phrase = last_phrase; insert_new(); }
+        break; }
     case V_PHRASE: { int p = cur_phrase(); if (p == FM8_NONE) return;
         fm8_step_t *s = &prj.phrases[p].s[ph_row];
         if ((ph_col == 0 && s->note == FM8_NONE) || (ph_col == 1 && s->vel == FM8_NONE) || (ph_col == 2 && s->inst == FM8_NONE) ||
@@ -974,9 +980,18 @@ static void key(int n, int down)
         last_note = note;
         int has_inst = 0;
         for (int r = ph_row; r >= 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) { has_inst = 1; break; }
-        if (!has_inst) {
-            if (prj.insts[last_inst].type == IT_NONE) { model_inst_default(&prj.insts[last_inst], IT_WAVSYNTH); say("INSTRUMENT MADE"); }
-            s->inst = (uint8_t)last_inst;
+        if (!has_inst) {                /* the track's own instrument; a new track's own new one */
+            int i = model_track_inst(cur_track);
+            if (i < 0) {
+                i = last_inst;
+                if (model_inst_on_other_track(i, cur_track)) {
+                    int f = model_free_inst();
+                    if (f >= 0) { model_inst_default(&prj.insts[f], IT_WAVSYNTH); i = f; say("NEW INSTRUMENT"); }
+                }
+            }
+            if (prj.insts[i].type == IT_NONE) { model_inst_default(&prj.insts[i], IT_WAVSYNTH); say("INSTRUMENT MADE"); }
+            s->inst = (uint8_t)i;
+            last_inst = i;
         }
         int inst = inst_at_cursor();
         changed();
@@ -1026,8 +1041,16 @@ static void tap(int b)
         break;
     case B_SEL: {
         uint32_t now = plat_ms();
-        if (now - sel_tap_t < 400) { insert_new(); sel_tap_t = 0; }
-        else { insert_value(); sel_tap_t = now; }
+        if (now - sel_tap_t < 400 && sel_tap_view == view) {   /* (a double tap: in one view, not across two) */
+            if (view == V_SONG && prj.song[song_row][cur_track] != FM8_NONE) {   /* SEL SEL: the last chain */
+                prj.song[song_row][cur_track] = (uint8_t)prev_chain; last_chain = prev_chain; changed(); say("LAST CHAIN");
+            } else if (view == V_CHAIN && cur_chain() != FM8_NONE && chain_col == 0) {   /* ... the last phrase */
+                prj.chains[cur_chain()].phrase[chain_row] = (uint8_t)prev_phrase; last_phrase = prev_phrase; changed();
+                say("LAST PHRASE");
+            } else insert_new();
+            sel_tap_t = 0;
+        }
+        else { insert_value(); sel_tap_t = now; sel_tap_view = view; }
         break; }
     case B_REC: clear_value(); break;
     case B_SAVE: say("SAVE: NOT YET (PROJECT IN RAM)"); break;
