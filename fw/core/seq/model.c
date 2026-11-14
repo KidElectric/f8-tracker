@@ -78,7 +78,7 @@ int fm8_cmd_for(int inst_type, int i)
 
 const char *fm8_inst_type_name(int t)
 {
-    static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH", "SAMPLER", "MIDI OUT", "MACROSYN" };
+    static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH", "SAMPLER", "MACROSYN", "MIDI OUT" };
     return t >= 0 && t < IT_COUNT ? N[t] : "?";
 }
 const char *fm8_mod_type_name(int t)
