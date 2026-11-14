@@ -6,6 +6,7 @@ cd "$(dirname "$0")/../.."
 DIR=${1:-build/shots}
 mkdir -p "$DIR" build
 python3 -I fw/tools/gen.py build/gen >/dev/null
+CXXO=$(sh fw/tests/cxx.sh build/cxx-ui)
 gcc -O1 -Wall -Wno-unused-function -Ifw/core -Ibuild/gen fw/core/*.c fw/core/seq/*.c fw/core/snd/*.c fw/core/ui/*.c \
-    build/gen/fonts.c fw/tests/ui_test.c -o build/ui_test
+    build/gen/fonts.c fw/tests/ui_test.c $CXXO -lstdc++ -o build/ui_test
 ./build/ui_test "$DIR"

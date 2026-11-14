@@ -44,7 +44,7 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 
 ## Shaping the sound
 
-- **ENV** opens the instrument. K1 on TYPE picks WAVSYNTH, FMSYNTH or SAMPLER; SHAPE, FILTER, CUTOFF and RES are
+- **ENV** opens the instrument. K1 on TYPE picks WAVSYNTH, FMSYNTH, SAMPLER, MIDI OUT or MACROSYN; SHAPE, FILTER, CUTOFF and RES are
   the quick wins. Values are hex: `00` to `FF`.
 - **SAMPLER** plays the built-in sounds: thirteen drum hits, `KIT` (all of them, a slice each) and `BREAK` (a bar
   at 120 BPM, a slice a step). A new SAMPLER starts as `KIT` with SLICE ON, so the keys play the drums: the lowest key (F-4 at the default OCT 3) is the kick, then a hit a key
@@ -54,6 +54,9 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   note; BPM modes do not). Commands: `PLY` play mode, `STA` start (plays from there now), `LOP` loop start,
   `LEN` length, `SLI` a slice now, `DEG` degrade. One-shots (FWD, REV, REPITCH, BPM) play to their end after the key
   is let go or an `OFF`; loops stop. `KIL` cuts anything.
+- **MACROSYN** is Mutable Instruments' Braids (47 models: CSAW to QPSK, as on the M8): SHAPE picks the model,
+  TIMBRE and COLOR are its two knobs, REDUX lowers the sample rate and DEGRADE the bits. The modulation slots reach
+  TIMBRE, COLOR, REDUX and DEGRADE. Commands: `MSH` shape, `TIM`, `COL`, `RDX`, `DEG`.
 - **MIDI OUT** plays other gear over USB-MIDI: CHANNEL, BANK and PROGRAM (sent when they change), and ten CC slots
   (A-J: a controller number and a value; a value of OFF, one past `7F`, is not sent). A note ends at the track's next
   note, `OFF`, `KIL` or STOP. Commands: `CCA`-`CCJ` send a slot's value now, `PGM` a program change. ARP, PIT and

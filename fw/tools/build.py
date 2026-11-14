@@ -81,8 +81,13 @@ APP_EXTRA = ["-fdata-sections"]
 # sound files whose code is the main loop's but for seldom work (LOOPS' source hooks: a song's or a pattern's start),
 # built -Oz as a whole
 OZ_FILES = ("core/play/live.c", "core/play/dj.c", "core/play/loops.c")
-HOT = ("core/eng/", "core/play/", "core/fx/", "core/snd/", "core/seq/")   # the sound's code (FM-8's: snd/, the
-                                                                         # player in seq/): -O2
+HOT = ("core/eng/", "core/play/", "core/fx/", "core/snd/", "core/seq/", "core/third_party/")   # the sound's code
+                                                    # (FM-8's: snd/, the player in seq/, Braids): -O2
+# FM-8's C++ (MACROSYN: snd/macro.cc, Braids, stmlib): no exceptions, RTTI or guarded statics, the C library's
+# headers from third_party/compat (the toolchain has none); Braids wraps its 32-bit arithmetic, as on its ARM
+CXX = ["-std=c++11", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-Icore/third_party/compat",
+       "-Icore/third_party"]
+CXX_THIRD = ["-fwrapv", "-w"]
 COLD = '-DPLAT_COLD=__attribute__((minsize,noinline))'   # (but what it runs seldom, marked: built for size, never
                                                           # inlined into what runs often; core/plat.h)
 SMALL = ("core/ui/", "core/ctlmode.c", "core/dbg.c", "core/remote.c", "core/store/", "core/midi/")
@@ -378,7 +383,7 @@ def stub_lock(stub_sha, block_sha):
 def core_sources(bringup):
     if bringup:
         return [SRC / "device" / "bringup.c"]
-    return sorted(SRC.glob("core/**/*.c")) + sorted(GEN.glob("*.c"))
+    return sorted(SRC.glob("core/**/*.c")) + sorted(SRC.glob("core/**/*.cc")) + sorted(GEN.glob("*.c"))
 
 
 def packed_copies():
@@ -413,7 +418,7 @@ def build_app(version, code, bringup):
     hdirs = sorted({rel(rw / h.parent.relative_to(SRC / "core") if rw else h.parent) for h in SRC.glob("core/**/*.h")})
     for s in core_sources(bringup):
         r = rel(s)
-        name = r.replace(rel(GEN) + "/", "gen/").replace("/", "_").replace(".c", ".o")
+        name = re.sub(r"\.cc?$", ".o", r.replace(rel(GEN) + "/", "gen/").replace("/", "_"))
         fl = list(cflags)
         if r in OZ_FILES:                         # (these sound files: -Oz)
             fl[0] = "-Oz"
@@ -421,6 +426,8 @@ def build_app(version, code, bringup):
             fl[0] = "-O2"
         elif r.startswith(SMALL) and not r.endswith(SMALL_NOT):
             fl[0] = "-Oz"
+        if s.suffix == ".cc":
+            fl = [f for f in fl if f != "-Idevice/include"] + CXX + (CXX_THIRD if r.startswith("core/third_party/") else [])
         if s.parent == GEN:                       # generated sources name core's headers by file name
             fl += ["-I" + d for d in hdirs]
         if bringup:
@@ -974,11 +981,20 @@ def main():
     errors, notes = check(img, syms, dis, rt, ota)
     divs = wide_divides(dis, map_text)
     hot = sorted(f"{f} ({o})" for f, o in divs.items()
-                 if o.startswith(("core_eng_", "core_play_", "core_fx_", "core_snd_", "core_seq_player")))
+                 if o.startswith(("core_eng_", "core_play_", "core_fx_", "core_snd_", "core_seq_player",
+                                  "core_third_party_")))
     if hot:
         errors.append("64-bit divides in the sound's code (slow, a bit at a time): " + ", ".join(hot))
     if divs:
         notes.append("64-bit divides called from: " + ", ".join(sorted(f"{f} ({o.removesuffix('.o')})" for f, o in divs.items())))
+    # C++ without its start-up: crt0 runs no constructors and registers no destructors (snd/macro.cc builds its
+    # objects with placement new)
+    cxx_rt = re.findall(r"\s(__cxa_atexit|__cxa_pure_virtual|__dso_handle|__gxx_personality_v0)$", syms, re.M)
+    if re.search(r"\.(init_array|ctors|fini_array|dtors)\b", tc("common/bin/objdump", "-h", OUT / "ptfm.elf")) or cxx_rt:
+        errors.append("C++ start-up code in the image (.init_array / .ctors, or " + ", ".join(sorted(set(cxx_rt)) or
+                      ["their sections"]) + "): crt0 runs none")
+    else:
+        notes.append("C++: no constructors or destructors to run at start-up (no .init_array, no __cxa_atexit)")
     hal_err = mmio_check()
     errors += hal_err
     if not hal_err:

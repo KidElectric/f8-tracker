@@ -22,13 +22,25 @@ a new caller of one, or the compiler inlining a caller into another function), t
 it to the hook's callers (or a new hook, with every function the pointer may hold). A function in core 2's room
 calling through a hook must find every target in the room too (out of a call's reach of the image).
 """
+import fnmatch
 import re
 
 # Every hook the interrupts call: what it is, the functions it may hold, and the functions (as the compiler leaves
 # them, after inlining) that call through it. A function calling through several hooks takes all their targets. A
 # name stands for every function of that name (static ones may repeat); a target the image lacks is reported, not
-# counted (a hook set by nothing in this build).
+# counted (a hook set by nothing in this build). A name with * or ? is an fnmatch pattern over the image's functions
+# (C++'s mangled names), and one starting with ! takes the functions it matches out again (FM-8).
+BRAIDS = "_ZN6braids%d%s"                   # (Braids' classes' functions, mangled: braids::<Class>::...)
 HOOKS = (
+    ("Braids: MacroOscillator::Render through its member-function table (MACROSYN, snd/macro.cc)",
+     [BRAIDS % (15, "MacroOscillator*Render*"), "!" + BRAIDS % (15, "MacroOscillator6RenderE*")],
+     [BRAIDS % (15, "MacroOscillator6RenderE*"), "macro_render"]),
+    ("Braids: DigitalOscillator::Render through its member-function table",
+     [BRAIDS % (17, "DigitalOscillator*Render*"), "!" + BRAIDS % (17, "DigitalOscillator6RenderE*")],
+     [BRAIDS % (17, "DigitalOscillator6RenderE*")]),
+    ("Braids: AnalogOscillator::Render through its member-function table",
+     [BRAIDS % (16, "AnalogOscillator*Render*"), "!" + BRAIDS % (16, "AnalogOscillator6RenderE*")],
+     [BRAIDS % (16, "AnalogOscillator6RenderE*")]),
     ("player_out, player_usb: the output's and USB audio's taps (app_audio_out, app_audio_usb)",
      ["out_block", "usb_block"], ["player_audio", "pl_audio_c"]),
     ("pl_src: a source's own song, pattern and tracks' sounds (LOOPS; RECORD PATTERN's preview)",
@@ -140,16 +152,28 @@ def analyse(dis, room=None):
     by_name = {}
     for a, f in funcs.items():
         by_name.setdefault(f["name"], []).append(a)
+
+    def expand(names):                          # (the patterns, and the ! ones taken out)
+        out = []
+        for n in names:
+            if n.startswith("!"):
+                out = [x for x in out if not fnmatch.fnmatchcase(x, n[1:])]
+            elif "*" in n or "?" in n:
+                out += sorted(k for k in by_name if fnmatch.fnmatchcase(k, n))
+            else:
+                out.append(n)
+        return out
+    hooks = [(what, expand(targets), expand(callers)) for what, targets, callers in HOOKS]
     errors, warns, lines = [], [], []
     hooks_used = set()
     memo, stack = {}, []
     called_by = {}                              # function name -> the hooks it calls through
-    for i, (_, targets, callers) in enumerate(HOOKS):
+    for i, (_, targets, callers) in enumerate(hooks):
         for c in callers:
             called_by.setdefault(c, []).append(i)
         for t in targets:
             if t not in by_name and t not in DEBUG_ONLY:
-                warns.append(f"stack: hook target {t} is not in the image (not counted): {HOOKS[i][0]}")
+                warns.append(f"stack: hook target {t} is not in the image (not counted): {hooks[i][0]}")
 
     def depth(a):
         if a in memo:
@@ -175,12 +199,12 @@ def analyse(dis, room=None):
                               f"add it to its hook's callers in fw/tools/stackdepth.py (HOOKS)")
             for i in hs or ():
                 hooks_used.add(i)
-                for t in HOOKS[i][1]:
+                for t in hooks[i][1]:
                     callees.update(by_name.get(t, []))
                     if room and room[0] <= a < room[1] and t not in IMAGE_JOBS and any(not room[0] <= x < room[1]
                                                                                         for x in by_name.get(t, [])):
                         errors.append(f"stack: {f['name']}, in core 2's room, calls through a pointer to {t}, "
-                                      f"outside it (HOOKS: {HOOKS[i][0]})")
+                                      f"outside it (HOOKS: {hooks[i][0]})")
         best, path = 0, []
         for c in sorted(callees):
             d, p = depth(c)
@@ -218,5 +242,6 @@ def analyse(dis, room=None):
         lines.append(f"  core 2's exceptions' stack: a fault's frames {c2_exc} "
                      f"(4 + {' + '.join(f'{n} {fr}' for n, fr in zip(C2_FAULT, frames))})")
     for i in sorted(hooks_used):
-        lines.append(f"    hook: {HOOKS[i][0]} -> {', '.join(HOOKS[i][1]) or '(none)'}")
+        lines.append(f"    hook: {hooks[i][0]} -> {len(hooks[i][1])} targets" if len(hooks[i][1]) > 8 else
+                     f"    hook: {hooks[i][0]} -> {', '.join(hooks[i][1]) or '(none)'}")
     return lines, errors, warns, total, c2, c2_exc

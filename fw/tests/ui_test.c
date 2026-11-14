@@ -123,6 +123,11 @@ int main(int argc, char **argv)
     turn(K_ALG, 1);
     turn(K_K1, -0x40);
     shot("inst-midi");
+    turn(K_SELECT, -20);                /* TYPE: MACROSYN, SHAPE: HARMONICS (24) */
+    turn(K_K1, 1);
+    turn(K_SELECT, 3);
+    turn(K_K1, 24);
+    shot("inst-macro");
     printf("playing: mode %d track0 step %d note %d\n", v.mode, v.step[0], v.note[0]);
     return v.mode == PM_SONG ? 0 : 1;
 }

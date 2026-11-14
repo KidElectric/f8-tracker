@@ -37,7 +37,7 @@ typedef struct { fm8_tstep_t s[FM8_STEPS]; } fm8_table_t;
 typedef struct { uint8_t t[FM8_STEPS]; } fm8_groove_t;
 
 /* instrument types */
-enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MIDIOUT, IT_COUNT };
+enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MIDIOUT, IT_MACROSYN, IT_COUNT };
 
 /* modulation slots */
 enum { MT_OFF, MT_AHD, MT_ADSR, MT_DRUM, MT_LFO, MT_TRIG, MT_TRACK, MT_COUNT };
@@ -88,6 +88,9 @@ enum { SM_FWD, SM_REV, SM_FWDLOOP, SM_REVLOOP, SM_FWDPP, SM_REVPP, SM_OSC, SM_OS
 enum { MP_CHAN, MP_BANK, MP_PROG, MP_CC = 3, MP_CCV = 13, MP_COUNT = 23 };
 #define MIDI_OFF 0x80                   /* (one past 7F: a knob turns from 7F to OFF) */
 #define MIDI_CCS 10
+/* MACROSYN's parameters, over inst.p (Braids' oscillators, snd/macro.h): the SHAPE, then the four a modulation slot
+ * reaches (TIMBRE, COLOR, REDUX, DEGRADE: DEGRADE where SAMPLER's is, so DEG serves both) */
+enum { XP_SHAPE, XP_TIMBRE, XP_COLOR, XP_REDUX, XP_DEGRADE, XP_COUNT };
 
 typedef struct {
     char name[FM8_NAME];
@@ -129,6 +132,8 @@ enum {
     FX_PLY, FX_STA, FX_LOP, FX_LEN, FX_SLI, FX_DEG,
     /* MIDI OUT: a CC slot's value now, a program change now */
     FX_CCA, FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ, FX_PGM,
+    /* MACROSYN (and DEG, SAMPLER's) */
+    FX_MSH, FX_TIM, FX_COL, FX_RDX,
     FX_COUNT
 };
 const char *fm8_cmd_name(int cmd);      /* "ARP"; "---" for none */

@@ -20,6 +20,7 @@
 #include "../seq/model.h"
 #include "../seq/player.h"
 #include "../snd/voice.h"
+#include "../snd/macro.h"
 
 enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_PROJECT, V_COUNT };
 static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "PROJECT" };
@@ -154,8 +155,12 @@ static const char *cmd_help(int cmd)
     case FX_LOP: return "SAMPLE LOOP START";
     case FX_LEN: return "SAMPLE LENGTH";
     case FX_SLI: return "PLAY SLICE XX NOW";
-    case FX_DEG: return "SAMPLE DEGRADE";
+    case FX_DEG: return "DEGRADE (BITS)";
     case FX_PGM: return "MIDI PROGRAM CHANGE XX NOW";
+    case FX_MSH: return "MACROSYN SHAPE";
+    case FX_TIM: return "MACROSYN TIMBRE";
+    case FX_COL: return "MACROSYN COLOR";
+    case FX_RDX: return "MACROSYN REDUX (SAMPLE RATE)";
     case FX_ALG: return "FM ALGORITHM";
     }
     if (cmd >= FX_VT1 && cmd <= FX_VT8) return "TRACK VOLUME";
@@ -231,6 +236,7 @@ static const char *fm_algo_name(int a)
 }
 static const char *smp_name(int i) { return snd_sample_name(i); }
 static const char *midi_off_name(int v) { return v == MIDI_OFF ? "OFF" : ""; }
+static const char *macro_name(int s) { return macro_shape_name(s); }
 
 static void inst_fields(fm8_inst_t *in)
 {
@@ -246,6 +252,12 @@ static void inst_fields(fm8_inst_t *in)
         field("MULT", 8, 0, FK_HEX, &in->p[WP_MULT], 0, 255, 0, 0);
         field("WARP", 9, 0, FK_HEX, &in->p[WP_WARP], 0, 255, 0, 0);
         field("MIRROR", 10, 0, FK_HEX, &in->p[WP_MIRROR], 0, 255, 0, 0);
+    } else if (in->type == IT_MACROSYN) {
+        field("SHAPE", 6, 0, FK_ENUM, &in->p[XP_SHAPE], 0, MACRO_SHAPES - 1, macro_name, 0);
+        field("TIMBRE", 7, 0, FK_HEX, &in->p[XP_TIMBRE], 0, 255, 0, 0x80);
+        field("COLOR", 8, 0, FK_HEX, &in->p[XP_COLOR], 0, 255, 0, 0x80);
+        field("REDUX", 9, 0, FK_HEX, &in->p[XP_REDUX], 0, 255, 0, 0);
+        field("DEGRADE", 10, 0, FK_HEX, &in->p[XP_DEGRADE], 0, 255, 0, 0);
     } else if (in->type == IT_MIDIOUT) {
         /* (no sound: no filter, mixer or modulation; the ten CC slots in two columns, A-E and F-J) */
         static const char *CCN[MIDI_CCS] = { "CC A", "CC B", "CC C", "CC D", "CC E",

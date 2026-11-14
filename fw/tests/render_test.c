@@ -47,6 +47,9 @@ int main(int argc, char **argv)
     model_inst_default(&prj.insts[3], IT_SAMPLER);      /* BREAK locked to 16 steps */
     prj.insts[3].p[SP_SAMPLE] = 14; prj.insts[3].p[SP_PLAY] = SM_REPBPM; prj.insts[3].p[SP_STEPS] = 16;
     prj.insts[3].dry = 0x70;
+    model_inst_default(&prj.insts[4], IT_MACROSYN);     /* Braids' PLUCKED, its TIMBRE swept by an LFO */
+    prj.insts[4].p[XP_SHAPE] = 28; prj.insts[4].dry = 0x90;
+    prj.insts[4].mod[2].dest = MD_ENGINE + 0; prj.insts[4].mod[2].amt = 0x60; prj.insts[4].mod[2].c = 0x08;
     /* phrase 0: a bass line with an arp and a retrig; phrase 1: FM chords */
     fm8_phrase_t *p0 = &prj.phrases[0], *p1 = &prj.phrases[1];
     static const int bass[16] = { 36, -1, 36, -1, 43, -1, 36, -1, 41, -1, 41, 43, 36, -1, 48, -1 };
@@ -69,6 +72,12 @@ int main(int argc, char **argv)
     prj.chains[2].phrase[0] = 2;
     prj.chains[3].phrase[0] = 3;
     prj.song[0][2] = 2; prj.song[0][3] = 3;
+    fm8_phrase_t *p4 = &prj.phrases[4];                  /* phrase 4: MACROSYN arpeggio */
+    static const int arp[8] = { 60, 67, 72, 67, 63, 70, 75, 70 };
+    for (int i = 0; i < 16; i += 2) p4->s[i].note = (uint8_t)arp[i / 2];
+    p4->s[0].inst = 4;
+    prj.chains[4].phrase[0] = 4;
+    prj.song[0][4] = 4;
     prj.chains[0].phrase[0] = 0; prj.chains[0].phrase[1] = 0; prj.chains[0].tsp[1] = 7;
     prj.chains[1].phrase[0] = 1;
     prj.song[0][0] = 0; prj.song[0][1] = 1;

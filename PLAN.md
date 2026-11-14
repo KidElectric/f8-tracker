@@ -34,7 +34,25 @@ State at 2026-11-12. `main` is at `1032dc4` (the FM-1 build passes `fw/build.sh`
 2. **Saving** projects (RAM only now; QUICKSTART says it comes next).
 3. Effects (chorus/delay/reverb): the sends exist, nothing processes them.
 
-## MACROSYN (Braids): evaluated, feasible
+## MACROSYN (Braids): ported (2026-11-13), not yet measured on the FM-1
+
+Done: `fw/core/third_party/` (Braids f4cfa76 + stmlib, MIT; README there), `fw/tools/gen_braids.py` (the
+rate-dependent tables at 44.1 kHz; `--check` reproduces upstream's at 96 kHz byte for byte), `snd/macro.cc` (C API,
+oscillators by placement new in the pool), instrument IT_MACROSYN (SHAPE 47 models, TIMBRE, COLOR, REDUX, DEGRADE;
+mods to the last four; FX MSH TIM COL RDX DEG). Rescaled for 44.1 kHz: KICK/SNARE excitation decays and delays,
+the granular grain rate (in code: the table would not fit 16 bits), the comb buffer halved (9 voices: 79 KB of RAM).
+Fixed upstream: SAW SWARM's detune overflowed 32 bits at high notes. Braids is built with `-fwrapv` (its arithmetic
+wraps, as on its ARM). Builds: device (image 285 KB of 578; no .init_array; the stack check follows Braids' member
+tables through `stackdepth.py` patterns; worst interrupt stack 1136 B), emulator, host (`fw/tests/cxx.sh`).
+Tests: A-4 is 440 Hz; all models at notes 0/127 with random settings under ASan; time constants kept.
+
+Still open:
+- **Measure the CPU on the FM-1** (HARMONICS on 8 tracks) before relying on it; core 2 could take voices.
+- Time constants not rescaled yet (may run ~2.2x slow): physical-model damping (PLUCKED, BOWED, BLOWN, FLUTED),
+  FOF, particle density. Listen against Braids and fix where audible.
+- Not heard on hardware or in the emulator yet.
+
+### The evaluation (before the port)
 
 Source: `pichenettes/eurorack` `braids/` (commit f4cfa76) + `pichenettes/stmlib`, both **MIT** (keep notices; fine
 in GPL-3). The M8's MACROSYN is Braids. Measured by compiling `macro_oscillator`, `analog_oscillator`,

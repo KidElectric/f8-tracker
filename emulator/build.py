@@ -128,7 +128,8 @@ def main():
 
     end = fw_end(a.fw_end)
     # every directory of fw/core with headers, as the device's build gives the generated sources
-    dirs = sorted({h.parent for h in CORE.rglob("*.h")} - {CORE})
+    dirs = sorted({h.parent for h in CORE.rglob("*.h")} - {CORE}
+                  - {d for d in {h.parent for h in CORE.rglob("*.h")} if "third_party" in d.parts})   # (C++'s only)
     inc = ["-I" + str(EMU / "include"), "-I" + str(CORE)] + ["-I" + str(d) for d in dirs] + ["-I" + str(gen)]
     if a.extra:
         inc.append("-I" + str(Path(a.extra).resolve()))
@@ -140,7 +141,24 @@ def main():
     if a.debug and a.release:
         sys.exit("emulator/build.py: --debug is a dev build (--out), never the release's")
     defines = ["-D" + d for d in a.define]
-    cmd = ["clang", *CFLAGS, *inc, f"-DWEB_FW_END=0x{end:X}u", *debug, *defines, *map(str, files), *LDFLAGS, "-o", str(wasm)]
+    # FM-8's C++ (MACROSYN: snd/macro.cc, Braids, stmlib), compiled apart: C++11, no exceptions or RTTI, the C
+    # library's headers from third_party/compat, Braids' 32-bit arithmetic wrapping (as on its ARM, and the FM-1's)
+    cxx_objs = []
+    cxx_dir = work / "cxx"
+    cxx_dir.mkdir(parents=True, exist_ok=True)
+    for f in sorted(CORE.rglob("*.cc")):
+        o = cxx_dir / (str(f.relative_to(CORE)).replace("/", "_")[:-3] + ".o")
+        third = "third_party" in f.parts
+        cc = ["clang", "-x", "c++", "--target=wasm32", "-O2", "-std=c++11", "-ffreestanding", "-fno-builtin",
+              "-nostdlib", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics",
+              *(["-fwrapv", "-w"] if third else ["-Wall", "-Wno-unused-function"]),
+              "-I" + str(CORE / "third_party" / "compat"), "-I" + str(CORE), "-I" + str(CORE / "third_party"),
+              *defines, "-c", str(f), "-o", str(o)]
+        if subprocess.run(cc, cwd=ROOT).returncode:
+            sys.exit(f"emulator/build.py: {f.name} did not compile")
+        cxx_objs.append(str(o))
+    cmd = ["clang", *CFLAGS, *inc, f"-DWEB_FW_END=0x{end:X}u", *debug, *defines, *map(str, files), *cxx_objs, *LDFLAGS,
+           "-o", str(wasm)]
     r = subprocess.run(cmd, cwd=ROOT)
     if r.returncode:
         sys.exit("emulator/build.py: the WebAssembly did not build")

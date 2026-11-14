@@ -20,6 +20,7 @@ static const char ENGINE_NAMES[][4] = {
     "ALG", "FM1", "FM2", "FM3", "FM4", "FMA", "FMB", "FMC", "FMD",
     "PLY", "STA", "LOP", "LEN", "SLI", "DEG",
     "CCA", "CCB", "CCC", "CCD", "CCE", "CCF", "CCG", "CCH", "CCI", "CCJ", "PGM",
+    "MSH", "TIM", "COL", "RDX",
 };
 
 const char *fm8_cmd_name(int cmd)
@@ -52,6 +53,7 @@ static const uint8_t INST_CMDS[] = {
 static const uint8_t WAV_CMDS[] = { FX_SHP, FX_SIZ, FX_MUL, FX_WRP, FX_MIR };
 static const uint8_t FM_CMDS[] = { FX_ALG, FX_FM1, FX_FM2, FX_FM3, FX_FM4, FX_FMA, FX_FMB, FX_FMC, FX_FMD };
 static const uint8_t SMP_CMDS[] = { FX_PLY, FX_STA, FX_LOP, FX_LEN, FX_SLI, FX_DEG };
+static const uint8_t MAC_CMDS[] = { FX_MSH, FX_TIM, FX_COL, FX_RDX, FX_DEG };
 static const uint8_t MIDI_CMDS[] = { FX_CCA, FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ,
                                      FX_PGM };
 
@@ -70,12 +72,13 @@ int fm8_cmd_for(int inst_type, int i)
     if (inst_type == IT_WAVSYNTH) return i < (int)sizeof WAV_CMDS ? WAV_CMDS[i] : -1;
     if (inst_type == IT_FMSYNTH) return i < (int)sizeof FM_CMDS ? FM_CMDS[i] : -1;
     if (inst_type == IT_SAMPLER) return i < (int)sizeof SMP_CMDS ? SMP_CMDS[i] : -1;
+    if (inst_type == IT_MACROSYN) return i < (int)sizeof MAC_CMDS ? MAC_CMDS[i] : -1;
     return -1;
 }
 
 const char *fm8_inst_type_name(int t)
 {
-    static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH", "SAMPLER", "MIDI OUT" };
+    static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH", "SAMPLER", "MIDI OUT", "MACROSYN" };
     return t >= 0 && t < IT_COUNT ? N[t] : "?";
 }
 const char *fm8_mod_type_name(int t)
@@ -89,10 +92,12 @@ const char *fm8_mod_dest_name(int inst_type, int d)
     static const char *W[] = { "SIZE", "MULT", "WARP", "MIRROR", "-", "-", "-", "-" };
     static const char *F[] = { "MOD1", "MOD2", "MOD3", "MOD4", "-", "-", "-", "-" };
     static const char *S[] = { "START", "LOOP ST", "LENGTH", "DEGRADE", "-", "-", "-", "-" };
+    static const char *X[] = { "TIMBRE", "COLOR", "REDUX", "DEGRADE", "-", "-", "-", "-" };
     if (d < MD_ENGINE) return d >= 0 ? N[d] : "?";
     d -= MD_ENGINE;
     if (d >= 8) return "?";
-    return inst_type == IT_WAVSYNTH ? W[d] : inst_type == IT_FMSYNTH ? F[d] : inst_type == IT_SAMPLER ? S[d] : "-";
+    return inst_type == IT_WAVSYNTH ? W[d] : inst_type == IT_FMSYNTH ? F[d] : inst_type == IT_SAMPLER ? S[d] :
+           inst_type == IT_MACROSYN ? X[d] : "-";
 }
 const char *fm8_shape_name(int s)
 {
@@ -170,6 +175,8 @@ void model_inst_default(fm8_inst_t *in, int type)
         in->p[SP_DETUNE] = 0x80;
         in->p[SP_STEPS] = 0x10;
         in->mod[0].dest = MD_OFF;       /* (a hit plays out whole: no envelope closes it) */
+    } else if (type == IT_MACROSYN) {
+        in->p[XP_TIMBRE] = in->p[XP_COLOR] = 0x80;   /* (CSAW, the middle of both) */
     } else if (type == IT_MIDIOUT) {
         static const uint8_t CC[MIDI_CCS] = { 1, 2, 7, 10, 11, 64, 71, 74, 73, 72 };   /* mod wheel, breath, volume,
                                                        * pan, expression, sustain, resonance, cutoff, attack, release */

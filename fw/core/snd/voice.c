@@ -5,6 +5,7 @@
 #include "voice.h"
 #include "tables.h"
 #include "samples.h"
+#include "macro.h"
 #include "../plat.h"
 
 #define Q15 32767
@@ -105,6 +106,7 @@ static void midi_start(voice_t *v)      /* a note: its bank and program when the
 void snd_init(void)
 {
     memset(vc, 0, sizeof vc);
+    macro_init(SND_VOICES);
     memset(midi_bank_sent, MIDI_OFF, sizeof midi_bank_sent);
     memset(midi_prog_sent, MIDI_OFF, sizeof midi_prog_sent);
 }
@@ -486,6 +488,28 @@ static void render_smp(voice_t *v, int32_t *out, int32_t pq, const int *ep)
     if (v->sdone) { v->killing = 1; v->sended = !v->soff; }   /* the end: the voice is done */
 }
 
+/* ---- MACROSYN: Braids' oscillator (macro.h), then REDUX (held samples) and DEGRADE (fewer bits), as Braids'
+ * own RATE and BITS settings do outside its oscillator ---- */
+static void render_macro(voice_t *v, int32_t *out, int32_t pq, const int *ep)
+{
+    int16_t s[SND_BLOCK];
+    const uint8_t *p = v->in.p;
+    macro_render((int)(v - vc), p[XP_SHAPE] % MACRO_SHAPES, pq >> 1, clampu8(ep[0]) << 7, clampu8(ep[1]) << 7, s,
+                 SND_BLOCK);
+    int redux = clampu8(ep[2]), deg = clampu8(ep[3]);
+    if (!redux && !deg) {
+        for (int i = 0; i < SND_BLOCK; i++) out[i] = s[i];
+        return;
+    }
+    int hold = 1 + (redux >> 3);        /* 1 .. 32 samples */
+    int32_t mask = ~((1 << (deg / 18)) - 1);   /* down to 2 bits */
+    for (int i = 0; i < SND_BLOCK; i++) {
+        if (!v->shold) { v->sheld = s[i] & mask; v->shold = (uint8_t)hold; }
+        v->shold--;
+        out[i] = v->sheld;
+    }
+}
+
 /* ---- the voice's block ---- */
 
 static void voice_block(voice_t *v, int32_t *lr)
@@ -537,6 +561,8 @@ static void voice_block(voice_t *v, int32_t *lr)
         render_fm(v, buf, inc);
     } else if (in->type == IT_SAMPLER) {
         render_smp(v, buf, v->pitch_q8 + pit_q8, ep);
+    } else if (in->type == IT_MACROSYN) {
+        render_macro(v, buf, pq, ep);
     } else {
         memset(buf, 0, sizeof buf);
     }
@@ -639,7 +665,8 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
     v->phase = 0; v->lp = v->bp = 0;
     memset(v->fph, 0, sizeof v->fph); memset(v->fprev, 0, sizeof v->fprev);
     v->wave_key[0] = 0xFF;              /* (rebuilt at the first block) */
-    v->sseek = 1; v->sdone = 0; v->sended = 0; v->soff = 0; v->scue = FM8_NONE;
+    v->sseek = 1; v->sdone = 0; v->sended = 0; v->soff = 0; v->scue = FM8_NONE; v->shold = 0;
+    if (in->type == IT_MACROSYN) macro_strike(vi);
     for (int i = 0; i < 4; i++) {
         if (v->in.mod[i].type == MT_LFO && v->in.mod[i].b == LFO_FREE && v->m[i].stage) continue;
         mod_start(v, i);
@@ -706,6 +733,7 @@ void snd_retrig(int vi, int vel)
     }
     v->phase = 0;
     v->sseek = 1;
+    if (v->in.type == IT_MACROSYN) macro_strike(vi);
     for (int i = 0; i < 4; i++)
         if (v->in.mod[i].type != MT_LFO || v->in.mod[i].b == LFO_RETRIG) mod_start(v, i);
 }
@@ -751,6 +779,10 @@ int snd_param(int vi, int cmd, int val)
         if (in->type == IT_MIDIOUT)
             midi3(0xB0 | ((in->p[MP_CHAN] - 1) & 15), in->p[MP_CC + cmd - FX_CCA], val);
         return 1;
+    case FX_MSH: in->p[XP_SHAPE] = (uint8_t)(val % MACRO_SHAPES); return 1;
+    case FX_TIM: in->p[XP_TIMBRE] = (uint8_t)val; return 1;
+    case FX_COL: in->p[XP_COLOR] = (uint8_t)val; return 1;
+    case FX_RDX: in->p[XP_REDUX] = (uint8_t)val; return 1;
     case FX_PGM:
         if (in->type == IT_MIDIOUT) {
             int ch = (in->p[MP_CHAN] - 1) & 15;
