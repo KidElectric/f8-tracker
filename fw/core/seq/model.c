@@ -311,6 +311,96 @@ int model_phrase_on_other_track(int p, int t)
         }
     return 0;
 }
+void model_phrase_clear(int p)
+{
+    memset(&prj.phrases[p], 0, sizeof prj.phrases[p]);
+    for (int s = 0; s < FM8_STEPS; s++) prj.phrases[p].s[s].note = prj.phrases[p].s[s].vel = prj.phrases[p].s[s].inst = FM8_NONE;
+}
+void model_chain_clear(int c)
+{
+    memset(&prj.chains[c], 0, sizeof prj.chains[c]);
+    memset(prj.chains[c].phrase, FM8_NONE, FM8_STEPS);
+}
+void model_table_clear(int t)
+{
+    memset(&prj.tables[t], 0, sizeof prj.tables[t]);
+    for (int s = 0; s < FM8_STEPS; s++) prj.tables[t].s[s].vel = FM8_NONE;
+}
+static int phrase_uses(int p)
+{
+    int n = 0;
+    for (int c = 0; c < FM8_CHAINS; c++) for (int k = 0; k < FM8_STEPS; k++) n += prj.chains[c].phrase[k] == p;
+    return n;
+}
+static int chain_uses(int c)
+{
+    int n = 0;
+    for (int r = 0; r < FM8_SONG_ROWS; r++) for (int t = 0; t < FM8_TRACKS; t++) n += prj.song[r][t] == c;
+    return n;
+}
+int model_delete_phrase_at(int c, int row)
+{
+    int p = prj.chains[c].phrase[row];
+    if (p == FM8_NONE) return 0;
+    int alone = phrase_uses(p) == 1;
+    prj.chains[c].phrase[row] = FM8_NONE;
+    if (alone) model_phrase_clear(p);
+    return alone;
+}
+int model_delete_chain_at(int row, int t)
+{
+    int c = prj.song[row][t];
+    if (c == FM8_NONE) return 0;
+    int alone = chain_uses(c) == 1;
+    prj.song[row][t] = FM8_NONE;
+    if (!alone) return 0;
+    for (int k = 0; k < FM8_STEPS; k++) {
+        int p = prj.chains[c].phrase[k];
+        if (p == FM8_NONE) continue;
+        int elsewhere = 0;              /* (another chain plays it) */
+        for (int o = 0; o < FM8_CHAINS && !elsewhere; o++)
+            if (o != c) for (int j = 0; j < FM8_STEPS; j++) if (prj.chains[o].phrase[j] == p) { elsewhere = 1; break; }
+        if (!elsewhere) model_phrase_clear(p);
+    }
+    model_chain_clear(c);
+    return 1;
+}
+int model_clone_phrase(int p)
+{
+    int q = model_free_phrase();
+    if (q < 0 || p == FM8_NONE) return -1;
+    prj.phrases[q] = prj.phrases[p];
+    return q;
+}
+int model_clone_chain(int c)
+{
+    int n = model_free_chain();
+    if (n < 0 || c == FM8_NONE) return -1;
+    /* enough free phrases for each one the chain plays (counted first: a clone half made is none) */
+    int distinct = 0, free_n = 0;
+    for (int k = 0; k < FM8_STEPS; k++) {
+        int p = prj.chains[c].phrase[k], seen = 0;
+        for (int j = 0; j < k; j++) if (prj.chains[c].phrase[j] == p) seen = 1;
+        if (p != FM8_NONE && !seen) distinct++;
+    }
+    for (int p = 0; p < FM8_PHRASES; p++) if (model_phrase_empty(p) && !phrase_in_chain(p)) free_n++;
+    if (free_n < distinct) return -1;
+    prj.chains[n] = prj.chains[c];      /* (the rows then renumbered: each phrase's copy, made at its first row) */
+    for (int k = 0; k < FM8_STEPS; k++) {
+        int p = prj.chains[c].phrase[k];
+        if (p == FM8_NONE) continue;
+        int done = -1;
+        for (int j = 0; j < k; j++) if (prj.chains[c].phrase[j] == p) { done = prj.chains[n].phrase[j]; break; }
+        if (done < 0) {
+            prj.chains[n].phrase[k] = FM8_NONE;   /* (so the phrase it held is not counted as used by n) */
+            int q = model_free_phrase();
+            prj.phrases[q] = prj.phrases[p];
+            done = q;
+        }
+        prj.chains[n].phrase[k] = (uint8_t)done;
+    }
+    return n;
+}
 int model_free_inst(void)
 {
     for (int i = 0; i < FM8_INSTS; i++) if (prj.insts[i].type == IT_NONE) return i;

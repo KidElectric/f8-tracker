@@ -898,6 +898,49 @@ static void insert_new(void)
     }
 }
 
+/* ---- held: SEL clones, REC clears or deletes (both at their release, so SEL's and REC's combinations stay) ----
+ *   SEL held   CHAIN: the row's phrase copied to a new number; SONG: the cell's chain copied, its phrases too
+ *   REC held   PHRASE / TABLE: emptied; CHAIN: the row's phrase deleted (emptied and out: its number free again;
+ *              only out of the row if another plays it); SONG: the cell's chain deleted, with its phrases no other
+ *              chain plays (only out of the cell if another cell plays it). The pad's SHIFT + SEL: as REC held. */
+static const char *hx(int v) { return hex2(v); }
+static void sel_held_act(void)
+{
+    char msg[24];
+    switch (view) {
+    case V_CHAIN: {
+        int c = cur_chain(); if (c == FM8_NONE || chain_col != 0) { say("SEL HELD: ON A PHRASE, A COPY"); return; }
+        int p = prj.chains[c].phrase[chain_row]; if (p == FM8_NONE) { say("NO PHRASE TO COPY"); return; }
+        int q = model_clone_phrase(p); if (q < 0) { say("NO FREE PHRASE"); return; }
+        prj.chains[c].phrase[chain_row] = (uint8_t)q; last_phrase = q; changed();
+        strcpy(msg, "PHRASE "); strcat(msg, hx(p)); strcat(msg, " COPIED: "); strcat(msg, hx(q)); say(msg);
+        return; }
+    case V_SONG: {
+        int c = prj.song[song_row][cur_track]; if (c == FM8_NONE) { say("NO CHAIN TO COPY"); return; }
+        int n = model_clone_chain(c); if (n < 0) { say("NOT ENOUGH FREE CHAINS/PHRASES"); return; }
+        prj.song[song_row][cur_track] = (uint8_t)n; last_chain = n; changed();
+        strcpy(msg, "CHAIN "); strcat(msg, hx(c)); strcat(msg, " COPIED: "); strcat(msg, hx(n)); say(msg);
+        return; }
+    }
+    say("SEL HELD: COPIES IN SONG AND CHAIN");
+}
+static void rec_held_act(void)
+{
+    switch (view) {
+    case V_PHRASE: { int p = cur_phrase(); if (p == FM8_NONE) return; model_phrase_clear(p); changed(); say("PHRASE CLEARED"); return; }
+    case V_TABLE: model_table_clear(cur_table()); changed(); say("TABLE CLEARED"); return;
+    case V_CHAIN: {
+        int c = cur_chain(); if (c == FM8_NONE || prj.chains[c].phrase[chain_row] == FM8_NONE) return;
+        say(model_delete_phrase_at(c, chain_row) ? "PHRASE DELETED: NUMBER FREE" : "OUT OF THE ROW (USED ELSEWHERE)");
+        changed(); return; }
+    case V_SONG:
+        if (prj.song[song_row][cur_track] == FM8_NONE) return;
+        say(model_delete_chain_at(song_row, cur_track) ? "CHAIN DELETED: NUMBERS FREE" : "OUT OF THE CELL (USED ELSEWHERE)");
+        changed(); return;
+    }
+    clear_value();                      /* (elsewhere: as REC) */
+}
+
 /* ---- navigation ---- */
 static void move_row(int d)
 {
@@ -1035,6 +1078,7 @@ static int pad_of(int n)
     return PK_NONE;
 }
 static uint8_t pad_held[PK_COUNT];   /* (by function) */
+static uint32_t pad_sel_t;              /* when the pad's SEL went down */
 static uint8_t pad_edit_used;           /* EDIT did something with another key: no tap at its release */
 static int arrow_key = -1;              /* the arrow held, and when it acts again */
 static uint32_t arrow_next;
@@ -1075,9 +1119,14 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
         if (down) { pad_arrow(a, 0); arrow_key = n; arrow_next = plat_ms() + 350; }
         else if (arrow_key == n) arrow_key = -1;
         break;
-    case PK_EDIT:
-        if (down) pad_edit_used = 0;
-        else if (!pad_edit_used) tap(B_SEL);
+    case PK_EDIT:                       /* (SHIFT + SEL: as REC held; held: as SEL held) */
+        if (down) {
+            pad_edit_used = 0; pad_sel_t = plat_ms();
+            if (pad_held[PK_SHIFT]) { rec_held_act(); pad_edit_used = 1; }
+        } else if (!pad_edit_used) {
+            if (plat_ms() - pad_sel_t >= 500) sel_held_act();
+            else tap(B_SEL);
+        }
         break;
     case PK_HOME:
         if (down) tap(B_HOME);
@@ -1106,6 +1155,9 @@ static save_slot_t sv_list[SAVE_SLOTS];
 static inst_slot_t il_list[INST_SLOTS];
 static uint8_t il_rows[INST_SLOTS];     /* LOAD: the rows' slots (those of the instrument's type) */
 static int il_n, il_inst;               /* their number; the instrument saved or loaded into */
+static fm8_inst_t il_prev;              /* LOAD: the highlighted one, for the keys to play */
+static int il_prev_ok, aud_note = -1;   /* (aud_note: the key playing it) */
+static void il_peek(void) { il_prev_ok = il_n && inst_lib_peek(il_rows[sv_cur], &il_prev) == SAVE_OK; }
 static int sv_rows(void) { return !sv_inst ? SAVE_SLOTS : sv_load ? il_n : INST_SLOTS; }
 static int sv_slot(void) { return sv_inst && sv_load ? il_rows[sv_cur] : sv_cur; }
 static const char *slot_name(int s)
@@ -1191,9 +1243,11 @@ static void inst_open(int load)         /* the instruments' library, for the ins
         if (il_list[s].used && (type == IT_NONE || il_list[s].type == type)) il_rows[il_n++] = (uint8_t)s;
     sv_cur = 0; sv_top = 0; sv_inst = 1;
     sv_confirm = 0; sv_busy = 0; sv_pending = 0; sv_load = (uint8_t)load; sv_open = 1; dirty = 1;
+    if (load) il_peek();
 }
 static void save_close(void)
 {
+    if (aud_note >= 0) { player_audition(0, aud_note, 0); aud_note = -1; }
     sv_open = 0; sv_confirm = 0; dirty = 1;
     sel_tap_t = 0;                      /* (the SEL that saved is no tap of the view's) */
     pad_edit_used = 1; memset(pad_held, 0, sizeof pad_held); arrow_key = -1;
@@ -1259,6 +1313,7 @@ static void save_move(int d)
 {
     if (sv_confirm || sv_busy || !sv_rows()) return;
     sv_cur = sv_cur + d < 0 ? 0 : sv_cur + d >= sv_rows() ? sv_rows() - 1 : sv_cur + d;
+    if (sv_inst && sv_load) il_peek();
     dirty = 1;
 }
 static void save_back(void) { if (sv_busy) return; if (sv_confirm) { sv_confirm = 0; dirty = 1; } else save_close(); }
@@ -1273,11 +1328,24 @@ static void save_input(void)
         btn_used[b] = 1;                /* (no tap at its release, should the list close first) */
         if (b == B_SEL || b == B_SAVE) save_go();
         else if (b == B_HOME) save_back();
+        else if (b == B_OCTM || b == B_OCTP) { octave = clampi(octave + (b == B_OCTP ? 1 : -1), 0, 7); dirty = 1; }
         if (!sv_open) return;
     }
-    uint32_t kdown = in.notes & ~last.notes;    /* the pad's places, whatever the keys' mode; no notes */
+    /* the keys: the pad's places move and pick (with the pad on); in the instruments' LOAD list the others play
+     * the one highlighted (not loaded); never a note into the project */
+    uint32_t kdown = in.notes & ~last.notes, kup = last.notes & ~in.notes;
+    int nav = !sv_inst || !sv_load || pad_on();
+    if (aud_note >= 0 && kup) {
+        for (int n = 0; n < 27; n++) if ((kup >> n & 1) && key_note(n) == aud_note) { player_audition(0, aud_note, 0); aud_note = -1; break; }
+    }
     for (int n = 0; n < 27; n++) {
         if (!(kdown & (1u << n))) continue;
+        if (n == KEY_MODE) { pad_switch(); continue; }
+        int place = n == 8 || n == 9 || n == 10 || n == 15 || n == 17;
+        if (sv_inst && sv_load && !(nav && place)) {
+            if (il_prev_ok) { player_audition(&il_prev, key_note(n), 1); aud_note = key_note(n); }
+            continue;
+        }
         if (n == 8 || n == 10) save_move(-1);
         else if (n == 9) save_move(1);
         else if (n == 17) save_go();
@@ -1479,7 +1547,11 @@ void ui_poll(void)
             }
         }
         if (released & (1u << b)) {
-            if (!btn_used[b] && b != B_PLAY) { tap(b); dirty = 1; }
+            if (!btn_used[b] && b != B_PLAY) {   /* (SEL, REC held half a second: their held action) */
+                if ((b == B_SEL || b == B_REC) && now - btn_t[b] >= 500) { if (b == B_SEL) sel_held_act(); else rec_held_act(); }
+                else tap(b);
+                dirty = 1;
+            }
             btn_used[b] = 0;
         }
     }

@@ -20,6 +20,7 @@ void player_play_chain(int track, int chain);   /* the chain looping on the trac
 void player_play_phrase(int track, int phrase); /* the phrase looping on the track */
 void player_stop(void);
 void player_preview(int inst, int note, int on);    /* the keys: inst at note on the keys' voice */
+void player_audition(const fm8_inst_t *in, int note, int on);   /* the keys: an instrument not in the project (copied) */
 void player_preview_on_track(int track, int inst, int note);   /* a key in the phrase view: on the track's voice */
 void player_mute(int track, int on);
 void player_solo(int track);                    /* solo it (or nothing if it is the solo already) */

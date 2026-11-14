@@ -38,6 +38,7 @@ typedef struct {
 void inst_lib_scan(inst_slot_t out[INST_SLOTS]);
 int inst_lib_write(int slot, int inst);   /* instrument inst (and table inst) into slot: SAVE_OK or SAVE_E_FLASH (the
                                          * slot's last stands) */
+int inst_lib_peek(int slot, fm8_inst_t *out);   /* slot's instrument, as inst_lib_scan last found it: SAVE_OK or SAVE_E_NONE */
 int inst_lib_load(int slot, int inst);  /* slot into instrument inst and its table: SAVE_OK, SAVE_E_NONE, SAVE_E_BAD */
 
 #endif

@@ -354,6 +354,14 @@ int main(void)
         memcpy(ib, prj.insts, sizeof ib);
         for (int i = 0; i < FM8_INSTS; i++) prj.insts[i].cutoff ^= 0x55;
         press(B_SEL); press(B_SAVE); run(700); release(B_SAVE); release(B_SEL);
+        {   /* a key (not one of the pad's) plays the highlighted saved instrument; nothing changes in the project */
+            static fm8_project_t before2;
+            memcpy(&before2, &prj, sizeof prj);
+            khold(0); run(60);
+            WANT(snd_active(SND_KEYS), "the LOAD list's key did not sound");
+            krel(0); run(100);
+            WANT(!memcmp(&before2, &prj, sizeof prj), "a key in the LOAD list changed the project");
+        }
         tap(B_SEL); run(300);
         int back = 0, other = 0;
         for (int i = 0; i < FM8_INSTS; i++) {
@@ -361,6 +369,65 @@ int main(void)
         }
         WANT(back == 1 && !other, "SEL + SAVE held, SEL: %d instruments restored (want 1 of type %d)", back, IL[0].type);
         WANT(prj.tempo == 133, "the instrument load changed the project's tempo");
+    }
+    /* SEL held: copies; REC held: clears and deletes; the pad's SHIFT + SEL as REC held (track 8, song row 5) */
+    {
+        tap(B_PLAY); run(50); player_stop(); run(50);
+        int c = model_free_chain();
+        int ph[3];
+        for (int i = 0; i < 3; i++) {
+            ph[i] = model_free_phrase();
+            for (int st = 0; st < 16; st += 4) prj.phrases[ph[i]].s[st].note = (uint8_t)(40 + i * 5 + st);
+            prj.chains[c].phrase[i] = (uint8_t)ph[i];   /* (now in a chain: the next one free is another) */
+        }
+        prj.chains[c].phrase[1] = (uint8_t)ph[0];        /* rows: A A B C, C made row 3 */
+        prj.chains[c].phrase[3] = (uint8_t)ph[2];
+        prj.chains[c].phrase[2] = (uint8_t)ph[1];
+        prj.song[5][7] = (uint8_t)c;
+        tap(B_SEQ); turn(K_ALG, 20); turn(K_SELECT, -40); turn(K_SELECT, 5);
+        tap(B_ARP); turn(K_SELECT, 1);                   /* row 1 (A) */
+        press(B_SEL); run(600); release(B_SEL);
+        int q = prj.chains[c].phrase[1];
+        WANT(q != ph[0] && q != FM8_NONE && !memcmp(&prj.phrases[q], &prj.phrases[ph[0]], sizeof prj.phrases[q]),
+             "SEL held in CHAIN: row 1 %02X, not a copy of %02X", q, ph[0]);
+        WANT(prj.chains[c].phrase[0] == ph[0], "SEL held changed row 0");
+        /* SONG: the chain copied with its phrases: rows A q B A -> A' q' B' A' (each a new number; A copied once) */
+        prj.chains[c].phrase[3] = (uint8_t)ph[0];        /* rows: A q B A (A twice) */
+        tap(B_SEQ);
+        press(B_SEL); run(600); release(B_SEL);
+        int n = prj.song[5][7];
+        WANT(n != c && n != FM8_NONE, "SEL held in SONG: the cell %02X, not a new chain", n);
+        if (n != FM8_NONE && n != c) {
+            const uint8_t *r = prj.chains[n].phrase, *o = prj.chains[c].phrase;
+            int ok = r[0] == r[3] && r[0] != r[1] && r[1] != r[2] && r[0] != r[2];
+            for (int k = 0; k < 4; k++) ok &= r[k] != o[0] && r[k] != o[1] && r[k] != o[2] &&
+                                              !memcmp(&prj.phrases[r[k]], &prj.phrases[o[k]], sizeof prj.phrases[0]);
+            WANT(ok, "the chain's copy: %02X %02X %02X %02X from %02X %02X %02X %02X", r[0], r[1], r[2], r[3], o[0], o[1], o[2], o[3]);
+            /* REC held in SONG: the copy deleted, its phrases emptied (numbers free) */
+            int r0 = r[0];
+            press(B_REC); run(600); release(B_REC);
+            WANT(prj.song[5][7] == FM8_NONE && model_chain_empty(n) && model_phrase_empty(r0),
+                 "REC held in SONG: cell %02X, chain empty %d, its phrase empty %d", prj.song[5][7], model_chain_empty(n), model_phrase_empty(r0));
+        }
+        prj.song[5][7] = (uint8_t)c;
+        /* CHAIN: REC held on row 1 (q, only there): deleted; on row 0 (A, also row 3): only out of the row */
+        tap(B_ARP); turn(K_SELECT, -20); turn(K_SELECT, 1);
+        press(B_REC); run(600); release(B_REC);
+        WANT(prj.chains[c].phrase[1] == FM8_NONE && model_phrase_empty(q), "REC held on q: row %02X, empty %d",
+             prj.chains[c].phrase[1], model_phrase_empty(q));
+        turn(K_SELECT, -1);
+        press(B_REC); run(600); release(B_REC);
+        WANT(prj.chains[c].phrase[0] == FM8_NONE && !model_phrase_empty(ph[0]), "REC held on A (used twice): emptied it");
+        /* PHRASE: REC held empties it (row 2: B) */
+        turn(K_SELECT, 2); tap(B_EDIT);
+        press(B_REC); run(600); release(B_REC);
+        WANT(model_phrase_empty(ph[1]) && prj.chains[c].phrase[2] == ph[1], "REC held in PHRASE: not emptied in place");
+        /* the pad's SHIFT + SEL in CHAIN on row 3 (A, now only there): deleted */
+        tap(B_ARP); turn(K_SELECT, 1);
+        khold(P_SHIFT); key(P_EDIT); krel(P_SHIFT);
+        WANT(prj.chains[c].phrase[3] == FM8_NONE && model_phrase_empty(ph[0]), "SHIFT + SEL on A: not deleted");
+        /* a short SEL press is still SEL (no copy) */
+        tap(B_SEQ);
     }
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");

@@ -35,6 +35,8 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 | HOME | up one level: phrase to chain to song |
 | SEL | in an empty song or chain cell: a **new** chain or phrase (never one another track plays); elsewhere the last value. **SEL twice**: the last chain or phrase instead (to reuse it), a new instrument in the instrument column |
 | REC | clear the cell; on an empty note it writes OFF |
+| SEL held (½ s) | **copy**: in CHAIN, the row's phrase becomes a copy with a new number (edit it, the original stays); in SONG, the cell's chain becomes a copy, its phrases copied too |
+| REC held (½ s), or the pad's SHIFT + SEL | in PHRASE or TABLE: **empty** it; in CHAIN: **delete** the row's phrase (emptied, its number free again; if another row or chain plays it, only taken out of this row); in SONG: delete the cell's chain and its phrases no other chain plays (if another cell plays it, only taken out) |
 | PLAY | play / stop what the view shows; **SEL + PLAY**: the song from this row |
 | SEL + REC / SEL + HOME | mute / solo the track |
 | REC + PLAY | live recording on / off (on: keys write where the phrase plays) |
@@ -116,7 +118,8 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 - **Instruments** (in INST. or MODS): **SEL + SAVE** (or the pad's SHIFT + SAVE) opens the instrument library,
   INST_001 to INST_120: SEL or SAVE saves the instrument shown there, with its table (a filled one asks first).
   **SEL + SAVE held** lists the saved instruments of the shown one's type (any type, if it has none yet): SEL or SAVE
-  loads one into it. HOME closes either list.
+  loads one into it. While that list is open the keys **play the highlighted one** (nothing is loaded until SEL; the
+  pad's keys still move and pick; OCT- / OCT+ change the octave). HOME closes either list.
 - An empty chain cell ends a track's song; the track loops back to the top of its run of chains.
 - Notes without an instrument number play the track's last instrument, so one at the top is enough. A new track's
   first note gets the track's own instrument: a new one if the last instrument belongs to another track.

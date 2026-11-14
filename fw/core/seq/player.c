@@ -53,6 +53,9 @@ static int32_t mix[PLAT_HALF * 2];
 enum { RQ_NONE, RQ_SONG, RQ_CHAIN, RQ_PHRASE, RQ_STOP };
 static volatile uint8_t rq, rq_a, rq_b;
 static volatile uint8_t prev_on, prev_inst, prev_note, prev_track, prev_seq;
+static fm8_inst_t aud_buf[2];           /* player_audition's instrument: two, so a new one is copied while the last
+                                         * may still be read */
+static volatile uint8_t aud_k, prev_aud;   /* the one to play; 1: the keys play it (not prj's) */
 static uint8_t prev_seen;
 
 static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
@@ -440,7 +443,9 @@ static void apply_requests(void)
                 track_t *s = &tr[prev_track];
                 if (!s->playing) { s->inst = prev_inst; trigger(prev_track, prev_note, s->vel); }
                 else snd_note_on(SND_KEYS, &prj.insts[prev_inst], prev_inst, prev_note, FM8_VEL_DEFAULT);
-            } else
+            } else if (prev_aud)
+                snd_note_on(SND_KEYS, &aud_buf[aud_k], FM8_INSTS, prev_note, FM8_VEL_DEFAULT);
+            else
                 snd_note_on(SND_KEYS, &prj.insts[prev_inst], prev_inst, prev_note, FM8_VEL_DEFAULT);
         } else {
             snd_note_off(SND_KEYS);
@@ -457,11 +462,19 @@ void player_play_phrase(int track, int phrase) { rq_a = (uint8_t)track; rq_b = (
 void player_stop(void) { rq = RQ_STOP; }
 void player_preview(int inst, int note, int on)
 {
+    prev_aud = 0;
     prev_inst = (uint8_t)inst; prev_note = (uint8_t)note; prev_on = (uint8_t)on; prev_track = FM8_NONE; prev_seq++;
 }
 void player_preview_on_track(int track, int inst, int note)
 {
+    prev_aud = 0;
     prev_inst = (uint8_t)inst; prev_note = (uint8_t)note; prev_on = 1; prev_track = (uint8_t)track; prev_seq++;
+}
+void player_audition(const fm8_inst_t *in, int note, int on)
+{
+    if (on && in) { uint8_t k = (uint8_t)(aud_k ^ 1); aud_buf[k] = *in; aud_k = k; }
+    prev_aud = 1;
+    prev_note = (uint8_t)note; prev_on = (uint8_t)on; prev_track = FM8_NONE; prev_seq++;
 }
 void player_mute(int track, int on) { tr[track].mute = (uint8_t)on; if (on) cut_req |= (uint8_t)(1u << track); }
 void player_solo(int track)

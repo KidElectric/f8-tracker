@@ -446,6 +446,13 @@ int inst_lib_write(int slot, int inst)
     return SAVE_OK;
 }
 
+int inst_lib_peek(int slot, fm8_inst_t *out)
+{
+    if (slot < 0 || slot >= INST_SLOTS || !ib_entry(slot) || ie.inst.type >= IT_COUNT) return SAVE_E_NONE;
+    *out = ie.inst;
+    return SAVE_OK;
+}
+
 int inst_lib_load(int slot, int inst)
 {
     if (slot < 0 || slot >= INST_SLOTS || inst < 0 || inst >= FM8_INSTS) return SAVE_E_NONE;
