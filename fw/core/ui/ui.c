@@ -24,8 +24,8 @@
 #include "../snd/macro.h"
 #include "../snd/drum.h"
 
-enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_COUNT };
-static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT" };
+enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_COUNT };
+static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER" };
 
 static int view = V_SONG;
 static int cur_track;
@@ -584,6 +584,18 @@ static void draw_tracks_pane(void)
     }
 }
 
+static void draw_mixer(void)
+{
+    for (int t = 0; t < FM8_TRACKS; t++) put(3 + t * 3, 1, dec(t + 1), C_LGREY);
+    for (int i = 0; i < 16; i++) {
+        put(0, 2 + i, i == 0 ? "MAIN" : i == 1 ? "CHOR" : i == 2 ? "DELY" : i == 3 ? "RVER" : "", C_LCYAN);
+        if (i < 4) {
+            uint8_t *v = i == 0 ? &prj.vol_main : i == 1 ? &prj.vol_cho : i == 2 ? &prj.vol_del : &prj.vol_rev;
+            put(15, 2 + i, hex2(*v), C_WHITE);
+        }
+    }
+}
+
 static void draw_inst_pool(void)
 {
     for (int t = 0; t < FM8_TRACKS; t++) put(3 + t * 3, 1, dec(t + 1), C_LGREY);
@@ -813,6 +825,7 @@ static void draw(void)
         case V_INST: draw_fields(); break;
         case V_INST_POOL: draw_inst_pool(); break;
         case V_MODS: draw_fields(); break;
+        case V_MIXER: draw_mixer(); break;
         }
         if (view <= V_TABLE) draw_tracks_pane();
         draw_footer();
@@ -1634,7 +1647,9 @@ static void tap(int b)
     case B_SEQ: go(V_SONG); break;
     case B_ARP: go(V_CHAIN); break;
     case B_EDIT: go(V_PHRASE); break;
-    case B_FX: go(V_TABLE); break;
+    case B_FX:
+        if (view == V_PROJECT) go(V_MIXER);   /* M8: Mixer view */
+        else go(V_TABLE); break;
     case B_ENV:
         if (view == V_INST) go(V_INST_POOL);   /* M8: Instrument Pool */
         else go(V_INST); break;
@@ -1674,7 +1689,7 @@ static void leds(void)
         case B_SEQ: lv = view == V_SONG ? 255 : 48; break;
         case B_ARP: lv = view == V_CHAIN ? 255 : 48; break;
         case B_EDIT: lv = view == V_PHRASE ? 255 : 48; break;
-        case B_FX: lv = view == V_TABLE ? 255 : 48; break;
+        case B_FX: lv = view == V_TABLE || view == V_MIXER ? 255 : 48; break;
         case B_ENV: lv = view == V_INST ? 255 : 48; break;
         case B_LFO: lv = view == V_MODS ? 255 : 48; break;
         case B_GLO: lv = view == V_PROJECT ? 255 : 48; break;
