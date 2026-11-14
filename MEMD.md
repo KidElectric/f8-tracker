@@ -1,0 +1,101 @@
+# Project Memory
+
+## Decisions
+
+
+## Active Context
+
+- **FX Helper/Chooser implementation**: Full implementation exists via OPTION key (PK_OPTION mapped to key 14/F3). Shows FX: command messages when cycling with DIRECTION keys. Could be enhanced with visual list and command insertion.
+- **Missing M8 commands**: Most FX commands ARE implemented (ARP, GRV, HOP, KIL, OFF, RET, PSL, PBN, PVB, PVX, SNG, SED, TBL, THO, TIC, TPO, TSP, CHA, NTH, DEL, REP, VMV, VT1-8, VCH, VDE, VRE, VOL, CUT, RES, AMP, LIM, PAN, DRY, CHO, DEL_SEND, REV, FLT, SHP, SIZ, MUL, WRP, MIR, ALG, FM1-4, FMA-D, PLY, STA, LOP, LEN, SLI, DEG, CCA-J, PGM, MSH, TIM, COL, RDX, MOD0-32). Only RND/RNL and TBX are marked as "later" in code.
+- **ARC command**: Partially implemented with arc_mode/arc_ticks fields - needs full implementation in voice rendering
+- **GGR command**: Basic implementation - sets groove for all tracks
+- **RMX/RTO/SNI/TBC**: Marked as "later" in player.c
+
+## Bugs & Fixes
+
+
+## Changelog
+
+- 2026-11-14: **OPTION button**: Added B_OPTION (bit 14), PK_OPTION mapped to key 14 (F3 white key next to SHIFT), fx_chooser() function shows FX commands with OPTION + DIRECTION keys
+- 2026-11-14: **M8 FX commands**: Added FX_GGR, FX_RTO, FX_RMX, FX_TBC, FX_SNI, FX_ARC to enum with arc_mode/arc_ticks fields for ARC command
+- 2026-11-14: **FX Helper/Chooser**: fx_chooser() cycles through ARP, CHA, DEL, GRV, HOP, KIL, RND, REP, TBL, TIC, TSP, OFF
+- 2026-11-14: **Bug fixes**: ADSR modulation release fix (voice_block check all modulators done + sended), drum notes fix (sdone marking)
+- 2026-11-14: **M8_FEATURES.md**: Documents all M8 features and implementation status in FM-8
+- 2026-11-14: **Instrument Pool view**: Added V_INST_POOL accessed via B_ENV when already in V_INST. Shows all instrument slots with type. Notes select instruments.
+- 2026-11-14: **M8 FX commands**: Added FX_GGR, FX_RTO, FX_RMX, FX_TBC, FX_SNI, FX_ARC to enum with arc_mode/arc_ticks fields
+- 2026-11-14: **OPTION button**: Added B_OPTION (bit 14), PK_OPTION mapped to key 14 (F3 white key next to SHIFT), fx_chooser() function
+- 2026-11-14: **FX Command Help/Chooser**: fx_chooser() cycles through FX commands with OPTION + DIRECTION keys
+- 2026-11-14: **Bug fixes**: ADSR modulation release fix, drum notes fix
+
+## Patterns
+
+
+## Design
+
+- DRUMSYN implementation plan (from PLAN.md):
+- 1. Add Plaits drums to third_party:
+- Vendor plaits/dsp/drums from Mutable Dreams
+- Plaits uses floats, needs -mfprev1 for FPU
+- 2. Create drum_engines.h/.c:
+- Analog bass drum
+- Synthetic bass drum
+- Analog snare
+- Synthetic snare
+- Hi-hat
+- Tom (bass tuned up)
+- Clap
+- Rim
+- Cowbell
+- 3. Create drum.cc/.h:
+- C wrapper for FM-8 (extern "C")
+- Render 64 samples at a time
+- Parameters: MODEL, DECAY, TONE, SNAP, SWEEP, DRIVE
+- Note tunes, velocity accents
+- 4. Instrument definition:
+- IT_DRUMSYN in enum
+- 32 parameter bytes (8 drums x 4 settings each in KIT mode)
+- UI page with MODEL dropdown and knobs
+- 5. FPU handling:
+- Enable -mfprev1 for audio context
+- No FPU state save/restore (audio only)
+- Check no soft-float helpers linked
+- 6. Test:
+- Verify no floats in non-audio code
+- Test all drum models
+- CPU measurement
+- DRUMSYN implementation plan (from PLAN.md):
+- 1. Add Plaits drums to third_party:
+- Vendor plaits/dsp/drums from Mutable Dreams
+- Plaits uses floats, needs -mfprev1 for FPU
+- 2. Create drum_engines.h/.c:
+- Analog bass drum
+- Synthetic bass drum
+- Analog snare
+- Synthetic snare
+- Hi-hat
+- Tom (bass tuned up)
+- Clap
+- Rim
+- Cowbell
+- 3. Create drum.cc/.h:
+- C wrapper for FM-8 (extern "C")
+- Render 64 samples at a time
+- Parameters: MODEL, DECAY, TONE, SNAP, SWEEP, DRIVE
+- Note tunes, velocity accents
+- 4. Instrument definition:
+- IT_DRUMSYN in enum
+- 32 parameter bytes (8 drums x 4 settings each in KIT mode)
+- UI page with MODEL dropdown and knobs
+- 5. FPU handling:
+- Enable -mfprev1 for audio context
+- No FPU state save/restore (audio only)
+- Check no soft-float helpers linked
+- 6. Test:
+- Verify no floats in non-audio code
+- Test all drum models
+- CPU measurement
+- ## Decisions
+- **Simpler integer-based drum synth first**: Since Plaits uses floats extensively and the FPU needs careful handling (audio-only context, no state save/restore), I'll create an initial integer-based drum synthesizer that mimics the sounds without floats. This can be upgraded to Plaits later if needed.
+- **Instrument type placement**: MIDI OUT is now last in the instrument enum (IT_MACROSYN=4, IT_MIDIOUT=5, IT_COUNT=6)
+- **Parameter layout**: 32 bytes per instrument, matching Braids' macro.cc pattern
+- **Rendering**: 64-sample blocks at 44.1 kHz, matching FM-8's audio block size
