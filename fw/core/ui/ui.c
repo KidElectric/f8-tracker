@@ -482,6 +482,7 @@ static void proj_fields(void)
     field("CHORUS", 15, 0, FK_HEX, &prj.vol_cho, 0, 255, 0, 255);
     field("DELAY", 16, 0, FK_HEX, &prj.vol_del, 0, 255, 0, 255);
     field("REVERB", 17, 0, FK_HEX, &prj.vol_rev, 0, 255, 0, 255);
+    field("NEW", 18, 0, FK_ONOFF, &prj.vol_main, 0, 1, 0, 0);  /* Trigger with SEL */
 }
 
 static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : &proj_field; }
@@ -1025,6 +1026,7 @@ static void insert_value(void)
         if (view == V_PROJECT) {
             build_fields();
             int *fc = field_cursor();
+            if (*fc == 18) { model_new(); unsaved = 0; say("NEW SONG CREATED"); return; }
             if (*fc < nfields && fields[*fc].p == &cpu_test) {
                 if (cpu_test) cpu_test_load(cpu_test);
                 else { plat_cpu_t c; plat_cpu(&c, 1); say("CPU MAX RESET"); }
@@ -1471,7 +1473,6 @@ static void save_close(void)
 static void load_go(void)               /* SEL or SAVE in the LOAD list */
 {
     const save_slot_t *e = &sv_list[sv_cur];
-    if (!e->used) { say("EMPTY: NOTHING TO LOAD"); return; }
     if (!e->ok) { say("OLDER FORMAT: CANNOT LOAD"); return; }
     if (!sv_confirm && unsaved) { sv_confirm = 1; dirty = 1; return; }
     sv_busy = 1; sv_pending = 1; dirty = 1;
