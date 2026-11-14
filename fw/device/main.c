@@ -287,6 +287,14 @@ long long __moddi3(long long n, long long d)
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, 0x000E0000u, 0x000E5000u) || FL_IN(off, n, FL_USER1_LO, FL_USER1_HI) || \
                              FL_IN(off, n, FL_USER2_LO, FL_USER2_HI))
 #include "fm1_flash.h"
+/* FM-8: the firmware never writes the flash's head (its first four blocks: the flash header, JLFS, the boot code)
+ * nor its own slot (the start check, the app): checked here, so an edit to the ranges above cannot let it */
+#define FL_NO_BLOCK(lo, hi) (!FL_RANGE_OK((lo), 0x1000u) && !FL_RANGE_OK((hi) - 0x1000u, 0x1000u) && \
+                             !FL_RANGE_OK((lo), (hi) - (lo)))
+_Static_assert(FL_NO_BLOCK(0x0000u, 0x1000u) && FL_NO_BLOCK(0x1000u, 0x2000u) && FL_NO_BLOCK(0x2000u, 0x3000u) &&
+               FL_NO_BLOCK(0x3000u, 0x4000u), "the firmware may write the flash's head (blocks 0-3)");
+_Static_assert(FL_NO_BLOCK(0x4000u, 0x93000u) && FL_USER1_LO >= 0x93000u,
+               "the firmware may write its own slot (0x4000-0x93000)");
 static uint8_t flash_ok;                 /* the JEDEC id matched at boot */
 static uint8_t loader_kept = 0xFFu;      /* the staging at this start: 1 PT/FM's loader kept, 0 none, 0xFF not read */
 #ifdef PTFM_DEBUG

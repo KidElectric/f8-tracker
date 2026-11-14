@@ -361,6 +361,52 @@ static void mods_fields(fm8_inst_t *in)
     }
 }
 
+/* ---- the CPU test (PROJECT): the audio interrupt's load (the platform's figures: app_audio's time against a
+ * half's 5.8 ms), and projects that load it. A test is picked with K1 and loaded with SEL (it replaces the project);
+ * SEL on "-" resets MAX. ---- */
+static uint8_t cpu_test;
+static uint32_t cpu_drawn;
+enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_COUNT };
+static const char *cpu_test_name(int t)
+{
+    static const char *N[CT_COUNT] = { "SEL: RESET MAX", "HARMONICS X8", "MACRO HEAVY X8", "ENGINES MIX" };
+    return t >= 0 && t < CT_COUNT ? N[t] : "?";
+}
+static void cpu_test_load(int which)
+{
+    /* MACRO HEAVY: the eight costliest MACROSYN models on the host (PLAN.md): HARMONICS, SQR X3, SIN/TRI, CYMBAL,
+     * WAVE X4, PLUCKED, VOW FOF (the deepest stack), SAW SWARM */
+    static const uint8_t HEAVY[8] = { 24, 10, 3, 35, 40, 28, 23, 14 };
+    player_stop();
+    model_new();
+    memcpy(prj.name, "CPU TEST", 8);
+    prj.tempo = 140;
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        fm8_inst_t *in = &prj.insts[t];
+        int type = which != CT_ENGINES ? IT_MACROSYN :
+                   t < 3 ? IT_SAMPLER : t < 5 ? IT_FMSYNTH : t < 7 ? IT_WAVSYNTH : IT_MACROSYN;
+        model_inst_default(in, type);
+        memcpy(in->name, "CPU TEST", 8);
+        in->mod[0].dest = MD_OFF;       /* (no envelope closes a voice: every track sounds all the time) */
+        in->filter = FLT_LP; in->cutoff = 0xA0; in->res = 0x40;
+        if (type == IT_MACROSYN) {
+            in->p[XP_SHAPE] = which == CT_HARMONICS ? 24 : HEAVY[t];
+            in->mod[2].dest = MD_ENGINE;    /* an LFO on TIMBRE */
+            in->mod[2].amt = 0x40;
+        }
+        if (type == IT_FMSYNTH) in->p[FP_OP + FP_OP_FB] = 0x40;
+        if (type == IT_WAVSYNTH) in->p[WP_SHAPE] = WS_SAW;
+        prj.song[0][t] = (uint8_t)t;
+        prj.chains[t].phrase[0] = (uint8_t)t;
+        for (int s = 0; s < FM8_STEPS; s++) prj.phrases[t].s[s].note = (uint8_t)(41 + t * 3 + (s * 7) % 12);
+        prj.phrases[t].s[0].inst = (uint8_t)t;
+    }
+    plat_cpu_t c;
+    plat_cpu(&c, 1);
+    changed();
+    say("CPU TEST LOADED: PLAY, READ MAX");
+}
+
 static void proj_fields(void)
 {
     nfields = 0;
@@ -370,6 +416,7 @@ static void proj_fields(void)
     field("QUANTIZE", 5, 0, FK_HEX, &prj.quantize, 0, 16, 0, 0);
     field("SWING A", 6, 0, FK_HEX, &prj.grooves[0].t[0], 1, 24, 0, 6);
     field("SWING B", 7, 0, FK_HEX, &prj.grooves[0].t[1], 1, 24, 0, 6);
+    field("CPU TEST", 8, 0, FK_ENUM, &cpu_test, 0, CT_COUNT - 1, cpu_test_name, 0);
     field("MAIN", 9, 0, FK_HEX, &prj.vol_main, 0, 255, 0, 255);
     static const char *TN[8] = { "TRACK 1", "TRACK 2", "TRACK 3", "TRACK 4", "TRACK 5", "TRACK 6", "TRACK 7", "TRACK 8" };
     for (int t = 0; t < 8; t++) field(TN[t], 10 + (t & 3), t < 4 ? 0 : 14, FK_HEX, &prj.vol_track[t], 0, 255, 0, 255);
@@ -581,6 +628,19 @@ static void draw_fields(void)
         put(9, 6, "RAT", C_DGREY); put(13, 6, "LEV", C_DGREY); put(17, 6, "FB", C_DGREY);
     }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_NONE) put(0, 6, "K1: PICK A TYPE", C_DGREY);
+    if (view == V_PROJECT) {            /* the audio interrupt's load: the last half's, the most, the dropouts */
+        plat_cpu_t c;
+        plat_cpu(&c, 0);
+        uint32_t h = c.half_us ? c.half_us : 5804;
+        static const char *L[3] = { "CPU", "MAX", "LATE" };
+        uint32_t v3[3] = { c.last_us * 100 / h, c.max_us * 100 / h, c.late > 999 ? 999 : c.late };
+        for (int i = 0; i < 3; i++) {   /* (right-aligned to column 32; % after the two loads) */
+            const char *n = dec((int)v3[i]);
+            put(24, 2 + i, L[i], C_LGREY);
+            put(32 - (int)strlen(n), 2 + i, n, i == 2 && c.late ? C_LCYAN : C_WHITE);
+            if (i < 2) put(32, 2 + i, "%", C_LGREY);
+        }
+    }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_MIDIOUT) {
         put(8, 9, "NUM VAL", C_DGREY); put(29, 9, "NUM VAL", C_DGREY);
     }
@@ -764,6 +824,15 @@ static void insert_value(void)
         if ((tb_col == 1 && s->vel == FM8_NONE) || (tb_col >= 2 && !s->fx[(tb_col - 2) / 2].cmd)) edit_value(0, 0);
         break; }
     default:
+        if (view == V_PROJECT) {
+            build_fields();
+            int *fc = field_cursor();
+            if (*fc < nfields && fields[*fc].p == &cpu_test) {
+                if (cpu_test) cpu_test_load(cpu_test);
+                else { plat_cpu_t c; plat_cpu(&c, 1); say("CPU MAX RESET"); }
+                return;
+            }
+        }
         if (view == V_INST || view == V_PROJECT) {
             build_fields();
             int *fc = field_cursor();
@@ -1006,6 +1075,7 @@ void ui_init(void)
 void ui_poll(void)
 {
     uint32_t now = plat_ms();
+    if (view == V_PROJECT && now - cpu_drawn >= 250) { cpu_drawn = now; dirty = 1; }   /* (the CPU figures, live) */
     memset(&in, 0, sizeof in);
     plat_input(&in);
     player_view(&pv);

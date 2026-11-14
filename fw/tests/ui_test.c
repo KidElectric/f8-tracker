@@ -9,6 +9,7 @@
 #include "app.h"
 #include "seq/model.h"
 #include "seq/player.h"
+#include "snd/voice.h"
 
 static uint32_t now_ms;
 static uint16_t fb[240 * 240];
@@ -129,5 +130,20 @@ int main(int argc, char **argv)
     turn(K_K1, 24);
     shot("inst-macro");
     printf("playing: mode %d track0 step %d note %d\n", v.mode, v.step[0], v.note[0]);
-    return v.mode == PM_SONG ? 0 : 1;
+    /* the CPU test: PROJECT, CPU TEST: HARMONICS X8, SEL loads it; PLAY: every track sounds */
+    tap(B_PLAY);
+    run(100);
+    tap(B_GLO);
+    turn(K_SELECT, -20);
+    turn(K_SELECT, 6);
+    turn(K_K1, 1);
+    tap(B_SEL);
+    shot("cpu-test");
+    press(B_PLAY); release(B_PLAY);
+    run(600);
+    int sounding = 0;
+    for (int t = 0; t < FM8_TRACKS; t++) sounding += snd_active(t);
+    printf("cpu test: %s, %d of %d tracks sounding, instrument 0 %s shape %d\n", prj.name, sounding, FM8_TRACKS,
+           fm8_inst_type_name(prj.insts[0].type), prj.insts[0].p[XP_SHAPE]);
+    return v.mode == PM_SONG && sounding == FM8_TRACKS && prj.insts[7].type == IT_MACROSYN ? 0 : 1;
 }
