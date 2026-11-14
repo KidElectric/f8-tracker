@@ -62,6 +62,9 @@ static void press(int b) { next_in.buttons |= 1u << b; run(30); }
 static void release(int b) { next_in.buttons &= ~(1u << b); run(30); }
 static void tap(int b) { press(b); release(b); run(120); }
 static void turn(int k, int n) { next_in.knob[k] = (int16_t)n; run(30); }
+static void khold(int n) { next_in.notes |= 1u << n; run(60); }
+static void krel(int n) { next_in.notes &= ~(1u << n); run(60); }
+enum { P_LEFT = 6, P_UP = 8, P_DOWN = 9, P_RIGHT = 12, P_OPTION = 14, P_SHIFT = 15, P_EDIT = 16, P_PLAY = 17 };
 static void key(int n) { next_in.notes |= 1u << n; run(60); next_in.notes &= ~(1u << n); run(60); }
 
 
@@ -191,6 +194,48 @@ int main(void)
     uint8_t v8 = prj.vol_track[7];
     turn(K_K1, -1);
     WANT(prj.vol_track[7] == (uint8_t)(v8 - 1), "down to CHORUS and up: not TRACK 8 (%02X)", prj.vol_track[7]);
+    /* the same with the arrow keys (outside the phrase view): up to NAME, D-5 down eight, F-5 right, D-5 down:
+     * TRACK 6; B-4 left: TRACK 2 */
+    for (int i = 0; i < 12; i++) key(8);                /* C#5: up to NAME */
+    for (int i = 0; i < 8; i++) key(9);
+    key(12); key(9);
+    v6 = prj.vol_track[5];
+    turn(K_K1, -1);
+    WANT(prj.vol_track[5] == (uint8_t)(v6 - 1), "arrows: not TRACK 6 (%02X)", prj.vol_track[5]);
+    key(6);
+    v1 = prj.vol_track[1];
+    turn(K_K1, -1);
+    WANT(prj.vol_track[1] == (uint8_t)(v1 - 1), "arrow left: not TRACK 2 (%02X)", prj.vol_track[1]);
+    /* the M8 pad: SHIFT + up from SONG is PROJECT; arrows to TRACK 1; EDIT + left -1, EDIT + down -16; OPTION + EDIT
+     * clears (FF); SHIFT + down: SONG, SHIFT + right twice: PHRASE */
+    tap(B_SEQ);
+    khold(P_SHIFT); key(P_UP); krel(P_SHIFT);
+    for (int i = 0; i < 12; i++) key(P_UP);
+    for (int i = 0; i < 8; i++) key(P_DOWN);
+    prj.vol_track[0] = 0x80;
+    khold(P_EDIT); key(P_LEFT); key(P_DOWN); krel(P_EDIT);
+    WANT(prj.vol_track[0] == 0x80 - 1 - 16, "EDIT + arrows: TRACK 1 %02X, not 6F", prj.vol_track[0]);
+    khold(P_OPTION); key(P_EDIT); krel(P_OPTION);
+    WANT(prj.vol_track[0] == 0xFF, "OPTION + EDIT: TRACK 1 %02X, not cleared to FF", prj.vol_track[0]);
+    khold(P_SHIFT); key(P_DOWN); key(P_RIGHT); key(P_RIGHT); krel(P_SHIFT);
+    /* in the phrase view: notes (key 0 writes); OCT- + OCT+: the pad (D-5 moves down, key 0 does not write);
+     * again: notes */
+    int pp = prj.song[0][1] == FM8_NONE ? FM8_NONE : prj.chains[prj.song[0][1]].phrase[0];   /* (the cursor: track 2, row 0) */
+    WANT(pp != FM8_NONE, "SHIFT + arrows did not reach a phrase");
+    if (pp != FM8_NONE) {
+        for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = FM8_NONE;
+        turn(K_SELECT, -20);
+        key(0);
+        WANT(prj.phrases[pp].s[0].note < FM8_NOTE_OFF, "phrase view, notes: key 0 wrote nothing");
+        press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
+        key(P_DOWN); key(0);
+        WANT(prj.phrases[pp].s[1].note == FM8_NONE && prj.phrases[pp].s[2].note == FM8_NONE,
+             "phrase view, pad: a key wrote a note (%02X %02X)", prj.phrases[pp].s[1].note, prj.phrases[pp].s[2].note);
+        press(B_OCTP); press(B_OCTM); release(B_OCTM); release(B_OCTP);
+        key(0);
+        WANT(prj.phrases[pp].s[2].note < FM8_NOTE_OFF, "back to notes: key 0 wrote nothing on row 2 (%02X)",
+             prj.phrases[pp].s[2].note);
+    }
     tap(B_EDIT);
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");

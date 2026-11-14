@@ -38,6 +38,30 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 | PLAY | play / stop what the view shows; **SEL + PLAY**: the song from this row |
 | SEL + REC / SEL + HOME | mute / solo the track |
 | OCT- / OCT+ | the keys' octave |
+| OCT- + OCT+ together | the keys of this kind of view: notes or the **M8 pad** (the menus start with the pad, the phrase view with notes) |
+| the last white key (G-6) | in the phrase view, with notes: a rest (OFF), lit |
+
+**The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them):
+
+```
+ black:    C#5 D#5          G#5    A#5
+            ^   ^           SHIFT  PLAY
+ white: B-4  C-5 D-5 E-5 F-5   G-5    A-5
+         <        v       >    OPTION EDIT
+```
+
+| Pad | Does |
+|---|---|
+| arrows | move the cursor (held: repeat) |
+| SHIFT + arrows | the views: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG; MODS below INST. |
+| EDIT | as SEL (twice: as SEL twice) |
+| EDIT + arrows | the value: left/right 1, up/down 16 |
+| OPTION + EDIT | clear (as REC) |
+| PLAY / SHIFT + PLAY | play / stop; the song from this row |
+
+The other keys sound the instrument (they do not write notes while the phrase view has the pad). In the emulator
+the pad is V (left), H and J (up), N (down), comma (right), period (OPTION), semicolon (SHIFT), slash (EDIT),
+quote (PLAY).
 
 Every view follows the cursor: CHAIN shows the chain under the song cursor, PHRASE the phrase under the chain
 cursor, INSTRUMENT the instrument of the step under the phrase cursor.
