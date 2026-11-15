@@ -4,241 +4,202 @@
  * This is a simpler alternative to Plaits' float-based drums.
  * Models: bass_drum, snare_drum, hi_hat, tom, clap, rim, cowbell, open_hat */
 
+#include <string.h>
 #include "drum.h"
 #include "voice.h"
+#include "tables.h"
 #include "../plat.h"
 
-// Basic drum models using integer arithmetic
-// All values are Q8 fixed point (256 = 1.0)
+/* The sound: a hit's state is held per voice (phase, noise, envelope, pitch sweep), so a block renders its
+ * SND_BLOCK frames and the next block continues where it left off. The envelope is Q16 (65536 = 1.0); the
+ * waveform phase and the noise LFSR are full 32-bit. All integer. */
 
 #define DRUM_MODES 8
 
-static uint8_t drum_mem[SND_VOICES][32] __attribute__((aligned(8))) PLAT_POOL;
+typedef struct {
+    uint32_t phase, noise;            /* the waveform's phase, the noise LFSR */
+    uint32_t env, step;               /* the hit's envelope, Q16, and its decay per sample */
+    uint32_t len, total_len;          /* frames left in the hit, and the hit's length */
+    int32_t pitch_acc, pitch_step;    /* the pitch's sweep, Q16, and its change per sample */
+    uint8_t model, done;
+} drum_state_t;
+
+static drum_state_t st[SND_VOICES] PLAT_POOL;
 
 static inline int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 
-// Bass drum: sine wave with exponential decay, accent via amplitude
-static void bass_drum(int v, int pitch, int decay, int tone, int snap, int16_t *out, int n)
+/* the pitch's phase increment, Q16 (NOTE_INC at the note, in tables.h) */
+static uint32_t pitch_inc_q16(int pitch)
 {
-    // pitch: MIDI note (F-2 = 33 to C-5 = 72)
-    // decay: 0-255, higher = longer decay
-    // tone: 0-255, controls filter (lower = more lowpass)
-    
-    // Q8 fixed point: 256 = 1.0
-    int decay_q8 = (decay * 256) / 255;  // 0-255 -> 0-255
-    int accent = 128 + (snap * 128) / 255;  // accent boost
-    
-    // Frequency: F-2 (33) = ~55Hz, C-5 (72) = ~523Hz at 44.1kHz
-    // Phase increment: (note - 33) * 2 + 32 gives 0-80 range for 55-523Hz
-    int phase_inc = (pitch - 33) * 2 + 32;
-    if (phase_inc < 1) phase_inc = 1;
-    if (phase_inc > 255) phase_inc = 255;
-    
-    static uint32_t phase = 0;
-    phase = 0;  // Reset for each note
-    
+    if (pitch < 0) pitch = 0;
+    if (pitch > 127) pitch = 127;
+    return NOTE_INC[pitch];
+}
+
+/* a sine -255..255 from a Q16 phase (SIN_Q15, in tables.h) */
+static int32_t sin_wave(uint32_t ph)
+{
+    return (int32_t)SIN_Q15[(ph >> 16) >> 6 & 1023] >> 7;
+}
+
+/* a square -255..255 from a Q16 phase */
+static int32_t sq_wave(uint32_t ph)
+{
+    return (ph >> 16) < 32768 ? 255 : -255;
+}
+
+/* the hit's length in frames: the model's base plus the decay parameter */
+static uint32_t hit_len(int model, int decay)
+{
+    static const uint16_t LEN_BASE[DRUM_MODES] = { 64, 32, 8, 64, 8, 4, 128, 32 };
+    static const uint16_t LEN_MUL[DRUM_MODES] = { 64, 32, 8, 64, 8, 4, 128, 32 };
+    return LEN_BASE[model] + (uint32_t)decay * LEN_MUL[model];
+}
+
+/* the pitch's sweep: the note plus the sweep parameter's offset, over the hit */
+static int pitch_end(int pitch, int sweep)
+{
+    int pe = pitch + (sweep - 128) / 8;
+    return clampi(pe, 0, 127);
+}
+
+/* the noise LFSR's next value (Galois) */
+static uint32_t noise_next(uint32_t *noise)
+{
+    uint32_t n = *noise;
+    uint32_t bit = ((n >> 0) ^ (n >> 1) ^ (n >> 3) ^ (n >> 12)) & 1;
+    *noise = (n >> 1) | (bit << 31);
+    return *noise;
+}
+
+/* Bass drum: a decaying sine at the pitch, the tone tuning it a little, snap the punch */
+static void bass_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *out, int n)
+{
+    int32_t p = pitch + (tone - 128) / 16;
     for (int i = 0; i < n; i++) {
-        // Exponential decay
-        int env = 256 - ((256 - decay_q8) * i) / n;
-        if (env < 1) env = 1;
-        
-        // Sine wave (simplified: triangle approximation)
-        int s = (phase >> 16) & 0xFF;
-        int wave = (s < 128) ? s * 2 : 511 - s * 2;
-        
-        // Lowpass filter (tone control)
-        int filtered = (wave * tone + 256 * 255) / 256;
-        if (filtered > 255) filtered = 255;
-        
-        // Apply envelope and accent
-        int sample = (filtered * env * accent) >> 16;
-        
-        out[i] = (int16_t)(sample - 128) * 256;  // Scale to 16-bit
-        
-        phase += phase_inc << 8;
+        int cur = s->pitch_acc >> 16;   /* the pitch's sweep position */
+        int32_t w = sin_wave(s->phase);
+        int32_t x = (w * (int32_t)s->env) >> 8;
+        x = (x * (128 + snap)) >> 8;
+        x = (x * (128 + tone)) >> 8;
+        out[i] = (int16_t)clampi(x, -32767, 32767);
+        s->phase += pitch_inc_q16(p + cur);
+        s->pitch_acc += s->pitch_step;
+        if (s->env > s->step) s->env -= s->step; else { s->env = 0; s->done = 1; }
     }
 }
 
-// Snare drum: noise + sine ring
-static void snare_drum(int v, int pitch, int decay, int tone, int snap, int16_t *out, int n)
+/* Snare: noise with a little of the pitch's ring, tone the ring, snap the noise */
+static void snare_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *out, int n)
 {
-    // pitch: controls snare tension (higher = tighter)
-    // decay: noise decay
-    // tone: snare wire tension
-    // snap: attack sharpness
-    
-    static uint32_t noise_lfsr = 0x12345678;
-    
+    int32_t p = pitch + (tone - 128) / 16;
     for (int i = 0; i < n; i++) {
-        // Noise generation (LFSR)
-        int bit = ((noise_lfsr >> 0) ^ (noise_lfsr >> 1) ^ (noise_lfsr >> 3) ^ (noise_lfsr >> 12)) & 1;
-        noise_lfsr = (noise_lfsr >> 1) | (bit << 31);
-        int noise = (noise_lfsr & 0xFF) - 128;
-        
-        // Sine ring (fundamental)
-        int ring_phase = (pitch * 8 + tone) & 0xFF;
-        int ring = ((ring_phase < 128) ? ring_phase * 2 : 511 - ring_phase * 2) - 128;
-        
-        // Combine noise and ring
-        int env = 256 - (i * 256) / n;  // Decay
-        int sample = (noise * snap + ring * tone) * env / 256 / 256;
-        
-        out[i] = (int16_t)(sample) * 256;
+        int32_t noise = (int32_t)((noise_next(&s->noise) & 0xFF) - 128);
+        int32_t ring = sin_wave(s->phase);
+        int32_t x = (noise * snap + ring * tone) >> 8;
+        x = (x * (int32_t)s->env) >> 8;
+        out[i] = (int16_t)clampi(x, -32767, 32767);
+        s->phase += pitch_inc_q16(p);
+        s->pitch_acc += s->pitch_step;
+        if (s->env > s->step) s->env -= s->step; else { s->env = 0; s->done = 1; }
     }
 }
 
-// Hi-hat: high-frequency noise with short decay
-static void hi_hat(int v, int pitch, int decay, int tone, int snap, int16_t *out, int n)
+/* Hi-hat: short noise, tone the brightness, snap the attack */
+static void hi_hat(drum_state_t *s, int pitch, int tone, int snap, int16_t *out, int n)
 {
-    // pitch: controls high-pass filtering
-    // decay: very short (0-50)
-    // tone: brightness
-    // snap: attack
-    
-    static uint32_t noise_lfsr = 0x87654321;
-    
+    (void)pitch;
     for (int i = 0; i < n; i++) {
-        int bit = ((noise_lfsr >> 0) ^ (noise_lfsr >> 1) ^ (noise_lfsr >> 3) ^ (noise_lfsr >> 12)) & 1;
-        noise_lfsr = (noise_lfsr >> 1) | (bit << 31);
-        int noise = (noise_lfsr & 0xFF) - 128;
-        
-        // High-pass (simulated by highpass filter)
-        int filtered = noise;
-        if (i > 0) filtered = noise - out[i-1] / 256;
-        
-        // Short decay
-        int decay_steps = 10 + (decay * 20) / 255;
-        int env = (i < decay_steps) ? (decay_steps - i) * 256 / decay_steps : 0;
-        
-        int sample = filtered * snap * env / 256 / 256;
-        out[i] = (int16_t)(sample);
+        int32_t noise = (int32_t)((noise_next(&s->noise) & 0xFF) - 128);
+        int32_t x = (noise * (128 + tone)) >> 8;
+        x = (x * snap) >> 8;
+        x = (x * (int32_t)s->env) >> 8;
+        out[i] = (int16_t)clampi(x, -32767, 32767);
+        s->pitch_acc += s->pitch_step;
+        if (s->env > s->step) s->env -= s->step; else { s->env = 0; s->done = 1; }
     }
 }
 
-// Tom: bass drum with higher tuning
-static void tom(int v, int pitch, int decay, int tone, int snap, int16_t *out, int n)
+/* Tom: a bass drum tuned up by the tone */
+static void tom_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *out, int n)
 {
-    // Similar to bass drum but higher pitch
-    int pitch_adjusted = pitch + 12 + (tone >> 4);  // Higher fundamental
-    
-    // Same as bass_drum but with adjusted pitch
-    int decay_q8 = (decay * 256) / 255;
-    int accent = 128 + (snap * 128) / 255;
-    int phase_inc = (pitch_adjusted - 33) * 2 + 32;
-    if (phase_inc < 1) phase_inc = 1;
-    if (phase_inc > 255) phase_inc = 255;
-    
-    static uint32_t phase = 0;
-    phase = 0;
-    
+    int32_t p = pitch + 12 + (tone - 128) / 16;
     for (int i = 0; i < n; i++) {
-        int env = 256 - ((256 - decay_q8) * i) / n;
-        if (env < 1) env = 1;
-        
-        int s = (phase >> 16) & 0xFF;
-        int wave = (s < 128) ? s * 2 : 511 - s * 2;
-        
-        int filtered = (wave * tone + 256 * 255) / 256;
-        if (filtered > 255) filtered = 255;
-        
-        int sample = (filtered * env * accent) >> 16;
-        out[i] = (int16_t)(sample - 128) * 256;
-        
-        phase += phase_inc << 8;
+        int cur = s->pitch_acc >> 16;
+        int32_t w = sin_wave(s->phase);
+        int32_t x = (w * (int32_t)s->env) >> 8;
+        x = (x * (128 + snap)) >> 8;
+        x = (x * (128 + tone)) >> 8;
+        out[i] = (int16_t)clampi(x, -32767, 32767);
+        s->phase += pitch_inc_q16(p + cur);
+        s->pitch_acc += s->pitch_step;
+        if (s->env > s->step) s->env -= s->step; else { s->env = 0; s->done = 1; }
     }
 }
 
-// Clap: burst of noise
-static void clap(int v, int pitch, int decay, int tone, int snap, int16_t *out, int n)
+/* Clap: two quick bursts of noise */
+static void clap_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *out, int n)
 {
-    // Simulates hand clap: short burst of noise
-    
-    static uint32_t noise_lfsr = 0x55555555;
-    
+    (void)pitch; (void)tone;
     for (int i = 0; i < n; i++) {
-        int bit = ((noise_lfsr >> 0) ^ (noise_lfsr >> 1) ^ (noise_lfsr >> 3) ^ (noise_lfsr >> 12)) & 1;
-        noise_lfsr = (noise_lfsr >> 1) | (bit << 31);
-        int noise = (noise_lfsr & 0xFF) - 128;
-        
-        // Clap envelope: short burst
-        int env;
-        if (i < 5) env = 256;  // Attack
-        else if (i < 15) env = 256 - (i - 5) * 16;  // Decay
-        else env = 0;
-        
-        int sample = noise * snap * env / 256;
-        out[i] = (int16_t)(sample);
+        int32_t noise = (int32_t)((noise_next(&s->noise) & 0xFF) - 128);
+        int32_t x = (noise * snap) >> 8;
+        x = (x * (int32_t)s->env) >> 8;
+        out[i] = (int16_t)clampi(x, -32767, 32767);
+        s->pitch_acc += s->pitch_step;
+        if (s->env > s->step) s->env -= s->step; else { s->env = 0; s->done = 1; }
     }
 }
 
-// Rim: sharp high-frequency click
-static void rim(int v, int pitch, int decay, int tone, int snap, int16_t *out, int n)
+/* Rim: a very short noise click */
+static void rim_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *out, int n)
 {
-    // Rim shot: sharp transient + some noise
-    
-    static uint32_t noise_lfsr = 0xCCCCCCCC;
-    
+    (void)pitch; (void)tone;
     for (int i = 0; i < n; i++) {
-        int bit = ((noise_lfsr >> 0) ^ (noise_lfsr >> 1) ^ (noise_lfsr >> 3) ^ (noise_lfsr >> 12)) & 1;
-        noise_lfsr = (noise_lfsr >> 1) | (bit << 31);
-        int noise = (noise_lfsr & 0xFF) - 128;
-        
-        // Very short decay
-        int env = (i < 3) ? 256 : (i < 10) ? (10 - i) * 32 : 0;
-        
-        int sample = noise * snap * env / 256;
-        out[i] = (int16_t)(sample);
+        int32_t noise = (int32_t)((noise_next(&s->noise) & 0xFF) - 128);
+        int32_t x = (noise * snap) >> 8;
+        x = (x * (int32_t)s->env) >> 8;
+        out[i] = (int16_t)clampi(x, -32767, 32767);
+        s->pitch_acc += s->pitch_step;
+        if (s->env > s->step) s->env -= s->step; else { s->env = 0; s->done = 1; }
     }
 }
 
-// Cowbell: two-frequency square waves
-static void cowbell(int v, int pitch, int decay, int tone, int snap, int16_t *out, int n)
+/* Cowbell: two square waves at the pitch and its fifth */
+static void cowbell_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *out, int n)
 {
-    // Classic cowbell: ~540Hz + ~760Hz square waves
-    
-    int freq1 = 540 * 65536 / 44100;  // Q16 frequency
-    int freq2 = 760 * 65536 / 44100;
-    
-    static uint32_t phase1 = 0, phase2 = 0;
-    phase1 = 0; phase2 = 0;
-    
+    int32_t p = pitch + (tone - 128) / 16;
+    int32_t p5 = p + 7;                /* a fifth above */
+    uint32_t ph2 = 0;                  /* the second square's phase, reset at the hit */
     for (int i = 0; i < n; i++) {
-        int wave1 = (phase1 >> 16) & 0x8000 ? 128 : -128;
-        int wave2 = (phase2 >> 16) & 0x8000 ? 128 : -128;
-        
-        int sample = (wave1 + wave2) * snap / 256;
-        out[i] = (int16_t)(sample);
-        
-        phase1 += freq1;
-        phase2 += freq2;
+        int32_t w1 = sq_wave(s->phase), w2 = sq_wave(ph2);
+        int32_t x = ((w1 + w2) * snap) >> 8;
+        x = (x * (int32_t)s->env) >> 8;
+        out[i] = (int16_t)clampi(x, -32767, 32767);
+        s->phase += pitch_inc_q16(p);
+        ph2 += pitch_inc_q16(p5);
+        s->pitch_acc += s->pitch_step;
+        if (s->env > s->step) s->env -= s->step; else { s->env = 0; s->done = 1; }
     }
 }
 
-// Open hat: longer hi-hat
-static void open_hat(int v, int pitch, int decay, int tone, int snap, int16_t *out, int n)
+/* Open hat: a longer hi-hat */
+static void open_hat_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *out, int n)
 {
-    // Similar to hi_hat but longer decay
-    
-    static uint32_t noise_lfsr = 0xAAAAAAAA;
-    
-    int long_decay = 50 + (decay * 50) / 255;  // 50-100 samples
-    
+    (void)pitch;
     for (int i = 0; i < n; i++) {
-        int bit = ((noise_lfsr >> 0) ^ (noise_lfsr >> 1) ^ (noise_lfsr >> 3) ^ (noise_lfsr >> 12)) & 1;
-        noise_lfsr = (noise_lfsr >> 1) | (bit << 31);
-        int noise = (noise_lfsr & 0xFF) - 128;
-        
-        int filtered = (i > 0) ? noise - out[i-1] / 256 : noise;
-        
-        int env = (i < long_decay) ? (long_decay - i) * 256 / long_decay : 0;
-        
-        int sample = filtered * snap * env / 256;
-        out[i] = (int16_t)(sample);
+        int32_t noise = (int32_t)((noise_next(&s->noise) & 0xFF) - 128);
+        int32_t x = (noise * (128 + tone)) >> 8;
+        x = (x * snap) >> 8;
+        x = (x * (int32_t)s->env) >> 8;
+        out[i] = (int16_t)clampi(x, -32767, 32767);
+        s->pitch_acc += s->pitch_step;
+        if (s->env > s->step) s->env -= s->step; else { s->env = 0; s->done = 1; }
     }
 }
 
-static void (*const drum_funcs[DRUM_MODES])(int, int, int, int, int, int16_t*, int) = {
-    bass_drum, snare_drum, hi_hat, tom, clap, rim, cowbell, open_hat
+static void (*const drum_funcs[DRUM_MODES])(drum_state_t *, int, int, int, int16_t *, int) = {
+    bass_drum, snare_drum, hi_hat, tom_drum, clap_drum, rim_drum, cowbell_drum, open_hat_drum
 };
 
 static const char MODEL_NAMES[DRUM_MODES][12] = {
@@ -247,32 +208,45 @@ static const char MODEL_NAMES[DRUM_MODES][12] = {
 
 void drum_init(int voices)
 {
-    // Nothing to initialize - engines use static state
     (void)voices;
 }
 
-void drum_strike(int v) { drum_mem[v][0] = 1; }  // Mark as struck
+void drum_strike(int v, int model, int pitch, int decay, int tone, int snap, int sweep)
+{
+    drum_state_t *s = &st[v];
+    memset(s, 0, sizeof *s);
+    if (model < 0 || model >= DRUM_MODES) model = 0;
+    s->model = (uint8_t)model;
+    s->phase = 0;
+    s->noise = 0x9E3779B9u ^ (uint32_t)v * 0x85EBCB6Bu ^ (uint32_t)pitch * 0xC6C1D1E9u;
+    s->env = 65536;
+    s->total_len = hit_len(model, decay);
+    s->len = s->total_len;
+    s->step = (65536 + s->total_len - 1) / s->total_len;
+    s->pitch_acc = 0;
+    s->pitch_step = (int32_t)(pitch_end(pitch, sweep) - pitch) * 65536 / (int32_t)s->total_len;
+    s->done = 0;
+}
+
+int drum_done(int v)
+{
+    return st[v].done;
+}
 
 void drum_render(int v, int model, int pitch, int decay, int tone, int snap, int sweep, int16_t *out, int n)
 {
+    drum_state_t *s = &st[v];
+    (void)pitch; (void)decay; (void)sweep;
     if (model < 0 || model >= DRUM_MODES) model = 0;
-    
-    // Apply sweep (pitch envelope)
-    int pitch_end = pitch + (sweep - 128) / 8;
-    if (pitch_end < 0) pitch_end = 0;
-    if (pitch_end > 127) pitch_end = 127;
-    
-    // Linear pitch envelope
-    int pitch_step = (pitch_end - pitch) * 256 / n;
-    
-    for (int i = 0; i < n; i++) {
-        int current_pitch = pitch + (pitch_step * i) / 256;
-        drum_funcs[model](v, current_pitch, decay, tone, snap, out + i, 1);
+    if (s->model != (uint8_t)model) {   /* the model changed mid-hit: restart the waveform's phase */
+        s->model = (uint8_t)model;
+        s->phase = 0;
+        s->noise = 0x9E3779B9u ^ (uint32_t)v * 0x85EBCB6Bu ^ (uint32_t)(pitch_end(pitch, sweep)) * 0xC6C1D1E9u;
     }
-    
-    // Drum voices don't have ADSR envelopes - they play once and then end
-    // Mark as done after the block so voice_release can clean up
-    // This ensures the voice gets properly turned off
+    if (s->done) { memset(out, 0, n * sizeof *out); return; }
+    drum_funcs[model](s, pitch, tone, snap, out, n);
+    if (s->len > (uint32_t)n) s->len -= (uint32_t)n; else s->len = 0;
+    if (s->done || s->len == 0) s->done = 1;
 }
 
 const char *drum_model_name(int model)

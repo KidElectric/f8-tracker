@@ -51,6 +51,17 @@ static uint8_t btn_used[B_COUNT];
 static uint32_t sel_tap_t;
 static int sel_tap_view = -1;         /* the view SEL was last tapped in */
 static int preview_note = -1;
+/* the FX command help popup (M8: holding EDIT, or SHIFT, with UP/DOWN on an FX column) */
+static uint8_t fx_help;                 /* 1: the popup is open */
+static int fx_help_idx, fx_help_off, fx_help_view, fx_help_col;
+static uint8_t fx_help_list[64];
+static uint8_t fx_help_count;
+static int fx_help_hold;                /* the pad key that opened it (PK_EDIT or PK_SHIFT), -1 none */
+static int fx_help_col_of(int v);
+static void fx_help_open(int hold);
+static void fx_help_move(int dir);
+static void fx_help_insert(void);
+static void fx_help_draw(void);
 
 uint32_t ui_unsaved(void) { return unsaved; }
 static void changed(void) { unsaved++; dirty = 1; }
@@ -889,6 +900,7 @@ static void draw(void)
         }
         if (view <= V_TABLE) draw_tracks_pane();
         draw_footer();
+        fx_help_draw();          /* the FX command help popup, over the footer */
         g_push();
     }
 }
@@ -1276,7 +1288,15 @@ static void pad_view(int a)             /* SHIFT + an arrow: SONG CHAIN PHRASE I
 }
 static void pad_arrow(int a, int repeat)
 {
-    if (pad_held[PK_SHIFT]) { if (!repeat) pad_view(a); return; }
+    if (fx_help) {              /* the FX help popup: the DIRECTION keys pick a command */
+        fx_help_move(a == PK_UP || a == PK_RIGHT ? 1 : -1);
+        return;
+    }
+    if (pad_held[PK_SHIFT]) {
+        if (fx_help_col_of(view) >= 0 && (a == PK_UP || a == PK_DOWN)) fx_help_open(PK_SHIFT);
+        else if (!repeat) pad_view(a);
+        return;
+    }
     if (pad_held[PK_EDIT]) {
         pad_edit_used = 1;
         if (a == PK_LEFT || a == PK_RIGHT) edit_value(a == PK_RIGHT ? 1 : -1, 0);
@@ -1295,35 +1315,69 @@ static void pad_arrow(int a, int repeat)
 }
 
 /* M8: FX Command Help/Chooser - accessed via OPTION key */
-static void fx_chooser(void)
+/* the FX command help popup: the list of commands the current instrument offers */
+static int fx_help_col_of(int v)
 {
-    if (view != V_PHRASE && view != V_TABLE) return;   /* only in phrase/table views */
-    if (ph_col < 3) return;   /* only on FX columns */
-    
-    static int fx_idx = 0;
-    static int last_view = -1;
-    static const uint8_t fx_list[] = {
-        FX_ARP, FX_CHA, FX_DEL, FX_GRV, FX_HOP, FX_KIL, FX_RND, FX_REP,
-        FX_TBL, FX_TIC, FX_TSP, FX_OFF
-    };
-    static const int fx_count = sizeof(fx_list) / sizeof(fx_list[0]);
-    
-    if (view != last_view) {
-        last_view = view;
-        fx_idx = 0;
+    if (v == V_PHRASE && ph_col >= 3) return (ph_col - 3) / 2;
+    if (v == V_TABLE && tb_col >= 2) return (tb_col - 2) / 2;
+    return -1;
+}
+static void fx_help_open(int hold)
+{
+    int c = fx_help_col_of(view);
+    if (c < 0) return;
+    fx_help = 1; fx_help_view = view; fx_help_col = c; fx_help_hold = hold;
+    fx_help_count = 0;
+    int type = prj.insts[cur_inst()].type;
+    for (int i = 0; i < 64; i++) {
+        int cmd = fm8_cmd_for(type, i);
+        if (cmd < 0) break;
+        fx_help_list[fx_help_count++] = (uint8_t)cmd;
     }
-    
-    /* Cycle through FX commands with DIRECTION keys */
-    int dir = 0;
-    if (pad_held[PK_UP]) dir = 1;
-    else if (pad_held[PK_DOWN]) dir = -1;
-    else if (pad_held[PK_LEFT]) { fx_idx = (fx_idx + fx_count - 1) % fx_count; dir = 0; }
-    else if (pad_held[PK_RIGHT]) { fx_idx = (fx_idx + 1) % fx_count; dir = 0; }
-    
-    if (dir != 0) {
-        fx_idx = (fx_idx + dir + fx_count) % fx_count;
-        const char *name = fm8_cmd_name(fx_list[fx_idx]);
-        say("FX: "); say(name);
+    fx_help_idx = 0; fx_help_off = 0;
+    int cur_cmd = view == V_PHRASE && cur_phrase() != FM8_NONE ? prj.phrases[cur_phrase()].s[ph_row].fx[c].cmd :
+                 view == V_TABLE ? prj.tables[cur_table()].s[tb_row].fx[c].cmd : 0;
+    for (int i = 0; i < fx_help_count; i++) if (fx_help_list[i] == cur_cmd) { fx_help_idx = i; break; }
+    dirty = 1;
+}
+static void fx_help_move(int dir)
+{
+    if (!fx_help_count) return;
+    fx_help_idx += dir;
+    if (fx_help_idx < 0) fx_help_idx += fx_help_count;
+    if (fx_help_idx >= fx_help_count) fx_help_idx -= fx_help_count;
+    if (fx_help_idx < fx_help_off) fx_help_off = fx_help_idx;
+    if (fx_help_idx >= fx_help_off + 10) fx_help_off = fx_help_idx - 9;
+    dirty = 1;
+}
+static void fx_help_insert(void)
+{
+    if (!fx_help) return;
+    int cmd = fx_help_list[fx_help_idx];
+    if (fx_help_view == V_PHRASE && cur_phrase() != FM8_NONE) {
+        prj.phrases[cur_phrase()].s[ph_row].fx[fx_help_col].cmd = (uint8_t)cmd;
+        last_cmd = cmd; changed();
+    } else if (fx_help_view == V_TABLE) {
+        prj.tables[cur_table()].s[tb_row].fx[fx_help_col].cmd = (uint8_t)cmd;
+        last_cmd = cmd; changed();
+    }
+    say("FX: "); say(fm8_cmd_name(cmd));
+    fx_help = 0; fx_help_hold = -1;
+}
+static void fx_help_draw(void)
+{
+    if (!fx_help) return;
+    /* a box in the middle of the screen: the selected command, its help, and a scrollable list */
+    for (int x = 4; x < 28; x++) { put(x, 4, "-", C_DGREY); put(x, 15, "-", C_DGREY); }
+    for (int y = 4; y < 16; y++) { put(3, y, "|", C_DGREY); put(28, y, "|", C_DGREY); }
+    int cmd = fx_help_list[fx_help_idx];
+    put(5, 4, "FX HELP: ", C_LGREEN); put(15, 4, fm8_cmd_name(cmd), C_LMAGENTA);
+    const char *h = cmd_help(cmd);
+    put(5, 5, h, C_LCYAN);
+    for (int i = 0; i < 10 && fx_help_off + i < fx_help_count; i++) {
+        int idx = fx_help_off + i;
+        int sel = idx == fx_help_idx;
+        put(5, 6 + i, fm8_cmd_name(fx_help_list[idx]), sel ? C_WHITE : C_LGREY);
     }
 }
 
@@ -1341,15 +1395,20 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
         if (down) { pad_arrow(a, 0); arrow_key = n; arrow_next = plat_ms() + 350; }
         else if (arrow_key == n) arrow_key = -1;
         break;
-    case PK_EDIT:                       /* (SHIFT + SEL: as REC held; held: as SEL held; SHIFT+UP/DOWN: FX help) */
+    case PK_EDIT:                       /* (SHIFT + SEL: as REC held; held: as SEL held; UP/DOWN: FX help) */
         if (down) {
             pad_edit_used = 0; pad_sel_t = plat_ms();
-            if (pad_held[PK_SHIFT]) { rec_held_act(); pad_edit_used = 1; }
-            else if (pad_held[PK_UP] || pad_held[PK_DOWN]) { fx_chooser(); pad_edit_used = 1; }
+            if (fx_help) { fx_help_hold = PK_EDIT; pad_edit_used = 1; }
+            else if (pad_held[PK_SHIFT]) { rec_held_act(); pad_edit_used = 1; }
+            else if (pad_held[PK_UP] || pad_held[PK_DOWN]) { fx_help_open(PK_EDIT); pad_edit_used = 1; }
         } else if (!pad_edit_used) {
-            if (plat_ms() - pad_sel_t >= 500) sel_held_act();
+            if (fx_help && fx_help_hold == PK_EDIT) { fx_help_insert(); pad_edit_used = 1; }
+            else if (plat_ms() - pad_sel_t >= 500) sel_held_act();
             else tap(B_SEL);
         }
+        break;
+    case PK_SHIFT:
+        if (!down && fx_help && fx_help_hold == PK_SHIFT) { fx_help_insert(); pad_edit_used = 1; dirty = 1; }
         break;
     case PK_HOME:
         if (down) tap(B_HOME);
@@ -1727,7 +1786,8 @@ static void tap(int b)
         go(view == V_PHRASE ? V_CHAIN : view == V_CHAIN ? V_SONG : view == V_SONG ? V_PROJECT : V_PHRASE);
         break;
     case B_OPTION:   /* M8: FX helper/chooser */
-        fx_chooser();
+        if (fx_help) fx_help_insert();    /* a second OPTION: insert the selected command */
+        else fx_help_open(PK_OPTION);
         break;
     case B_SEL: {
         uint32_t now = plat_ms();

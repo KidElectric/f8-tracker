@@ -33,6 +33,9 @@
 - 2026-11-14: **OPTION button**: Added B_OPTION (bit 14), PK_OPTION mapped to key 14 (F3 white key next to SHIFT), fx_chooser() function
 - 2026-11-14: **FX Command Help/Chooser**: fx_chooser() cycles through FX commands with OPTION + DIRECTION keys
 - 2026-11-14: **Bug fixes**: ADSR modulation release fix, drum notes fix
+- 2026-11-15: Mixer track volumes applied: voice_block multiplies the gain by prj.vol_track[t] (the mixer's track volume now changes the output; FX_VT1-8 work)
+- 2026-11-15: DRUMSYN fixed: per-voice drum state (phase/noise/env), envelope Q16, loud models, plays out over its decay; keyboard preview makes sound (peak ~19k)
+- 2026-11-15: FX Command Help popup: opens with SHIFT+UP/DOWN (or EDIT+UP/DOWN, or OPTION) on an FX column in phrase/table; lists commands, selects with DIRECTION, inserts on release
 
 ## Patterns
 

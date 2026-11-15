@@ -605,8 +605,8 @@ static void voice_block(voice_t *v, int32_t *lr)
         if (!v->sdone) {
             int16_t db[SND_BLOCK];
             drum_render((int)(v - vc), in->p[0], v->note, in->p[1], in->p[2], in->p[3], in->p[4], db, SND_BLOCK);
-            for (int i = 0; i < SND_BLOCK; i++) buf[i] = db[i];  // int16 -> int32
-            v->sdone = 1;   // drums play once and then end
+            for (int i = 0; i < SND_BLOCK; i++) buf[i] = db[i];
+            if (drum_done((int)(v - vc))) { v->sdone = 1; v->killing = 1; v->sended = !v->soff; }
         } else {
             memset(buf, 0, SND_BLOCK * sizeof *buf);
         }
@@ -670,10 +670,13 @@ static void voice_block(voice_t *v, int32_t *lr)
         }
     }
 
-    /* the gains: velocity, the table's, DRY, the modulated volume, pan; slewed over the block */
+    /* the gains: velocity, the table's, DRY, the modulated volume, pan, the track's; slewed over the block */
     int32_t gain = (int32_t)((uint32_t)v->vel * (uint32_t)v->tvel * in->dry * (uint32_t)vol / (127u * 255u * 255u));
                                         /* 0..255 (255^4 < 2^32: a 32-bit divide) */
-    int32_t gl = (gain * (pan <= 128 ? 256 : 512 - 2 * pan)) >> 1, gr = (gain * (pan >= 128 ? 256 : 2 * pan)) >> 1;
+    int vi = (int)(v - vc);             /* the voice's track (a track or the keys) */
+    int32_t tv = vi < FM8_TRACKS ? (int32_t)prj.vol_track[vi] : 255;   /* the mixer's track volume */
+    int32_t tg = (gain * tv) >> 8;      /* the gain with the track volume (<= ~512) */
+    int32_t gl = (tg * (pan <= 128 ? 256 : 512 - 2 * pan)) >> 1, gr = (tg * (pan >= 128 ? 256 : 2 * pan)) >> 1;
     if (v->killing) { gl = gr = 0; }
     int32_t dl = (gl - v->gl) / SND_BLOCK, dr = (gr - v->gr) / SND_BLOCK;
     int32_t cl = v->gl, cr = v->gr;
@@ -687,7 +690,7 @@ static void voice_block(voice_t *v, int32_t *lr)
         if (a > peak) peak = a;
     }
     v->gl = gl; v->gr = gr;
-    v->level = (uint8_t)((peak >> 8) * gain / 256 > 255 ? 255 : (peak >> 8) * gain / 256);
+    v->level = (uint8_t)((peak >> 8) * tg / 256 > 255 ? 255 : (peak >> 8) * tg / 256);
     if (v->killing && !gl && !gr && !dl && !dr) { v->on = 0; v->killing = 0; }
     /* a voice whose volume envelopes have all ended is done */
     {
@@ -714,7 +717,7 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
     v->wave_key[0] = 0xFF;              /* (rebuilt at the first block) */
     v->sseek = 1; v->sdone = 0; v->sended = 0; v->soff = 0; v->scue = FM8_NONE; v->shold = 0;
     if (in->type == IT_MACROSYN) macro_strike(vi);
-    if (in->type == IT_DRUMSYN) drum_strike(vi);
+    if (in->type == IT_DRUMSYN) drum_strike(vi, v->in.p[0], v->note, v->in.p[1], v->in.p[2], v->in.p[3], v->in.p[4]);
     for (int i = 0; i < 4; i++) {
         if (v->in.mod[i].type == MT_LFO && v->in.mod[i].b == LFO_FREE && v->m[i].stage) continue;
         mod_start(v, i);
@@ -750,9 +753,8 @@ void snd_note_off(int vi)
         int b = SM_BASE[v->in.p[SP_PLAY] % SM_MODES];
         if (b == SB_FWD || b == SB_REV) { v->soff = 1; return; }
     }
-    if (!any && v->in.type == IT_DRUMSYN) {   /* drums play once and end */
-        v->sdone = 1; v->sended = 1; v->soff = 1;   /* mark as done, end the voice */
-        return;
+    if (!any && v->in.type == IT_DRUMSYN) {   /* a drum hit plays out (as a one-shot) */
+        v->soff = 1; return;
     }
     if (!any) v->killing = 1;           /* no release to play: a short fade */
 }
