@@ -181,6 +181,10 @@ void model_inst_default(fm8_inst_t *in, int type)
         in->p[XP_TIMBRE] = in->p[XP_COLOR] = 0x80;   /* (CSAW, the middle of both) */
     } else if (type == IT_DRUMSYN) {
         in->p[0] = 0;                   /* BASS DRUM */
+        in->p[1] = 0x80;              /* DECAY */
+        in->p[2] = 0x80;              /* TONE */
+        in->p[3] = 0x80;              /* SNAP */
+        in->p[4] = 0x80;              /* SWEEP */
         in->mod[0].dest = MD_OFF;       /* no envelope closes a drum hit */
     } else if (type == IT_MIDIOUT) {
         const uint8_t *CC = MIDI_CC_DEFAULT;
