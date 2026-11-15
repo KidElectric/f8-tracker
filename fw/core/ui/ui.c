@@ -615,19 +615,33 @@ static void draw_mixer(void)
     
     /* 8 tracks */
     for (int t = 0; t < 8; t++) {
-        put(0, 2 + t, dec(t + 1), C_LGREY);
-        put(3, 2 + t, dec((int)prj.vol_track[t]), C_WHITE);
-        /* amplitude bar */
-        int bars = prj.vol_track[t] / 32;
+        int sel = t == mixer_field;
+        put(0, 2 + t, dec(t + 1), sel ? C_WHITE : C_LGREY);
+        put(3, 2 + t, dec((int)prj.vol_track[t]), sel ? C_WHITE : C_LGREY);
+        /* amplitude bar: live level */
+        int lv = pv.level[t] / 32;
         for (int i = 0; i < 8; i++) {
-            put(10 + i, 2 + t, i < bars ? "|" : " ", i < 5 ? C_GREEN : C_YELLOW);
+            put(10 + i, 2 + t, i < lv ? "|" : " ", i < 5 ? C_GREEN : C_YELLOW);
         }
     }
     
+    /* Main volume */
+    int sel_main = mixer_field == 8;
+    put(0, 11, "MAIN", sel_main ? C_WHITE : C_LCYAN);
+    put(10, 11, dec((int)prj.vol_main), sel_main ? C_WHITE : C_LCYAN);
+    
     /* Send effects */
-    put(0, 11, "CHORUS", C_LCYAN); put(10, 11, dec((int)prj.vol_cho), C_WHITE);
-    put(0, 12, "DELAY", C_LCYAN); put(10, 12, dec((int)prj.vol_del), C_WHITE);
-    put(0, 13, "REVERB", C_LCYAN); put(10, 13, dec((int)prj.vol_rev), C_WHITE);
+    int sel_cho = mixer_field == 9;
+    put(0, 12, "CHOR", sel_cho ? C_WHITE : C_LCYAN);
+    put(10, 12, dec((int)prj.vol_cho), sel_cho ? C_WHITE : C_LCYAN);
+    
+    int sel_del = mixer_field == 10;
+    put(0, 13, "DELY", sel_del ? C_WHITE : C_LCYAN);
+    put(10, 13, dec((int)prj.vol_del), sel_del ? C_WHITE : C_LCYAN);
+    
+    int sel_rev = mixer_field == 11;
+    put(0, 14, "RVER", sel_rev ? C_WHITE : C_LCYAN);
+    put(10, 14, dec((int)prj.vol_rev), sel_rev ? C_WHITE : C_LCYAN);
 }
 
 static void draw_inst_pool(void)
@@ -769,11 +783,11 @@ static void mixer_fields(void)
 {
     nfields = 0;
     static const char *TN[8] = { "TRACK 1", "TRACK 2", "TRACK 3", "TRACK 4", "TRACK 5", "TRACK 6", "TRACK 7", "TRACK 8" };
-    for (int t = 0; t < 8; t++) field(TN[t], 3, 2 + t, FK_HEX, &prj.vol_track[t], 0, 255, 0, 0xFF);
-    field("MAIN", 10, 11, FK_HEX, &prj.vol_main, 0, 255, 0, 0xFF);
-    field("CHOR", 10, 12, FK_HEX, &prj.vol_cho, 0, 255, 0, 0xFF);
-    field("DELY", 10, 13, FK_HEX, &prj.vol_del, 0, 255, 0, 0xFF);
-    field("RVER", 10, 14, FK_HEX, &prj.vol_rev, 0, 255, 0, 0xFF);
+    for (int t = 0; t < 8; t++) field(TN[t], 2 + t, 3, FK_HEX, &prj.vol_track[t], 0, 255, 0, 0xFF);
+    field("MAIN", 11, 10, FK_HEX, &prj.vol_main, 0, 255, 0, 0xFF);
+    field("CHOR", 12, 10, FK_HEX, &prj.vol_cho, 0, 255, 0, 0xFF);
+    field("DELY", 13, 10, FK_HEX, &prj.vol_del, 0, 255, 0, 0xFF);
+    field("RVER", 14, 10, FK_HEX, &prj.vol_rev, 0, 255, 0, 0xFF);
 }
 static void draw_fields(void)
 {
