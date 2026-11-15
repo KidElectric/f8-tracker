@@ -626,48 +626,48 @@ static void draw_mixer(void)
     /* the mixer: 8 tracks per row, horizontal grid layout */
     put(0, 0, "MIXER", C_LCYAN);
     
-    /* tracks: 8 per row, L and R bars at columns 2 and 4 */
+    /* tracks: 8 per row, L and R bars at columns 0 and 2, 4 columns apart */
     for (int t = 0; t < 8; t++) {
-        int x = 2 + t * 3;   /* track column base */
+        int x = t * 4;   /* track column base, 4 columns apart */
         int sel = t == mixer_field;
-        put(x + 1, 1, dec(t + 1), sel ? C_WHITE : C_LGREY);
-        /* L and R bars: 3px wide each, 1px gap */
+        put(x + 2, 1, dec(t + 1), sel ? C_WHITE : C_LGREY);
+        /* L and R bars: 7px wide each, 1 column (6px) gap, 12px tall */
         int lv = pv.level[t] / 32;   /* 0-8 range */
-        int hgt = (lv * 9 + 3) / 8;   /* 0-9 range */
+        int hgt = (lv * 12 + 3) / 8;   /* 0-12 range */
         /* Left channel bar */
-        g_rect((x - 1) * CW + 1, 3 * CH, 3, 9, C_DGREY);   /* background */
-        if (hgt > 0) g_rect((x - 1) * CW + 1, (3 * CH + 9 - hgt), 3, hgt, lv >= 5 ? C_YELLOW : C_GREEN);
+        g_rect(x * CW + 1, 3 * CH, 7, 12, C_DGREY);   /* background */
+        if (hgt > 0) g_rect(x * CW + 1, (3 * CH + 12 - hgt), 7, hgt, lv >= 5 ? C_YELLOW : C_GREEN);
         /* Right channel bar */
-        g_rect((x + 1) * CW + 1, 3 * CH, 3, 9, C_DGREY);   /* background */
-        if (hgt > 0) g_rect((x + 1) * CW + 1, (3 * CH + 9 - hgt), 3, hgt, lv >= 5 ? C_YELLOW : C_GREEN);
+        g_rect((x + 2) * CW + 1, 3 * CH, 7, 12, C_DGREY);   /* background */
+        if (hgt > 0) g_rect((x + 2) * CW + 1, (3 * CH + 12 - hgt), 7, hgt, lv >= 5 ? C_YELLOW : C_GREEN);
         /* Peak indicators (tic marks) */
         int peak = pv.level[t];
         if (peak > 0) {
-            int peak_h = (peak * 9 + 127) / 254;   /* 0-9 range */
+            int peak_h = (peak * 12 + 127) / 254;   /* 0-12 range */
             if (peak_h > 0) {
-                g_hline((x - 1) * CW + 1, (3 + 9 - peak_h) * CH, 3, C_WHITE);   /* L peak */
-                g_hline((x + 1) * CW + 1, (3 + 9 - peak_h) * CH, 3, C_WHITE);   /* R peak */
+                g_hline(x * CW + 1, (3 + 12 - peak_h) * CH, 7, C_WHITE);   /* L peak */
+                g_hline((x + 2) * CW + 1, (3 + 12 - peak_h) * CH, 7, C_WHITE);   /* R peak */
             }
         }
     }
     
     /* Main volume at bottom */
     int sel_main = mixer_field == 8;
-    put(0, 14, "MAIN", sel_main ? C_WHITE : C_LCYAN);
-    put(10, 14, dec((int)prj.vol_main), sel_main ? C_WHITE : C_LCYAN);
+    put(0, 17, "MAIN", sel_main ? C_WHITE : C_LCYAN);
+    put(10, 17, dec((int)prj.vol_main), sel_main ? C_WHITE : C_LCYAN);
     
     /* Send effects */
     int sel_cho = mixer_field == 9;
-    put(0, 15, "CHOR", sel_cho ? C_WHITE : C_LCYAN);
-    put(10, 15, dec((int)prj.vol_cho), sel_cho ? C_WHITE : C_LCYAN);
+    put(0, 18, "CHOR", sel_cho ? C_WHITE : C_LCYAN);
+    put(10, 18, dec((int)prj.vol_cho), sel_cho ? C_WHITE : C_LCYAN);
     
     int sel_del = mixer_field == 10;
-    put(0, 16, "DELY", sel_del ? C_WHITE : C_LCYAN);
-    put(10, 16, dec((int)prj.vol_del), sel_del ? C_WHITE : C_LCYAN);
+    put(0, 19, "DELY", sel_del ? C_WHITE : C_LCYAN);
+    put(10, 19, dec((int)prj.vol_del), sel_del ? C_WHITE : C_LCYAN);
     
     int sel_rev = mixer_field == 11;
-    put(0, 17, "RVER", sel_rev ? C_WHITE : C_LCYAN);
-    put(10, 17, dec((int)prj.vol_rev), sel_rev ? C_WHITE : C_LCYAN);
+    put(0, 20, "RVER", sel_rev ? C_WHITE : C_LCYAN);
+    put(10, 20, dec((int)prj.vol_rev), sel_rev ? C_WHITE : C_LCYAN);
 }
 
 static void draw_inst_pool(void)
