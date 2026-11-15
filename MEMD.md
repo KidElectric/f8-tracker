@@ -37,6 +37,10 @@
 - 2026-11-15: DRUMSYN fixed: per-voice drum state (phase/noise/env), envelope Q16, loud models, plays out over its decay; keyboard preview makes sound (peak ~19k)
 - 2026-11-15: FX Command Help popup: opens with SHIFT+UP/DOWN (or EDIT+UP/DOWN, or OPTION) on an FX column in phrase/table; lists commands, selects with DIRECTION, inserts on release
 - 2026-11-15: **Mixer track meters**: Changed from sparse 8 single-pixel columns to wider 5px vertical bars that are filled from bottom; changed mixer layout from vertical (8 tracks per column) to horizontal grid layout (8 tracks per row) like ptfm reference; added knob mapping for K1-K4 to tracks 1-4 in mixer view; cleaned up footer to remove redundant info
+- 2026-11-15: **Mixer track meters**: Changed from sparse 8 single-pixel columns to wider 5px vertical bars that are filled from bottom; changed mixer layout from vertical (8 tracks per column) to horizontal grid layout (8 tracks per row) like ptfm reference; added knob mapping for K1-K4 to tracks 1-4 in mixer view; cleaned up footer to remove redundant info
+- 2026-11-15: **Mixer horizontal layout fix**: Mixer now shows 8 tracks per row (horizontal) instead of 8 tracks per column (vertical). Tracks arranged at row 3, columns 3,6,9,12,15,18,21,24. Bars drawn with g_rect at x=(3+t*3)*6+1, y=36, w=5, h=9 filled from bottom. Level from pv.level[t]/32 gives 0-8, mapped to 0-9px height. Verified in emulator with FX twice to enter mixer while song playing.
+- 2026-11-15: **Mixer bar visibility**: Bars only show when pv.level[t] > 0, which requires voices to be active (song playing). When song stops, bars go to 0. This is correct behavior - meters reflect live audio levels.
+- 2026-11-15: **Firmware build**: Use AC79_SDK=/Users/brian/fw-AC79_AIoT_SDK JIELI_TOOLCHAIN=/Users/brian/.jieli/toolchain JIELI_DOCKER=0 python3 fw/tools/build.py. Output at build/fw/ptfm.fwsc (613092 B) and build/fw/install.html. The emulator uses a separate build via python3 -I emulator/build.py --debug.
 
 ## Patterns
 
