@@ -36,6 +36,7 @@
 - 2026-11-15: Mixer track volumes applied: voice_block multiplies the gain by prj.vol_track[t] (the mixer's track volume now changes the output; FX_VT1-8 work)
 - 2026-11-15: DRUMSYN fixed: per-voice drum state (phase/noise/env), envelope Q16, loud models, plays out over its decay; keyboard preview makes sound (peak ~19k)
 - 2026-11-15: FX Command Help popup: opens with SHIFT+UP/DOWN (or EDIT+UP/DOWN, or OPTION) on an FX column in phrase/table; lists commands, selects with DIRECTION, inserts on release
+- 2026-11-15: **Mixer track meters**: Changed from sparse 8 single-pixel columns to wider 5px vertical bars that are filled from bottom; changed mixer layout from vertical (8 tracks per column) to horizontal grid layout (8 tracks per row) like ptfm reference; added knob mapping for K1-K4 to tracks 1-4 in mixer view; cleaned up footer to remove redundant info
 
 ## Patterns
 
