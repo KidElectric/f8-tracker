@@ -5,18 +5,15 @@
 
 ## Active Context
 
-- **FX Helper/Chooser implementation**: Full implementation exists via OPTION key (PK_OPTION mapped to key 14/F3). Shows FX: command messages when cycling with DIRECTION keys. Could be enhanced with visual list and command insertion.
-- **Missing M8 commands**: Most FX commands ARE implemented (ARP, GRV, HOP, KIL, OFF, RET, PSL, PBN, PVB, PVX, SNG, SED, TBL, THO, TIC, TPO, TSP, CHA, NTH, DEL, REP, VMV, VT1-8, VCH, VDE, VRE, VOL, CUT, RES, AMP, LIM, PAN, DRY, CHO, DEL_SEND, REV, FLT, SHP, SIZ, MUL, WRP, MIR, ALG, FM1-4, FMA-D, PLY, STA, LOP, LEN, SLI, DEG, CCA-J, PGM, MSH, TIM, COL, RDX, MOD0-32). Only RND/RNL and TBX are marked as "later" in code.
-- **ARC command**: Partially implemented with arc_mode/arc_ticks fields - needs full implementation in voice rendering
-- **GGR command**: Basic implementation - sets groove for all tracks
-- **RMX/RTO/SNI/TBC**: Marked as "later" in player.c
-- **Project View**: Added via B_GLO key
-- **Mixer View**: Added via B_FX when already in PROJECT view (toggles between TABLE and MIXER)
-- **Instrument Pool view**: Added V_INST_POOL accessed via B_ENV when already in V_INST. Shows all instrument slots with type. Notes select instruments.
-- **M8 FX commands**: Added FX_GGR, FX_RTO, FX_RMX, FX_TBC, FX_SNI, FX_ARC to enum with arc_mode/arc_ticks fields
-- **OPTION button**: Added B_OPTION (bit 14), PK_OPTION mapped to key 14 (F3 white key next to SHIFT), fx_chooser() function
-- **FX Command Help/Chooser**: fx_chooser() cycles through FX commands with OPTION + DIRECTION keys
-- **Bug fixes**: ADSR modulation release fix, drum notes fix
+- ## Active Context
+- **Mixer track meters fix (2026-11-15)**: Complete horizontal grid layout for mixer view. Tracks arranged horizontally (8 per row) at row 3, columns 3,6,9,12,15,18,21,24. Bars drawn with g_rect at x=(3+t*3)*6+1, y=36, w=5, h=9 filled from bottom based on pv.level[t]/32 (0-8 range mapped to 0-9px height). Colors: C_GREEN for 0-4, C_YELLOW for 5-8. Knobs K1-K4 control tracks 1-4 when mixer_field < 4, tracks 5-8 when mixer_field == 4. Bars only show when pv.level[t] > 0 (song playing). Built with AC79_SDK=/Users/brian/fw-AC79_AIoT_SDK JIELI_TOOLCHAIN=/Users/brian/.jieli/toolchain python3 fw/tools/build.py → build/fw/ptfm.fwsc (613092 B) and build/fw/install.html (936679 B).
+- **Mixer navigation**: Press FX twice to enter mixer (song→table→mixer). From PROJECT, FX goes directly to mixer.
+- **FM-8 vs ptfm reference**: FM-8 uses slightly different sizing (5px bars vs ptfm's 8px) and row positions but same horizontal grid concept. FM-8 uses 12px rows (CH=12), ptfm uses 26px.
+- **Firmware locations**:
+- - Web/emulator: build/fw/web/ptfm.wasm
+- - Device firmware: build/fw/ptfm.fwsc
+- - Installer: build/fw/install.html
+- - Debug build: dist/debug/ptfm-debug.fwsc (requires --debug flag)
 
 ## Bugs & Fixes
 
