@@ -5,11 +5,11 @@
 
 ## Active Context
 
-- ## Active Context
-- **Mixer track meters fix (2026-11-15)**: Complete horizontal grid layout for mixer view. Tracks arranged horizontally (8 per row) at row 3, columns 3,6,9,12,15,18,21,24. Bars drawn with g_rect at x=(3+t*3)*6+1, y=36, w=5, h=9 filled from bottom based on pv.level[t]/32 (0-8 range mapped to 0-9px height). Colors: C_GREEN for 0-4, C_YELLOW for 5-8. Knobs K1-K4 control tracks 1-4 when mixer_field < 4, tracks 5-8 when mixer_field == 4. Bars only show when pv.level[t] > 0 (song playing). Built with AC79_SDK=/Users/brian/fw-AC79_AIoT_SDK JIELI_TOOLCHAIN=/Users/brian/.jieli/toolchain python3 fw/tools/build.py → build/fw/ptfm.fwsc (613092 B) and build/fw/install.html (936679 B).
-- **Mixer navigation**: Press FX twice to enter mixer (song→table→mixer). From PROJECT, FX goes directly to mixer.
-- **FM-8 vs ptfm reference**: FM-8 uses slightly different sizing (5px bars vs ptfm's 8px) and row positions but same horizontal grid concept. FM-8 uses 12px rows (CH=12), ptfm uses 26px.
-- **Firmware locations**:
+- 2026-11-15: **Mixer track meters fix (2026-11-15)**: Complete horizontal grid layout for mixer view. Tracks arranged horizontally (8 per row) at row 3, columns 3,6,9,12,15,18,21,24. Bars drawn with g_rect at x=(3+t*3)*6+1, y=36, w=5, h=9 filled from bottom based on pv.level[t]/32 (0-8 range mapped to 0-9px height). Colors: C_GREEN for 0-4, C_YELLOW for 5-8. Knobs K1-K4 control tracks 1-4 when mixer_field < 4, tracks 5-8 when mixer_field == 4. Bars only show when pv.level[t] > 0 (song playing). Built with AC79_SDK=/Users/brian/fw-AC79_AIoT_SDK JIELI_TOOLCHAIN=/Users/brian/.jieli/toolchain python3 fw/tools/build.py → build/fw/ptfm.fwsc (613092 B) and build/fw/install.html (936679 B).
+- 2026-11-15: **Mixer L/R separation**: Each track needs TWO separate bars (L and R channels) not one merged bar. Track columns at 3,6,9,12,15,18,21,24. Each track: L bar at col-1, R bar at col+1 (or col, col+1). Peak tic marks on each bar showing peak level.
+- 2026-11-15: **Mixer navigation**: Press FX twice to enter mixer (song→table→mixer). From PROJECT, FX goes directly to mixer.
+- 2026-11-15: **FM-8 vs ptfm reference**: FM-8 uses slightly different sizing (5px bars vs ptfm's 8px) and row positions but same horizontal grid concept. FM-8 uses 12px rows (CH=12), ptfm uses 26px.
+- 2026-11-15: **Firmware locations**:
 - - Web/emulator: build/fw/web/ptfm.wasm
 - - Device firmware: build/fw/ptfm.fwsc
 - - Installer: build/fw/install.html
@@ -45,6 +45,15 @@
 - 2026-11-15: **M8 reference layout**: In ptfm reference, draw_mixer() uses horizontal grid: 8 tracks per row, each track's LVL as vertical bar at x=30+k*26 (k=0-7), y=Y0+30+j*26 where j is parameter row. Bars drawn with g_rect(x+6, y+20-hgt, 8, hgt, col) - 8px wide, variable height. FM-8 uses similar but slightly different sizing (5px bars).
 - 2026-11-15: **Mixer navigation**: Press FX button twice to enter mixer from any view: FX (song→table), FX (table→mixer). From PROJECT view, FX also goes to mixer directly.
 - 2026-11-15: **Mixer knob mapping**: K1-K4 control tracks 1-4 when mixer_field < 4. When mixer_field == 4 (track 4 cursor), K1-K4 control tracks 5-8. This matches M8 behavior where knobs edit the track at cursor position.
+- 2026-11-15: **Mixer track meters**: Changed from sparse 8 single-pixel columns to wider 5px vertical bars that are filled from bottom; changed mixer layout from vertical (8 tracks per column) to horizontal grid layout (8 tracks per row) like ptfm reference; added knob mapping for K1-K4 to tracks 1-4 in mixer view; cleaned up footer to remove redundant info
+- 2026-11-15: **Mixer horizontal layout fix**: Mixer now shows 8 tracks per row (horizontal) instead of 8 tracks per column (vertical). Tracks arranged at row 3, columns 3,6,9,12,15,18,21,24. Bars drawn with g_rect at x=(3+t*3)*6+1, y=36, w=5, h=9 filled from bottom. Level from pv.level[t]/32 gives 0-8, mapped to 0-9px height. Verified in emulator with FX twice to enter mixer while song playing.
+- 2026-11-15: **Mixer bar visibility**: Bars only show when pv.level[t] > 0, which requires voices to be active (song playing). When song stops, bars go to 0. This is correct behavior - meters reflect live audio levels.
+- 2026-11-15: **Firmware build**: Use AC79_SDK=/Users/brian/fw-AC79_AIoT_SDK JIELI_TOOLCHAIN=/Users/brian/.jieli/toolchain JIELI_DOCKER=0 python3 fw/tools/build.py. Output at build/fw/ptfm.fwsc (613092 B) and build/fw/install.html. The emulator uses a separate build via python3 -I emulator/build.py --debug.
+- 2026-11-15: **M8 reference layout**: In ptfm reference, draw_mixer() uses horizontal grid: 8 tracks per row, each track's LVL as vertical bar at x=30+k*26 (k=0-7), y=Y0+30+j*26 where j is parameter row. Bars drawn with g_rect(x+6, y+20-hgt, 8, hgt, col) - 8px wide, variable height. FM-8 uses similar but slightly different sizing (5px bars).
+- 2026-11-15: **Mixer navigation**: Press FX button twice to enter mixer from any view: FX (song→table), FX (table→mixer). From PROJECT view, FX also goes to mixer directly.
+- 2026-11-15: **Mixer knob mapping**: K1-K4 control tracks 1-4 when mixer_field < 4. When mixer_field == 4 (track 4 cursor), K1-K4 control tracks 5-8. This matches M8 behavior where knobs edit the track at cursor position.
+- 2026-11-15: **Mixer needs L/R separation**: The reference shows separate L and R channel bars for each track, not just a single merged bar. Each track should have two vertical bars side by side (L and R).
+- 2026-11-15: **Mixer needs peak indicators**: Small tic marks showing peak audio level on each bar.
 
 ## Patterns
 

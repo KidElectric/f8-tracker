@@ -623,19 +623,32 @@ static void draw_tracks_pane(void)
 
 static void draw_mixer(void)
 {
-    /* the mixer: 8 tracks per row, horizontal grid layout, each track's LVL as a vertical bar */
+    /* the mixer: 8 tracks per row, horizontal grid layout */
     put(0, 0, "MIXER", C_LCYAN);
     
-    /* tracks: 8 per row, bar at column 3, row 2+ */
+    /* tracks: 8 per row, L and R bars at columns 2 and 4 */
     for (int t = 0; t < 8; t++) {
-        int x = 3 + t * 3;   /* track column */
+        int x = 2 + t * 3;   /* track column base */
         int sel = t == mixer_field;
-        put(x, 1, dec(t + 1), sel ? C_WHITE : C_LGREY);
-        /* LVL bar: 5px wide, 9px tall area, filled from bottom */
+        put(x + 1, 1, dec(t + 1), sel ? C_WHITE : C_LGREY);
+        /* L and R bars: 3px wide each, 1px gap */
         int lv = pv.level[t] / 32;   /* 0-8 range */
         int hgt = (lv * 9 + 3) / 8;   /* 0-9 range */
-        g_rect(x * CW + 1, 3 * CH, 5, 9, C_DGREY);   /* background area */
-        if (hgt > 0) g_rect(x * CW + 1, (3 * CH + 9 - hgt), 5, hgt, lv >= 5 ? C_YELLOW : C_GREEN);
+        /* Left channel bar */
+        g_rect((x - 1) * CW + 1, 3 * CH, 3, 9, C_DGREY);   /* background */
+        if (hgt > 0) g_rect((x - 1) * CW + 1, (3 * CH + 9 - hgt), 3, hgt, lv >= 5 ? C_YELLOW : C_GREEN);
+        /* Right channel bar */
+        g_rect((x + 1) * CW + 1, 3 * CH, 3, 9, C_DGREY);   /* background */
+        if (hgt > 0) g_rect((x + 1) * CW + 1, (3 * CH + 9 - hgt), 3, hgt, lv >= 5 ? C_YELLOW : C_GREEN);
+        /* Peak indicators (tic marks) */
+        int peak = pv.level[t];
+        if (peak > 0) {
+            int peak_h = (peak * 9 + 127) / 254;   /* 0-9 range */
+            if (peak_h > 0) {
+                g_hline((x - 1) * CW + 1, (3 + 9 - peak_h) * CH, 3, C_WHITE);   /* L peak */
+                g_hline((x + 1) * CW + 1, (3 + 9 - peak_h) * CH, 3, C_WHITE);   /* R peak */
+            }
+        }
     }
     
     /* Main volume at bottom */
