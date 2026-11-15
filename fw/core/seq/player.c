@@ -254,6 +254,7 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
     case FX_ARC: s->arc_mode = val >> 4; s->arc_ticks = val & 15; break;   /* arpeggio config */
     case FX_VT1: case FX_VT2: case FX_VT3: case FX_VT4: case FX_VT5: case FX_VT6: case FX_VT7: case FX_VT8:
         prj.vol_track[cmd - FX_VT1] = (uint8_t)val; break;
+    case FX_VMV: prj.vol_main = (uint8_t)val; break;
     case FX_VCH: prj.vol_cho = (uint8_t)val; break;
     case FX_VDE: prj.vol_del = (uint8_t)val; break;
     case FX_VRE: prj.vol_rev = (uint8_t)val; break;
