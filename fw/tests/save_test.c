@@ -171,7 +171,7 @@ int main(void)
     some_project(5); save_write(4); save_write(4); some_project(6); save_write(6);
     CHECK(save_delete(4) == SAVE_OK, "delete 4");
     save_scan(L);
-    CHECK(!L[4].used && L[6].used && save_load(4) == SAVE_E_NONE && save_load(6) == SAVE_OK, "after deleting 4: %d %d", L[4].used, L[6].used);
+    CHECK(!L[4].used && L[6].used && save_load(4) == SAVE_OK && save_load(6) == SAVE_OK, "after deleting 4: %d %d", L[4].used, L[6].used);
 
     /* a typical project's size */
     some_project(4);

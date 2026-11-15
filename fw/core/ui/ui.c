@@ -1488,6 +1488,12 @@ static void save_close(void)
 static void load_go(void)               /* SEL or SAVE in the LOAD list */
 {
     const save_slot_t *e = &sv_list[sv_cur];
+    if (!e->used) {                       /* empty slot: a new project */
+        if (!sv_confirm && unsaved) { sv_confirm = 1; dirty = 1; return; }
+        sv_busy = 1; sv_pending = 1; dirty = 1;
+        player_stop();
+        return;
+    }
     if (!e->ok) { say("OLDER FORMAT: CANNOT LOAD"); return; }
     if (!sv_confirm && unsaved) { sv_confirm = 1; dirty = 1; return; }
     sv_busy = 1; sv_pending = 1; dirty = 1;
