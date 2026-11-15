@@ -885,6 +885,7 @@ static void draw(void)
         case V_INST_POOL: draw_inst_pool(); break;
         case V_MODS: draw_fields(); break;
         case V_MIXER: draw_mixer(); break;
+        case V_PROJECT: draw_fields(); break;
         }
         if (view <= V_TABLE) draw_tracks_pane();
         draw_footer();
