@@ -608,51 +608,53 @@ static void draw_header(void)
 
 static void draw_tracks_pane(void)
 {
+    /* the 8 tracks' current notes and levels, as a horizontal monitor across the bottom row */
     for (int t = 0; t < FM8_TRACKS; t++) {
+        int col = t * 4;
         char nm[4];
         model_note_name(nm, pv.note[t]);
-        int c = t == cur_track ? C_WHITE : C_LGREY;
-        put(31, 2 + t, dec(t + 1), player_muted(t) ? C_RED : player_soloed(t) ? C_YELLOW : c);
-        put(33, 2 + t, nm, pv.note[t] == FM8_NONE ? C_DGREY : C_LGREEN);
+        put(col, 19, dec(t + 1), player_muted(t) ? C_RED : player_soloed(t) ? C_YELLOW : t == cur_track ? C_WHITE : C_LGREY);
+        put(col + 1, 19, nm, pv.note[t] == FM8_NONE ? C_DGREY : C_LGREEN);
         int lv = pv.level[t] / 64;
-        for (int i = 0; i < lv && i < 3; i++) put(37 + i, 2 + t, "|", C_GREEN);
+        if (lv > 3) lv = 3;
+        for (int i = 0; i < lv; i++) g_rect((col + 3) * CW + i * 2, 19 * CH + 3, 2, 6, C_GREEN);
     }
 }
 
 static void draw_mixer(void)
 {
+    /* the mixer: 8 tracks per row, horizontal grid layout, each track's LVL as a vertical bar */
     put(0, 0, "MIXER", C_LCYAN);
-    put(15, 0, "MX", C_LCYAN); put(20, 0, dec((int)prj.vol_main), C_WHITE);
     
-    /* 8 tracks */
+    /* tracks: 8 per row, bar at column 3, row 2+ */
     for (int t = 0; t < 8; t++) {
+        int x = 3 + t * 3;   /* track column */
         int sel = t == mixer_field;
-        put(0, 2 + t, dec(t + 1), sel ? C_WHITE : C_LGREY);
-        put(3, 2 + t, dec((int)prj.vol_track[t]), sel ? C_WHITE : C_LGREY);
-        /* amplitude bar: live level */
-        int lv = pv.level[t] / 32;
-        for (int i = 0; i < 8; i++) {
-            put(10 + i, 2 + t, i < lv ? "|" : " ", i < 5 ? C_GREEN : C_YELLOW);
-        }
+        put(x, 1, dec(t + 1), sel ? C_WHITE : C_LGREY);
+        /* LVL bar: 5px wide, 9px tall area, filled from bottom */
+        int lv = pv.level[t] / 32;   /* 0-8 range */
+        int hgt = (lv * 9 + 3) / 8;   /* 0-9 range */
+        g_rect(x * CW + 1, 3 * CH, 5, 9, C_DGREY);   /* background area */
+        if (hgt > 0) g_rect(x * CW + 1, (3 * CH + 9 - hgt), 5, hgt, lv >= 5 ? C_YELLOW : C_GREEN);
     }
     
-    /* Main volume */
+    /* Main volume at bottom */
     int sel_main = mixer_field == 8;
-    put(0, 11, "MAIN", sel_main ? C_WHITE : C_LCYAN);
-    put(10, 11, dec((int)prj.vol_main), sel_main ? C_WHITE : C_LCYAN);
+    put(0, 14, "MAIN", sel_main ? C_WHITE : C_LCYAN);
+    put(10, 14, dec((int)prj.vol_main), sel_main ? C_WHITE : C_LCYAN);
     
     /* Send effects */
     int sel_cho = mixer_field == 9;
-    put(0, 12, "CHOR", sel_cho ? C_WHITE : C_LCYAN);
-    put(10, 12, dec((int)prj.vol_cho), sel_cho ? C_WHITE : C_LCYAN);
+    put(0, 15, "CHOR", sel_cho ? C_WHITE : C_LCYAN);
+    put(10, 15, dec((int)prj.vol_cho), sel_cho ? C_WHITE : C_LCYAN);
     
     int sel_del = mixer_field == 10;
-    put(0, 13, "DELY", sel_del ? C_WHITE : C_LCYAN);
-    put(10, 13, dec((int)prj.vol_del), sel_del ? C_WHITE : C_LCYAN);
+    put(0, 16, "DELY", sel_del ? C_WHITE : C_LCYAN);
+    put(10, 16, dec((int)prj.vol_del), sel_del ? C_WHITE : C_LCYAN);
     
     int sel_rev = mixer_field == 11;
-    put(0, 14, "RVER", sel_rev ? C_WHITE : C_LCYAN);
-    put(10, 14, dec((int)prj.vol_rev), sel_rev ? C_WHITE : C_LCYAN);
+    put(0, 17, "RVER", sel_rev ? C_WHITE : C_LCYAN);
+    put(10, 17, dec((int)prj.vol_rev), sel_rev ? C_WHITE : C_LCYAN);
 }
 
 static void draw_inst_pool(void)
@@ -782,6 +784,12 @@ static int knob_field(int ki)           /* the field knob ki (0-3) turns in this
         }
         return -1;
     }
+    if (view == V_MIXER) {
+        /* K1-K4 map to tracks 1-4, MAIN, CHOR, DELY, RVER for tracks 5-8 */
+        if (mixer_field < 4) return mixer_field + ki;   /* K1-K4 -> tracks 1-4 */
+        if (mixer_field == 4 && ki < 4) return 4 + ki;  /* K1-K4 -> tracks 5-8 */
+        return -1;
+    }
     if (view != V_MODS || mods_field >= nfields) return -1;
     int start = mods_field;
     while (start > 0 && strncmp(fields[start].label, "MOD", 3)) start--;
@@ -793,12 +801,13 @@ static int knob_field(int ki)           /* the field knob ki (0-3) turns in this
 static void mixer_fields(void)
 {
     nfields = 0;
-    static const char *TN[8] = { "TRACK 1", "TRACK 2", "TRACK 3", "TRACK 4", "TRACK 5", "TRACK 6", "TRACK 7", "TRACK 8" };
-    for (int t = 0; t < 8; t++) field(TN[t], 2 + t, 3, FK_HEX, &prj.vol_track[t], 0, 255, 0, 0xFF);
-    field("MAIN", 11, 10, FK_HEX, &prj.vol_main, 0, 255, 0, 0xFF);
-    field("CHOR", 12, 10, FK_HEX, &prj.vol_cho, 0, 255, 0, 0xFF);
-    field("DELY", 13, 10, FK_HEX, &prj.vol_del, 0, 255, 0, 0xFF);
-    field("RVER", 14, 10, FK_HEX, &prj.vol_rev, 0, 255, 0, 0xFF);
+    /* 8 tracks in horizontal grid, each with LVL field at row 3 */
+    for (int t = 0; t < 8; t++) field("LVL", 3, 3 + t * 3, FK_HEX, &prj.vol_track[t], 0, 255, 0, 0xFF);
+    /* Main volume at row 14, column 10 */
+    field("MAIN", 14, 10, FK_HEX, &prj.vol_main, 0, 255, 0, 0xFF);
+    field("CHOR", 15, 10, FK_HEX, &prj.vol_cho, 0, 255, 0, 0xFF);
+    field("DELY", 16, 10, FK_HEX, &prj.vol_del, 0, 255, 0, 0xFF);
+    field("RVER", 17, 10, FK_HEX, &prj.vol_rev, 0, 255, 0, 0xFF);
 }
 static void draw_fields(void)
 {
@@ -870,8 +879,6 @@ static void draw_footer(void)
     else {
         put(0, 19, "TRK", C_DGREY); put(3, 19, dec(cur_track + 1), C_WHITE);
         put(6, 19, "OCT", C_DGREY); put(9, 19, dec(octave), C_WHITE);
-        put(12, 19, "INS", C_DGREY); put(15, 19, hex2(cur_inst()), C_WHITE);
-        put(19, 19, prj.insts[cur_inst()].type == IT_NONE ? "" : fm8_inst_type_name(prj.insts[cur_inst()].type), C_LGREY);
         if (unsaved) put(39, 19, "*", C_YELLOW);
     }
 }
