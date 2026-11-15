@@ -6,9 +6,9 @@
 ## Active Context
 
 - 2026-11-15: **Mixer track meters fix (2026-11-15)**: Complete horizontal grid layout for mixer view. Tracks arranged horizontally (8 per row) at row 3, columns 3,6,9,12,15,18,21,24. Bars drawn with g_rect at x=(3+t*3)*6+1, y=36, w=5, h=9 filled from bottom based on pv.level[t]/32 (0-8 range mapped to 0-9px height). Colors: C_GREEN for 0-4, C_YELLOW for 5-8. Knobs K1-K4 control tracks 1-4 when mixer_field < 4, tracks 5-8 when mixer_field == 4. Bars only show when pv.level[t] > 0 (song playing). Built with AC79_SDK=/Users/brian/fw-AC79_AIoT_SDK JIELI_TOOLCHAIN=/Users/brian/.jieli/toolchain python3 fw/tools/build.py → build/fw/ptfm.fwsc (613092 B) and build/fw/install.html (936679 B).
-- 2026-11-15: **Mixer L/R separation**: Each track needs TWO separate bars (L and R channels) not one merged bar. Track columns at 3,6,9,12,15,18,21,24. Each track: L bar at col-1, R bar at col+1 (or col, col+1). Peak tic marks on each bar showing peak level.
+- 2026-11-15: **Mixer L/R separation**: Each track now has TWO separate bars (L and R channels) side by side, each 3px wide with 1px gap between. Peak indicators (tic marks) on each bar showing peak level. Based on reference screenshot showing L/R separation with peak tic marks.
 - 2026-11-15: **Mixer navigation**: Press FX twice to enter mixer (song→table→mixer). From PROJECT, FX goes directly to mixer.
-- 2026-11-15: **FM-8 vs ptfm reference**: FM-8 uses slightly different sizing (5px bars vs ptfm's 8px) and row positions but same horizontal grid concept. FM-8 uses 12px rows (CH=12), ptfm uses 26px.
+- 2026-11-15: **FM-8 vs ptfm reference**: FM-8 uses slightly different sizing (3px bars vs ptfm's 8px) and row positions but same horizontal grid concept. FM-8 uses 12px rows (CH=12), ptfm uses 26px.
 - 2026-11-15: **Firmware locations**:
 - - Web/emulator: build/fw/web/ptfm.wasm
 - - Device firmware: build/fw/ptfm.fwsc
