@@ -961,9 +961,13 @@ static const char *const KNOB_GROUPS[][4] = {
     { "FILTER", "CUTOFF", "RES", 0 },            /* (every type) */
     { "MOD1", "MOD2", "MOD3", "MOD4" },          /* FMSYNTH's modulation amounts */
 };
-/* ... and the pages whose knobs are always theirs, wherever the cursor is (the M8: the synth's main four on the
- * knobs, as its MACROSYN FX MSH/TIM/COL/RDX), while the cursor is in the synth's rows (5 up: the header's TYPE,
- * NAME, TRANSP. and TABLE TIC keep K1/K2; a group above still wins where it is): the instrument type */
+/* ... and the pages whose main four the knobs turn (the M8: the synth's own four on the knobs, as its MACROSYN
+ * FX MSH/TIM/COL/RDX): the instrument type. They are the knobs' while the cursor is ON one of the four, so all
+ * four stay live while it moves among them; on any other field the knobs fall back to the cursor (K1/K2 edit it,
+ * as everywhere), which is what keeps the page's other rows -- MIRROR, AMP/LIM/PAN/DRY, the sends -- reachable.
+ * A group above still wins where it is. */
+/* (row >= 5 used to stand for "the synth's rows", which is also every one of those other rows: on them the page's
+ * four held the knobs and the cursor's own field could not be changed at all.) */
 static const char *const KNOB_PAGES[IT_COUNT][4] = {
     [IT_WAVSYNTH] = { "SHAPE", "SIZE", "MULT", "WARP" },
     [IT_MACROSYN] = { "SHAPE", "TIMBRE", "COLOR", "REDUX" },
@@ -997,7 +1001,16 @@ static int knob_field(int ki)           /* the field knob ki (0-3) turns in this
             for (int k = 0; k < 4; k++) if (KNOB_GROUPS[g][k] && !strcmp(fields[inst_field].label, KNOB_GROUPS[g][k])) in = 1;
             if (in) return KNOB_GROUPS[g][ki] ? field_named(KNOB_GROUPS[g][ki]) : -1;
         }
-        if (KNOB_PAGES[type][0] && fields[inst_field].row >= 5) return field_named(KNOB_PAGES[type][ki]);
+        /* the page's own four, while the cursor is ON one of them (so all four stay live while the cursor
+         * moves among them). On any other field the knobs fall back, or the page's knobs would hold the
+         * cursor's own field out of reach: row >= 5 is not "the synth's params", it is also MIRROR, the
+         * AMP/LIM/PAN/DRY column and the sends, which this page's four cannot name. */
+        if (KNOB_PAGES[type][0]) {
+            int here = 0;
+            for (int k = 0; k < 4; k++)
+                if (KNOB_PAGES[type][k] && !strcmp(fields[inst_field].label, KNOB_PAGES[type][k])) here = 1;
+            if (here) return field_named(KNOB_PAGES[type][ki]);
+        }
         return -1;
     }
     if (view == V_MIXER) return -1;     /* (no knob groups: K1 and K2 edit the value at the cursor, as everywhere) */

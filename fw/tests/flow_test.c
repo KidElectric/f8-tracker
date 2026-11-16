@@ -515,11 +515,12 @@ int main(void)
                  x->p[XP_DEGRADE] == w.p[XP_DEGRADE],
                  "MACROSYN knobs: %02X %02X %02X %02X %02X", x->p[XP_SHAPE], x->p[XP_TIMBRE], x->p[XP_COLOR],
                  x->p[XP_REDUX], x->p[XP_DEGRADE]);
-            /* ... and on DEGRADE's row K1 still turns the page's SHAPE (the knobs stay on the page's four) */
+            /* DEGRADE is not one of the page's four, so the knobs give it back to the cursor: K1 edits DEGRADE
+             * itself. (They used to turn SHAPE here, which left DEGRADE impossible to change at all.) */
             turn(K_SELECT, 4);                           /* TIMBRE COLOR REDUX DEGRADE */
             w = *x;
             turn(K_K1, 5);
-            WANT(x->p[XP_SHAPE] == (uint8_t)(w.p[XP_SHAPE] + 5) && x->p[XP_DEGRADE] == w.p[XP_DEGRADE],
+            WANT(x->p[XP_DEGRADE] == (uint8_t)(w.p[XP_DEGRADE] + 5) && x->p[XP_SHAPE] == w.p[XP_SHAPE],
                  "MACROSYN on DEGRADE, K1: degrade %02X shape %02X", x->p[XP_DEGRADE], x->p[XP_SHAPE]);
             turn(K_SELECT, -6);                          /* NAME: K1 its letter, the shape left alone */
             w = *x;

@@ -5,6 +5,10 @@
 
 ## Active Context
 
+- 2026-11-16: **A knob page no longer strands the cursor's own field** (`knob_field`, `fw/core/ui/ui.c`). `KNOB_PAGES` was gated on `fields[inst_field].row >= 5`, meaning "the synth's rows" — but that is *every* row below the header, including rows the page's four cannot name. `knob()` returns early whenever `knob_field() >= 0`, so on those rows K1/K2 never reached `edit_value()` and the value under the cursor could not be changed at all. Measured before the fix: **8 stuck fields per page** — WAVSYNTH from `MIRROR` on, MACROSYN from `DEGRADE` on, DRUMSYN from `LEVEL` on (the whole AMP/LIM/PAN/DRY/CHO/DEL/RE column and the sends). Now the page's four are the knobs' only while the cursor is **on one of them** (so all four stay live while moving among them); anywhere else the knobs fall back to the cursor. A `scan` over every view and every instrument type: 0 stuck.
+  - `flow_test.c` **asserted the bug as intended** ("on DEGRADE's row K1 still turns the page's SHAPE"); that assertion now expects DEGRADE to be edited, which is the point of the fix.
+  - the same shape of bug would hit any future group, so `knob_field`'s group branch already matched on the label; only the page branch had the row test.
+
 - 2026-11-16: **DRUMSYN is Felucca's drum voices now** (`fw/core/snd/drum_voice.c`, `drum_lane.c`, `drum.c`). The old engine (`drum.c`'s own eight hand-rolled models) had real defects, all measured:
   - **every tonal hit hard-clipped**: `int32_t x = (w * (int32_t)s->env) >> 8;` with `w` 8-bit (±255) and `env` Q16 (65536 = 1.0) needs `>> 9` (×128 for the 8→16-bit scale, ÷65536 for the envelope). At `>> 8` the peak is 65280, clamped to 32767 — so 25.2% of every kick, 25.0% of every tom and 25.4% of every cowbell came out a square wave. `drum_test.c` only asserted `peak > 1000 && nz > 1000`, so it passed on a clipped signal.
   - TONE and SNAP were gain (`(x * (128 + p)) >> 8`), not timbre or transient — COWBELL at TONE 00 was byte-identical.
