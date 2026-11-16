@@ -19,7 +19,8 @@ uint32_t plat_us(void);                 /* microseconds, wrapping: for CPU figur
  * Buttons by the FM-1's ids, notes by bit (bit 0 = F3 ... bit 26 = G5), the knobs' clicks counted since
  * the last plat_input(). Safe to call from the main loop; app_audio may read plat_notes() for timing. */
 enum { B_OCTM, B_OCTP, B_FX, B_SEL, B_ENV, B_LFO, B_EDIT, B_GLO, B_HOME, B_SAVE, B_ARP, B_SEQ, B_PLAY,
-       B_REC, B_COUNT, B_OPTION };
+       B_REC, B_OPTION, B_COUNT };       /* B_COUNT last: it is the number of buttons, and the dispatch
+                                           * loop runs to it -- a button after it is never handled */
 enum { K_SELECT, K_ALG, K_K1, K_K2, K_K3, K_K4, K_PRESETS, K_COUNT };
 typedef struct {
     uint32_t buttons;                   /* bit B_* held */

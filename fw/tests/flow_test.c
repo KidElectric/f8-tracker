@@ -568,6 +568,44 @@ int main(void)
         }
         tap(B_EDIT);
     }
+    /* Every FX command, named and described. FX_COUNT sitting mid-enum once left 99 of 123 ids returning "---"
+     * (and six returning another command's name), which nothing caught: this is the loop that would have. */
+    {
+        int unnamed = 0, undescribed = 0, longdesc = 0, shortname = 0, first_bad = -1;
+        for (int c = 1; c < FX_COUNT; c++) {
+            const char *n = fm8_cmd_name(c), *f = fm8_cmd_name_full(c), *d = fm8_cmd_desc(c);
+            if (!n[0] || !strcmp(n, "---") || strlen(n) != 3) { unnamed++; if (first_bad < 0) first_bad = c; }
+            if (!f[0]) shortname++;
+            if (!d[0]) undescribed++;
+            else if (strlen(d) > 40) longdesc++;      /* the footer's row: draw_footer puts it at one go */
+        }
+        WANT(!unnamed, "%d of %d commands have no name (first: %d -> \"%s\")", unnamed, FX_COUNT - 1,
+             first_bad, fm8_cmd_name(first_bad));
+        WANT(!shortname, "%d commands have no spelled-out name", shortname);
+        WANT(!undescribed, "%d commands have no description", undescribed);
+        WANT(!longdesc, "%d descriptions run past the footer's 40 columns", longdesc);
+    }
+    /* The commands an instrument offers are one contiguous run (fm8_cmd_for's -1 ends it), and the help popup
+     * must be able to hold them: it caps the list, and a cap below this silently drops the engine's own. */
+    {
+        static const int T[] = { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN,
+                                 IT_MIDIOUT };
+        int most = 0, holes = 0;
+        for (unsigned ti = 0; ti < sizeof T / sizeof *T; ti++) {
+            int n = 0, ended = 0;
+            for (int i = 0; i < 256; i++) {
+                int c = fm8_cmd_for(T[ti], i);
+                if (c < 0) { ended = 1; continue; }
+                if (ended) holes++;                    /* a command after the run ended */
+                n++;
+            }
+            if (n > most) most = n;
+        }
+        WANT(!holes, "%d commands sit after fm8_cmd_for's end", holes);
+        WANT(most > 0 && most <= FX_HELP_MAX, "the busiest instrument offers %d commands, the popup holds %d",
+             most, FX_HELP_MAX);
+        printf("commands: %d ids, busiest instrument offers %d (popup holds %d)\n", FX_COUNT - 1, most, FX_HELP_MAX);
+    }
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

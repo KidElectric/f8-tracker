@@ -173,6 +173,34 @@ int main(void)
     save_scan(L);
     CHECK(!L[4].used && L[6].used && save_load(4) == SAVE_OK && save_load(6) == SAVE_OK, "after deleting 4: %d %d", L[4].used, L[6].used);
 
+    /* A save the firmware cannot vouch for is never loaded as data. This matters more since FORMAT 3 -> 4: the FX
+     * commands were renumbered, so an old save's command bytes mean different commands now, and the layout check
+     * cannot see it (no struct changed size) -- the format byte is what retires them. Two cases, and the second
+     * is the one reachable from here: a whole header of another format is refused by loadable() (SAVE_E_FORMAT),
+     * while a damaged one fails read_hdr and reads as an empty slot, so the load makes a NEW project rather than
+     * the old one's data. (Writing a valid old-format header would need save.c's own CRC, which is private.) */
+    ff_reset(0xFF);
+    some_project(3);
+    CHECK(save_write(2) == SAVE_OK, "write for the format check");
+    save_scan(L);
+    char saved_name[FM8_NAME];
+    memcpy(saved_name, L[2].name, FM8_NAME);
+    /* the slot's newest copy: the copies rotate, so find the header that names slot 2 */
+    uint8_t *hdr = 0;
+    for (int c = 0; c < 23; c++) {
+        uint32_t a = c < 17 ? 0x93000u + (uint32_t)c * 0x4000u : 0xE5000u + (uint32_t)(c - 17) * 0x4000u;
+        uint8_t *p = (uint8_t *)plat_flash_ptr(a);
+        if (p && p[0] == 'F' && p[1] == 'M' && p[2] == '8' && p[3] == 'P' && p[5] == 2) hdr = p;
+    }
+    CHECK(hdr != 0 && saved_name[0], "the slot's header (magic FM8P, slot 2) and its name");
+    if (hdr) {
+        hdr[4] = 3;                         /* (the format before this one; its header CRC no longer matches) */
+        save_scan(L);
+        CHECK(!L[2].ok, "a save this firmware cannot vouch for reads as loadable");
+        CHECK(save_load(2) == SAVE_OK, "loading a damaged slot should make a new project, not fail");
+        CHECK(memcmp(prj.name, saved_name, FM8_NAME) != 0, "a damaged save's project was loaded as data");
+    }
+
     /* a typical project's size */
     some_project(4);
     printf("save: a project of 40 chains, 60 phrases, 8 instruments takes %u of %u bytes\n", save_size(), SAVE_ROOM);

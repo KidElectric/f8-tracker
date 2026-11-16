@@ -24,7 +24,6 @@ typedef struct {
     uint32_t seed;
     /* commands */
     uint8_t arp_on, arp_x, arp_y, arp_i;
-    uint8_t arc_mode, arc_ticks;       /* M8: ARC arpeggio config */
     uint8_t pend_on, pend_ticks; fm8_step_t pend;
     uint8_t kill_on, kill_ticks, off_on, off_ticks;
     uint8_t ret_period, ret_count, ret_x, ret_single;
@@ -36,10 +35,17 @@ typedef struct {
     int8_t sng_on; int8_t sng_rows;
     uint8_t rep_on[3], rep_cmd[3], rep_val[3], rep_inc[3];
     uint8_t last_cmd[3], last_val[3];
+    uint8_t last_any_cmd, last_any_val;  /* the command this track last ran, whichever column (RND rolls it) */
+    uint8_t rto_on[3], rto_val[3];      /* RTO: the value the column's REP stops at (0: none set) */
+    uint8_t rmx_on, rmx_row;            /* RMX: a playhead move this track was told to make (at its next step) */
+    uint8_t arc_mode, arc_ticks, arc_tick;   /* ARC: the ARP's mode (direction and octaves) and its rate */
     /* the table */
     uint8_t table, tpos, ttic, tcount, thop_left, tbl_vel;
     uint8_t tbl_now;                    /* a phrase's TBL: the new table's first row at the end of the step */
     int8_t tbl_tsp;
+    /* the aux table TBX runs alongside the instrument's (its own position, rate and transpose) */
+    uint8_t aux, aux_pos, aux_tic, aux_cnt, aux_now;
+    int8_t aux_tsp;
     uint8_t mute;
 } track_t;
 
@@ -117,7 +123,7 @@ static int32_t ott_makeup(int32_t x)
 static int32_t mix[PLAT_HALF * 2];
 
 /* requests from the main loop */
-enum { RQ_NONE, RQ_SONG, RQ_CHAIN, RQ_PHRASE, RQ_STOP };
+enum { RQ_NONE, RQ_SONG, RQ_CHAIN, RQ_PHRASE, RQ_STOP, RQ_PAUSE, RQ_CONT };
 static volatile uint8_t rq, rq_a, rq_b;
 static volatile uint8_t prev_on, prev_inst, prev_note, prev_track, prev_seq;
 static fm8_inst_t aud_buf[2];           /* player_audition's instrument: two, so a new one is copied while the last
@@ -125,7 +131,51 @@ static fm8_inst_t aud_buf[2];           /* player_audition's instrument: two, so
 static volatile uint8_t aud_k, prev_aud;   /* the one to play; 1: the keys play it (not prj's) */
 static uint8_t prev_seen;
 
+/* ---- MIDI IN: the incoming clock (app.c's poll feeds it, the audio context reads it) ----
+ * The main loop writes several fields, the audio context reads them a block at a time, and the audio context is
+ * an interrupt on the same core -- so it can preempt a write. A seqlock: the writer makes seq odd, writes, makes
+ * it even; the reader takes the values only if seq did not change and is even. This is PT/FM's handoff
+ * (fw/core/play/player.c's player_ext_clock), and its clock lock is what the correction below ports. */
+static volatile struct { uint32_t seq, n, at_ms, per_us; } ext;
+static volatile uint8_t ext_on;         /* 1: the song follows the outside clock */
+static uint32_t ext_tick_q8;            /* a tick at the clock's tempo, Q8 (the last whole read) */
+static uint32_t play_tick_n;            /* ticks since the transport started: the player's own place */
+static uint8_t pm_back;                 /* what RQ_PAUSE stopped: the mode RQ_CONT goes back to */
+
+void player_ext_sync(int on)
+{
+    ext_on = (uint8_t)(on != 0);
+    if (!on) { ext.seq = 0; ext.n = 0; ext.per_us = 0; ext_tick_q8 = 0; }
+}
+/* the incoming clock, counted since START or CONTINUE, its arrival, and the time between the last two */
+void player_ext_clock(uint32_t n, uint32_t at_ms, uint32_t per_us)
+{
+    uint32_t s = ext.seq;
+    ext.seq = s + 1;                    /* odd: part-written */
+    ext.n = n; ext.at_ms = at_ms; ext.per_us = per_us;
+    ext.seq = s + 2;                    /* even: whole */
+}
+
+static int32_t ext_tick_step(void);     /* (the lock: below, with the rest of the clock) */
+/* the sound module's bookkeeping (see midi_note): which MIDI note a track is sounding, and its place in POLY's
+ * pick. FM8_NONE is "no note" -- a zeroed array would read as a held note 0. */
+static uint8_t midi_hold[FM8_TRACKS];
+static uint8_t midi_age[FM8_TRACKS];
+static uint8_t midi_seq;
+
 static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
+
+/* a value the randomisers move: lo down to hi up (the M8's RND/RNL take the two as nibbles, 0 none to F wide,
+ * so fn RND reads X as the down range and Y as the up one). Clamped to the byte it came from. */
+static uint8_t rnd_around(int v, int lo, int hi)
+{
+    int span = lo + hi + 1;
+    int w = (int)(rnd() % (unsigned)span) - lo;
+    int r = v + w;
+    if (r < 0) r = 0;
+    if (r > 255) r = 255;
+    return (uint8_t)r;
+}
 
 static void set_tempo(int bpm)
 {
@@ -140,6 +190,10 @@ void player_init(void)
 {
     memset(tr, 0, sizeof tr);
     for (int t = 0; t < FM8_TRACKS; t++) { tr[t].note = FM8_NONE; tr[t].vel = FM8_VEL_DEFAULT; tr[t].inst = 0; }
+    /* MIDI IN's bookkeeping: FM8_NONE is "no note", and a plain zero would read as a held note 0 -- the first
+     * LEGATO note would then not retrigger, and a note off for 0 would release a track that never played */
+    memset(midi_hold, FM8_NONE, sizeof midi_hold);
+    memset(midi_age, 0, sizeof midi_age);
     mode = PM_STOP;
     set_tempo(prj.tempo ? prj.tempo : 120);
     tick_acc_q8 = 0;
@@ -152,6 +206,8 @@ static void track_silence(int t)
     tr[t].note = FM8_NONE;
     tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].kill_on = tr[t].off_on = 0; tr[t].ret_period = tr[t].ret_single = 0;
     tr[t].vib_depth = 0; tr[t].pbn = 0; tr[t].bend_q8 = 0; tr[t].glide_left = 0;
+    tr[t].rmx_on = 0; tr[t].aux = 0; tr[t].aux_tic = 0; tr[t].aux_cnt = 0; tr[t].aux_tsp = 0;
+    midi_hold[t] = FM8_NONE;            /* (the sequencer took the track back: nothing of MIDI's is sounding) */
 }
 
 static int step_ticks_of(track_t *s)
@@ -169,13 +225,28 @@ static int step_ticks_of(track_t *s)
     }
 }
 
+/* the arpeggio's offset for the note it is on. ARC picks the shape: its low digit the direction (0 up,
+ * 1 down, 2 up and down) and its high one whole octaves on top. FM-8's reading of ARC's X -- the M8 does not
+ * publish the table -- and a note a tick until ARC says otherwise. */
+static int32_t arp_offset(const track_t *s)
+{
+    if (!s->arp_on) return 0;
+    int dir = s->arc_mode % 3, oct = s->arc_mode / 3;
+    int32_t o;
+    switch (dir) {
+    case 1: o = s->arp_i == 1 ? -(int32_t)s->arp_x : s->arp_i == 2 ? -(int32_t)s->arp_y : 0; break;
+    case 2: o = s->arp_i == 0 ? s->arp_x : s->arp_i == 2 ? -(int32_t)s->arp_x : 0; break;
+    default: o = s->arp_i == 1 ? s->arp_x : s->arp_i == 2 ? s->arp_y : 0; break;
+    }
+    return o + (int32_t)oct * 12;
+}
+
 static void apply_pitch(int t)
 {
     track_t *s = &tr[t];
     if (s->note == FM8_NONE) return;
-    int32_t arp = 0;
-    if (s->arp_on) arp = s->arp_i == 1 ? s->arp_x : s->arp_i == 2 ? s->arp_y : 0;
-    int32_t p = ((int32_t)s->note + s->tbl_tsp + arp + s->pit) * 256 + s->fine_q8 + s->bend_q8;
+    int32_t arp = arp_offset(s);
+    int32_t p = ((int32_t)s->note + s->tbl_tsp + s->aux_tsp + arp + s->pit) * 256 + s->fine_q8 + s->bend_q8;
     if (s->vib_depth) {
         int32_t sv = (int32_t)(s->vib_ph >> 22);       /* 0..1023 */
         p += (snd_sin_tab()[sv] * s->vib_depth * 8) >> 15;   /* depth F: ~ +-0.5 semitone */
@@ -204,6 +275,25 @@ static void table_advance(int t)
     table_row(t);
 }
 
+/* the aux table TBX runs: the row's commands only, and its transpose through its own field, so it cannot
+ * disturb the instrument table's row (a table's velocity is the instrument's to set, so it is not applied). */
+static void aux_row(int t)
+{
+    track_t *s = &tr[t];
+    const fm8_tstep_t *r = &prj.tables[s->aux].s[s->aux_pos & 15];
+    s->aux_tsp = (int8_t)r->n;
+    for (int k = 0; k < 3; k++)
+        if (r->fx[k].cmd) exec_cmd(t, r->fx[k].cmd, r->fx[k].val, 1);
+    apply_pitch(t);
+}
+
+static void aux_advance(int t)
+{
+    track_t *s = &tr[t];
+    s->aux_pos = (uint8_t)((s->aux_pos + 1) & 15);
+    aux_row(t);
+}
+
 static void trigger(int t, int note, int vel)
 {
     track_t *s = &tr[t];
@@ -213,8 +303,8 @@ static void trigger(int t, int note, int vel)
         s->glide_left = s->psl;
     }
     s->note = (uint8_t)note;
-    s->bend_q8 = 0; s->fine_q8 = 0; s->pit = 0; s->tbl_tsp = 0; s->tbl_vel = 0xFF;
-    s->arp_i = 0;
+    s->bend_q8 = 0; s->fine_q8 = 0; s->pit = 0; s->tbl_tsp = 0; s->aux_tsp = 0; s->tbl_vel = 0xFF;
+    s->arp_i = 0; s->arc_tick = 0;
     s->kill_on = s->off_on = 0;
     if (!(s->mute || (solo != FM8_NONE && solo != t)))
         snd_note_on(t, in, s->inst, note, vel);
@@ -223,6 +313,105 @@ static void trigger(int t, int note, int vel)
     table_row(t);
     apply_pitch(t);
 }
+
+/* ---- MIDI IN: the tracks as a sound module (app.c's poll queues, this acts) ----
+ * A note on a track's channel plays that track's instrument. The M8's MODE decides how the tracks that share a
+ * channel share the notes: MONO plays them all in unison, LEGATO the same but an overlapping note does not
+ * retrigger, POLY uses them as a pool, a note a track. `midi_hold` is which MIDI note a track is sounding, so a
+ * note off releases the right one (POLY especially), and `midi_age` is its place in POLY's pick. They are
+ * declared with the other file state above: player_init resets them. */
+static void midi_use_inst(int t)
+{
+    int i = prj.midi_tinst[t];
+    if (i != FM8_NONE && i < FM8_INSTS) tr[t].inst = (uint8_t)i;   /* INST#: what this track answers with */
+}
+
+static void midi_note(int chan, int note, int vel, int on)
+{
+    int poly = 0, held = 0;
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        if (prj.midi_ch[t] != chan) continue;
+        if (prj.midi_tmode[t] == MM_POLY) poly = 1;
+        if (midi_hold[t] != FM8_NONE) held = 1;
+    }
+    if (!poly) {
+        for (int t = 0; t < FM8_TRACKS; t++) {
+            if (prj.midi_ch[t] != chan) continue;
+            if (on) {
+                midi_use_inst(t);
+                if (prj.midi_tmode[t] == MM_LEGATO && held) {
+                    tr[t].note = (uint8_t)note;     /* (no retrigger: the pitch moves under the note) */
+                    apply_pitch(t);
+                    snd_note_set(t, note);          /* (and what the note monitor shows follows it) */
+                } else {
+                    trigger(t, note, vel);
+                }
+                midi_hold[t] = (uint8_t)note;
+                midi_age[t] = ++midi_seq;
+            } else if (midi_hold[t] == (uint8_t)note) {
+                snd_note_off(t);
+                midi_hold[t] = FM8_NONE;
+            }
+        }
+        return;
+    }
+    if (on) {                               /* POLY: a free track of the channel, the least recently used */
+        int best = -1;
+        for (int t = 0; t < FM8_TRACKS; t++) {
+            if (prj.midi_ch[t] != chan) continue;
+            if (midi_hold[t] == FM8_NONE && (best < 0 || midi_age[t] < midi_age[best])) best = t;
+        }
+        if (best < 0)                       /* (all of them busy: steal the one that has waited longest) */
+            for (int t = 0; t < FM8_TRACKS; t++) {
+                if (prj.midi_ch[t] != chan) continue;
+                if (best < 0 || midi_age[t] < midi_age[best]) best = t;
+            }
+        if (best >= 0) {
+            midi_use_inst(best);
+            trigger(best, note, vel);
+            midi_hold[best] = (uint8_t)note;
+            midi_age[best] = ++midi_seq;
+        }
+    } else {
+        for (int t = 0; t < FM8_TRACKS; t++)
+            if (prj.midi_ch[t] == chan && midi_hold[t] == (uint8_t)note) {
+                snd_note_off(t);
+                midi_hold[t] = FM8_NONE;
+            }
+    }
+}
+
+static void midi_program(int chan, int prog)
+{
+    for (int t = 0; t < FM8_TRACKS; t++)
+        if (prj.midi_ch[t] == chan && prj.midi_tpg[t] && prog < FM8_INSTS) {
+            tr[t].inst = (uint8_t)prog;
+            if (!tr[t].playing) snd_note_off(t);
+        }
+}
+
+/* what the main loop queues for the audio context: a small ring, written by app.c's poll, drained here. The
+ * audio context is an interrupt on the same core, so the writer publishes its index last and the reader takes
+ * its own first: a half-written event is one the reader has not been told about yet. */
+static volatile struct { uint8_t kind, chan, a, b; } me_ring[32];
+static volatile uint32_t me_w, me_r;
+enum { ME_NOTE, ME_PGM };
+
+static void me_put(int kind, int chan, int a, int b)
+{
+    uint32_t w = me_w;
+    if (w - me_r >= 32u) return;            /* (full: dropping the newest is better than losing the order) */
+    me_ring[w & 31u].kind = (uint8_t)kind;
+    me_ring[w & 31u].chan = (uint8_t)chan;
+    me_ring[w & 31u].a = (uint8_t)a;
+    me_ring[w & 31u].b = (uint8_t)b;
+    me_w = w + 1;
+}
+void player_midi_note(int chan, int note, int vel, int on)
+{
+    me_put(ME_NOTE, chan, note, on ? (vel | 0x80) : 0);
+}
+void player_midi_program(int chan, int prog) { me_put(ME_PGM, chan, prog, 0); }
 
 static void play_step(int t, const fm8_step_t *st, int from_pending)
 {
@@ -236,9 +425,33 @@ static void play_step(int t, const fm8_step_t *st, int from_pending)
                 return;
             }
         }
+    /* RNL rewrites this row before anything reads it, so what it changes is what plays: the FX column to its
+     * left, or -- in the first column, the manual's own rule -- the note and the instrument number. (a copy:
+     * the phrases are the model, not this row's.) RND is not here: it rolls whatever has most recently RUN,
+     * which includes this row's earlier columns, so it belongs in the loop below. */
+    fm8_step_t eff = *st;
     for (int k = 0; k < 3; k++) {
-        if (st->fx[k].cmd == FX_CHA) { cha_note = st->fx[k].val >> 4; cha_fx = st->fx[k].val & 15; }
-        if (st->fx[k].cmd == FX_NTH) { nth_note = st->fx[k].val >> 4; nth_fx = st->fx[k].val & 15; }
+        if (eff.fx[k].cmd != FX_RNL) continue;
+        int lo = (eff.fx[k].val >> 4) * 16, hi = (eff.fx[k].val & 15) * 16;
+        if (k > 0) {
+            if (eff.fx[k - 1].cmd) eff.fx[k - 1].val = rnd_around(eff.fx[k - 1].val, lo, hi);
+        } else {
+            if (eff.note != FM8_NONE) eff.note = rnd_around(eff.note, lo, hi);
+            if (eff.inst != FM8_NONE) eff.inst = rnd_around(eff.inst, lo, hi);
+        }
+        eff.fx[k].cmd = FX_NONE;
+    }
+    /* a TIC on the same row as a TBX is the aux table's rate, not the instrument table's (the manual: TBX's
+     * own TIC). Set here, as the aux table's is the one that would otherwise never be told. */
+    for (int k = 0; k < 3; k++)
+        if (eff.fx[k].cmd == FX_TBX) {
+            for (int j = 0; j < 3; j++)
+                if (eff.fx[j].cmd == FX_TIC) { s->aux_tic = eff.fx[j].val; eff.fx[j].cmd = FX_NONE; }
+            break;
+        }
+    for (int k = 0; k < 3; k++) {
+        if (eff.fx[k].cmd == FX_CHA) { cha_note = eff.fx[k].val >> 4; cha_fx = eff.fx[k].val & 15; }
+        if (eff.fx[k].cmd == FX_NTH) { nth_note = eff.fx[k].val >> 4; nth_fx = eff.fx[k].val & 15; }
     }
     int do_note = 1, do_fx = 1;
     if (cha_note < 16 && (int)(rnd() & 15) >= cha_note) do_note = 0;
@@ -246,12 +459,12 @@ static void play_step(int t, const fm8_step_t *st, int from_pending)
     if (nth_note && (s->loops % nth_note) != (unsigned)(nth_note - 1)) do_note = 0;
     if (nth_fx && (s->loops % nth_fx) != (unsigned)(nth_fx - 1)) do_fx = 0;
 
-    if (st->inst != FM8_NONE) s->inst = st->inst & 0x7F;
-    if (st->vel != FM8_NONE) s->vel = st->vel & 0x7F;
+    if (eff.inst != FM8_NONE) s->inst = eff.inst & 0x7F;
+    if (eff.vel != FM8_NONE) s->vel = eff.vel & 0x7F;
     if (do_note) {
-        if (st->note == FM8_NOTE_OFF) { snd_note_off(t); s->arp_on = 0; }
-        else if (st->note != FM8_NONE) {
-            int n = st->note;
+        if (eff.note == FM8_NOTE_OFF) { snd_note_off(t); s->arp_on = 0; }
+        else if (eff.note != FM8_NONE) {
+            int n = eff.note;
             if (prj.insts[s->inst].transp) n += s->tsp + prj.transpose;
             if (n < 0) n = 0;
             if (n > 127) n = 127;
@@ -259,23 +472,43 @@ static void play_step(int t, const fm8_step_t *st, int from_pending)
         }
     }
     for (int k = 0; k < 3; k++) {
-        int cmd = st->fx[k].cmd, val = st->fx[k].val;
+        int cmd = eff.fx[k].cmd, val = eff.fx[k].val;
         if (cmd == FX_REP) {
-            if (val) { s->rep_on[k] = 1; s->rep_inc[k] = (uint8_t)val; s->rep_cmd[k] = s->last_cmd[k]; s->rep_val[k] = s->last_val[k]; }
-            else s->rep_on[k] = 0;
+            if (val) { s->rep_on[k] = 1; s->rep_inc[k] = (uint8_t)val; s->rep_cmd[k] = s->last_cmd[k]; s->rep_val[k] = s->last_val[k]; s->rto_on[k] = 0; }
+            else { s->rep_on[k] = 0; s->rto_on[k] = 0; }
+            continue;
+        }
+        if (cmd == FX_RTO) {            /* the value this column's REP stops at (it does not stop the REP) */
+            s->rto_on[k] = 1; s->rto_val[k] = (uint8_t)val;
+            continue;
+        }
+        if (cmd == FX_RND) {            /* rerun what last ran, its value rolled inside X down / Y up */
+            if (s->last_any_cmd) {
+                int lo = (val >> 4) * 16, hi = (val & 15) * 16;
+                int v2 = rnd_around(s->last_any_val, lo, hi);
+                if (do_fx) exec_cmd(t, s->last_any_cmd, v2, 0);
+                s->last_any_val = (uint8_t)v2;
+            }
             continue;
         }
         if (!cmd && s->rep_on[k] && s->rep_cmd[k]) {
-            s->rep_val[k] = (uint8_t)(s->rep_val[k] + s->rep_inc[k]);
+            int inc = (int8_t)s->rep_inc[k], v = s->rep_val[k] + inc;
+            if (s->rto_on[k]) {         /* the ramp holds at the value RTO named, from either side */
+                if (inc > 0 && v > s->rto_val[k]) v = s->rto_val[k];
+                if (inc < 0 && v < s->rto_val[k]) v = s->rto_val[k];
+            }
+            s->rep_val[k] = (uint8_t)v;
             cmd = s->rep_cmd[k]; val = s->rep_val[k];
         } else if (cmd) {
             s->rep_on[k] = 0;
             s->last_cmd[k] = (uint8_t)cmd; s->last_val[k] = (uint8_t)val;
         }
+        if (cmd) { s->last_any_cmd = (uint8_t)cmd; s->last_any_val = (uint8_t)val; }
         if (cmd && do_fx && cmd != FX_DEL && cmd != FX_CHA && cmd != FX_NTH) exec_cmd(t, cmd, val, 0);
     }
     /* (here, not in exec_cmd: a table row runs commands, so exec_cmd never runs one, and no stack's tree recurses) */
     if (s->tbl_now) { s->tbl_now = 0; table_row(t); }
+    if (s->aux_now) { s->aux_now = 0; aux_row(t); }
 }
 
 static void exec_cmd(int t, int cmd, int val, int in_table)
@@ -308,16 +541,29 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
         break;
     case FX_THO: s->tpos = (uint8_t)((val & 15) - 1); break;
     case FX_TIC: s->ttic = (uint8_t)val; break;
-    case FX_TBX: break;                 /* (aux tables: later) */
+    case FX_TBX:                        /* the aux table, alongside the instrument's; 00 stops it. Its row 0
+                                         * runs at the end of this step, as a table's does at a trigger. */
+        s->aux = (uint8_t)val; s->aux_pos = 0; s->aux_cnt = 0; s->aux_now = 1;
+        if (!val) s->aux_tic = 0;
+        break;
     case FX_TPO: set_tempo(val ? val : 1); break;
     case FX_TSP: prj.transpose = (int8_t)val; break;
-    /* M8-specific commands */
+    /* the M8's own sequencer commands (GGR is global groove) */
     case FX_GGR: if (val < FM8_GROOVES) { for (int t = 0; t < FM8_TRACKS; t++) tr[t].groove = (uint8_t)val; } break;
-    case FX_RTO: break;                 /* (repeat min/max: later) */
-    case FX_RMX: break;                 /* (remix: later) */
-    case FX_TBC: break;                 /* (aux table commands: later) */
-    case FX_SNI: break;                 /* (snip: later) */
-    case FX_ARC: s->arc_mode = val >> 4; s->arc_ticks = val & 15; break;   /* arpeggio config */
+    case FX_RMX:                        /* the tracks to the left turn to row Y of their phrase, at their own
+                                         * next step. X picks them: 00 every track to the left, 01-07 that many
+                                         * of the nearest. (The M8 does not publish X's encoding.) */
+        {
+            int want = val >> 4, row = val & 15, n = 0;
+            for (int j = t - 1; j >= 0; j--) {
+                if (want && ++n > want) break;
+                tr[j].rmx_on = 1; tr[j].rmx_row = (uint8_t)row;
+            }
+        }
+        break;
+    case FX_ARC:                        /* how the ARP arpeggiates: X its mode, Y a note every Y ticks */
+        s->arc_mode = val >> 4; s->arc_ticks = (uint8_t)(val & 15);
+        break;
     case FX_VT1: case FX_VT2: case FX_VT3: case FX_VT4: case FX_VT5: case FX_VT6: case FX_VT7: case FX_VT8:
         prj.vol_track[cmd - FX_VT1] = (uint8_t)val; break;
     case FX_VMV: prj.vol_main = (uint8_t)val; break;
@@ -326,7 +572,7 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
     case FX_VRE: prj.vol_rev = (uint8_t)val; break;
     case FX_PIT: s->pit = (int8_t)val; apply_pitch(t); break;
     case FX_FIN: s->fine_q8 = (int8_t)val * 2; apply_pitch(t); break;
-    case FX_RND: case FX_RNL: break;    /* (randomisers: later) */
+    /* (RND and RNL never reach here: play_step rewrites the row with what they rolled) */
     default:
         snd_param(t, cmd, val);
     }
@@ -337,10 +583,15 @@ static int next_phrase_row(int t);
 static void advance_step(int t)
 {
     track_t *s = &tr[t];
+    /* RMX turned this track's playhead: take the row it named, in the phrase it is already in */
+    if (s->rmx_on) { s->rmx_on = 0; s->step = s->rmx_row; s->tick_in_step = 0; s->tcount = 0; return; }
     int step = s->step + 1;
-    if (s->hop_on) { s->hop_on = 0; step = 16; }
+    /* HOP: the row it names is in the NEXT phrase, so it ends this one first. (The flag is read before it is
+     * cleared -- it used to be cleared first, which made hop_row dead and every HOP land on row 0.) */
+    int hop = s->hop_on;
+    if (hop) { s->hop_on = 0; step = FM8_STEPS; }
     if (step >= FM8_STEPS) {
-        s->step = s->hop_on ? s->hop_row : 0;
+        s->step = hop ? s->hop_row : 0;
         if (!next_phrase_row(t)) return;
         s->loops++;
     } else
@@ -400,8 +651,11 @@ static void tick_track(int t)
     if (!s->playing) return;
     /* a delayed row */
     if (s->pend_on) { if (--s->pend_ticks == 0) { s->pend_on = 0; play_step(t, &s->pend, 1); } }
-    /* the arpeggio: a note a tick */
-    if (s->arp_on) { s->arp_i = (uint8_t)((s->arp_i + 1) % 3); }
+    /* the arpeggio: a note a tick, or one every ARC's Y ticks */
+    if (s->arp_on) {
+        int rate = s->arc_ticks ? s->arc_ticks : 1;
+        if (++s->arc_tick >= rate) { s->arc_tick = 0; s->arp_i = (uint8_t)((s->arp_i + 1) % 3); }
+    }
     /* retrigs */
     if (s->ret_period) {
         if (--s->ret_count == 0) {
@@ -423,6 +677,10 @@ static void tick_track(int t)
     /* the table */
     if (s->ttic && s->note != FM8_NONE && snd_active(t)) {
         if (++s->tcount >= s->ttic) { s->tcount = 0; table_advance(t); }
+    }
+    /* the aux table TBX runs, at its own rate */
+    if (s->aux && s->aux_tic && s->note != FM8_NONE && snd_active(t)) {
+        if (++s->aux_cnt >= s->aux_tic) { s->aux_cnt = 0; aux_advance(t); }
     }
     apply_pitch(t);
     /* the step clock */
@@ -459,10 +717,16 @@ static void track_start_song(int t, int row)
 }
 
 static volatile uint8_t cut_req;        /* tracks whose notes mute or solo end (in the audio context) */
-static void clock_msg(int st) { if (prj.clock_out) snd_midi_send(st, 0, 0); }   /* F8 clock, FA start, FC stop */
+static void clock_msg(int st)
+{
+    /* F8 clock, FA start, FC stop. Never while the song follows an outside clock: echoing a clock back at the
+     * master that sent it is how two devices end up chasing each other (PT/FM's own rule). */
+    if (prj.clock_out && !ext_on) snd_midi_send(st, 0, 0);
+}
 static void transport_start(void)
 {
     snd_midi_reset();                   /* (the bank, program and CC values again at the first notes) */
+    play_tick_n = 0;                    /* (the place the outside clock is counted from) */
     clock_msg(0xFA);
 }
 static void stop_all(void)
@@ -474,9 +738,29 @@ static void stop_all(void)
 static void apply_requests(void)
 {
     int r = rq;
+    /* MIDI IN's notes and program changes, queued by the main loop */
+    for (;;) {
+        uint32_t q = me_r;
+        uint8_t k, ch, a, b;
+        if (q == me_w) break;
+        k = me_ring[q & 31u].kind; ch = me_ring[q & 31u].chan;
+        a = me_ring[q & 31u].a; b = me_ring[q & 31u].b;
+        me_r = q + 1;
+        if (k == ME_NOTE) midi_note(ch, a, b & 0x7Fu, (b & 0x80u) != 0);
+        else midi_program(ch, a);
+    }
     if (r) {
         rq = RQ_NONE;
         if (r == RQ_STOP) { if (mode != PM_STOP) clock_msg(0xFC); stop_all(); }
+        else if (r == RQ_PAUSE) {
+            /* an outside transport's STOP: pause where the song is. It must NOT go through stop_all, which
+             * clears every track's `playing` -- the positions are what a CONTINUE resumes from. Nothing
+             * advances anyway, because the tick loop gates on mode != PM_STOP. */
+            if (mode != PM_STOP) { pm_back = mode; mode = PM_STOP; for (int t = 0; t < FM8_TRACKS; t++) snd_note_off(t); }
+        }
+        else if (r == RQ_CONT) {
+            if (mode == PM_STOP && pm_back) { mode = pm_back; tick_acc_q8 = 0; play_tick_n = 0; }
+        }
         else if (r == RQ_SONG) {
             stop_all();
             transport_start();
@@ -534,6 +818,8 @@ void player_play_song(int row) { rq_a = (uint8_t)row; rq = RQ_SONG; }
 void player_play_chain(int track, int chain) { rq_a = (uint8_t)track; rq_b = (uint8_t)chain; rq = RQ_CHAIN; }
 void player_play_phrase(int track, int phrase) { rq_a = (uint8_t)track; rq_b = (uint8_t)phrase; rq = RQ_PHRASE; }
 void player_stop(void) { rq = RQ_STOP; }
+void player_pause(void) { rq = RQ_PAUSE; }
+void player_continue(void) { rq = RQ_CONT; }
 void player_preview(int inst, int note, int on)
 {
     prev_aud = 0;
@@ -563,6 +849,40 @@ void player_view(player_view_t *v) { *v = view; }
 void player_peak_clear(void) { view.mix_peak = 0; view.clip = 0; memset(view.scope, 0, sizeof view.scope); view.scope_n = 0; }
 
 /* ---- the audio ---- */
+/* The tick while an outside clock drives the song: its length, and the lock onto the clock. The clock's own
+ * place is its count since START/CONTINUE (one clock is one tick: the M8's PPQ and FM8_PPQ are both 24) plus
+ * the time since its last one; the player's is the ticks it has played plus the part of the one in hand. Their
+ * difference shortens or lengthens the next ticks a little -- about 4% a tick apart, 5% at most -- which is what
+ * holds the rows ON the clock over minutes instead of drifting from it: PT/FM measured 2 ms after 90 s against
+ * 30 ms for a follower that only matches the tempo, and this smooths the clock's own jitter besides. A beat or
+ * more apart is a jump, not drift, so the clock's place is simply taken. */
+static int32_t ext_tick_step(void)
+{
+    uint32_t s1 = ext.seq, n, at_ms, per_us;
+    if (s1 & 1u) return (int32_t)ext_tick_q8;
+    n = ext.n; at_ms = ext.at_ms; per_us = ext.per_us;
+    if (ext.seq != s1) return (int32_t)ext_tick_q8;         /* (written under us: the next block has it) */
+    if (per_us < 500u) return (int32_t)ext_tick_q8;         /* (no clock measured yet: the last one stands) */
+    uint32_t t = (uint32_t)(((uint64_t)per_us * PLAT_RATE * 256u) / 1000000u);
+    if (t < 512u) t = 512u;
+    if (t != ext_tick_q8) { ext_tick_q8 = t; snd_tick_frames(t); }   /* (the modulators follow the clock too) */
+    uint32_t per_ms = per_us / 1000u;
+    int32_t clk_q8 = (int32_t)((n << 8) + (per_ms ? (((plat_ms() - at_ms) << 8) / per_ms) : 0u));
+    uint32_t tf = ext_tick_q8;
+    int32_t acc = tick_acc_q8 > 0 ? tick_acc_q8 : 0;
+    int32_t me_q8 = (int32_t)((play_tick_n << 8) + (((tf - (uint32_t)acc) << 8) / tf));
+    int32_t err = clk_q8 - me_q8;
+    if (err > 24 * 256 || err < -24 * 256) {                /* a beat or more: a jump, not drift */
+        play_tick_n = n;
+        tick_acc_q8 = (int32_t)tf;                          /* (take the clock's place) */
+        err = 0;
+    }
+    int32_t c = err * 10;                                   /* ~4% a tick of error: 256 (Q8) x 10 = 3.9% */
+    if (c > 3277) c = 3277;                                 /* 5% at most */
+    if (c < -3277) c = -3277;
+    return (int32_t)(((uint64_t)ext_tick_q8 * (uint32_t)(65536 - c)) >> 16);
+}
+
 void player_audio(int16_t *lr, int frames)
 {
     uint32_t t0 = plat_us();
@@ -573,8 +893,10 @@ void player_audio(int16_t *lr, int frames)
     for (int at = 0; at < frames; at += SND_BLOCK) {
         snd_midi_frame(at);
         if (mode != PM_STOP) {
+            int32_t tq8 = ext_on ? ext_tick_step() : (int32_t)tick_frames_q8;
+            if (tq8 < 64) tq8 = 64;
             tick_acc_q8 -= SND_BLOCK << 8;
-            while (tick_acc_q8 <= 0) { clock_msg(0xF8); tick(); tick_acc_q8 += (int32_t)tick_frames_q8; }
+            while (tick_acc_q8 <= 0) { clock_msg(0xF8); tick(); play_tick_n++; tick_acc_q8 += tq8; }
             int any = 0;
             for (int t = 0; t < FM8_TRACKS; t++) any |= tr[t].playing;
             if (!any) { mode = PM_STOP; clock_msg(0xFC); }
@@ -637,7 +959,9 @@ void player_audio(int16_t *lr, int frames)
     }
     view.tempo = prj.tempo;
     for (int t = 0; t < FM8_TRACKS; t++) {
-        view.playing[t] = tr[t].playing;
+        /* a track's `playing` survives an outside transport's STOP (that is what CONTINUE resumes from), so
+         * what the screens are told is whether it is playing NOW */
+        view.playing[t] = (uint8_t)(tr[t].playing && mode != PM_STOP);
         view.song_row[t] = tr[t].song_row; view.chain_pos[t] = tr[t].chain_pos; view.step[t] = tr[t].step;
         view.chain[t] = tr[t].chain; view.phrase[t] = tr[t].phrase;
         int n = snd_note(t);

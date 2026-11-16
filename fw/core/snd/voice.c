@@ -826,6 +826,7 @@ void snd_retrig(int vi, int vel)
         if (v->in.mod[i].type != MT_LFO || v->in.mod[i].b == LFO_RETRIG) mod_start(v, i);
 }
 void snd_pitch(int vi, int32_t note_q8) { vc[vi].pitch_q8 = note_q8; }
+void snd_note_set(int vi, int note) { vc[vi].note = (uint8_t)note; }
 void snd_vol(int vi, int vel, int tvel) { vc[vi].vel = vel; vc[vi].tvel = tvel == 0xFF ? 255 : tvel; }
 int snd_active(int vi) { return vc[vi].on; }
 int snd_note(int vi) { return vc[vi].on ? vc[vi].note : -1; }

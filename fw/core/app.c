@@ -10,6 +10,29 @@
 #include "snd/voice.h"
 #include "ui/ui.h"
 
+/* the channel messages: a track's notes and the program change that picks its instrument (the player resolves
+ * which tracks answer, from the song's per-track MIDI settings). The note recorder hangs off the same two. */
+static void midi_channel_msg(uint8_t st, uint8_t d1, uint8_t d2)
+{
+    int chan = (st & 0x0Fu) + 1;
+    switch (st & 0xF0u) {
+    case 0x90u:                                 /* note on (a velocity of 0 is a note off, by convention) */
+        if (d2) { player_midi_note(chan, d1, d2, 1); ui_midi_record_note(chan, d1, d2, 1); }
+        else { player_midi_note(chan, d1, 0, 0); ui_midi_record_note(chan, d1, 0, 0); }
+        break;
+    case 0x80u:
+        player_midi_note(chan, d1, 0, 0);
+        ui_midi_record_note(chan, d1, 0, 0);
+        break;
+    case 0xC0u:
+        player_midi_program(chan, d1);
+        break;
+    }
+}
+
+static void midi_channel_msg(uint8_t st, uint8_t d1, uint8_t d2);
+void midi_poll(void);
+
 void app_init(void)
 {
     model_new();
@@ -21,7 +44,70 @@ void app_init(void)
 
 void app_poll(void)
 {
+    midi_poll();
     ui_poll();
+}
+
+/* ---- MIDI IN (plat.h's plat_midi_rx) ----
+ * The platform queues what arrives on USB and on the MIDI IN jack; this is the only place in the core that reads
+ * it. It runs in the main loop, so anything the audio context needs goes through the player's own handoffs
+ * (player_ext_clock, and the note queue) rather than being touched here. */
+static uint32_t clk_n;                  /* clocks since START or CONTINUE (what the player counts from) */
+static uint32_t clk_last_ms;            /* the last clock's arrival */
+static uint8_t clk_follow;              /* 1: a clock has arrived and we are following it */
+static uint8_t clk_lost;                /* (the toast is said once a loss, not every pass) */
+
+static void midi_sync_in(void)          /* the player follows the song's setting, each pass (cheap, idempotent) */
+{
+    int on = (prj.midi_sync_in & MS_CLOCK) != 0;
+    player_ext_sync(on);
+    if (!on) { clk_n = 0; clk_follow = 0; clk_lost = 0; }
+}
+
+void midi_poll(void)
+{
+    plat_midi_t e;
+    midi_sync_in();
+    /* a bounded drain: a flood must not starve the screen */
+    for (int i = 0; i < 64 && plat_midi_rx(&e); i++) {
+        uint8_t st = e.m[0];
+        if (st >= 0xF8u) {                          /* realtime: one byte, and they may come between any others */
+            if (st == 0xF8u) {                      /* clock */
+                if (prj.midi_sync_in & MS_CLOCK) {
+                    uint32_t per = clk_follow ? (e.ms - clk_last_ms) * 1000u : 0u;
+                    clk_last_ms = e.ms;
+                    clk_follow = 1; clk_lost = 0;
+                    player_ext_clock(++clk_n, e.ms, per);
+                }
+            } else if (st == 0xFAu) {               /* START */
+                if (prj.midi_sync_in & MS_TRANSPORT) {
+                    clk_n = 0; clk_follow = 0; clk_lost = 0; clk_last_ms = e.ms;
+                    player_play_song(0);            /* the master starts the song from its start */
+                }
+            } else if (st == 0xFBu) {               /* CONTINUE */
+                if (prj.midi_sync_in & MS_TRANSPORT) player_continue();
+            } else if (st == 0xFCu) {               /* STOP */
+                if (prj.midi_sync_in & MS_TRANSPORT) player_pause();
+            }
+        } else if (st == 0xF2u) {                   /* song position: in 1/16 notes, LSB first */
+            if (prj.midi_sync_in & MS_SPP) {
+                uint32_t spp = ((uint32_t)e.m[1] << 7) | e.m[2];
+                /* one song row is a 16-step phrase, i.e. one bar at 4/4, so 16 sixteenths. (The M8 does not
+                 * publish its own mapping; this is FM-8's convention, and this division is the one line to
+                 * change if it should be another.) */
+                uint32_t row = spp / 16u;
+                if (row >= FM8_SONG_ROWS) row = FM8_SONG_ROWS - 1;
+                player_play_song((int)row);
+            }
+        } else if (st >= 0x80u && st < 0xF0u) {     /* a channel message: notes, CCs, program change */
+            midi_channel_msg(e.m[0], e.m[1], e.m[2]);
+        }
+    }
+    /* the clock stopped coming: play on at the last tempo, and say so once */
+    if ((prj.midi_sync_in & MS_CLOCK) && clk_follow && !clk_lost && plat_ms() - clk_last_ms > 500u) {
+        clk_lost = 1; clk_follow = 0;
+        ui_say("CLOCK LOST");
+    }
 }
 
 void app_audio(int16_t *lr, int frames)

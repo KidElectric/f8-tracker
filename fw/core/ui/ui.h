@@ -11,5 +11,9 @@ void ui_poll(void);                     /* a pass of the main loop: input, the s
 uint32_t ui_unsaved(void);              /* changes since the last save */
 int ui_minimap_ok(void);                /* (the tests) the mini-map's places against the views' moves */
 int ui_view(void);                      /* (the tests) the view shown: 0 SONG, 1 CHAIN, 2 PHRASE, ... */
+int ui_fx_help_rows(int type);          /* (the tests) the rows the FX command help needs for an instrument */
+void ui_say(const char *s);             /* the toast (app.c's MIDI poll says CLOCK LOST, and the like) */
+void ui_midi_record_note(int chan, int note, int vel, int on);   /* a MIDI note into the playing phrase */
+int ui_fields_dropped(void);            /* (the tests) fields a page asked for past the table's room */
 
 #endif

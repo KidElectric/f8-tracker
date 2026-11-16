@@ -37,6 +37,21 @@ int plat_sysex_send(const uint8_t *m, uint32_t n) { (void)m; (void)n; return 0; 
 int plat_battery(void) { return -1; }
 void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2); }
 
+static int fails;
+#define WANT(c, ...) do { if (!(c)) { fails++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
+
+/* MIDI IN, scripted: the poll reads it through plat_midi_rx (the platform's own is weak) */
+static plat_midi_t mi[64];
+static uint32_t mi_n, mi_r;
+int plat_midi_rx(plat_midi_t *e) { if (mi_r >= mi_n) return 0; *e = mi[mi_r++]; return 1; }
+static void mi_push(uint8_t a, uint8_t b, uint8_t c)
+{
+    if (mi_n >= sizeof mi / sizeof *mi) return;
+    mi[mi_n].m[0] = a; mi[mi_n].m[1] = b; mi[mi_n].m[2] = c;
+    mi[mi_n].src = PLAT_MIDI_USB; mi[mi_n].ms = now_ms;
+    mi_n++;
+}
+
 static int16_t audio[PLAT_HALF * 2];
 static void run(int ms)
 {
@@ -84,6 +99,8 @@ int main(int argc, char **argv)
     turn(K_ALG, 1);
     turn(K_K1, 0x37 - 0);               /* its value: 37 */
     shot("phrase");
+    tap(B_OPTION);                      /* OPTION: the FX help, the whole screen (the M8's) */
+    shot("fx-help");
     tap(B_ENV);
     shot("inst");
     turn(K_SELECT, 3);                  /* SHAPE */
@@ -95,8 +112,22 @@ int main(int argc, char **argv)
     turn(K_SELECT, 3); shot("mods-knobs"); turn(K_SELECT, -3);
     tap(B_FX);
     shot("table");
+    turn(K_ALG, 2);                     /* onto FX1's command (the help opens from an FX column only) */
+    tap(B_OPTION);                      /* the FX help in the table view */
+    shot("fx-help-table");
+    turn(K_ALG, -2);
     tap(B_GLO);
     shot("project");
+    /* the MIDI page is reached from PROJECT with SHIFT+UP (the pool's route from INST): every note and the
+     * paging the song answers to. */
+    next_in.notes |= 1u << 16;          /* (SHIFT is pad key 16, UP is 8) */
+    run(30);                            /* (its edge first: the scan walks the notes low to high, and 8 < 16) */
+    key(8);
+    next_in.notes &= ~(1u << 16);
+    run(30);
+    shot("midi");
+    WANT(ui_fields_dropped() == 0, "%d field(s) fell off a page: the fields[] table is full", ui_fields_dropped());
+    tap(B_GLO);
     tap(B_SAVE); shot("save-list"); tap(B_HOME);
     tap(B_ENV); press(B_SEL); press(B_SAVE); release(B_SAVE); release(B_SEL); shot("inst-lib"); tap(B_HOME); tap(B_GLO);
     tap(B_SEQ);
@@ -107,6 +138,28 @@ int main(int argc, char **argv)
     run(100);
     shot("phrase-playing");
     player_view_t v; player_view(&v);
+    /* MIDI note recording: a note on the record channel lands in the phrase that is playing, on the step its
+     * time implies, keeping the velocity it came with (which LIVE REC, made for the keys, never writes). */
+    {
+        int ph = v.phrase[0];
+        WANT(ph != FM8_NONE, "nothing is playing to record into");
+        if (ph != FM8_NONE) {
+            for (int r = 0; r < 16; r++) { prj.phrases[ph].s[r].note = FM8_NONE; prj.phrases[ph].s[r].vel = FM8_NONE; }
+            prj.midi_rec_chan = 1; prj.midi_rec_vel = 1;
+            mi_n = mi_r = 0;
+            mi_push(0x90, 67, 0x6A);            /* channel 1: note 67 at velocity 6A */
+            run(40);
+            int found = -1;
+            for (int r = 0; r < 16; r++) if (prj.phrases[ph].s[r].note == 67) found = r;
+            WANT(found >= 0, "a MIDI note was not recorded into the playing phrase %02X", ph);
+            if (found >= 0)
+                WANT(prj.phrases[ph].s[found].vel == 0x6A, "the recorded velocity is %02X, not 6A",
+                     prj.phrases[ph].s[found].vel);
+            mi_push(0x80, 67, 0x00);
+            run(40);
+            prj.midi_rec_chan = 0;
+        }
+    }
     tap(B_ENV);                         /* the instrument again, made an FMSYNTH */
     turn(K_SELECT, -20);                /* TYPE */
     turn(K_K1, 1);
@@ -152,5 +205,20 @@ int main(int argc, char **argv)
            fm8_inst_type_name(prj.insts[0].type), prj.insts[0].p[XP_SHAPE]);
     printf("mini-map: the views' places %s\n", ui_minimap_ok() ? "match their moves" : "DO NOT MATCH");
     if (!ui_minimap_ok()) return 1;
-    return v.mode == PM_SONG && sounding == FM8_TRACKS && prj.insts[7].type == IT_MACROSYN ? 0 : 1;
+    /* The FX command help must fit the 20-row screen for every instrument, or a command is drawn off it (its
+     * earliest version listed ten in a scroll window and cut the rest off entirely). */
+    {
+        static const int T[] = { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN,
+                                 IT_MIDIOUT };
+        int worst = 0, bad = 0;
+        for (unsigned i = 0; i < sizeof T / sizeof *T; i++) {
+            int r = ui_fx_help_rows(T[i]);
+            if (r > 20) { bad++; printf("FAIL: the FX help needs %d rows for %s\n", r, fm8_inst_type_name(T[i])); }
+            if (r > worst) worst = r;
+        }
+        printf("fx help: %d rows at its tallest, of 20\n", worst);
+        if (bad) return 1;
+    }
+    if (fails) printf("ui: %d FAILED\n", fails);
+    return fails || v.mode != PM_SONG || sounding != FM8_TRACKS || prj.insts[7].type != IT_MACROSYN ? 1 : 0;
 }

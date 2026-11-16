@@ -2,6 +2,16 @@
 
 This document lists features from the M8 operation manual and indicates whether they're implemented in FM-8.
 
+**This is a checklist, not a reliable source.** Several "Implemented ✓" lines mark capabilities that do not
+exist in the code (the EQ Editor, the File Browser, Song Template, Bundles, USB Drive Mode, the Sample
+Editor, Song Snapshots), and some M8 semantics are mislabelled (RET, TBX, TIC; SNI and TBC are not M8
+commands at all). Read a checkmark as "a byte or a label exists", not as "the behaviour exists".
+`MEMD.md` and `PLAN.md` are the more accurate record.
+
+For what is missing and what it is worth building next, see **[GAPS.md](GAPS.md)** — a ranked survey of
+the remaining gaps against the manual and Dirtywave's changelog, with the flash budget and the
+blocked-on-hardware items spelled out.
+
 ## Menu Navigation
 
 ### Implemented ✓
@@ -27,36 +37,52 @@ This document lists features from the M8 operation manual and indicates whether 
 
 ## FX Commands
 
+*(Corrected 2026-11-16 against Dirtywave's manual and changelog. Several entries here were wrong: RET is
+the retrigger (not "repeat to"), TBX is the aux table (not "table xpose"), TIC sets a table's rate (not
+an "advance phrase"), and SNI and TBC are not M8 commands at all — they had no entry in the manual, the
+changelog, the M8's own on-device FX list, or any community reference — so both were deleted from the
+enum. Treat this file as a checklist, not as a semantics source.)*
+
 ### Sequencer FX
-- [x] ARP - Arpeggio
-- [x] ARC - Arpeggio Config (mode/speed)
+- [x] ARP - Arpeggio (3 notes: base, +X, +Y)
+- [x] ARC - Arpeggio config (X: direction and octaves, Y: ticks a note). X's digit table is not
+      published by Dirtywave; FM-8 reads it as direction = X mod 3 (up / down / up-down) plus X div 3
+      whole octaves
 - [x] CHA - Chance (probability)
 - [x] DEL - Delay step
 - [x] GRV - Groove
-- [x] GGR - Global Groove
-- [x] HOP - Hop to row
+- [x] GGR - Global groove (every track)
+- [x] HOP - Hop (row Y of the next phrase; FF stops the track)
 - [x] KIL - Kill note
-- [x] RND - Randomize (marked as "later" in code)
-- [x] RNL - Randomize (marked as "later" in code)
-- [x] RET - Repeat to
-- [x] REP - Repeat
-- [x] RMX - Remix (phrase position)
-- [x] RTO - Repeat to (min/max)
-- [x] SNI - Snip (cut phrases)
+- [x] RND - Random: reruns the command that last ran, its value rolled inside X down / Y up
+- [x] RNL - Randomize left: the FX column to its left (or, in the first column, the note and instrument)
+- [x] RET - Retrigger with a volume ramp
+- [x] REP - Repeat the last FX, incrementing by XX a step
+- [x] RMX - Remix: turn the tracks to the left to row Y. X (which tracks) is not published; FM-8 reads
+      00 as every track to the left and 01-07 as that many of the nearest
+- [x] RTO - Repeat to: the value an active REP stops at (it does not stop the REP)
 - [x] NTH - Nth trigger
 - [x] PSL - Portamento slope
 - [x] PBN - Pitch bend
 - [x] PVB - Vibrato speed/depth
 - [x] PVX - Vibrato (alternative)
-- [x] SNG - Song trigger
-- [x] SED - Seed random
-- [x] TBX - Table Xpose
+- [x] SNG - Song hop
+- [x] SED - Seed the random draws
+- [x] TBX - Aux table: table XX plays alongside the instrument's; 00 stops it, and a TIC on its row is
+      the aux table's own rate
 - [x] TBL - Table select
 - [x] THO - Table hop
-- [x] TIC - Tic (advance phrase)
+- [x] TIC - Table ticks a row (with a TBX on the row: the aux table's)
 - [x] TPO - Tempo
 - [x] TSP - Transpose
 - [x] OFF - Note off
+
+### Not in FM-8
+- [ ] SCA - Track scale (key signature + scale number): needs a scale model FM-8 does not have
+- [ ] SCG - Global scale (the same for the song)
+- (SNI and TBC were once listed here as "snip" and "aux table commands". Neither is an M8 command -- no
+      entry in the manual, the changelog, the M8's on-device FX list or any community reference -- so
+      both were removed from the enum on 2026-11-16. TBX is the aux-table command.)
 
 ### Mixer FX
 - [x] VMV - Master volume
@@ -130,28 +156,19 @@ This document lists features from the M8 operation manual and indicates whether 
 
 ## Missing Features Summary
 
-### Not Yet Implemented (Need Implementation)
-1. **FX Helper/Chooser** - **DONE** (newly implemented with OPTION key)
-   - Full implementation exists, but could be enhanced with:
-     - Visual list of commands
-     - Better help text display
-     - Insert command on release
+### Not Yet Implemented
+1. **SCA / SCG (scales)** - the one real gap in the FX set. Both need a scale model FM-8 does not have:
+   a set of scales with per-interval enables and detunes, a key signature, and a per-track override.
+   That is a subsystem (data model, a SCALE view, the save format, note quantisation), not two commands.
 
-2. **ARC FX Command** - Partially implemented
-   - FM-8 has ARP but not ARC (Arpeggio Config with X=mode, Y=speed)
-
-3. **Random FX (RND/RNL)** - Marked as "later" in code
-   - Could implement full randomization
-
-4. **Aux Tables (TBX)** - Marked as "later" in code
-   - Aux table support
+2. **Selection to Sample / Render Options** - see the system features above.
 
 ### Notes
-- All major FX commands are implemented in player.c and voice.c
-- The `snd_param()` function handles most instrument FX commands
-- Modulation slots (FX_MOD0-FX_MOD31) are fully implemented
-- Table FX (TBL, TBX, THO, TIC) are implemented
-- Sequence FX (CHA, NTH, REP, DEL) are implemented
-- Some commands like RND/RNL and TBX are marked as "later" in the code
-- The M8's full FX helper with visual command selection is not yet implemented
-- FM-8's current helper just shows messages when cycling through commands
+- The FX help (OPTION on an FX column, or SHIFT/EDIT with UP/DOWN) is now the M8's screen: a banner, the
+  highlighted command's spelled-out name and what it does, and every command the instrument offers under
+  the headings SEQUENCER, MIXER/FX and CURRENT INST.
+- `fm8_cmd_name` (three letters), `fm8_cmd_name_full` (spelled out, the popup's title) and `fm8_cmd_desc`
+  (what it does, one line) are all in `fw/core/seq/model.c`, indexed by the command id, with static
+  asserts that their lengths match the enum's blocks. `flow_test` sweeps every id, so a command added
+  without a name or a description fails the build's tests.
+- RND/RNL, ARC, RTO, RMX and TBX were `break`-only stubs until 2026-11-16; all five work now.

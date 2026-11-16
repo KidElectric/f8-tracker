@@ -107,6 +107,16 @@ typedef struct {
     /* the master's own stage (the M8's mixer: after the tracks, before MIX): LIM's amount (00 off), the DJ
      * filter's cutoff (80 off: below it a low-pass, above a high-pass), OTT's amount (above 80, MIX fades out) */
     uint8_t lim, djf, ott;
+    /* MIDI IN (the M8's MIDI Settings are stored in the song, and so are these). Everything is off in a new
+     * song: a song that has never been set up must not answer the first byte to arrive. */
+    uint8_t midi_sync_in;               /* 0 off, else bits: 1 clock, 2 transport, 4 song position */
+    uint8_t midi_rec_chan;              /* the record-note channel: 0 off, else 1-16 */
+    uint8_t midi_rec_vel;               /* 1: a recorded note keeps the velocity it came with */
+    uint8_t midi_rec_del;               /* 1: a held note records DEL, a short one KIL */
+    uint8_t midi_ch[FM8_TRACKS];        /* the channel a track answers on: 0 off, else 1-16 */
+    uint8_t midi_tinst[FM8_TRACKS];     /* INST#: the instrument that track plays (FM8_NONE: its own) */
+    uint8_t midi_tpg[FM8_TRACKS];       /* 1: a program change picks that track's instrument */
+    uint8_t midi_tmode[FM8_TRACKS];     /* MM_MONO / MM_LEGATO / MM_POLY */
     uint8_t song[FM8_SONG_ROWS][FM8_TRACKS];
     fm8_chain_t chains[FM8_CHAINS];
     fm8_phrase_t phrases[FM8_PHRASES];
@@ -119,14 +129,19 @@ extern fm8_project_t prj;
 
 /* ---- FX commands ----
  * A command is a byte: 0 none, then the sequencer's, the mixer's, the instruments' common ones, the modulation
- * slots' (8 each) and the engines' own. fm8_cmd_name gives its three letters. */
+ * slots' (8 each) and the engines' own. fm8_cmd_name gives its three letters.
+ *
+ * The blocks below are contiguous and in the order fm8_cmd_name's tests walk them (CMD_NAMES up to FX_MOD0,
+ * MOD_CMD through FX_MOD_END, ENGINE_NAMES past it), so the tables beside them must stay in this order:
+ * a new command goes IN its block, and the fm8_cmd_name sweep in flow_test (every id named) catches it if
+ * it does not. FX_COUNT is last: it is the number of commands, and the name tables' length. */
 enum {
     FX_NONE,
     /* sequencer */
     FX_ARP, FX_CHA, FX_DEL, FX_GRV, FX_HOP, FX_KIL, FX_RND, FX_RNL, FX_RET, FX_REP, FX_NTH, FX_PSL, FX_PBN,
     FX_PVB, FX_PVX, FX_SNG, FX_SED, FX_TBL, FX_THO, FX_TIC, FX_TBX, FX_TPO, FX_TSP, FX_OFF,
-    /* M8-specific sequencer FX */
-    FX_GGR, FX_RTO, FX_RMX, FX_TBC, FX_SNI, FX_ARC, FX_COUNT,
+    /* the sequencer's, the M8's own set (ours: nothing is claimed that the M8 does not have) */
+    FX_GGR, FX_RTO, FX_RMX, FX_ARC,
     FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VCH, FX_VDE, FX_VRE,
     /* instrument, common */
     FX_VOL, FX_PIT, FX_FIN, FX_CUT, FX_RES, FX_AMP, FX_LIM, FX_PAN, FX_DRY, FX_CHO, FX_DEL_SEND, FX_REV, FX_FLT,
@@ -144,9 +159,18 @@ enum {
     FX_CCA, FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ, FX_PGM,
     /* MACROSYN (and DEG, SAMPLER's) */
     FX_MSH, FX_TIM, FX_COL, FX_RDX,
+    FX_COUNT,                           /* the number of commands (the name tables' length; keep it last) */
 };
 const char *fm8_cmd_name(int cmd);      /* "ARP"; "---" for none */
+/* the help's list one instrument's commands are read into: fm8_cmd_for offers each command at most once, so
+ * every command is the most it can ever hold. (It was 64, which silently dropped a synth's last 22.) */
+#define FX_HELP_MAX FX_COUNT
+const char *fm8_cmd_name_full(int cmd); /* "ARPEGGIO": the name spelled out, for the help popup's title */
+const char *fm8_cmd_desc(int cmd);      /* what it does, one line (at most the footer's 40 columns) */
 int fm8_cmd_for(int inst_type, int i);  /* the i-th command an instrument type offers (the help list); -1 past the end */
+/* the help's headings, as the M8 groups them: the sequencer's commands, the mixer's, then the instrument's */
+enum { FXC_SEQ, FXC_MIX, FXC_INST, FXC_COUNT };
+int fm8_cmd_section(int i);             /* which heading the i-th offered command sits under */
 const char *fm8_inst_type_name(int t);
 const char *fm8_mod_type_name(int t);
 const char *fm8_mod_dest_name(int inst_type, int d);
@@ -157,6 +181,13 @@ const char *fm8_lfo_shape_name(int s);
 const char *fm8_lfo_trig_name(int t);
 const char *fm8_play_name(int m);       /* SAMPLER's PLAY */
 const char *drum_model_name(int m);     /* DRUMSYN's MODEL */
+
+/* ---- MIDI IN (the settings the song holds) ---- */
+enum { MS_CLOCK = 1, MS_TRANSPORT = 2, MS_SPP = 4 };   /* prj.midi_sync_in's bits */
+enum { MM_MONO, MM_LEGATO, MM_POLY };                  /* prj.midi_tmode */
+const char *fm8_sync_in_name(int v);    /* "OFF", "CLOCK", "TRANSPORT", "TRANS+SPP", "CLK+TR+SPP" */
+const char *fm8_tmode_name(int m);      /* "MONO", "LEGATO", "POLY" */
+const char *fm8_midi_chan_name(int c);  /* "OFF", "1" .. "16" */
 
 /* ---- the project ---- */
 void model_new(void);                   /* an empty project: the defaults */

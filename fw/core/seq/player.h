@@ -19,6 +19,18 @@ void player_play_song(int row);                 /* every track from song row */
 void player_play_chain(int track, int chain);   /* the chain looping on the track */
 void player_play_phrase(int track, int phrase); /* the phrase looping on the track */
 void player_stop(void);
+void player_pause(void);                        /* an outside transport's STOP: pause where it is (CONTINUE resumes) */
+void player_continue(void);                     /* an outside transport's CONTINUE: go on from the pause */
+
+/* MIDI IN (app.c's midi_poll feeds these; the player reads them in the audio context).
+ * player_ext_clock: the incoming clock, counted since START or CONTINUE, its arrival (ms) and the time between
+ * the last two (us). Call it with the sync on; player_ext_sync(0) stops following and forgets the clock. */
+void player_ext_sync(int on);
+void player_ext_clock(uint32_t n, uint32_t at_ms, uint32_t per_us);
+/* the sound module: a note or program change on a channel, queued for the audio context (which tracks answer,
+ * and how they share the notes, is the song's per-track MIDI settings). */
+void player_midi_note(int chan, int note, int vel, int on);
+void player_midi_program(int chan, int prog);
 void player_preview(int inst, int note, int on);    /* the keys: inst at note on the keys' voice */
 void player_audition(const fm8_inst_t *in, int note, int on);   /* the keys: an instrument not in the project (copied) */
 void player_preview_on_track(int track, int inst, int note);   /* a key in the phrase view: on the track's voice */

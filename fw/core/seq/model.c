@@ -11,9 +11,14 @@ static const char CMD_NAMES[][4] = {
     "---",
     "ARP", "CHA", "DEL", "GRV", "HOP", "KIL", "RND", "RNL", "RET", "REP", "NTH", "PSL", "PBN",
     "PVB", "PVX", "SNG", "SED", "TBL", "THO", "TIC", "TBX", "TPO", "TSP", "OFF",
+    "GGR", "RTO", "RMX", "ARC",
     "VMV", "VT1", "VT2", "VT3", "VT4", "VT5", "VT6", "VT7", "VT8", "VCH", "VDE", "VRE",
     "VOL", "PIT", "FIN", "CUT", "RES", "AMP", "LIM", "PAN", "DRY", "CHO", "DEL", "REV", "FLT",
 };
+/* one name (index == the command) up to the modulation slots, which MOD_CMD names instead. A command added
+ * to the enum above FX_MOD0 without a name here would shift every name after it: this is the assert that
+ * stops that, and flow_test sweeps the ids besides. */
+_Static_assert(sizeof CMD_NAMES / sizeof CMD_NAMES[0] == FX_MOD0, "CMD_NAMES must name 0 .. FX_MOD0 - 1");
 static const char MOD_CMD[8][3] = { "EA", "AT", "HO", "DE", "ET", "LA", "LF", "LT" };
 static const char ENGINE_NAMES[][4] = {
     "SHP", "SIZ", "MUL", "WRP", "MIR",
@@ -22,6 +27,8 @@ static const char ENGINE_NAMES[][4] = {
     "CCA", "CCB", "CCC", "CCD", "CCE", "CCF", "CCG", "CCH", "CCI", "CCJ", "PGM",
     "MSH", "TIM", "COL", "RDX",
 };
+_Static_assert(sizeof ENGINE_NAMES / sizeof ENGINE_NAMES[0] == FX_COUNT - FX_MOD_END,
+               "ENGINE_NAMES must name FX_MOD_END .. FX_COUNT - 1");
 
 const char *fm8_cmd_name(int cmd)
 {
@@ -41,10 +48,149 @@ const char *fm8_cmd_name(int cmd)
     return ENGINE_NAMES[cmd - FX_MOD_END];
 }
 
-/* the commands an instrument type offers, in the help's order */
+/* ---- the command's name spelled out ----
+ * The help popup's title, over its description (the M8's "RANDOMIZE LEFT", over what it does). The same three
+ * blocks CMD_NAMES/MOD_CMD/ENGINE_NAMES divide the ids into, and short on purpose: the popup draws this name
+ * and its help together in two 40-column rows. */
+static const char *const CMD_FULL[] = {
+    "NONE",
+    "ARPEGGIO", "CHANCE", "DELAY", "GROOVE", "HOP", "KILL", "RANDOM", "RANDOMIZE LEFT", "RETRIG", "REPEAT",
+    "NTH TRIGGER", "PITCH SLIDE", "PITCH BEND",
+    "VIBRATO", "EXTREME VIBRATO", "SONG HOP", "RANDOM SEED", "TABLE", "TABLE HOP", "TABLE TIC", "AUX TABLE",
+    "TEMPO", "TRANSPOSE", "NOTE OFF",
+    "GLOBAL GROOVE", "REPEAT TO", "REMIX", "ARP CONFIG",
+    "MAIN VOLUME", "TRACK 1 VOL", "TRACK 2 VOL", "TRACK 3 VOL", "TRACK 4 VOL",
+    "TRACK 5 VOL", "TRACK 6 VOL", "TRACK 7 VOL", "TRACK 8 VOL", "CHORUS VOL", "DELAY VOL", "REVERB VOL",
+    "VOLUME", "PITCH", "FINE TUNE", "CUTOFF", "RESONANCE", "AMP", "LIMITER", "PAN", "DRY LEVEL",
+    "CHORUS SEND", "DELAY SEND", "REVERB SEND", "FILTER TYPE",
+};
+_Static_assert(sizeof CMD_FULL / sizeof CMD_FULL[0] == FX_MOD0, "CMD_FULL must match CMD_NAMES");
+static const char *const MOD_FULL[8] = {
+    "ENV AMOUNT", "ENV ATTACK", "ENV HOLD", "ENV DECAY", "ENV RETRIG", "LFO AMOUNT", "LFO FREQ", "LFO TRIG",
+};
+static const char *const ENGINE_FULL[] = {
+    "WAVSYNTH SHAPE", "WAVSYNTH SIZE", "WAVSYNTH MULT", "WAVSYNTH WARP", "WAVSYNTH MIRROR",
+    "FM ALGORITHM", "FM MOD 1", "FM MOD 2", "FM MOD 3", "FM MOD 4",
+    "FM OP A", "FM OP B", "FM OP C", "FM OP D",
+    "PLAY MODE", "SAMPLE START", "LOOP START", "SAMPLE LENGTH", "SLICE", "DEGRADE",
+    "MIDI CC A", "MIDI CC B", "MIDI CC C", "MIDI CC D", "MIDI CC E",
+    "MIDI CC F", "MIDI CC G", "MIDI CC H", "MIDI CC I", "MIDI CC J", "PROGRAM CHANGE",
+    "MACROSYN SHAPE", "MACROSYN TIMBRE", "MACROSYN COLOR", "MACROSYN REDUX",
+};
+_Static_assert(sizeof ENGINE_FULL / sizeof ENGINE_FULL[0] == FX_COUNT - FX_MOD_END, "ENGINE_FULL must match");
+
+const char *fm8_cmd_name_full(int cmd)
+{
+    static char b[2][20];
+    static int n;
+    if (cmd <= 0 || cmd >= FX_COUNT) return "NONE";
+    if (cmd < FX_MOD0) return CMD_FULL[cmd];
+    if (cmd < FX_MOD_END) {              /* "ENV ATTACK 2" */
+        int k = cmd - FX_MOD0;
+        const char *m = MOD_FULL[k & 7];
+        char *p = b[n++ & 1];
+        size_t len = strlen(m);
+        if (len > sizeof b[0] - 3) len = sizeof b[0] - 3;
+        memcpy(p, m, len);
+        p[len] = ' ';
+        p[len + 1] = (char)('1' + (k >> 3));
+        p[len + 2] = 0;
+        return p;
+    }
+    return ENGINE_FULL[cmd - FX_MOD_END];
+}
+
+/* ---- what a command does ----
+ * One description a command, and the only help text there is: the help popup draws the spelled-out name and
+ * this over it, and the footer draws this alone. Three blocks, as above, so a description cannot land on the
+ * wrong command. Each string is bounded by the footer's 40-column row, and flow_test checks that. */
+static const char *const CMD_DESC[] = {
+    "",
+    "3 NOTES: THE BASE, +X, +Y SEMITONES", "PLAY THE NOTE X/F AND THE FX Y/F", "DELAY THIS ROW XX TICKS",
+    "THE TRACK'S GROOVE NUMBER XX", "NEXT PHRASE FROM ROW Y; FF STOPS", "CUT THE NOTE AFTER XX TICKS",
+    "RANDOMIZE THE LAST FX: X LEFT, Y RIGHT", "RANDOMIZE THE FX COLUMN TO THE LEFT",
+    "RETRIG EVERY Y TICKS; X SETS THE VOL", "REPEAT THE LAST FX, +XX A STEP; 00 OFF",
+    "EVERY XTH LOOP THE NOTE, YTH THE FX", "GLIDE THE NOTES OVER XX TICKS",
+    "BEND XX A TICK (80-FF BENDS DOWN)", "VIBRATO: SPEED X, DEPTH Y", "DEEPER VIBRATO: SPEED X, DEPTH Y",
+    "HOP XX SONG ROWS FROM HERE", "SEED THIS TRACK'S RANDOM DRAWS: XX", "PLAY TABLE XX FOR THE INSTRUMENT",
+    "HOP THE TABLE TO ROW X", "A TABLE ROW EVERY XX TICKS", "PLAY TABLE XX ALONGSIDE THIS ONE",
+    "TEMPO XX (HEX BPM)", "TRANSPOSE THE SONG XX SEMITONES", "NOTE OFF AFTER XX TICKS",
+    "GROOVE XX ON EVERY TRACK", "WHERE AN ACTIVE REPEAT STOPS: XX", "THE LEFT TRACKS' PLAYHEAD TO ROW Y",
+    "ARP MODE X, A NOTE EVERY Y TICKS",
+    "THE MAIN MIX'S VOLUME", "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT",
+    "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT",
+    "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT",
+    "THE CHORUS RETURN'S VOLUME", "THE DELAY RETURN'S VOLUME", "THE REVERB RETURN'S VOLUME",
+    "THE INSTRUMENT'S VOLUME", "PITCH XX SEMITONES", "FINE TUNE IN 1/256 SEMITONE", "THE FILTER'S CUTOFF",
+    "THE FILTER'S RESONANCE", "AMP: CLIP SIN FOLD WRAP POST", "LIMIT: CLIP SIN FOLD WRAP POSTAD",
+    "PAN BETWEEN THE CHANNELS", "THE INSTRUMENT'S DRY LEVEL", "THE INSTRUMENT'S CHORUS SEND",
+    "THE INSTRUMENT'S DELAY SEND", "THE INSTRUMENT'S REVERB SEND", "FILTER: OFF LP HP BP BS",
+};
+_Static_assert(sizeof CMD_DESC / sizeof CMD_DESC[0] == FX_MOD0, "CMD_DESC must match CMD_NAMES");
+static const char *const MOD_DESC[8] = {
+    "THE SLOT'S AMOUNT", "THE ENVELOPE'S ATTACK", "THE ENVELOPE'S HOLD", "THE ENVELOPE'S DECAY",
+    "RETRIGGER THE ENVELOPE", "THE LFO'S AMOUNT", "THE LFO'S FREQUENCY", "TRIGGER AT PHASE XX",
+};
+static const char *const ENGINE_DESC[] = {
+    "THE WAVSYNTH'S SHAPE", "THE WAVSYNTH'S SIZE", "THE WAVSYNTH'S MULT", "THE WAVSYNTH'S WARP",
+    "THE WAVSYNTH'S MIRROR",
+    "THE FM ALGORITHM", "THE FM MODULATOR'S LEVEL", "THE FM MODULATOR'S LEVEL", "THE FM MODULATOR'S LEVEL",
+    "THE FM MODULATOR'S LEVEL", "THE FM OPERATOR'S LEVEL", "THE FM OPERATOR'S LEVEL",
+    "THE FM OPERATOR'S LEVEL", "THE FM OPERATOR'S LEVEL",
+    "HOW THE SAMPLE PLAYS", "PLAY THE SAMPLE FROM XX NOW", "WHERE THE SAMPLE LOOPS",
+    "HOW MUCH OF THE SAMPLE PLAYS", "PLAY SLICE XX NOW", "DEGRADE TO XX BITS",
+    "SEND THAT CC SLOT'S VALUE NOW", "SEND THAT CC SLOT'S VALUE NOW", "SEND THAT CC SLOT'S VALUE NOW",
+    "SEND THAT CC SLOT'S VALUE NOW", "SEND THAT CC SLOT'S VALUE NOW", "SEND THAT CC SLOT'S VALUE NOW",
+    "SEND THAT CC SLOT'S VALUE NOW", "SEND THAT CC SLOT'S VALUE NOW", "SEND THAT CC SLOT'S VALUE NOW",
+    "SEND THAT CC SLOT'S VALUE NOW", "PROGRAM CHANGE XX NOW",
+    "THE MACROSYN'S SHAPE", "THE MACROSYN'S TIMBRE", "THE MACROSYN'S COLOR", "THE MACROSYN'S SAMPLE RATE",
+};
+_Static_assert(sizeof ENGINE_DESC / sizeof ENGINE_DESC[0] == FX_COUNT - FX_MOD_END, "ENGINE_DESC must match");
+
+const char *fm8_cmd_desc(int cmd)
+{
+    if (cmd <= 0 || cmd >= FX_COUNT) return "";
+    if (cmd < FX_MOD0) return CMD_DESC[cmd];
+    if (cmd < FX_MOD_END) return MOD_DESC[(cmd - FX_MOD0) & 7];
+    return ENGINE_DESC[cmd - FX_MOD_END];
+}
+
+/* ---- MIDI IN's names (model.h) ---- */
+const char *fm8_sync_in_name(int v)
+{
+    /* one name a BIT COMBINATION, so the table cannot drift from the bits (MS_CLOCK|MS_TRANSPORT|MS_SPP).
+     * 4 and 5 (the song position without transport) move nowhere: the M8's own list has no such mode, and the
+     * settings page keeps the song position implying transport so they cannot be picked. */
+    static const char *N[8] = { "OFF", "CLOCK", "TRANSPORT", "CLK+TR",
+                                "SPP", "CLK+SPP", "TRANS+SPP", "CLK+TR+SPP" };
+    return N[v & 7];
+}
+const char *fm8_tmode_name(int m)
+{
+    static const char *N[3] = { "MONO", "LEGATO", "POLY" };
+    return m >= 0 && m < 3 ? N[m] : "?";
+}
+const char *fm8_midi_chan_name(int c)
+{
+    static char b[2][3];
+    static int n;
+    if (c <= 0) return "OFF";
+    if (c > 16) return "?";
+    char *p = b[n++ & 1];
+    if (c >= 10) { p[0] = (char)('0' + c / 10); p[1] = (char)('0' + c % 10); p[2] = 0; }
+    else { p[0] = (char)('0' + c); p[1] = 0; }
+    return p;
+}
+
+/* the commands an instrument type offers, in the help's order, and the help's sections are these arrays:
+ * the sequencer's and the mixer's are every track's (an instrument does not change them), then the
+ * instrument's own. */
 static const uint8_t SEQ_CMDS[] = {
     FX_ARP, FX_CHA, FX_DEL, FX_GRV, FX_HOP, FX_KIL, FX_RND, FX_RNL, FX_RET, FX_REP, FX_NTH, FX_PSL, FX_PBN,
     FX_PVB, FX_PVX, FX_SNG, FX_SED, FX_TBL, FX_THO, FX_TIC, FX_TBX, FX_TPO, FX_TSP, FX_OFF,
+    FX_GGR, FX_RTO, FX_RMX, FX_ARC,
+};
+static const uint8_t MIX_CMDS[] = {
     FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VCH, FX_VDE, FX_VRE,
 };
 static const uint8_t INST_CMDS[] = {
@@ -63,6 +209,9 @@ int fm8_cmd_for(int inst_type, int i)
     int n = (int)sizeof SEQ_CMDS;
     if (i < n) return SEQ_CMDS[i];
     i -= n;
+    n = (int)sizeof MIX_CMDS;
+    if (i < n) return MIX_CMDS[i];
+    i -= n;
     if (inst_type == IT_NONE) return -1;
     if (inst_type == IT_MIDIOUT) return i < (int)sizeof MIDI_CMDS ? MIDI_CMDS[i] : -1;   /* (no sound: no VOL, CUT ...) */
     n = (int)sizeof INST_CMDS;
@@ -76,6 +225,16 @@ int fm8_cmd_for(int inst_type, int i)
     if (inst_type == IT_MACROSYN) return i < (int)sizeof MAC_CMDS ? MAC_CMDS[i] : -1;
     if (inst_type == IT_DRUMSYN) return i < (int)sizeof DRUM_CMDS ? DRUM_CMDS[i] : -1;
     return -1;
+}
+
+/* the heading the i-th offered command sits under (the help's SEQUENCER / MIXER / CURRENT INST). It depends
+ * on the index alone, not the instrument: every type is offered the sequencer's then the mixer's, and its own
+ * after them. */
+int fm8_cmd_section(int i)
+{
+    if (i < (int)sizeof SEQ_CMDS) return FXC_SEQ;
+    i -= (int)sizeof SEQ_CMDS;
+    return i < (int)sizeof MIX_CMDS ? FXC_MIX : FXC_INST;
 }
 
 const char *fm8_inst_type_name(int t)
@@ -207,6 +366,11 @@ void model_new(void)
     prj.vol_main = 0xFF;
     prj.vol_cho = prj.vol_del = prj.vol_rev = 0xFF;
     prj.lim = 0; prj.djf = 0x80; prj.ott = 0;   /* (the limiter off, the DJ filter off, no OTT: the M8's defaults) */
+    /* MIDI IN, all off: a new song answers nothing until it is set up (see the block in model.h) */
+    prj.midi_sync_in = 0; prj.midi_rec_chan = 0; prj.midi_rec_vel = 0; prj.midi_rec_del = 0;
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        prj.midi_ch[t] = 0; prj.midi_tinst[t] = FM8_NONE; prj.midi_tpg[t] = 0; prj.midi_tmode[t] = MM_MONO;
+    }
     for (int t = 0; t < FM8_TRACKS; t++) prj.vol_track[t] = 0xFF;
     memset(prj.song, FM8_NONE, sizeof prj.song);
     for (int c = 0; c < FM8_CHAINS; c++) memset(prj.chains[c].phrase, FM8_NONE, FM8_STEPS);

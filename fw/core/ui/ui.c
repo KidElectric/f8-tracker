@@ -24,8 +24,8 @@
 #include "../snd/macro.h"
 #include "../snd/drum.h"
 
-enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_COUNT };
-static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER" };
+enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_COUNT };
+static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI" };
 
 /* the mixer's cursor cells, in the page's order: the eight tracks' volumes, the three send returns, and the
  * master's block (MIX, LIM, DJF, OTT) */
@@ -39,7 +39,7 @@ static int chain_row, chain_col;
 static int ph_row, ph_col;
 static int tb_row, tb_col, tb_num = -1;
 static int inst_num, inst_follow = 1;
-static int inst_field, mods_field, proj_field, mixer_field, name_pos;
+static int inst_field, mods_field, proj_field, mixer_field, midi_field, name_pos;
 static uint8_t live_rec = 1;            /* LIVE REC: keys write where the playing phrase is, not at the cursor (REC + PLAY) */
 static int octave = 3;
 static int last_chain, last_phrase, last_inst, last_note = 60, last_vel = FM8_VEL_DEFAULT, last_cmd = FX_ARP;
@@ -58,20 +58,31 @@ static int sel_tap_view = -1;         /* the view SEL was last tapped in */
 static int preview_note = -1;
 /* the FX command help popup (M8: holding EDIT, or SHIFT, with UP/DOWN on an FX column) */
 static uint8_t fx_help;                 /* 1: the popup is open */
-static int fx_help_idx, fx_help_off, fx_help_view, fx_help_col;
-static uint8_t fx_help_list[64];
+static int fx_help_idx, fx_help_view, fx_help_col;
+static uint8_t fx_help_list[FX_HELP_MAX];
 static uint8_t fx_help_count;
 static int fx_help_hold;                /* the pad key that opened it (PK_EDIT or PK_SHIFT), -1 none */
+/* the grid the list is drawn on: nine tokens a row (the reference's count on the same 40 columns), a heading
+ * row over each section. Laid out when the popup opens, so the draw and the cursor agree on where a command
+ * is. The reference's own pitch is four columns a token, starting at column 2, which leaves the right margin
+ * these have (ten a row would fill the screen edge to edge). */
+#define FXL_X0 2                        /* the first token's column (the headings sit at 0) */
+#define FXL_COLS 9
+#define FXL_ROW0 4                      /* the first heading's row (the banner and the help are above it) */
+static uint8_t fxl_row[FX_HELP_MAX], fxl_col[FX_HELP_MAX], fxl_head_at[FXC_COUNT], fxl_rows;
+static const char *const FXC_NAMES[FXC_COUNT] = { "SEQUENCER", "MIXER/FX", "CURRENT INST" };
 static int fx_help_col_of(int v);
 static void fx_help_open(int hold);
-static void fx_help_move(int dir);
+static void fx_help_move(int dx, int dy);
 static void fx_help_insert(void);
 static void fx_help_draw(void);
+static int live_row(int *ahead);        /* (key() records through it; the MIDI recorder does too) */
 
 uint32_t ui_unsaved(void) { return unsaved; }
 int ui_view(void) { return view; }
 static void changed(void) { unsaved++; dirty = 1; }
 static void say(const char *s) { strncpy(toast, s, sizeof toast - 1); toast[sizeof toast - 1] = 0; toast_t = plat_ms(); dirty = 1; }
+void ui_say(const char *s) { say(s); }   /* (app.c's MIDI poll: CLOCK LOST, and the like) */
 
 /* ---- small formatting ---- */
 static const char HEX[] = "0123456789ABCDEF";
@@ -116,34 +127,41 @@ static int nav_view(int v, int dir)
      *                MIXER  MODS
      * (V_INST_POOL has no place of its own: ENV reaches it from INST., and HOME comes back; the mixer is entered
      * with FX, and SHIFT + UP leaves it) */
-    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, -1, -1 };
-    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1 };
-    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, -1, -1, -1, V_INST, -1, -1, V_PHRASE };
-    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1 };
-    /* (indexes: V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER) */
+    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, -1, -1, -1 };
+    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1 };
+    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, -1, -1, -1, V_INST, -1, -1, V_PHRASE, -1 };
+    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT };
+    /* (indexes: V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI;
+     * the MIDI page is reached from PROJECT with SHIFT+UP, as the pool is reached from INST.) */
     const int8_t *m = dir == NAV_R ? RIGHT : dir == NAV_L ? LEFT : dir == NAV_U ? UP : DOWN;
     return m[v];
 }
 /* ---- the mini-map: the views as the arrows walk them, bottom right ----
- * The M8's: a map of the views as SHIFT + the arrows goes between them (nav_view's graph), a shape a view. The view
- * shown is bright, the ones a SHIFT + arrow reaches from it are dimmer, and the rest faintest, so the map says
- * where the arrows will go before they are pressed. Under it, four cells: the mixer's bank of K1-K4's tracks. */
-enum { MM_S = 6, MM_G = 2 };            /* (a shape 6 x 6, 2 apart: an 8-pixel step) */
+ * The M8's shape: the map is the views' names' first letters, laid out as the graph goes (nav_view), the view
+ * shown brightest, the ones a SHIFT + arrow reaches from it dimmer and the rest faintest -- so the map says
+ * where the arrows will go before they are pressed. A letter is a 6 x 12 cell of the pattern font, so the row
+ * of five reads as the M8's "SCPIT" does. (The M8 also draws a marker chevron under the current view's column;
+ * the brightness tiers already say as much here.)
+ *      P            PROJECT
+ *      S C P I T    SONG CHAIN PHRASE INST TABLE
+ *          X M      MIXER (under PHRASE)  MODS (under INST)
+ * V_INST_POOL has no place of its own: ENV reaches it from INST., and HOME comes back. */
+enum { MM_DX = 6, MM_DY = 10 };         /* (a letter: the pattern font's cell is 6 x 12, so the rows sit 10
+                                         * apart -- the glyphs' own ink is 9 tall, and a 12-px step would put the
+                                         * map's top row over the pages' own text: MODS' last line reaches y 179) */
 /* bottom right, and wholly above the footer: rows 18 and 19 (y 216 on) are the footer's, the hint's row and the
  * status', and nothing else draws there (a view's fields, the monitor, a toast) */
-enum { MM_X = 240 - 5 * 8 - 2, MM_Y = 18 * 12 - (3 * (MM_S + MM_G) + 3) };
-_Static_assert(MM_Y + 3 * (MM_S + MM_G) + 3 <= 18 * 12, "the mini-map runs into the footer's rows");
+enum { MM_X = 240 - 5 * MM_DX - 2, MM_Y = 18 * 12 - 3 * MM_DY - 6 };
+_Static_assert(MM_Y + 3 * MM_DY + 6 <= 18 * 12, "the mini-map runs into the footer's rows");
+_Static_assert(MM_Y >= 14 * 12, "the mini-map runs into the pages' own rows");
 /* A view's place in the map: its column and row. The layout IS nav_view's graph - a neighbour is one step away in
- * the map - and ui_minimap_ok (below, which ui_test runs) fails if the two ever drift apart.
- *      PROJECT
- *      SONG CHAIN PHRASE INST TABLE
- *                MIXER  MODS
- */
-static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2 };
-static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2 };
+ * the map - and ui_minimap_ok (below, which ui_test runs) fails if the two ever drift apart. */
+static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1 };
+static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1 };
 /* (V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER) */
-/* (V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER; the pool has no place of
- * its own: ENV reaches it from INST., and HOME comes back) */
+/* the letter a view is drawn as. The M8's own set, which is why the mixer is X and the mods M (PHRASE and
+ * PROJECT both begin with P, as they do on the M8's map). 0 where the view has no place. */
+static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X' };
 /* the mini-map's own check (ui_test): every move in the graph is one step in the map */
 int ui_minimap_ok(void)
 {
@@ -162,18 +180,18 @@ static void minimap(void)
 {
     for (int v = 0; v < V_COUNT; v++) {
         int c = MM_COL[v], r = MM_ROW[v];
-        if (c < 0 || r < 0) continue;
+        if (c < 0 || r < 0 || !MM_LET[v]) continue;
         int on = v == view;
         int near = nav_view(v, NAV_R) == view || nav_view(v, NAV_L) == view ||
                    nav_view(v, NAV_U) == view || nav_view(v, NAV_D) == view;
-        g_rect(MM_X + c * (MM_S + MM_G), MM_Y + r * (MM_S + MM_G), MM_S, MM_S,
-               on ? C_WHITE : near ? C_LGREY : C_DGREY);
+        char s[2] = { MM_LET[v], 0 };
+        g_text(MM_X + c * MM_DX, MM_Y + r * MM_DY, &FONT_T, s, on ? C_WHITE : near ? C_LGREY : C_DGREY);
     }
     /* under the map: which bank the current track is in (tracks 1-4 or 5-8), as the M8 shows it -- the keys
      * and the note monitor work on cur_track, so where it sits is worth seeing. */
     for (int i = 0; i < 4; i++) {
         int on = view == V_MIXER && ((cur_track >= 4 ? i >= 2 : i < 2));
-        g_rect(MM_X + i * 5, MM_Y + 3 * (MM_S + MM_G), 4, 3, on ? C_WHITE : C_DGREY);
+        g_rect(MM_X + i * 5, MM_Y + 3 * MM_DY + 2, 4, 3, on ? C_WHITE : C_DGREY);
     }
 }
 
@@ -221,78 +239,10 @@ static int inst_at_cursor(void)
 static int cur_inst(void) { return inst_follow ? inst_at_cursor() : inst_num; }
 static int cur_table(void) { return tb_num >= 0 ? tb_num : cur_inst(); }
 
-/* ---- the FX commands' help ---- */
-static const char *cmd_help(int cmd)
-{
-    switch (cmd) {
-    case FX_ARP: return "ARP: +X, +Y SEMITONES, A TICK EACH";
-    case FX_CHA: return "CHANCE: NOTE X/F, FX Y/F";
-    case FX_DEL: return "DELAY THE ROW XX TICKS";
-    case FX_GRV: return "GROOVE XX FOR THE TRACK";
-    case FX_HOP: return "HOP: ROW Y OF THE NEXT PHRASE; FF STOPS";
-    case FX_KIL: return "KILL THE NOTE AFTER XX TICKS";
-    case FX_RET: return "RETRIG EVERY Y TICKS, VOL X (8 SAME)";
-    case FX_REP: return "REPEAT LAST FX, +XX A STEP; 00 STOPS";
-    case FX_NTH: return "EVERY XTH LOOP THE NOTE, YTH THE FX";
-    case FX_PSL: return "PITCH SLIDE: GLIDE NOTES OVER XX TICKS";
-    case FX_PBN: return "PITCH BEND XX A TICK (80-FF DOWN)";
-    case FX_PVB: return "VIBRATO: SPEED X, DEPTH Y";
-    case FX_PVX: return "EXTREME VIBRATO: SPEED X, DEPTH Y";
-    case FX_SNG: return "SONG HOP: XX ROWS FROM HERE";
-    case FX_SED: return "RANDOM SEED XX";
-    case FX_TBL: return "TABLE XX FOR THE INSTRUMENT";
-    case FX_THO: return "TABLE HOP TO ROW X";
-    case FX_TIC: return "TABLE TICKS A ROW: XX";
-    case FX_TBX: return "AUX TABLE XX (NOT YET)";
-    case FX_TPO: return "TEMPO XX (HEX BPM)";
-    case FX_TSP: return "TRANSPOSE THE SONG XX SEMITONES";
-    case FX_OFF: return "NOTE OFF AFTER XX TICKS";
-    case FX_VMV: return "MAIN VOLUME";
-    case FX_VCH: return "CHORUS VOLUME";
-    case FX_VDE: return "DELAY VOLUME";
-    case FX_VRE: return "REVERB VOLUME";
-    case FX_VOL: return "VOLUME";
-    case FX_PIT: return "PITCH XX SEMITONES";
-    case FX_FIN: return "FINE TUNE";
-    case FX_CUT: return "FILTER CUTOFF";
-    case FX_RES: return "FILTER RESONANCE";
-    case FX_AMP: return "AMP";
-    case FX_LIM: return "LIMIT: CLIP SIN FOLD WRAP POST POSTAD";
-    case FX_PAN: return "PAN";
-    case FX_DRY: return "DRY VOLUME";
-    case FX_CHO: return "CHORUS SEND";
-    case FX_DEL_SEND: return "DELAY SEND";
-    case FX_REV: return "REVERB SEND";
-    case FX_FLT: return "FILTER: OFF LP HP BP BS";
-    case FX_SHP: return "WAVSYNTH SHAPE";
-    case FX_SIZ: return "WAVSYNTH SIZE";
-    case FX_MUL: return "WAVSYNTH MULT";
-    case FX_WRP: return "WAVSYNTH WARP";
-    case FX_MIR: return "WAVSYNTH MIRROR";
-    case FX_PLY: return "SAMPLER PLAY MODE";
-    case FX_STA: return "SAMPLE START: PLAYS FROM XX NOW";
-    case FX_LOP: return "SAMPLE LOOP START";
-    case FX_LEN: return "SAMPLE LENGTH";
-    case FX_SLI: return "PLAY SLICE XX NOW";
-    case FX_DEG: return "DEGRADE (BITS)";
-    case FX_PGM: return "MIDI PROGRAM CHANGE XX NOW";
-    case FX_MSH: return "MACROSYN SHAPE";
-    case FX_TIM: return "MACROSYN TIMBRE";
-    case FX_COL: return "MACROSYN COLOR";
-    case FX_RDX: return "MACROSYN REDUX (SAMPLE RATE)";
-    case FX_ALG: return "FM ALGORITHM";
-    }
-    if (cmd >= FX_VT1 && cmd <= FX_VT8) return "TRACK VOLUME";
-    if (cmd >= FX_MOD0 && cmd < FX_MOD_END) {
-        static const char *H[8] = { "MOD AMOUNT", "ENV ATTACK", "ENV HOLD", "ENV DECAY", "ENV RETRIG",
-                                    "LFO AMOUNT", "LFO FREQ", "LFO RETRIG AT PHASE XX" };
-        return H[(cmd - FX_MOD0) & 7];
-    }
-    if (cmd >= FX_FM1 && cmd <= FX_FM4) return "FM MOD MACRO";
-    if (cmd >= FX_FMA && cmd <= FX_FMD) return "FM OPERATOR LEVEL";
-    if (cmd >= FX_CCA && cmd <= FX_CCJ) return "MIDI CC SLOT A-J: VALUE XX NOW";
-    return "";
-}
+/* ---- the FX commands' help ----
+ * The text is the model's (fm8_cmd_desc, beside the names): the footer draws a description alone, and the
+ * help popup draws the spelled-out name and its description over it. */
+static const char *cmd_help(int cmd) { return fm8_cmd_desc(cmd); }
 
 /* the i-th of the commands an instrument offers, and a command's index there */
 static int cmd_index(int type, int cmd)
@@ -331,9 +281,11 @@ typedef struct {
 #define MAXF 40
 static field_t fields[MAXF];
 static int nfields;
+static int fields_dropped;              /* a page past MAXF: its rows vanish silently, so the tests count them */
+int ui_fields_dropped(void) { return fields_dropped; }
 static void field(const char *label, int row, int col, int kind, void *p, int lo, int hi, const char *(*name)(int), int def)
 {
-    if (nfields >= MAXF) return;
+    if (nfields >= MAXF) { fields_dropped++; return; }
     field_t *f = &fields[nfields++];
     f->label = label; f->row = row; f->col = col; f->kind = kind; f->p = p; f->lo = lo; f->hi = hi; f->name = name; f->def = def;
     f->vc = 0;
@@ -561,7 +513,27 @@ static void proj_fields(void)
                                                                   * the footer's) */
 }
 
-static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : &proj_field; }
+static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : v == V_MIDI ? &midi_field : &proj_field; }
+static void midi_fields(void)
+{
+    static const char *TRK[FM8_TRACKS] = { "TRK1", "TRK2", "TRK3", "TRK4", "TRK5", "TRK6", "TRK7", "TRK8" };
+    nfields = 0;
+    field("SYNC IN", 2, 0, FK_ENUM, &prj.midi_sync_in, 0, 7, fm8_sync_in_name, 0);
+    field("REC NOTE CH", 3, 0, FK_ENUM, &prj.midi_rec_chan, 0, 16, fm8_midi_chan_name, 0);
+    field("REC VELOCITY", 4, 0, FK_ONOFF, &prj.midi_rec_vel, 0, 1, onoff_name, 0);
+    field("REC DEL/KIL", 5, 0, FK_ONOFF, &prj.midi_rec_del, 0, 1, onoff_name, 0);
+    field("CLOCK OUT", 6, 0, FK_ONOFF, &prj.clock_out, 0, 1, onoff_name, 1);
+    /* a track a row: the channel it answers on, the instrument it plays, whether a program change picks it,
+     * and how the tracks sharing a channel share the notes */
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        int r = 8 + t;
+        field(TRK[t], r, 0, FK_ENUM, &prj.midi_ch[t], 0, 16, fm8_midi_chan_name, 0); field_vc(5);
+        field("IN", r, 10, FK_HEX, &prj.midi_tinst[t], 0, 0xFF, 0, FM8_NONE); field_vc(13);
+        field("PG", r, 16, FK_ONOFF, &prj.midi_tpg[t], 0, 1, onoff_name, 0); field_vc(19);
+        field("MD", r, 23, FK_ENUM, &prj.midi_tmode[t], 0, MM_POLY, fm8_tmode_name, MM_MONO); field_vc(26);
+    }
+}
+
 static void mixer_fields(void);
 static void mixer_move(int d, int across);   /* (the mixer's own cursor: the page's map) */
 static int clampi(int v, int a, int b);
@@ -570,6 +542,7 @@ static void build_fields(void)
     if (view == V_INST) inst_fields(&prj.insts[cur_inst()]);
     else if (view == V_MODS) mods_fields(&prj.insts[cur_inst()]);
     else if (view == V_PROJECT) proj_fields();
+    else if (view == V_MIDI) midi_fields();
     else if (view == V_MIXER) mixer_fields();
     else nfields = 0;
     if (view == V_MIXER) {              /* (its cursor's own range, not the page's count: none to wrap) */
@@ -1156,6 +1129,7 @@ static void draw(void)
         g_band(band);
         g_clear(C_BLACK);
         if (sv_open) { draw_save(); g_push(); continue; }
+        if (fx_help) { fx_help_draw(); g_push(); continue; }   /* the FX help: the whole screen, as the M8's */
         draw_header();
         battery(232);                           /* the battery: standing, 3 bars inside, 7 x 10 at 232, 2 */
         minimap();                              /* the mini-map: bottom right, view indicator */
@@ -1174,11 +1148,11 @@ static void draw(void)
         case V_MODS: draw_fields(); break;
         case V_MIXER: draw_mixer(); break;
         case V_PROJECT: draw_fields(); break;
+        case V_MIDI: draw_fields(); break;
         }
         if (view <= V_TABLE) draw_tracks_pane();
         g_noclip();
         draw_footer();
-        fx_help_draw();          /* the FX command help popup, over the footer */
         g_push();
     }
 }
@@ -1507,6 +1481,9 @@ static void go(int v)
         if (inst_num != shown) { inst_field = 0; mods_field = 0; shown = inst_num; }   /* another one: from TYPE */
     }
     if (v == V_TABLE) tb_num = -1;
+    /* the FX help belongs to the cell it was opened on: leaving the view dismisses it, rather than letting it
+     * sit over the new one and insert into a phrase that is no longer shown */
+    fx_help = 0; fx_help_hold = -1;
     dirty = 1;
 }
 
@@ -1568,8 +1545,8 @@ static void pad_view(int a)              /* SHIFT + an arrow: the views, as the 
 }
 static void pad_arrow(int a, int repeat)
 {
-    if (fx_help) {              /* the FX help popup: the DIRECTION keys pick a command */
-        fx_help_move(a == PK_UP || a == PK_RIGHT ? 1 : -1);
+    if (fx_help) {              /* the FX help popup: the DIRECTION keys move on its grid */
+        fx_help_move(a == PK_LEFT ? -1 : a == PK_RIGHT ? 1 : 0, a == PK_UP ? -1 : a == PK_DOWN ? 1 : 0);
         return;
     }
     if (pad_held[PK_OPTION]) {
@@ -1584,6 +1561,8 @@ static void pad_arrow(int a, int repeat)
             else if (view == V_CHAIN && cur_chain() != FM8_NONE &&
                      prj.chains[cur_chain()].phrase[chain_row] != FM8_NONE) go(V_PHRASE);
         }
+        else if (fx_help_col_of(view) >= 0)  /* OPTION + L/R on a command: the FX help (the M8's gesture) */
+            fx_help_open(PK_OPTION);
         return;
     }
     if (pad_held[PK_SHIFT]) {
@@ -1616,33 +1595,71 @@ static int fx_help_col_of(int v)
     if (v == V_TABLE && tb_col >= 2) return (tb_col - 2) / 2;
     return -1;
 }
+/* the commands an instrument offers, read into fx_help_list, and the grid they are drawn on: a heading row a
+ * section, its commands FXL_COLS a row under it. */
+static void fxl_build(int type)
+{
+    fx_help_count = 0;
+    for (int i = 0; i < FX_HELP_MAX; i++) {
+        int cmd = fm8_cmd_for(type, i);
+        if (cmd < 0) break;
+        fx_help_list[fx_help_count++] = (uint8_t)cmd;
+    }
+    for (int s = 0; s < FXC_COUNT; s++) fxl_head_at[s] = 0xFF;   /* (a section with no commands is not drawn) */
+    int row = FXL_ROW0, col = 0, sec = -1;
+    for (int i = 0; i < fx_help_count; i++) {
+        int s = fm8_cmd_section(i);
+        if (s != sec) {
+            if (sec >= 0) row++;                /* the last row a part-full one: the heading takes a new one */
+            fxl_head_at[s] = (uint8_t)row;
+            row++; col = 0; sec = s;
+        } else if (col == FXL_COLS) { row++; col = 0; }
+        fxl_row[i] = (uint8_t)row; fxl_col[i] = (uint8_t)col; col++;
+    }
+    fxl_rows = fx_help_count ? (uint8_t)(fxl_row[fx_help_count - 1] + 1) : FXL_ROW0;
+}
+/* the rows the help needs for an instrument, for ui_test: it must fit the screen, or a command is unreachable */
+int ui_fx_help_rows(int type) { fxl_build(type); return fxl_rows; }
+
 static void fx_help_open(int hold)
 {
     int c = fx_help_col_of(view);
     if (c < 0) return;
     fx_help = 1; fx_help_view = view; fx_help_col = c; fx_help_hold = hold;
-    fx_help_count = 0;
-    int type = prj.insts[cur_inst()].type;
-    for (int i = 0; i < 64; i++) {
-        int cmd = fm8_cmd_for(type, i);
-        if (cmd < 0) break;
-        fx_help_list[fx_help_count++] = (uint8_t)cmd;
-    }
-    fx_help_idx = 0; fx_help_off = 0;
+    fxl_build(prj.insts[cur_inst()].type);
+    fx_help_idx = 0;
     int cur_cmd = view == V_PHRASE && cur_phrase() != FM8_NONE ? prj.phrases[cur_phrase()].s[ph_row].fx[c].cmd :
                  view == V_TABLE ? prj.tables[cur_table()].s[tb_row].fx[c].cmd : 0;
     for (int i = 0; i < fx_help_count; i++) if (fx_help_list[i] == cur_cmd) { fx_help_idx = i; break; }
     dirty = 1;
 }
-static void fx_help_move(int dir)
+/* the grid's cursor: left/right walk the list (wrapping), up/down go to the nearest command on the row above
+ * or below, keeping the column where they can. */
+static void fx_help_move(int dx, int dy)
 {
     if (!fx_help_count) return;
-    fx_help_idx += dir;
-    if (fx_help_idx < 0) fx_help_idx += fx_help_count;
-    if (fx_help_idx >= fx_help_count) fx_help_idx -= fx_help_count;
-    if (fx_help_idx < fx_help_off) fx_help_off = fx_help_idx;
-    if (fx_help_idx >= fx_help_off + 10) fx_help_off = fx_help_idx - 9;
-    dirty = 1;
+    if (dx) {
+        fx_help_idx += dx;
+        if (fx_help_idx < 0) fx_help_idx = fx_help_count - 1;
+        if (fx_help_idx >= fx_help_count) fx_help_idx = 0;
+        dirty = 1;
+        return;
+    }
+    if (!dy) return;
+    int row = fxl_row[fx_help_idx], col = fxl_col[fx_help_idx], best = -1, best_score = 0;
+    for (int j = 0; j < fx_help_count; j++) {
+        if (fxl_row[j] == row) continue;
+        int rd = (int)fxl_row[j] - row;
+        if (dy > 0 && rd < 0) rd += fxl_rows;       /* (wrap: past the last row is the first) */
+        if (dy < 0 && rd > 0) rd -= fxl_rows;
+        if (dy > 0 && rd <= 0) continue;
+        if (dy < 0 && rd >= 0) continue;
+        int cd = (int)fxl_col[j] - col;
+        if (cd < 0) cd = -cd;
+        int score = (rd < 0 ? -rd : rd) * 16 + cd;  /* the nearest row, then the nearest column in it */
+        if (best < 0 || score < best_score) { best_score = score; best = j; }
+    }
+    if (best >= 0) { fx_help_idx = best; dirty = 1; }
 }
 static void fx_help_insert(void)
 {
@@ -1661,17 +1678,46 @@ static void fx_help_insert(void)
 static void fx_help_draw(void)
 {
     if (!fx_help) return;
-    /* a box in the middle of the screen: the selected command, its help, and a scrollable list */
-    for (int x = 4; x < 28; x++) { put(x, 4, "-", C_DGREY); put(x, 15, "-", C_DGREY); }
-    for (int y = 4; y < 16; y++) { put(3, y, "|", C_DGREY); put(28, y, "|", C_DGREY); }
+    /* The M8's screen: a banner, the highlighted command's name and what it does, then every command the
+     * instrument offers under its heading, on a grid. 240 px is 40 columns of the 6-px font, so a token and
+     * its gap are 4 columns and ten fit a row; the reference draws nine on its wider screen. */
+    put(0, 0, "EFFECT COMMAND SELECT/HELP", C_LCYAN);
+    if (!fx_help_count) return;
     int cmd = fx_help_list[fx_help_idx];
-    put(5, 4, "FX HELP: ", C_LGREEN); put(15, 4, fm8_cmd_name(cmd), C_LMAGENTA);
-    const char *h = cmd_help(cmd);
-    put(5, 5, h, C_LCYAN);
-    for (int i = 0; i < 10 && fx_help_off + i < fx_help_count; i++) {
-        int idx = fx_help_off + i;
-        int sel = idx == fx_help_idx;
-        put(5, 6 + i, fm8_cmd_name(fx_help_list[idx]), sel ? C_WHITE : C_LGREY);
+    /* "RANDOMIZE LEFT: WHAT IT DOES", wrapped over the two rows under the banner */
+    {
+        char buf[88];
+        int k = 0;
+        for (const char *p = fm8_cmd_name_full(cmd); *p && k < 34; p++) buf[k++] = *p;
+        buf[k++] = ':'; buf[k++] = ' ';
+        for (const char *p = cmd_help(cmd); *p && k < (int)sizeof buf - 1; p++) buf[k++] = *p;
+        buf[k] = 0;
+        int l1 = k > 40 ? 40 : k;
+        if (k > 40) {                       /* break on a space, so a word is not split */
+            int b = l1;
+            while (b > 24 && buf[b] != ' ') b--;
+            if (buf[b] == ' ') l1 = b;
+        }
+        char savec = buf[l1];
+        buf[l1] = 0;
+        put(0, 1, buf, C_LCYAN);
+        buf[l1] = savec;
+        if (k > l1) {
+            const char *rest = buf + l1;
+            char r2[41];
+            int m = 0;
+            while (*rest == ' ') rest++;
+            while (rest[m] && m < 40) { r2[m] = rest[m]; m++; }
+            r2[m] = 0;
+            put(0, 2, r2, C_LCYAN);
+        }
+    }
+    for (int s = 0; s < FXC_COUNT; s++)
+        if (fxl_head_at[s] < 20) put(0, fxl_head_at[s], FXC_NAMES[s], C_LGREEN);
+    for (int i = 0; i < fx_help_count; i++) {
+        int sel = i == fx_help_idx;
+        cell(FXL_X0 + fxl_col[i] * 4, fxl_row[i], fm8_cmd_name(fx_help_list[i]),
+             sel ? C_WHITE : C_LMAGENTA, sel);
     }
 }
 
@@ -1993,16 +2039,7 @@ static void key(int n, int down)
      * less the output's delay), rounded to the nearest; the cursor goes there. A step the player has not reached
      * yet is not sounded now (it plays it in a moment). */
     int live = -1, ahead = 0;
-    if (live_rec && view == V_PHRASE && p != FM8_NONE && !pad_on() && pv.mode != PM_STOP && pv.playing[cur_track] &&
-        pv.phrase[cur_track] == p) {
-        int st = pv.step_ticks[cur_track] ? pv.step_ticks[cur_track] : 1;
-        uint32_t tf = pv.tick_frames_q8 ? pv.tick_frames_q8 : 256;
-        int32_t lat_q8 = (int32_t)(((uint32_t)plat_out_delay() << 16) / tf);   /* ticks, Q8 */
-        int32_t rel = pv.tick_in_step[cur_track] * 256 + pv.tick_frac - lat_q8 + st * 128;   /* (+ half a step: rounds) */
-        int32_t span = st * 256, idx = rel >= 0 ? rel / span : -((-rel + span - 1) / span);
-        live = (pv.step[cur_track] + idx) & 15;
-        ahead = idx > 0;
-    }
+    if (live_rec) live = live_row(&ahead);
     int row = live >= 0 ? live : ph_row;
     if (view == V_PHRASE && p != FM8_NONE && n == KEY_REST && !pad_on()) {   /* a rest: the step cleared, skipped */
         prj.phrases[p].s[row].note = FM8_NONE;
@@ -2039,6 +2076,81 @@ static void key(int n, int down)
     player_preview(inst, note, 1);
     preview_note = note;
 }
+
+/* Where a note played NOW lands in the phrase that is playing on the cursor's track: the player's step plus the
+ * part of the step in hand, less the output's own delay, rounded to the nearest step -- so what is recorded is
+ * the step the player is HEARING, not the one it has reached. -1 when nothing is playing to write into.
+ * (`ahead` says the note belongs to a step the player has not reached yet.) */
+static int live_row(int *ahead)
+{
+    int p = cur_phrase();
+    *ahead = 0;
+    if (!(view == V_PHRASE && p != FM8_NONE && !pad_on() && pv.mode != PM_STOP && pv.playing[cur_track] &&
+          pv.phrase[cur_track] == p)) return -1;
+    int st = pv.step_ticks[cur_track] ? pv.step_ticks[cur_track] : 1;
+    uint32_t tf = pv.tick_frames_q8 ? pv.tick_frames_q8 : 256;
+    int32_t lat_q8 = (int32_t)(((uint32_t)plat_out_delay() << 16) / tf);   /* ticks, Q8 */
+    int32_t rel = pv.tick_in_step[cur_track] * 256 + pv.tick_frac - lat_q8 + st * 128;   /* (+ half a step: rounds) */
+    int32_t span = st * 256, idx = rel >= 0 ? rel / span : -((-rel + span - 1) / span);
+    *ahead = idx > 0;
+    return (pv.step[cur_track] + idx) & 15;
+}
+
+/* MIDI IN's note recorder (app.c's poll). The M8 wants the phrase view showing the playing phrase -- which is
+ * LIVE REC's own condition -- so a recorded note lands on the same row a key would, through the same helper.
+ * Recording does not sound the note: the sound module already did. */
+static int rec_row = -1, rec_ms, rec_note;   /* what is being held, for RECORD DELAY/KILL */
+static void midi_record_note(int chan, int note, int vel, int on)
+{
+    int ahead = 0, row;
+    if (!prj.midi_rec_chan || prj.midi_rec_chan != chan) return;
+    int p = cur_phrase();
+    if (p == FM8_NONE) return;
+    if (on) {
+        row = live_row(&ahead);
+        if (row < 0) return;
+        fm8_step_t *s = &prj.phrases[p].s[row];
+        s->note = (uint8_t)note;
+        if (prj.midi_rec_vel) s->vel = (uint8_t)(vel & 0x7F);   /* (LIVE REC never writes velocity: a recorded
+                                                                 * note would otherwise be accent-less) */
+        if (s->inst == FM8_NONE) {
+            int inst = -1;
+            for (int r = row; r >= 0 && inst < 0; r--)
+                if (prj.phrases[p].s[r].inst != FM8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
+            if (inst < 0) {
+                int i = track_inst();
+                if (prj.insts[i].type == IT_NONE) { model_inst_default(&prj.insts[i], IT_WAVSYNTH); say("INSTRUMENT MADE"); }
+                inst = i;
+            }
+            s->inst = (uint8_t)inst;
+        }
+        last_note = note;
+        rec_row = row; rec_ms = (int)plat_ms(); rec_note = note;
+        changed();
+        return;
+    }
+    /* the note let go: RECORD DELAY/KILL, from how long it was held. FM-8's reading of DEL and KIL -- a note
+     * shorter than half its step is a KIL on its row, one held past the step's end a DEL of the ticks it
+     * lasted. (The M8 documents the two commands, not the rule it records them by.) */
+    if (!rec_note || rec_row < 0 || note != rec_note) return;
+    if (prj.midi_rec_del) {
+        uint32_t tf = pv.tick_frames_q8 ? pv.tick_frames_q8 : 256;
+        int st = pv.step_ticks[cur_track] ? pv.step_ticks[cur_track] : 1;
+        int step_ms = (int)(((uint64_t)(pv.tick_frames_q8 >> 8) * 1000u / PLAT_RATE) * (uint32_t)st);
+        int held_ms = (int)plat_ms() - rec_ms;
+        fm8_step_t *s = &prj.phrases[p].s[rec_row];
+        if (step_ms > 0 && held_ms < step_ms / 2) {
+            if (!s->fx[0].cmd) { s->fx[0].cmd = FX_KIL; s->fx[0].val = 0; }
+        } else if (step_ms > 0 && (int)(tf >> 8) > 0) {
+            int ticks = held_ms * PLAT_RATE / (int)(tf >> 8) / 1000;
+            if (ticks > 255) ticks = 255;
+            if (!s->fx[0].cmd && ticks > 0) { s->fx[0].cmd = FX_DEL; s->fx[0].val = (uint8_t)ticks; }
+        }
+        changed();
+    }
+    rec_note = 0; rec_row = -1;
+}
+void ui_midi_record_note(int chan, int note, int vel, int on) { midi_record_note(chan, note, vel, on); }
 
 /* ---- the input ---- */
 static void knob(int k, int steps, int coarse)

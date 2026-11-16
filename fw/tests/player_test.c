@@ -46,6 +46,24 @@ static int mo_find(int from, int a, int b, int c)  /* the first a b c (c < 0: an
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
+/* ---- MIDI IN: a scripted queue the poll reads through plat_midi_rx (the platform's own is weak) ---- */
+static plat_midi_t mi[512];
+static uint32_t mi_n, mi_r;
+int plat_midi_rx(plat_midi_t *e)
+{
+    if (mi_r >= mi_n) return 0;
+    *e = mi[mi_r++];
+    return 1;
+}
+static void mi_push(uint8_t a, uint8_t b, uint8_t c, uint32_t ms)
+{
+    if (mi_n >= sizeof mi / sizeof *mi) return;
+    mi[mi_n].m[0] = a; mi[mi_n].m[1] = b; mi[mi_n].m[2] = c;
+    mi[mi_n].src = PLAT_MIDI_JACK; mi[mi_n].ms = ms;
+    mi_n++;
+}
+static void mi_clear(void) { mi_n = mi_r = 0; }
+
 static int16_t buf[PLAT_HALF * 2];
 static void frames(int n) { for (int f = 0; f < n; f += PLAT_HALF) { app_audio(buf, PLAT_HALF); now_ms += 6; } }
 
@@ -162,6 +180,302 @@ int main(void)
     }
     CHECK(!bad && on2 == off2 && on2 >= 8 * 8, "full queue: %d out of turn, %d on, %d off", bad, on2, off2);
     CHECK(snd_midi_lost() == 0, "full queue: %u dropped", (unsigned)snd_midi_lost());
+
+    /* ---- the M8's sequencer commands: RTO, RND/RNL, RMX, ARC, TBX ---- */
+    player_stop();
+    model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+    const int STEP = PLAT_HALF * 24;    /* (a step is 6 ticks; a tick ~980 frames at 120 BPM: 24 halves is enough) */
+    /* RTO: a REP ramping up holds at the value RTO names (and the REP is not stopped by it) */
+    {
+        for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = FX_NONE;
+        st = &prj.phrases[0].s[0];
+        st->note = 48; st->inst = 0;
+        st->fx[0].cmd = FX_VMV; st->fx[0].val = 0x10;      /* the command REP will repeat */
+        prj.phrases[0].s[1].fx[0].cmd = FX_REP; prj.phrases[0].s[1].fx[0].val = 0x10;   /* +10 a step */
+        prj.phrases[0].s[2].fx[0].cmd = FX_RTO; prj.phrases[0].s[2].fx[0].val = 0x25;   /* stop at 25 */
+        prj.vol_main = 0;
+        player_play_phrase(0, 0);
+        int hi = 0;
+        for (int r = 3; r < 12; r++) {                     /* let the ramp run well past the target */
+            frames(STEP);
+            if (prj.vol_main > hi) hi = prj.vol_main;
+        }
+        player_stop();
+        CHECK(hi == 0x25, "RTO did not hold the REP ramp at 25 (it reached %02X)", hi);
+    }
+    /* RND: it reruns the command that last ran, with the value inside the X/Y range it names */
+    {
+        for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = FX_NONE;
+        st = &prj.phrases[0].s[0];
+        st->note = 48; st->inst = 0;
+        st->fx[0].cmd = FX_VMV; st->fx[0].val = 0x40;
+        st->fx[1].cmd = FX_RND; st->fx[1].val = 0x11;      /* (X 1 = 16 down, Y 1 = 16 up) */
+        int low = 999, high = -1;
+        prj.vol_main = 0;
+        player_play_phrase(0, 0);
+        for (int r = 0; r < 20; r++) {
+            frames(STEP);
+            if (prj.vol_main < low) low = prj.vol_main;
+            if (prj.vol_main > high) high = prj.vol_main;
+        }
+        player_stop();
+        CHECK(low >= 0x40 - 16 && high <= 0x40 + 16, "RND rolled outside its range: %02X..%02X", low, high);
+        CHECK(high > low, "RND never moved the value (%02X)", low);
+    }
+    /* RNL: it reruns the FX column to its left, rolled the same way */
+    {
+        for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = FX_NONE;
+        st = &prj.phrases[0].s[0];
+        st->note = 48; st->inst = 0;
+        st->fx[0].cmd = FX_VDE; st->fx[0].val = 0x40;      /* the delay send, to the left of the RNL */
+        st->fx[1].cmd = FX_RNL; st->fx[1].val = 0x11;
+        int low = 999, high = -1;
+        prj.vol_del = 0;
+        player_play_phrase(0, 0);
+        for (int r = 0; r < 20; r++) {
+            frames(STEP);
+            if (prj.vol_del < low) low = prj.vol_del;
+            if (prj.vol_del > high) high = prj.vol_del;
+        }
+        player_stop();
+        CHECK(low >= 0x40 - 16 && high <= 0x40 + 16 && high > low, "RNL rolled the left column: %02X..%02X", low, high);
+    }
+    /* RMX: the tracks to its left turn to row Y; this one does not */
+    {
+        for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = FX_NONE;
+        for (int i = 0; i < 16; i++) { prj.phrases[0].s[i].note = 48; prj.phrases[0].s[i].inst = 0; }
+        for (int t = 0; t < 3; t++) {
+            memset(prj.chains[0x20 + t].phrase, FM8_NONE, 16);
+            prj.chains[0x20 + t].phrase[0] = 0;
+            prj.song[0][t] = (uint8_t)(0x20 + t);
+        }
+        prj.phrases[0].s[4].fx[0].cmd = FX_RMX;             /* track 2 sends the ones to its left to row 6 */
+        prj.phrases[0].s[4].fx[0].val = 0x06;
+        player_play_song(0);
+        int seen_left = 0, self_row6 = 0;
+        for (int h = 0; h < 600; h++) {
+            app_audio(buf, PLAT_HALF); now_ms += 6;
+            player_view_t v; player_view(&v);
+            if (v.step[0] == 6 && v.step[1] == 6) seen_left = 1;
+            if (v.step[2] == 6) self_row6++;                 /* (track 2 reaches row 6 in its own time) */
+        }
+        player_stop();
+        CHECK(seen_left, "RMX did not turn the tracks to its left to row 6");
+        CHECK(self_row6 > 0, "RMX: the track itself never played row 6");
+    }
+    /* ARC: its mode picks the direction, so an octave or two up is audibly higher than the plain arpeggio */
+    {
+        static int16_t abuf[PLAT_HALF * 2];
+        for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = FX_NONE;
+        st = &prj.phrases[0].s[0];
+        st->note = 48; st->inst = 0;
+        st->fx[0].cmd = FX_ARP; st->fx[0].val = 0x40;       /* +4, +0 */
+        st->fx[1].cmd = FX_ARC; st->fx[1].val = 0x00;       /* mode 0: up, no octaves */
+        prj.vol_main = 0xFF;
+        player_play_phrase(0, 0);
+        int sc_plain = 0;
+        for (int h = 0; h < 40; h++) {
+            app_audio(abuf, PLAT_HALF); now_ms += 6;
+            for (int i = 1; i < PLAT_HALF * 2; i++) if ((abuf[i] >> 8 != abuf[i - 1] >> 8)) sc_plain++;
+        }
+        player_stop();
+        for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = FX_NONE;
+        st = &prj.phrases[0].s[0];
+        st->note = 48; st->inst = 0;
+        st->fx[0].cmd = FX_ARP; st->fx[0].val = 0x40;
+        st->fx[1].cmd = FX_ARC; st->fx[1].val = 0x60;       /* mode 6: up, two octaves */
+        player_play_phrase(0, 0);
+        int sc_oct = 0;
+        for (int h = 0; h < 40; h++) {
+            app_audio(abuf, PLAT_HALF); now_ms += 6;
+            for (int i = 1; i < PLAT_HALF * 2; i++) if ((abuf[i] >> 8 != abuf[i - 1] >> 8)) sc_oct++;
+        }
+        player_stop();
+        CHECK(sc_oct > sc_plain, "ARC's two octaves were not higher than the plain arpeggio (%d vs %d)",
+              sc_oct, sc_plain);
+    }
+    /* TBX: an aux table runs alongside the instrument's, and TBX00 stops it */
+    {
+        for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = FX_NONE;
+        memset(&prj.tables[0x81], 0, sizeof prj.tables[0x81]);
+        prj.tables[0x81].s[0].fx[0].cmd = FX_VCH;           /* (a send: readable in the project) */
+        prj.tables[0x81].s[0].fx[0].val = 0x11;
+        st = &prj.phrases[0].s[0];
+        st->note = 48; st->inst = 0;
+        st->fx[0].cmd = FX_TBX; st->fx[0].val = 0x81;
+        st->fx[1].cmd = FX_TIC; st->fx[1].val = 0x01;       /* (on TBX's row: the aux table's own rate) */
+        prj.vol_cho = 0;
+        player_play_phrase(0, 0);
+        frames(PLAT_HALF * 2);
+        CHECK(prj.vol_cho == 0x11, "TBX's aux table row 0 did not run (chorus %02X)", prj.vol_cho);
+        player_stop();
+        prj.phrases[0].s[0].fx[0].val = 0x00;               /* TBX00 stops it */
+        prj.vol_cho = 0;
+        player_play_phrase(0, 0);
+        frames(PLAT_HALF * 2);
+        player_stop();
+        CHECK(prj.vol_cho == 0, "TBX00 did not stop the aux table (chorus %02X)", prj.vol_cho);
+    }
+    /* HOP: the row it names is the one the next phrase opens on (its flag was read after it was cleared) */
+    {
+        for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = FX_NONE;
+        for (int i = 0; i < 16; i++) { prj.phrases[0].s[i].note = 48; prj.phrases[0].s[i].inst = 0; }
+        prj.phrases[0].s[0].fx[0].cmd = FX_HOP; prj.phrases[0].s[0].fx[0].val = 0x05;   /* row 5 next phrase */
+        memset(&prj.phrases[1], 0, sizeof prj.phrases[1]);
+        for (int i = 0; i < 16; i++) { prj.phrases[1].s[i].note = 48; prj.phrases[1].s[i].inst = 0; }
+        memset(prj.chains[0x30].phrase, FM8_NONE, 16);
+        prj.chains[0x30].phrase[0] = 0; prj.chains[0x30].phrase[1] = 1;
+        prj.song[0][0] = 0x30;
+        prj.song[1][0] = 0x30;
+        player_play_song(0);
+        int landed = -1;
+        for (int h = 0; h < 900; h++) {
+            app_audio(buf, PLAT_HALF); now_ms += 6;
+            player_view_t v; player_view(&v);
+            if (v.phrase[0] == 1) { landed = v.step[0]; break; }
+        }
+        player_stop();
+        CHECK(landed == 5, "HOP landed on row %d of the next phrase, not 5", landed);
+    }
+    /* ---- MIDI IN: the clock, the transport and the song position (app.c's midi_poll) ---- */
+    player_stop();
+    model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+    {
+        /* one track playing a 16-step phrase, looping in a chain */
+        for (int i = 0; i < 16; i++) {
+            for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = FX_NONE;
+            prj.phrases[0].s[i].note = (uint8_t)(48 + (i % 4));
+            prj.phrases[0].s[i].inst = 0;
+            prj.phrases[0].s[i].vel = 0x50;
+        }
+        memset(prj.chains[0x30].phrase, FM8_NONE, 16);
+        prj.chains[0x30].phrase[0] = 0;
+        for (int t = 0; t < FM8_TRACKS; t++) prj.song[0][t] = FM8_NONE;
+        prj.song[0][0] = 0x30;
+        prj.tempo = 120;
+        prj.clock_out = 0;
+        /* The clock runs at 250 BPM (a clock every 10 ms) while the song's own tempo is 120. Following it, the
+         * track takes about twice the steps it would on its own -- which is the whole point of sync in. */
+        mi_clear();
+        prj.midi_sync_in = MS_CLOCK;
+        player_play_song(0);
+        int steps = 0, prev = -1;
+        uint32_t next_clk = 0;
+        for (int i = 0; i < 2000; i += 6) {
+            if (now_ms >= next_clk) { mi_push(0xF8, 0, 0, now_ms); next_clk += 10u; }
+            app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6;
+            player_view_t v; player_view(&v);
+            if (v.step[0] != prev) { if (prev >= 0) steps++; prev = v.step[0]; }
+        }
+        player_stop();
+        const int own = 2000 / 125;      /* (a step is 6 ticks: 125 ms at the song's own 120 BPM) */
+        CHECK(steps > own * 3 / 2, "sync in: %d steps in 2 s on a 250 BPM clock (own 120 BPM gives about %d)",
+              steps, own);
+
+        /* the transport: START plays, STOP pauses, CONTINUE goes on FROM WHERE IT STOPPED (the position is what
+         * a pause must keep, and stop_all() is what used to throw it away) */
+        mi_clear();
+        prj.midi_sync_in = MS_TRANSPORT;
+        mi_push(0xFA, 0, 0, now_ms);
+        for (int i = 0; i < 400; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        player_view_t v; player_view(&v);
+        CHECK(v.mode == PM_SONG && v.step[0] > 0, "START did not play (mode %d step %d)", v.mode, v.step[0]);
+        mi_push(0xFC, 0, 0, now_ms);
+        for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        player_view(&v);
+        int paused = v.step[0];
+        CHECK(v.mode == PM_STOP, "STOP did not pause (mode %d)", v.mode);
+        for (int i = 0; i < 300; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        player_view(&v);
+        CHECK(v.step[0] == paused, "a paused song moved on its own (%d -> %d)", paused, v.step[0]);
+        mi_push(0xFB, 0, 0, now_ms);
+        for (int i = 0; i < 120; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        player_view(&v);
+        CHECK(v.mode == PM_SONG && v.step[0] != paused, "CONTINUE did not go on (mode %d step %d, was %d)",
+              v.mode, v.step[0], paused);
+        player_stop();
+        for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+
+        /* the song position: SPP is in 1/16 notes, and 16 of them are one song row */
+        mi_clear();
+        prj.midi_sync_in = MS_TRANSPORT | MS_SPP;
+        prj.song[4][0] = 0x30;
+        mi_push(0xF2, (uint8_t)((64 >> 7) & 0x7F), (uint8_t)(64 & 0x7F), now_ms);   /* 64 sixteenths -> row 4 */
+        for (int i = 0; i < 200; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        player_view(&v);
+        CHECK(v.song_row[0] == 4, "the song position put track 1 on row %d, not 4", v.song_row[0]);
+        prj.midi_sync_in = 0;
+        player_stop();
+        for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        prj.song[4][0] = FM8_NONE;
+    }
+
+    /* ---- MIDI IN: FM-8 as a sound module (per-track note input) ---- */
+    {
+        for (int t = 0; t < FM8_TRACKS; t++) {
+            prj.midi_ch[t] = 0; prj.midi_tpg[t] = 0; prj.midi_tinst[t] = FM8_NONE; prj.midi_tmode[t] = MM_MONO;
+        }
+        prj.midi_sync_in = 0;
+        player_stop();
+        for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        model_inst_default(&prj.insts[2], IT_WAVSYNTH);
+        prj.midi_ch[1] = 3;                 /* track 2 answers on channel 3 */
+        prj.midi_tinst[1] = 2;              /* and plays instrument 2 */
+        mi_clear();
+        mi_push(0x92, 60, 0x7F, now_ms);    /* (0x92: note on, channel 3) */
+        for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        player_view_t v; player_view(&v);
+        CHECK(v.note[1] == 60 && snd_active(1), "the sound module did not play track 2 (note %d active %d)",
+              v.note[1], snd_active(1));
+        CHECK(v.note[0] == FM8_NONE && !snd_active(0), "a track not on that channel sounded too (note %d)",
+              v.note[0]);
+        mi_push(0x82, 60, 0x00, now_ms);    /* note off */
+        for (int i = 0; i < 300; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        CHECK(!snd_active(1), "the sound module's note did not let go");
+
+        /* POLY: two tracks on one channel become a pool, one note each -- and each note off releases its own */
+        prj.midi_ch[0] = 5; prj.midi_ch[1] = 5;
+        prj.midi_tmode[0] = prj.midi_tmode[1] = MM_POLY;
+        mi_clear();
+        mi_push(0x94, 60, 0x7F, now_ms);    /* channel 5 (0x94) */
+        mi_push(0x94, 64, 0x7F, now_ms);    /* a second note at once */
+        for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        player_view(&v);
+        CHECK(snd_active(0) && snd_active(1), "POLY did not spread the chord over the channel's tracks (%d %d)",
+              snd_active(0), snd_active(1));
+        CHECK(v.note[0] != v.note[1] && (v.note[0] == 60 || v.note[0] == 64) && (v.note[1] == 60 || v.note[1] == 64),
+              "POLY played the wrong notes (%d %d)", v.note[0], v.note[1]);
+        int lo = v.note[0] == 60 ? 0 : 1, hi2 = 1 - lo;
+        mi_push(0x84, 60, 0x00, now_ms);    /* release the first of them */
+        for (int i = 0; i < 300; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        player_view(&v);
+        CHECK(!snd_active(lo) && snd_active(hi2), "POLY released the wrong track (released %d, kept %d)",
+              lo, hi2);
+        mi_push(0x84, 64, 0x00, now_ms);
+        for (int i = 0; i < 300; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+
+        /* LEGATO. A silent track MUST retrigger on the first note: `midi_hold` is an array of notes, and a plain
+         * zeroed one reads as a HELD NOTE 0, so the legato check would find the track already playing and
+         * nothing would ever sound on it. (That is why player_init memsets it to FM8_NONE.) */
+        prj.midi_ch[0] = 9; prj.midi_tmode[0] = MM_LEGATO;
+        prj.midi_ch[1] = 0;
+        mi_clear();
+        mi_push(0x98, 55, 0x7F, now_ms);        /* channel 9 */
+        for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        player_view(&v);
+        CHECK(v.note[0] == 55 && snd_active(0), "LEGATO did not retrigger a silent track (note %d, active %d)",
+              v.note[0], snd_active(0));
+        mi_push(0x98, 62, 0x7F, now_ms);        /* overlapping: the pitch moves under the note, no retrigger */
+        for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        player_view(&v);
+        CHECK(v.note[0] == 62 && snd_active(0), "LEGATO did not take the overlapping note (note %d)", v.note[0]);
+        mi_push(0x88, 62, 0x00, now_ms);
+        for (int i = 0; i < 200; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        CHECK(!snd_active(0), "LEGATO's note did not let go");
+        for (int t = 0; t < FM8_TRACKS; t++) prj.midi_ch[t] = 0;
+    }
+
+    prj.vol_cho = prj.vol_del = 0;
     printf("player: %d + %d MIDI messages; %s\n", total, mo_n, fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
 }

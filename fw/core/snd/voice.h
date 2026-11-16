@@ -22,6 +22,8 @@ void snd_note_off(int v);               /* the ADSR envelopes release; a voice w
 void snd_kill(int v);                   /* silence now (a short fade) */
 void snd_retrig(int v, int vel);        /* RET: the note again from its start, at vel */
 void snd_pitch(int v, int32_t note_q8); /* the pitch to play: MIDI note in Q8 (transposes, bends, the arp in it) */
+void snd_note_set(int v, int note);     /* the note it is playing, moved under it (MIDI IN's LEGATO: the pitch
+                                         * moves and the voice is not re-struck, but the screens still read the note) */
 void snd_vol(int v, int vel, int tvel); /* the phrase's velocity (0-7F) and the table's (0-FF, FF = as is) */
 int snd_param(int v, int cmd, int val); /* an instrument / modulation / engine command on the copy: 1 taken */
 int snd_active(int v);                  /* it sounds */
