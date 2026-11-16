@@ -36,6 +36,23 @@ void snd_midi_flush(void);
 void snd_midi_reset(void);
 uint32_t snd_midi_lost(void);
 uint8_t snd_level(int v);               /* 0-255: how loud it is now (the screens' meters) */
+void snd_meter(int v, uint8_t *l, uint8_t *r);   /* the channels' meters, each 0-255 of the 16-bit scale (the
+                                                 * voice's own, after pan and its track's volume: the mixer's bars) */
+/* a level's meter value, 0-255, by the ear's scale: 0 at -60 dBFS, 255 at full scale (the M8's bars sit high for
+ * what is loud, and a mixer's usual output well up the bar). Integer only: the sample's log2, Q8, scaled */
+static inline uint8_t snd_meter_map(uint32_t a)
+{
+    if (!a) return 0;
+    int n = 0;
+    uint32_t v = a;
+    while (v >>= 1) n++;                /* the highest bit set: log2's whole part */
+    uint32_t frac = (a - (1u << n)) << 8;   /* the bits under it: log2's fraction, Q8 */
+    frac = frac / (1u << n);
+    int32_t t = ((n << 8) + (int32_t)frac) - (5 << 8);   /* (the 16-bit scale's 0 dB is 2^15; -60 dB is 2^5) */
+    if (t <= 0) return 0;
+    int32_t r = t * 255 / (10 << 8);    /* (-60 .. 0 dB as 0 .. 255) */
+    return r > 255 ? 255 : (uint8_t)r;
+}
 const int16_t *snd_sin_tab(void);       /* sin, 1024 entries a cycle, Q15 (the player's vibrato) */
 int snd_sample_count(void);             /* SAMPLER's built-in samples (samples.h) */
 const char *snd_sample_name(int i);

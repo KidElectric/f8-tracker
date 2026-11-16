@@ -27,7 +27,8 @@
 
 #define COPY_BYTES 0x4000u
 #define COPIES 23
-#define FORMAT 2                        /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14) */
+#define FORMAT 3                        /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14; 3: the mixer's master
+                                         * stage's LIM, DJF and OTT bytes, 2026-11-15: a project grew 3 bytes) */
 
 static uint32_t copy_at(int c) { return c < 17 ? 0x93000u + (uint32_t)c * COPY_BYTES : 0xE5000u + (uint32_t)(c - 17) * COPY_BYTES; }
 

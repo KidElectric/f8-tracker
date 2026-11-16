@@ -100,6 +100,9 @@ typedef struct {
     uint8_t quantize;                   /* LIVE QUANTIZE: 0 chain length, else steps */
     uint8_t clock_out;                  /* 1: MIDI clock, START and STOP out while playing */
     uint8_t vol_main, vol_track[FM8_TRACKS], vol_cho, vol_del, vol_rev;
+    /* the master's own stage (the M8's mixer: after the tracks, before MIX): LIM's amount (00 off), the DJ
+     * filter's cutoff (80 off: below it a low-pass, above a high-pass), OTT's amount (above 80, MIX fades out) */
+    uint8_t lim, djf, ott;
     uint8_t song[FM8_SONG_ROWS][FM8_TRACKS];
     fm8_chain_t chains[FM8_CHAINS];
     fm8_phrase_t phrases[FM8_PHRASES];

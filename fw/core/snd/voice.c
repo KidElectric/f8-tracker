@@ -56,6 +56,8 @@ typedef struct {
     int32_t gl, gr;                     /* the gains in use, Q15, slewed a block */
     int32_t fade;                       /* a kill's fade, Q15 */
     uint8_t level;
+    uint8_t levl, levr;                 /* the channels' meters, 0-255: the loudest sample of the last block (the
+                                         * M8's: a full-scale peak sits at 0x80, and goes on up into the clip's red) */
 } voice_t;
 
 static voice_t vc[SND_VOICES] PLAT_POOL;
@@ -550,11 +552,19 @@ static void render_macro(voice_t *v, int32_t *out, int32_t pq, const int *ep)
 
 /* ---- the voice's block ---- */
 
+/* a block's loudest sample as the meters show it: 0-255 of the 16-bit scale, so 0 dB (a full-scale peak) is
+ * 0xFF and a bar's height is its amplitude (the M8's: a mix at -6 dB stands at half the meter) */
+/* a block's channel's meter: 0-255 of the 16-bit scale, so full scale (0 dBFS) is the bar's 0x80 and a signal
+ * over it goes on up (the mixer's red). A signal at -6 dB stands at half the bar. */
+#define meter_map(a) snd_meter_map(a)   /* (voice.h: the meters' scale, by the ear) */
+
+
 static void voice_block(voice_t *v, int32_t *lr)
 {
     const fm8_inst_t *in = &v->in;
     if (in->type == IT_MIDIOUT) {       /* no sound: the meter falls while the note is held */
         v->level = (uint8_t)(v->level - (v->level >> 4));
+        v->levl = v->levr = 0;
         return;
     }
     int32_t mv[4];
@@ -674,23 +684,43 @@ static void voice_block(voice_t *v, int32_t *lr)
     int32_t gain = (int32_t)((uint32_t)v->vel * (uint32_t)v->tvel * in->dry * (uint32_t)vol / (127u * 255u * 255u));
                                         /* 0..255 (255^4 < 2^32: a 32-bit divide) */
     int vi = (int)(v - vc);             /* the voice's track (a track or the keys) */
-    int32_t tv = vi < FM8_TRACKS ? (int32_t)prj.vol_track[vi] : 255;   /* the mixer's track volume */
-    int32_t tg = (gain * tv) >> 8;      /* the gain with the track volume (<= ~512) */
-    int32_t gl = (tg * (pan <= 128 ? 256 : 512 - 2 * pan)) >> 1, gr = (tg * (pan >= 128 ? 256 : 2 * pan)) >> 1;
-    if (v->killing) { gl = gr = 0; }
-    int32_t dl = (gl - v->gl) / SND_BLOCK, dr = (gr - v->gr) / SND_BLOCK;
+    /* the mixer's track volume: its value through the fader's taper (tables.h: 0 dB at FF, a quarter dB a step),
+     * not a linear share of the gain (that put half the range in the first tenth of the travel); and kept at Q16
+     * until the pan, since a Q8 gain of the low end of the taper is a couple of units, or none */
+    int32_t tv = vi < FM8_TRACKS ? (int32_t)VOL_DB_Q16[prj.vol_track[vi]] : 65536;
+    int32_t tg16 = (int32_t)(((int64_t)gain * tv) >> 8);   /* the gain with the track volume, Q16 */
+    if (v->killing) tg16 = 0;
+    /* pan: a channel's share, Q8 (128 a side at the middle: the gains' own scale) */
+    int32_t pl = pan <= 128 ? 128 : 256 - pan * 2, prr = pan >= 128 ? 128 : pan * 2;
+    int32_t gl = (int32_t)(((int64_t)tg16 * pl) >> 8), gr = (int32_t)(((int64_t)tg16 * prr) >> 8);   /* Q16 */
+    /* the gains reach their new values over the block, one exact ramp from the last block's (an incremental
+     * divide by SND_BLOCK truncated a small move to nothing: the low end of a fader's taper, where a click moves
+     * the gain by a unit or two, would have stood still) */
+    int32_t dl = gl - v->gl, dr = gr - v->gr;
     int32_t cl = v->gl, cr = v->gr;
-    uint32_t peak = 0;
+    uint32_t peakl = 0, peakr = 0, peak = 0;
     for (int i = 0; i < SND_BLOCK; i++) {
-        cl += dl; cr += dr;
+        cl = v->gl + dl * (i + 1) / SND_BLOCK;   /* (SND_BLOCK a power of two: a shift) */
+        cr = v->gr + dr * (i + 1) / SND_BLOCK;
         int32_t s = buf[i];
-        lr[2 * i] += (s * cl) >> 15;
-        lr[2 * i + 1] += (s * cr) >> 15;
+        int32_t l = (int32_t)(((int64_t)s * cl) >> 15), r = (int32_t)(((int64_t)s * cr) >> 15);
+        lr[2 * i] += l;
+        lr[2 * i + 1] += r;
         uint32_t a = (uint32_t)(s < 0 ? -s : s);
         if (a > peak) peak = a;
+        uint32_t al = (uint32_t)(l < 0 ? -l : l), ar = (uint32_t)(r < 0 ? -r : r);
+        if (al > peakl) peakl = al;
+        if (ar > peakr) peakr = ar;
     }
     v->gl = gl; v->gr = gr;
-    v->level = (uint8_t)((peak >> 8) * tg / 256 > 255 ? 255 : (peak >> 8) * tg / 256);
+    {   /* the meter's level: the block's loudest, at the post-gain scale */
+        int32_t lv = (int32_t)(((int64_t)(peak >> 8) * tg16) >> 16);
+        v->level = (uint8_t)(lv > 255 ? 255 : lv);
+    }
+    /* the channels' meters, as the mixer shows them: the block's loudest sample of each, 0-255 (a 16-bit
+     * sample's top 8 bits, so full scale on the bass is 127: the meter's 0x80) */
+    v->levl = meter_map(peakl);
+    v->levr = meter_map(peakr);
     if (v->killing && !gl && !gr && !dl && !dr) { v->on = 0; v->killing = 0; }
     /* a voice whose volume envelopes have all ended is done */
     {
@@ -708,6 +738,7 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
     midi_release(v);                    /* (a MIDI note this voice held ends: the next note, of any type) */
     if (in->type == IT_NONE) { snd_kill(vi); return; }
     v->in = *in;
+    v->levl = v->levr = 0;
     v->inst_num = (uint8_t)inst;
     v->note = note; v->vel = vel; v->tvel = 255;
     v->pitch_q8 = note * 256;
@@ -796,6 +827,7 @@ void snd_vol(int vi, int vel, int tvel) { vc[vi].vel = vel; vc[vi].tvel = tvel =
 int snd_active(int vi) { return vc[vi].on; }
 int snd_note(int vi) { return vc[vi].on ? vc[vi].note : -1; }
 uint8_t snd_level(int vi) { return vc[vi].on ? vc[vi].level : 0; }
+void snd_meter(int vi, uint8_t *l, uint8_t *r) { *l = vc[vi].levl; *r = vc[vi].levr; }
 
 int snd_param(int vi, int cmd, int val)
 {

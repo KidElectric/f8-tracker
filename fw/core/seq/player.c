@@ -4,6 +4,7 @@
 #include <string.h>
 #include "player.h"
 #include "../snd/voice.h"
+#include "../snd/tables.h"
 #include "../plat.h"
 
 void (*player_out)(const int32_t *lr, int at, int n);
@@ -48,6 +49,71 @@ static uint32_t tick_frames_q8;         /* a tick's frames, Q8 */
 static int32_t tick_acc_q8;             /* frames until the next tick, Q8 */
 static uint32_t rng = 0x1234567u;
 static player_view_t view;
+
+#define meter_map(a) snd_meter_map(a)   /* (voice.h: the meters' scale, by the ear) */
+/* ---- the master's stage (the M8's mixer: the DJ filter, the limiter, OTT) ----
+ * The DJ filter: its value is the cutoff (below 80 a low-pass, above it a high-pass, 80 off), one state-variable
+ * filter a channel, integer only. The limiter: above its amount's level the mix is pressed toward that level with
+ * a soft knee, a sample at a time from the peak's envelope. OTT: a parallel upward-then-downward squeeze, so what
+ * is quiet comes up and what is loud is pressed, mixed in by its amount (the M8's band split is not here: one
+ * band, but the same ear). */
+static int32_t dj_lp[2], dj_bp[2];
+static int32_t lim_env;                 /* the limiter's peak envelope */
+
+static void master_stage(int32_t *b)
+{
+    int32_t djf = prj.djf, lim = prj.lim;
+    if (djf != 0x80) {
+        /* 80 is off; below it the low-pass, above it the high-pass, its cutoff from about 60 Hz to 16 kHz: a
+         * state-variable filter, a channel, its k a Q16 fraction of the sample rate's half */
+        int32_t q = djf < 0x80 ? 0x5000 : 0x6800;              /* (a little resonance; the high-pass's more) */
+        for (int i = 0; i < SND_BLOCK * 2; i++) {
+            int ch = i & 1;
+            int32_t f = djf < 0x80 ? 0x08 + djf : 0x120 - djf;  /* (Q16: a low-pass's k, or a high-pass's, so 80 is
+                                                                 * about 1 kHz and the ends 60 Hz and 16 kHz) */
+            int32_t x = b[i] << 4, lp = dj_lp[ch], bp = dj_bp[ch];
+            lp += (int32_t)(((int64_t)f * bp) >> 16);
+            int32_t hp = x - lp - (int32_t)(((int64_t)q * bp) >> 16);
+            bp += (int32_t)(((int64_t)f * hp) >> 16);
+            if (lp > (1 << 26)) lp = 1 << 26;
+            if (lp < -(1 << 26)) lp = -(1 << 26);
+            if (bp > (1 << 26)) bp = 1 << 26;
+            if (bp < -(1 << 26)) bp = -(1 << 26);
+            dj_lp[ch] = lp; dj_bp[ch] = bp;
+            b[i] = (djf < 0x80 ? lp : (x - lp)) >> 4;
+        }
+    }
+    if (lim) {
+        /* the limiter: the mix held under a level its amount sets (00 off, FF the softest, 01 the hardest: about
+         * -12 dBFS .. full scale), a sample's peak envelope with a fast attack and a slow release */
+        int32_t ceil = 8192 + (int32_t)lim * 64;              /* (0x01: about 8.2k, 0xFF: about 24.5k) */
+        for (int i = 0; i < SND_BLOCK * 2; i++) {
+            int32_t x = b[i], a = x < 0 ? -x : x;
+            if (a > lim_env) lim_env += (a - lim_env) >> 2;   /* (about 5 samples up) */
+            else lim_env -= lim_env >> 9;                     /* (about 12 ms down) */
+            if (lim_env > ceil) {
+                int32_t g = (int32_t)(((int64_t)ceil << 16) / lim_env);
+                b[i] = (int32_t)(((int64_t)x * g) >> 16);
+            }
+        }
+    }
+}
+
+/* OTT's parallel path: the mix compressed (a soft knee above -18 dBFS, so what is loud is pressed down) and lifted
+ * back up, so mixed in under the dry signal it thickens what is quiet and tames what is loud (the M8's, in one band:
+ * its band split is not here, but its ear is) */
+static int32_t ott_env;
+static int32_t ott_makeup(int32_t x)
+{
+    int32_t a = x < 0 ? -x : x;
+    if (a > ott_env) ott_env += (a - ott_env) >> 2;
+    else ott_env -= ott_env >> 10;
+    const int32_t knee = 4096;           /* (-18 dBFS) */
+    if (ott_env <= knee) return x * 2;   /* (under the knee: the parallel path's gain makes it up) */
+    int32_t g = (int32_t)(((int64_t)(knee + ((ott_env - knee) >> 2)) << 16) / ott_env);   /* (3:1 above the knee) */
+    return (int32_t)(((int64_t)x * g) >> 16) * 2;
+}
+
 static int32_t mix[PLAT_HALF * 2];
 
 /* requests from the main loop */
@@ -494,6 +560,7 @@ int player_muted(int track) { return tr[track].mute; }
 int player_soloed(int track) { return solo == track; }
 
 void player_view(player_view_t *v) { *v = view; }
+void player_peak_clear(void) { view.mix_peak = 0; view.clip = 0; memset(view.scope, 0, sizeof view.scope); view.scope_n = 0; }
 
 /* ---- the audio ---- */
 void player_audio(int16_t *lr, int frames)
@@ -513,14 +580,47 @@ void player_audio(int16_t *lr, int frames)
             if (!any) { mode = PM_STOP; clock_msg(0xFC); }
         }
         snd_render(mix + 2 * at, SND_BLOCK);
-        /* the mixer: main volume, a soft ceiling */
+        /* the master's stage, then MIX: the DJ filter (a low-pass below its center, a high-pass above), the
+         * limiter (a soft knee: above its amount's level the mix is pressed down), then MIX and a soft ceiling; and
+         * the meter's and the scope's reading of what came out */
         int32_t *b = mix + 2 * at;
-        int32_t g = prj.vol_main;
+        master_stage(b);                /* (the DJ filter and the limiter, in place) */
+        int32_t g = (int32_t)(VOL_DB_Q16[prj.vol_main] >> 8);   /* (the fader's taper, Q8 now: 0 dB at FF) */
+        int32_t ott = prj.ott;
+        if (ott > 0x80) g = g * (0x100 - ott) / 0x80;   /* (above 80: MIX fades the OTT's own up to nothing) */
+        uint32_t pl = 0, pr = 0;
+        int clip_now = 0;
         for (int i = 0; i < SND_BLOCK * 2; i++) {
             int32_t x = (b[i] * g) >> 8;
+            if (ott) {                             /* (OTT, in parallel: its amount mixes the wet path in) */
+                int32_t wet = ott_makeup(b[i]);
+                x += ((wet - x) * ott) >> 8;
+            }
             if (x > 24576) x = 24576 + ((x - 24576) >> 2);
             if (x < -24576) x = -24576 + ((x + 24576) >> 2);
-            b[i] = x > 32767 ? 32767 : x < -32768 ? -32768 : x;
+            x = x > 32767 ? 32767 : x < -32768 ? -32768 : x;
+            b[i] = x;
+            if (x > 32767 - 256 || x < -32768 + 256) clip_now = 1;
+            uint32_t a = (uint32_t)(x < 0 ? -x : x);
+            if (i & 1) { if (a > pr) pr = a; } else if (a > pl) pl = a;
+        }
+        /* the meters: a block's level, but held and falling (the M8's): a block's block is 1.45 ms, and the fall
+         * takes about a second to empty a full bar */
+        {   uint8_t ml = meter_map(pl), mr = meter_map(pr);
+            view.mix_l = ml > view.mix_l ? ml : (uint8_t)(view.mix_l ? view.mix_l - (view.mix_l >> 5) - 1 : 0);
+            view.mix_r = mr > view.mix_r ? mr : (uint8_t)(view.mix_r ? view.mix_r - (view.mix_r >> 5) - 1 : 0);
+        }
+        if (view.mix_l > view.mix_peak) view.mix_peak = view.mix_l;
+        if (view.mix_r > view.mix_peak) view.mix_peak = view.mix_r;
+        if (clip_now) view.clip = 1;
+        {   /* the scope: the block's mean sample, its channels together (a decimator: the mixer's waveform), in a
+             * ring of FM8_SCOPE */
+            int32_t sum = 0;
+            for (int i = 0; i < SND_BLOCK * 2; i += 2) sum += b[i] + b[i + 1];
+            int32_t mean = sum / (SND_BLOCK * 2) >> 8;          /* (the 16-bit scale's top 8 bits) */
+            for (int k = 0; k + 1 < FM8_SCOPE; k++) view.scope[k] = view.scope[k + 1];
+            view.scope[FM8_SCOPE - 1] = (int8_t)(mean > 127 ? 127 : mean < -128 ? -128 : mean);
+            if (view.scope_n < FM8_SCOPE) view.scope_n++;
         }
         if (player_out) player_out(b, at, SND_BLOCK);
         if (player_usb) player_usb(b, 0, SND_BLOCK);
@@ -543,6 +643,12 @@ void player_audio(int16_t *lr, int frames)
         int n = snd_note(t);
         view.note[t] = n < 0 ? FM8_NONE : (uint8_t)n;
         view.level[t] = snd_level(t);
+        {   /* the tracks' meters, held and falling as the mix's (snd_meter reads the voice's last block) */
+            uint8_t l, r;
+            snd_meter(t, &l, &r);
+            view.levl[t] = l > view.levl[t] ? l : (uint8_t)(view.levl[t] ? view.levl[t] - (view.levl[t] >> 5) - 1 : 0);
+            view.levr[t] = r > view.levr[t] ? r : (uint8_t)(view.levr[t] ? view.levr[t] - (view.levr[t] >> 5) - 1 : 0);
+        }
         view.table_pos[t] = tr[t].tpos;
         view.tick_in_step[t] = tr[t].tick_in_step; view.step_ticks[t] = tr[t].step_ticks;
     }

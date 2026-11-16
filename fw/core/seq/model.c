@@ -206,6 +206,7 @@ void model_new(void)
     prj.clock_out = 1;
     prj.vol_main = 0xFF;
     prj.vol_cho = prj.vol_del = prj.vol_rev = 0xFF;
+    prj.lim = 0; prj.djf = 0x80; prj.ott = 0;   /* (the limiter off, the DJ filter off, no OTT: the M8's defaults) */
     for (int t = 0; t < FM8_TRACKS; t++) prj.vol_track[t] = 0xFF;
     memset(prj.song, FM8_NONE, sizeof prj.song);
     for (int c = 0; c < FM8_CHAINS; c++) memset(prj.chains[c].phrase, FM8_NONE, FM8_STEPS);

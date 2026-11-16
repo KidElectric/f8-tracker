@@ -28,6 +28,7 @@ int player_muted(int track);
 int player_soloed(int track);
 
 /* what the screens read (a copy made a half) */
+#define FM8_SCOPE 128                   /* the mix's scope: a point a block, 128 of them (about the last 186 ms) */
 typedef struct {
     uint8_t mode;
     uint8_t playing[FM8_TRACKS];
@@ -35,13 +36,22 @@ typedef struct {
     uint8_t chain[FM8_TRACKS], phrase[FM8_TRACKS];
     uint8_t note[FM8_TRACKS];           /* the note sounding, FM8_NONE none */
     uint8_t level[FM8_TRACKS];
+    uint8_t levl[FM8_TRACKS], levr[FM8_TRACKS];   /* the channels' meters, 0-255 (full scale 0x80) */
     uint8_t table_pos[FM8_TRACKS];
     uint8_t tick_in_step[FM8_TRACKS], step_ticks[FM8_TRACKS];   /* where in the step (LIVE REC rounds by it) */
     uint8_t tick_frac;                  /* how far into the tick (0-255) */
     uint32_t tick_frames_q8;            /* frames a tick, Q8 */
     uint16_t tempo;
     uint32_t cpu_us;                    /* the last half's time */
+    /* the mix (the master meter, the scope) */
+    uint8_t mix_l, mix_r;               /* the main output's peak, 0-255 (full scale 0x80; over it, the hump) */
+    uint8_t mix_peak;                   /* the peak held: the loudest since it was cleared */
+    uint8_t clip;                       /* 1: the output went over full scale since the last read */
+    int8_t scope[FM8_SCOPE];            /* the mix's waveform: a block's mean sample each, -128 .. 127, the
+                                         * oldest first and the newest last (the mixer's scope) */
+    uint8_t scope_n;                    /* the entries filled so far (up to FM8_SCOPE) */
 } player_view_t;
 void player_view(player_view_t *v);
+void player_peak_clear(void);           /* the meters' peak: the mixer's, started again */
 
 #endif

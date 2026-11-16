@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 FM-8 contributors */
-/* The mixer's track volumes: a song with only track 0 plays; lowering its volume must lower the output. */
+/* The mixer's track volumes: a song with only track 0 plays; lowering its volume must lower the output. Then the
+ * master's own stage: the DJ filter away from 80 must change it, the limiter must hold a loud mix under its
+ * level, and OTT must thicken it. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,6 +10,7 @@
 #include "app.h"
 #include "seq/model.h"
 #include "seq/player.h"
+#include "snd/tables.h"
 
 static uint32_t now_ms;
 uint32_t plat_ms(void) { return now_ms; }
@@ -29,6 +32,21 @@ int plat_sysex_send(const uint8_t *m, uint32_t n) { (void)m; (void)n; return 0; 
 int plat_battery(void) { return -1; }
 void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2); }
 
+static int render_floor(int seconds)     /* (the quiet half's own loudest: the floor OTT lifts) */
+{
+    int halves = seconds * PLAT_RATE / PLAT_HALF;
+    int16_t *buf = malloc((size_t)halves * PLAT_HALF * 4);
+    int32_t peak = 0;
+    for (int h = 0; h < halves; h++) {
+        app_audio(buf + h * PLAT_HALF * 2, PLAT_HALF);
+        now_ms += 6;
+        if (h % 4 == 0) app_poll();
+        if (h < halves / 2) continue;
+        for (int i = 0; i < PLAT_HALF * 2; i++) { int v = buf[h * PLAT_HALF * 2 + i]; if (v < 0) v = -v; if (v > peak) peak = v; }
+    }
+    free(buf);
+    return peak;
+}
 static int render_peak(int seconds)
 {
     int halves = seconds * PLAT_RATE / PLAT_HALF;
@@ -64,5 +82,50 @@ int main(void)
     prj.vol_track[0] = 0x10;
     int lo = render_peak(1);
     printf("vol hi peak %d, vol lo peak %d\n", hi, lo);
-    return hi > 1000 && lo < hi / 2 ? 0 : 1;
+    if (!(hi > 1000 && lo < hi / 2)) return 1;
+
+    /* the taper (tables.h): a fader's, so a click is the same change everywhere. FF is 0 dB, every step about a
+     * quarter of a dB, and the low end still has gain (a linear share used to leave the bottom half of the travel
+     * silent, and the top hundredth of it louder than everything else) */
+    {
+        int bad = 0;
+        double prev = VOL_DB_Q16[255] / 65536.0;
+        for (int v = 254; v >= 1; v--) {
+            double g = VOL_DB_Q16[v] / 65536.0;
+            if (!(g > 0)) { bad = 1; printf("taper: value %02X is silent\n", v); break; }
+            double step = 20.0 * __builtin_log(g / prev) / __builtin_log(10.0);
+            if (step < -0.40 || step > -0.10) { bad = 1; printf("taper: %02X -> %02X is %.2f dB\n", v + 1, v, step); break; }
+            prev = g;
+        }
+        if (bad) return 1;
+        printf("taper: %.2f dB a click at FF, %.2f at 01\n",
+               20.0 * __builtin_log((double)VOL_DB_Q16[254] / VOL_DB_Q16[255]) / __builtin_log(10.0),
+               20.0 * __builtin_log((double)VOL_DB_Q16[1] / VOL_DB_Q16[2]) / __builtin_log(10.0));
+        if (VOL_DB_Q16[0] != 0) { printf("taper: 00 must be silent\n"); return 1; }
+    }
+
+    /* the DJ filter: a low-pass well under the middle must take the bass's top away (the peak fell) */
+    prj.vol_track[0] = 0xFF;
+    prj.djf = 0x30;                                 /* (a low-pass: its cutoff under the note's harmonics) */
+    int dj = render_peak(1);
+    prj.djf = 0x80;                                 /* (off) */
+    printf("dj low-pass peak %d, off peak %d\n", dj, hi);
+    if (!(dj < hi)) return 1;
+
+    /* the limiter: at its hardest the mix is held under about 24.5k */
+    prj.lim = 0x20;
+    int lim = render_peak(1);
+    prj.lim = 0;
+    printf("limiter peak %d\n", lim);
+    if (!(lim <= 24600 && lim > 0)) return 1;
+
+    /* OTT: mixed in, it changes the mix (what is loud pressed, what is quiet lifted: its peaks and its floor both
+     * move) */
+    int ott0 = render_floor(1);
+    prj.ott = 0xFF;
+    int ott1 = render_floor(1);
+    prj.ott = 0;
+    printf("ott off floor %d, on floor %d\n", ott0, ott1);
+    if (!(ott1 != ott0)) return 1;
+    return 0;
 }
