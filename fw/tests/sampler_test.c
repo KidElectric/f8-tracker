@@ -63,6 +63,8 @@ static int near(int a, int b, int tol) { return abs(a - b) <= tol; }
 
 int main(void)
 {
+    model_new();                        /* (the track volumes: snd_render multiplies by prj.vol_track, which a
+                                         * bare prj leaves 0 - and VOL_DB_Q16[0] is silence) */
     /* the generated step constants are the 64-bit divides they stand for (gen_samples.py) */
     CHECK(SMP_ROOT_RECIP == (uint32_t)((1ull << 48) / NOTE_INC[48]), "SMP_ROOT_RECIP %u", SMP_ROOT_RECIP);
     for (int i = 0; i < SMP_COUNT; i++)
