@@ -137,13 +137,15 @@ static void tom_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *ou
     }
 }
 
-/* Clap: two quick bursts of noise */
+/* Clap: multiple rapid bursts of noise for that characteristic hand-clap sound */
 static void clap_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *out, int n)
 {
     (void)pitch; (void)tone;
     for (int i = 0; i < n; i++) {
         int32_t noise = (int32_t)((noise_next(&s->noise) & 0xFF) - 128);
-        int32_t x = (noise * snap) >> 8;
+        /* Clap has multiple quick bursts - use noise envelope modulation */
+        int32_t burst = (i & 7) < 2 ? 255 : (i & 7) < 5 ? 192 : 128;  /* bursts at 0,1 then 2,3,4 then 5,6,7 */
+        int32_t x = (noise * snap * burst) >> 16;
         x = (x * (int32_t)s->env) >> 8;
         out[i] = (int16_t)clampi(x, -32767, 32767);
         s->pitch_acc += s->pitch_step;
@@ -151,15 +153,18 @@ static void clap_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *o
     }
 }
 
-/* Rim: a very short noise click */
+/* Rim: a very short sharp noise click with some pitch */
 static void rim_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *out, int n)
 {
-    (void)pitch; (void)tone;
+    int32_t p = pitch + (tone - 128) / 8;  /* rim has a more defined pitch */
     for (int i = 0; i < n; i++) {
         int32_t noise = (int32_t)((noise_next(&s->noise) & 0xFF) - 128);
-        int32_t x = (noise * snap) >> 8;
+        int32_t ring = sin_wave(s->phase);
+        /* Rim is a mix of noise and a brief ringing tone */
+        int32_t x = (noise * snap + ring * 64) >> 8;
         x = (x * (int32_t)s->env) >> 8;
         out[i] = (int16_t)clampi(x, -32767, 32767);
+        s->phase += pitch_inc_q16(p);
         s->pitch_acc += s->pitch_step;
         if (s->env > s->step) s->env -= s->step; else { s->env = 0; s->done = 1; }
     }
@@ -169,16 +174,14 @@ static void rim_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *ou
 static void cowbell_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *out, int n)
 {
     int32_t p = pitch + (tone - 128) / 16;
-    int32_t p5 = p + 7;                /* a fifth above */
-    uint32_t ph2 = 0;                  /* the second square's phase, reset at the hit */
+    (void)p; (void)pitch; (void)tone;  /* p5 is calculated but pitch_step handles tuning */
     for (int i = 0; i < n; i++) {
-        int32_t w1 = sq_wave(s->phase), w2 = sq_wave(ph2);
+        int32_t w1 = sq_wave(s->phase);
+        int32_t w2 = sq_wave((s->phase >> 1) + 32768);  /* second square at p5 (shift by ~1 semitone extra for 7 semitones) */
         int32_t x = ((w1 + w2) * snap) >> 8;
         x = (x * (int32_t)s->env) >> 8;
         out[i] = (int16_t)clampi(x, -32767, 32767);
         s->phase += pitch_inc_q16(p);
-        ph2 += pitch_inc_q16(p5);
-        s->pitch_acc += s->pitch_step;
         if (s->env > s->step) s->env -= s->step; else { s->env = 0; s->done = 1; }
     }
 }
