@@ -92,6 +92,10 @@ enum { MP_CHAN, MP_BANK, MP_PROG, MP_CC = 3, MP_CCV = 13, MP_COUNT = 23 };
 /* MACROSYN's parameters, over inst.p (Braids' oscillators, snd/macro.h): the SHAPE, then the four a modulation slot
  * reaches (TIMBRE, COLOR, REDUX, DEGRADE: DEGRADE where SAMPLER's is, so DEG serves both) */
 enum { XP_SHAPE, XP_TIMBRE, XP_COLOR, XP_REDUX, XP_DEGRADE, XP_COUNT };
+/* DRUMSYN's parameters, over inst.p (Felucca's drum voices, snd/drum.h): the MODEL, then the four the knobs turn
+ * -- DECAY, TONE and the type's own fourth control (EXTRA), and LEVEL. The note picks the pitch and the velocity
+ * the accent, as a drum machine's does. */
+enum { DP_MODEL, DP_DECAY, DP_TONE, DP_EXTRA, DP_LEVEL, DP_COUNT };
 
 typedef struct {
     char name[FM8_NAME];

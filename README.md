@@ -39,4 +39,6 @@ Dirtywave M8, on the FM-1's keys, knobs and 240 x 240 screen.
 GPL-3.0-only. The platform layers, the emulator, the drawing code and the build tools come from
 [PT/FM](https://github.com/hitosu/ptfm) by Vasily Kazantsev (GPL-3.0-only), which builds on Felucca / SLOOP by
 Leo Kuroshita and the second-core work of Charles Vestal, Kerem Kilic and zednaked; those files keep their
-copyright lines. The M8 and its manual are Dirtywave's; FM-8 is not affiliated with Dirtywave or M-VAVE.
+copyright lines. DRUMSYN's drum voices (`fw/core/snd/drum_voice.c`) are Felucca's, by the same author; see
+`fw/core/third_party/README.md`. The M8 and its manual are Dirtywave's; FM-8 is not affiliated with Dirtywave
+or M-VAVE.

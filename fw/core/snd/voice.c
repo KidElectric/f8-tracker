@@ -614,7 +614,7 @@ static void voice_block(voice_t *v, int32_t *lr)
     } else if (in->type == IT_DRUMSYN) {
         if (!v->sdone) {
             int16_t db[SND_BLOCK];
-            drum_render((int)(v - vc), in->p[0], v->note, in->p[1], in->p[2], in->p[3], in->p[4], db, SND_BLOCK);
+            drum_render((int)(v - vc), db, SND_BLOCK);
             for (int i = 0; i < SND_BLOCK; i++) buf[i] = db[i];
             if (drum_done((int)(v - vc))) { v->sdone = 1; v->killing = 1; v->sended = !v->soff; }
         } else {
@@ -748,7 +748,10 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
     v->wave_key[0] = 0xFF;              /* (rebuilt at the first block) */
     v->sseek = 1; v->sdone = 0; v->sended = 0; v->soff = 0; v->scue = FM8_NONE; v->shold = 0;
     if (in->type == IT_MACROSYN) macro_strike(vi);
-    if (in->type == IT_DRUMSYN) drum_strike(vi, v->in.p[0], v->note, v->in.p[1], v->in.p[2], v->in.p[3], v->in.p[4]);
+    /* DRUMSYN: MODEL picks the drum, the note its pitch, the velocity the accent, then DECAY TONE EXTRA LEVEL */
+    if (in->type == IT_DRUMSYN)
+        drum_strike(vi, v->in.p[DP_MODEL], v->note, vel, v->in.p[DP_DECAY], v->in.p[DP_TONE],
+                    v->in.p[DP_EXTRA], v->in.p[DP_LEVEL]);
     for (int i = 0; i < 4; i++) {
         if (v->in.mod[i].type == MT_LFO && v->in.mod[i].b == LFO_FREE && v->m[i].stage) continue;
         mod_start(v, i);

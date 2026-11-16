@@ -378,11 +378,13 @@ static void inst_fields(fm8_inst_t *in)
         field("REDUX", 9, 0, FK_HEX, &in->p[XP_REDUX], 0, 255, 0, 0);
         field("DEGRADE", 10, 0, FK_HEX, &in->p[XP_DEGRADE], 0, 255, 0, 0);
     } else if (in->type == IT_DRUMSYN) {
-        field("MODEL", 6, 0, FK_ENUM, &in->p[0], 0, DRUM_MODES - 1, drum_model_name, 0);
-        field("DECAY", 7, 0, FK_HEX, &in->p[1], 0, 255, 0, 0x80);
-        field("TONE", 8, 0, FK_HEX, &in->p[2], 0, 255, 0, 0x80);
-        field("SNAP", 9, 0, FK_HEX, &in->p[3], 0, 255, 0, 0x80);
-        field("SWEEP", 10, 0, FK_HEX, &in->p[4], 0, 255, 0, 0x80);
+        field("MODEL", 6, 0, FK_ENUM, &in->p[DP_MODEL], 0, DRUM_MODES - 1, drum_model_name, 0);
+        field("DECAY", 7, 0, FK_HEX, &in->p[DP_DECAY], 0, 255, 0, 0x80);
+        field("TONE", 8, 0, FK_HEX, &in->p[DP_TONE], 0, 255, 0, 0x80);
+        /* the type's own fourth control (the kick's DRIVE, the clap's SPREAD, the hats' SIZZLE, the tom's BEND,
+         * the snare's SNAPPY, the rim's DRIVE, the bell's STRIKE): EXTRA, as its meaning is the type's */
+        field("EXTRA", 9, 0, FK_HEX, &in->p[DP_EXTRA], 0, 255, 0, 0x80);
+        field("LEVEL", 10, 0, FK_HEX, &in->p[DP_LEVEL], 0, 255, 0, 0x80);
     } else if (in->type == IT_MIDIOUT) {
         /* (no sound: no filter, mixer or modulation; the ten CC slots in two columns, A-E and F-J) */
         static const char *CCN[MIDI_CCS] = { "CC A", "CC B", "CC C", "CC D", "CC E",
@@ -965,7 +967,7 @@ static const char *const KNOB_GROUPS[][4] = {
 static const char *const KNOB_PAGES[IT_COUNT][4] = {
     [IT_WAVSYNTH] = { "SHAPE", "SIZE", "MULT", "WARP" },
     [IT_MACROSYN] = { "SHAPE", "TIMBRE", "COLOR", "REDUX" },
-    [IT_DRUMSYN] = { "MODEL", "DECAY", "TONE", "SNAP" },
+    [IT_DRUMSYN] = { "MODEL", "DECAY", "TONE", "EXTRA" },
 };
 /* FMSYNTH's operator grid (rows 7-10: A-D; columns 0 SHAPE, 9 RAT, 13 LEV, 17 FB): the cursor in it, K1-K4 turn
  * the cursor's operator's SHAPE RAT LEV FB (SELECT picks the operator) */
