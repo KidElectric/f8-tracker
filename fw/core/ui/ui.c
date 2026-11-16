@@ -27,6 +27,11 @@
 enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_COUNT };
 static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER" };
 
+/* the mixer's cursor cells, in the page's order: the eight tracks' volumes, the three send returns, and the
+ * master's block (MIX, LIM, DJF, OTT) */
+enum { MIX_F_TRK, MIX_F_CHO = MIX_F_TRK + FM8_TRACKS, MIX_F_DEL, MIX_F_REV, MIX_F_MAIN, MIX_F_LIM, MIX_F_DJF,
+       MIX_F_OTT, MIX_F_COUNT };
+
 static int view = V_SONG;
 static int cur_track;
 static int song_row, song_scroll;
@@ -35,6 +40,7 @@ static int ph_row, ph_col;
 static int tb_row, tb_col, tb_num = -1;
 static int inst_num, inst_follow = 1;
 static int inst_field, mods_field, proj_field, mixer_field, name_pos;
+static int mixer_bank;                  /* the mixer's four tracks K1-K4 turn: 0 tracks 1-4, 1 tracks 5-8 */
 static uint8_t live_rec = 1;            /* LIVE REC: keys write where the playing phrase is, not at the cursor (REC + PLAY) */
 static int octave = 3;
 static int last_chain, last_phrase, last_inst, last_note = 60, last_vel = FM8_VEL_DEFAULT, last_cmd = FX_ARP;
@@ -64,6 +70,7 @@ static void fx_help_insert(void);
 static void fx_help_draw(void);
 
 uint32_t ui_unsaved(void) { return unsaved; }
+int ui_view(void) { return view; }
 static void changed(void) { unsaved++; dirty = 1; }
 static void say(const char *s) { strncpy(toast, s, sizeof toast - 1); toast[sizeof toast - 1] = 0; toast_t = plat_ms(); dirty = 1; }
 
@@ -99,24 +106,74 @@ static void battery(int x)
     for (int i = 0; i < 3; i++) g_rect(x + 2, 9 - 2 * i, 3, 1, i < bars ? bcol : C_DGREY);
 }
 
-/* the mini-map, 24 x 24 in bottom right: current view bright, others dim */
+enum { NAV_U, NAV_D, NAV_L, NAV_R };    /* (a direction, as the mini-map and the pad name them) */
+/* the view a SHIFT + arrow goes to from v (the M8's map: SONG CHAIN PHRASE across the top, TABLE above INST.,
+ * MODS under INST., PROJECT above SONG; the mixer under PHRASE), or -1 */
+static int nav_view(int v, int dir)
+{
+    /* The map, which the mini-map draws (a move is a step in it):
+     *      PROJECT
+     *      SONG CHAIN PHRASE INST TABLE
+     *                MIXER  MODS
+     * (V_INST_POOL has no place of its own: ENV reaches it from INST., and HOME comes back; the mixer is entered
+     * with FX, and SHIFT + UP leaves it) */
+    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, -1, -1 };
+    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1 };
+    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, -1, -1, -1, V_INST, -1, -1, V_PHRASE };
+    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1 };
+    /* (indexes: V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER) */
+    const int8_t *m = dir == NAV_R ? RIGHT : dir == NAV_L ? LEFT : dir == NAV_U ? UP : DOWN;
+    return m[v];
+}
+/* ---- the mini-map: the views as the arrows walk them, bottom right ----
+ * The M8's: a map of the views as SHIFT + the arrows goes between them (nav_view's graph), a shape a view. The view
+ * shown is bright, the ones a SHIFT + arrow reaches from it are dimmer, and the rest faintest, so the map says
+ * where the arrows will go before they are pressed. Under it, four cells: the mixer's bank of K1-K4's tracks. */
+enum { MM_S = 6, MM_G = 2 };            /* (a shape 6 x 6, 2 apart: an 8-pixel step) */
+/* bottom right, and wholly above the footer: rows 18 and 19 (y 216 on) are the footer's, the hint's row and the
+ * status', and nothing else draws there (a view's fields, the monitor, a toast) */
+enum { MM_X = 240 - 5 * 8 - 2, MM_Y = 18 * 12 - (3 * (MM_S + MM_G) + 3) };
+_Static_assert(MM_Y + 3 * (MM_S + MM_G) + 3 <= 18 * 12, "the mini-map runs into the footer's rows");
+/* A view's place in the map: its column and row. The layout IS nav_view's graph - a neighbour is one step away in
+ * the map - and ui_minimap_ok (below, which ui_test runs) fails if the two ever drift apart.
+ *      PROJECT
+ *      SONG CHAIN PHRASE INST TABLE
+ *                MIXER  MODS
+ */
+static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2 };
+static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2 };
+/* (V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER) */
+/* (V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER; the pool has no place of
+ * its own: ENV reaches it from INST., and HOME comes back) */
+/* the mini-map's own check (ui_test): every move in the graph is one step in the map */
+int ui_minimap_ok(void)
+{
+    static const int8_t DC[4] = { 0, 0, -1, 1 }, DR[4] = { -1, 1, 0, 0 };   /* (NAV_U, NAV_D, NAV_L, NAV_R) */
+    for (int v = 0; v < V_COUNT; v++) {
+        if (MM_COL[v] < 0) continue;
+        for (int d = 0; d < 4; d++) {
+            int w = nav_view(v, d);
+            if (w < 0 || MM_COL[w] < 0) continue;
+            if (MM_COL[w] - MM_COL[v] != DC[d] || MM_ROW[w] - MM_ROW[v] != DR[d]) return 0;
+        }
+    }
+    return 1;
+}
 static void minimap(void)
 {
-    int mx = 216, my = 216;   /* bottom right: 240 - 24 = 216 */
-    g_box(mx, my, 24, 24, C_LGREY);
-    
-    /* 8 views in a grid: SONG, CHAIN, PHRASE, TABLE, INST, MODS, POOL, PROJECT, MIXER */
-    /* views 0-7 in 3x3 grid, position 8 is empty */
-    static const int vx[] = { 1, 6, 11, 1, 6, 11, 1, 6, 11 };   /* column positions (scaled) */
-    static const int vy[] = { 1, 1, 1, 6, 6, 6, 11, 11, 11 };   /* row positions */
-    static const int vs[] = { 4, 4, 4, 4, 4, 4, 4, 4, 0 };     /* size (0 = empty) */
-    
-    for (int i = 0; i < 8; i++) {
-        int cx = mx + vx[i] * 2, cy = my + vy[i] * 2, sz = vs[i] * 2;
-        int bright = (view == V_SONG && i == 0) || (view == V_CHAIN && i == 1) || (view == V_PHRASE && i == 2) ||
-            (view == V_TABLE && i == 3) || (view == V_INST && i == 4) || (view == V_MODS && i == 5) ||
-            (view == V_INST_POOL && i == 6) || (view == V_PROJECT && i == 7) || (view == V_MIXER && i == 3);
-        g_rect(cx, cy, sz, sz, bright ? C_WHITE : C_DGREY);
+    for (int v = 0; v < V_COUNT; v++) {
+        int c = MM_COL[v], r = MM_ROW[v];
+        if (c < 0 || r < 0) continue;
+        int on = v == view;
+        int near = nav_view(v, NAV_R) == view || nav_view(v, NAV_L) == view ||
+                   nav_view(v, NAV_U) == view || nav_view(v, NAV_D) == view;
+        g_rect(MM_X + c * (MM_S + MM_G), MM_Y + r * (MM_S + MM_G), MM_S, MM_S,
+               on ? C_WHITE : near ? C_LGREY : C_DGREY);
+    }
+    /* the mixer's bank of K1-K4's tracks, under the map: a cell a track, lit on the bank in use */
+    for (int i = 0; i < 4; i++) {
+        int on = view == V_MIXER && ((mixer_bank ? i >= 2 : i < 2));
+        g_rect(MM_X + i * 5, MM_Y + 3 * (MM_S + MM_G), 4, 3, on ? C_WHITE : C_DGREY);
     }
 }
 
@@ -476,6 +533,8 @@ static void cpu_test_load(int which)
     say("CPU TEST PLAYING: READ MAX");
 }
 
+static uint8_t new_go;                  /* (the PROJECT page's NEW row: nothing reads it) */
+static const char *new_name(int v) { (void)v; return "SEL: NEW SONG"; }   /* (as CPU TEST's "SEL: RESET MAX") */
 static void proj_fields(void)
 {
     nfields = 0;
@@ -493,11 +552,17 @@ static void proj_fields(void)
     field("CHORUS", 15, 0, FK_HEX, &prj.vol_cho, 0, 255, 0, 255);
     field("DELAY", 16, 0, FK_HEX, &prj.vol_del, 0, 255, 0, 255);
     field("REVERB", 17, 0, FK_HEX, &prj.vol_rev, 0, 255, 0, 255);
-    field("NEW", 18, 0, FK_ONOFF, &prj.vol_main, 0, 1, 0, 0);  /* Trigger with SEL */
+    field("NEW", 14, 0, FK_ONOFF, &new_go, 0, 1, new_name, 0);   /* (a trigger, not a value: SEL makes the song; its
+                                                                  * own byte, so no knob or REC upsets a real setting,
+                                                                  * and the pointer says which field it is; the name
+                                                                  * says what SEL does, as CPU TEST's does. Row 18 is
+                                                                  * the footer's) */
 }
 
 static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : &proj_field; }
 static void mixer_fields(void);
+static void mixer_move(int d, int across);   /* (the mixer's own cursor: the page's map) */
+static int clampi(int v, int a, int b);
 static void build_fields(void)
 {
     if (view == V_INST) inst_fields(&prj.insts[cur_inst()]);
@@ -505,6 +570,11 @@ static void build_fields(void)
     else if (view == V_PROJECT) proj_fields();
     else if (view == V_MIXER) mixer_fields();
     else nfields = 0;
+    if (view == V_MIXER) {              /* (its cursor's own range, not the page's count: none to wrap) */
+        if (mixer_field >= MIX_F_COUNT) mixer_field = MIX_F_COUNT - 1;
+        if (mixer_field < 0) mixer_field = 0;
+        return;
+    }
     if (nfields && *field_cursor_of(view) >= nfields) *field_cursor_of(view) = 0;   /* (a shorter page: TYPE) */
 }
 static int *field_cursor(void) { return field_cursor_of(view); }
@@ -606,68 +676,190 @@ static void draw_header(void)
     put(35, 0, dec(pv.tempo), C_WHITE);
 }
 
+/* the 8 tracks' current notes and levels: the M8's monitor down the right edge, a track a row (rows 2-9, under the
+ * header's tempo and above the mini-map). Columns 33 on are clear in the four views that show it: the longest of
+ * their own rows, the phrase's FX3 value, ends at column 28. Rows 18 and 19 are the footer's. */
+enum { TP_ROW0 = 2, TP_COL = 33 };
+_Static_assert(TP_ROW0 + FM8_TRACKS - 1 < 18, "the track monitor runs into the footer's rows");
 static void draw_tracks_pane(void)
 {
-    /* the 8 tracks' current notes and levels, as a horizontal monitor across the bottom row */
     for (int t = 0; t < FM8_TRACKS; t++) {
-        int col = t * 4;
+        int row = TP_ROW0 + t;
         char nm[4];
         model_note_name(nm, pv.note[t]);
-        put(col, 19, dec(t + 1), player_muted(t) ? C_RED : player_soloed(t) ? C_YELLOW : t == cur_track ? C_WHITE : C_LGREY);
-        put(col + 1, 19, nm, pv.note[t] == FM8_NONE ? C_DGREY : C_LGREEN);
+        put(TP_COL, row, dec(t + 1), player_muted(t) ? C_RED : player_soloed(t) ? C_YELLOW : t == cur_track ? C_WHITE : C_LGREY);
+        put(TP_COL + 2, row, nm, pv.note[t] == FM8_NONE ? C_DGREY : C_LGREEN);
         int lv = pv.level[t] / 64;
         if (lv > 3) lv = 3;
-        for (int i = 0; i < lv; i++) g_rect((col + 3) * CW + i * 2, 19 * CH + 3, 2, 6, C_GREEN);
+        for (int i = 0; i < lv; i++) g_rect((TP_COL + 5) * CW + i * 4, row * CH + 3, 3, 6, C_GREEN);
     }
+}
+
+/* ---- the mixer's page (V_MIXER) ----
+ * The M8's mixer on this screen's own grid (40 x 20 cells of 6 x 12): the mix's scope across the top, the eight
+ * tracks' stereo meters below it with their volumes underneath, the send returns (MX, DE, RE) under those, the
+ * tracks' notes at the right, and the main mix's tall meter with the master's block (EQ, MIX, LIM, DJF, OTT)
+ * beside it. The cursor is the M8's: corner brackets around the value it is on, and K1 / K2 edit that value. */
+enum { MIX_SCOPE_X = 3, MIX_SCOPE_Y = 12, MIX_SCOPE_W = 156, MIX_SCOPE_H = 26 };
+enum { MIX_TX = 3, MIX_TW = 20, MIX_BAR_W = 8, MIX_BAR_Y = 54, MIX_BAR_H = 70 };
+enum { MIX_NUM_Y = 41, MIX_VAL_Y = 130 };
+enum { MIX_SND_Y = 158, MIX_SNDW = 26 };
+enum { MIX_LIST_X = 163, MIX_LIST_Y = 54, MIX_LIST_H = 11 };
+enum { MIX_MAST_X = 150, MIX_MAST_Y = 158 };
+enum { MIX_METER_X = 196, MIX_METER_Y = 54, MIX_METER_H = 92 };
+
+static uint8_t *mixer_cell(int f)       /* the byte the cell edits, or 0 */
+{
+    if (f >= MIX_F_TRK && f < MIX_F_TRK + FM8_TRACKS) return &prj.vol_track[f - MIX_F_TRK];
+    switch (f) {
+    case MIX_F_CHO: return &prj.vol_cho;
+    case MIX_F_DEL: return &prj.vol_del;
+    case MIX_F_REV: return &prj.vol_rev;
+    case MIX_F_MAIN: return &prj.vol_main;
+    case MIX_F_LIM: return &prj.lim;
+    case MIX_F_DJF: return &prj.djf;
+    case MIX_F_OTT: return &prj.ott;
+    }
+    return 0;
+}
+/* the cursor along the page: across a row, and down from it to the next (the tracks' row, the sends' under it,
+ * then the master's block, whose four cells are a column) */
+static void mixer_move(int d, int across)
+{
+    int f = mixer_field;
+    if (across) {
+        if (f < MIX_F_CHO) f = clampi(f + d, MIX_F_TRK, MIX_F_TRK + FM8_TRACKS - 1);
+        else if (f < MIX_F_MAIN) f = clampi(f + d, MIX_F_CHO, MIX_F_REV);
+        else f = clampi(f + d, MIX_F_MAIN, MIX_F_OTT);
+    } else if (d < 0) {
+        if (f > MIX_F_MAIN) f = f - 1;
+        else if (f == MIX_F_MAIN) f = MIX_F_TRK + 4;                /* (up from the master's block: the tracks) */
+        else if (f >= MIX_F_CHO) f = MIX_F_TRK + (f - MIX_F_CHO) * 2;
+    } else {
+        if (f < MIX_F_CHO) f = MIX_F_CHO + (f >> 1);
+        else if (f < MIX_F_MAIN) f = MIX_F_MAIN;
+        else f = clampi(f + 1, MIX_F_MAIN, MIX_F_OTT);
+    }
+    mixer_field = f;
+}
+
+static uint8_t mix_peak_l[FM8_TRACKS], mix_peak_r[FM8_TRACKS];   /* the tracks' meters' held peaks */
+static uint8_t mix_peak_ml, mix_peak_mr;                         /* the main mix's */
+
+/* a track's meter: its background, the level up from the bottom (green, its last rows yellow as it nears full
+ * scale), and the peak's line held above it, falling */
+static void mixer_bar(int x, int y, int w, int h, uint8_t lv, uint8_t *peak, int dim)
+{
+    g_rect(x, y, w, h, C_DEEP + C_DGREY);
+    int n = (lv * h + 127) / 255;
+    if (n && !dim) {
+        int y0 = y + h - n, split = y0 + (n >= 6 ? 4 : n);      /* (the fill's last four rows: yellow) */
+        if (split < y + h) g_rect(x, split, w, y + h - split, C_LGREEN);
+        g_rect(x, y0, w, split - y0, lv >= 250 ? C_LRED : C_YELLOW);
+    }
+    if (lv > *peak) *peak = lv;
+    else if (*peak) (*peak)--;
+    if (*peak > lv) {
+        int ph = (*peak * (h - 1)) / 255;
+        g_hline(x, y + h - 1 - (ph >= h ? h - 1 : ph), w, dim ? C_DGREY : C_WHITE);
+    }
+}
+
+/* the main mix's bar: a tall one, banded green, yellow, orange and red up its length (the M8's), so its height is
+ * the level and its colours say how near full scale it is */
+static void mixer_master(int x, uint8_t lv, uint8_t *peak)
+{
+    int y = MIX_METER_Y, h = MIX_METER_H;
+    g_rect(x, y, 9, h, C_DEEP + C_DGREY);
+    int n = (lv * h + 127) / 255;
+    for (int i = 0; i < n; i++) {
+        int f = (i * 100) / h;                                  /* (how far up the bar: 0 at its foot) */
+        g_rect(x, y + h - 1 - i, 9, 1, f >= 92 ? C_LRED : f >= 78 ? C_BROWN : f >= 62 ? C_YELLOW : C_LGREEN);
+    }
+    if (lv > *peak) *peak = lv;
+    else if (*peak) (*peak)--;
+    if (*peak > lv) {
+        int ph = (*peak * (h - 1)) / 255;
+        g_hline(x, y + h - 1 - (ph >= h ? h - 1 : ph), 9, C_WHITE);
+    }
+}
+
+/* the cursor's corner brackets (the M8's): four corners of 4 x 1 and 1 x 4 pixels */
+static void mixer_brackets(int x, int y, int w, int h)
+{
+    g_rect(x, y, 4, 1, C_LCYAN);                   g_rect(x, y, 1, 4, C_LCYAN);
+    g_rect(x + w - 4, y, 4, 1, C_LCYAN);           g_rect(x + w - 1, y, 1, 4, C_LCYAN);
+    g_rect(x, y + h - 1, 4, 1, C_LCYAN);           g_rect(x, y + h - 4, 1, 4, C_LCYAN);
+    g_rect(x + w - 4, y + h - 1, 4, 1, C_LCYAN);   g_rect(x + w - 1, y + h - 4, 1, 4, C_LCYAN);
 }
 
 static void draw_mixer(void)
 {
-    /* the mixer: 8 tracks per row, horizontal grid layout */
     put(0, 0, "MIXER", C_LCYAN);
-    
-    /* tracks: 8 per row, L and R bars at columns 0 and 2, 4 columns apart */
-    for (int t = 0; t < 8; t++) {
-        int x = t * 4;   /* track column base, 4 columns apart */
-        int sel = t == mixer_field;
-        put(x + 2, 1, dec(t + 1), sel ? C_WHITE : C_LGREY);
-        /* L and R bars: 7px wide each, 1 column (6px) gap, 12px tall */
-        int lv = pv.level[t] / 32;   /* 0-8 range */
-        int hgt = (lv * 12 + 3) / 8;   /* 0-12 range */
-        /* Left channel bar */
-        g_rect(x * CW + 1, 3 * CH, 7, 12, C_DGREY);   /* background */
-        if (hgt > 0) g_rect(x * CW + 1, (3 * CH + 12 - hgt), 7, hgt, lv >= 5 ? C_YELLOW : C_GREEN);
-        /* Right channel bar */
-        g_rect((x + 2) * CW + 1, 3 * CH, 7, 12, C_DGREY);   /* background */
-        if (hgt > 0) g_rect((x + 2) * CW + 1, (3 * CH + 12 - hgt), 7, hgt, lv >= 5 ? C_YELLOW : C_GREEN);
-        /* Peak indicators (tic marks) */
-        int peak = pv.level[t];
-        if (peak > 0) {
-            int peak_h = (peak * 12 + 127) / 254;   /* 0-12 range */
-            if (peak_h > 0) {
-                g_hline(x * CW + 1, (3 + 12 - peak_h) * CH, 7, C_WHITE);   /* L peak */
-                g_hline((x + 2) * CW + 1, (3 + 12 - peak_h) * CH, 7, C_WHITE);   /* R peak */
-            }
+
+    /* the scope: the mix's waveform, a point a pixel, the newest at its right, about its silent middle line */
+    {
+        int mid = MIX_SCOPE_Y + MIX_SCOPE_H / 2;
+        for (int i = 0; i < MIX_SCOPE_W; i++) {
+            int v = pv.scope[FM8_SCOPE - MIX_SCOPE_W + i];
+            int y = mid - (v * (MIX_SCOPE_H / 2 - 1)) / 128;
+            g_px(MIX_SCOPE_X + i, y, C_LCYAN);
         }
     }
-    
-    /* Main volume at bottom */
-    int sel_main = mixer_field == 8;
-    put(0, 17, "MAIN", sel_main ? C_WHITE : C_LCYAN);
-    put(10, 17, dec((int)prj.vol_main), sel_main ? C_WHITE : C_LCYAN);
-    
-    /* Send effects */
-    int sel_cho = mixer_field == 9;
-    put(0, 18, "CHOR", sel_cho ? C_WHITE : C_LCYAN);
-    put(10, 18, dec((int)prj.vol_cho), sel_cho ? C_WHITE : C_LCYAN);
-    
-    int sel_del = mixer_field == 10;
-    put(0, 19, "DELY", sel_del ? C_WHITE : C_LCYAN);
-    put(10, 19, dec((int)prj.vol_del), sel_del ? C_WHITE : C_LCYAN);
-    
-    int sel_rev = mixer_field == 11;
-    put(0, 20, "RVER", sel_rev ? C_WHITE : C_LCYAN);
-    put(10, 20, dec((int)prj.vol_rev), sel_rev ? C_WHITE : C_LCYAN);
+
+    /* the tracks: the L and R bars, and the volume under them (the M8's: in hex, E0 .. 00) */
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        int x = MIX_TX + t * MIX_TW, mute = player_muted(t), sel = mixer_field == MIX_F_TRK + t;
+        g_text(x + 5, MIX_NUM_Y, &FONT_T, dec(t + 1),
+               mute ? C_RED : player_soloed(t) ? C_YELLOW : sel ? C_WHITE : C_LGREY);
+        mixer_bar(x, MIX_BAR_Y, MIX_BAR_W, MIX_BAR_H, pv.levl[t], &mix_peak_l[t], mute);
+        mixer_bar(x + MIX_BAR_W + 2, MIX_BAR_Y, MIX_BAR_W, MIX_BAR_H, pv.levr[t], &mix_peak_r[t], mute);
+        g_text(x + 4, MIX_VAL_Y, &FONT_T, hex2(prj.vol_track[t]), sel ? C_WHITE : mute ? C_DGREY : C_LCYAN);
+        if (sel) mixer_brackets(x + 2, MIX_VAL_Y - 1, 18, 13);
+    }
+
+    /* the send returns under the tracks: the ModFX's, the delay's and the reverb's volumes (MX, DE, RE) */
+    static const char *const SEND_N[3] = { "MX", "DE", "RE" };
+    static const uint8_t SEND_F[3] = { MIX_F_CHO, MIX_F_DEL, MIX_F_REV };
+    uint8_t *send_v[3] = { &prj.vol_cho, &prj.vol_del, &prj.vol_rev };
+    for (int k = 0; k < 3; k++) {
+        int x = MIX_TX + k * MIX_SNDW, sel = mixer_field == SEND_F[k];
+        g_text(x, MIX_SND_Y, &FONT_T, hex2(*send_v[k]), sel ? C_WHITE : C_LCYAN);
+        g_text(x, MIX_SND_Y + 15, &FONT_T, SEND_N[k], sel ? C_WHITE : C_LGREY);
+        if (sel) mixer_brackets(x - 2, MIX_SND_Y - 1, 16, 26);
+    }
+    /* the inputs' sends, as the M8 has them beside USB: FM-8 mixes no line or USB input, so these are 00, dim */
+    g_text(MIX_TX + 3 * MIX_SNDW + 2, MIX_SND_Y, &FONT_T, "USB", C_DGREY);
+    for (int k = 0; k < 3; k++) {
+        g_text(MIX_TX + 3 * MIX_SNDW + 2, MIX_SND_Y + 15 + k * 11, &FONT_T, SEND_N[k], C_DGREY);
+        g_text(MIX_TX + 3 * MIX_SNDW + 20, MIX_SND_Y + 15 + k * 11, &FONT_T, "00", C_DGREY);
+    }
+
+    /* the tracks' notes, at the right: the numbers and what each track sounds (the current one bright) */
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        int y = MIX_LIST_Y + t * MIX_LIST_H, cur = t == cur_track;
+        g_text(MIX_LIST_X, y, &FONT_T, dec(t + 1), player_muted(t) ? C_RED : cur ? C_WHITE : C_DGREY);
+        char nm[4];
+        model_note_name(nm, pv.note[t]);
+        g_text(MIX_LIST_X + 9, y, &FONT_T, nm, pv.note[t] == FM8_NONE ? C_DGREY : cur ? C_WHITE : C_LGREY);
+    }
+
+    /* the main mix: its bar a channel at the right, the peak held on top and the clip's bar over it */
+    mixer_master(MIX_METER_X, pv.mix_l, &mix_peak_ml);
+    mixer_master(MIX_METER_X + 11, pv.mix_r, &mix_peak_mr);
+    if (pv.clip) g_rect(MIX_METER_X, MIX_METER_Y - 4, 20, 2, C_LRED);
+    g_text(MIX_METER_X + 3, MIX_METER_Y + MIX_METER_H + 2, &FONT_T, "EQ", C_DGREY);
+
+    /* the master's block: MIX, LIM, DJF, OTT */
+    static const char *const MAST_N[4] = { "MIX", "LIM", "DJF", "OTT" };
+    static const uint8_t MAST_F[4] = { MIX_F_MAIN, MIX_F_LIM, MIX_F_DJF, MIX_F_OTT };
+    uint8_t *mast_v[4] = { &prj.vol_main, &prj.lim, &prj.djf, &prj.ott };
+    for (int k = 0; k < 4; k++) {
+        int y = MIX_MAST_Y + k * 13, sel = mixer_field == MAST_F[k];
+        g_text(MIX_MAST_X, y, &FONT_T, MAST_N[k], sel ? C_WHITE : C_LGREY);
+        g_text(MIX_MAST_X + 22, y, &FONT_T, hex2(*mast_v[k]), sel ? C_WHITE : C_LCYAN);
+        if (sel) mixer_brackets(MIX_MAST_X + 20, y - 1, 16, 13);
+    }
 }
 
 static void draw_inst_pool(void)
@@ -764,10 +956,16 @@ static void draw_table(void)
 static int field_named(const char *l) { for (int i = 0; i < nfields; i++) if (!strcmp(fields[i].label, l)) return i; return -1; }
 /* INST.: groups of fields the knobs take while the cursor is on one of them (K1 the first, ...) */
 static const char *const KNOB_GROUPS[][4] = {
-    { "TIMBRE", "COLOR", "REDUX", "DEGRADE" },   /* MACROSYN */
-    { "SIZE", "MULT", "WARP", "MIRROR" },        /* WAVSYNTH */
     { "FILTER", "CUTOFF", "RES", 0 },            /* (every type) */
     { "MOD1", "MOD2", "MOD3", "MOD4" },          /* FMSYNTH's modulation amounts */
+};
+/* ... and the pages whose knobs are always theirs, wherever the cursor is (the M8: the synth's main four on the
+ * knobs, as its MACROSYN FX MSH/TIM/COL/RDX), while the cursor is in the synth's rows (5 up: the header's TYPE,
+ * NAME, TRANSP. and TABLE TIC keep K1/K2; a group above still wins where it is): the instrument type */
+static const char *const KNOB_PAGES[IT_COUNT][4] = {
+    [IT_WAVSYNTH] = { "SHAPE", "SIZE", "MULT", "WARP" },
+    [IT_MACROSYN] = { "SHAPE", "TIMBRE", "COLOR", "REDUX" },
+    [IT_DRUMSYN] = { "MODEL", "DECAY", "TONE", "SNAP" },
 };
 /* FMSYNTH's operator grid (rows 7-10: A-D; columns 0 SHAPE, 9 RAT, 13 LEV, 17 FB): the cursor in it, K1-K4 turn
  * the cursor's operator's SHAPE RAT LEV FB (SELECT picks the operator) */
@@ -783,26 +981,24 @@ static int fm_grid_col(int f)           /* field f's column in the grid (0-3), o
 static int knob_field(int ki)           /* the field knob ki (0-3) turns in this view, or -1 (build_fields first) */
 {
     if (view == V_INST) {
-        if (inst_field >= nfields) return -1;
+        if (inst_field >= nfields) inst_field = nfields ? nfields - 1 : 0;   /* (the page just rebuilt shorter) */
+        if (!nfields) return -1;
         if (fm_grid_col(inst_field) >= 0) {
             for (int i = 0; i < nfields; i++) if (fields[i].row == fields[inst_field].row && fields[i].col == FM_COL[ki]) return i;
             return -1;
         }
+        int type = prj.insts[cur_inst()].type;
         for (unsigned g = 0; g < sizeof KNOB_GROUPS / sizeof KNOB_GROUPS[0]; g++) {
             int in = 0;
             if (field_named(KNOB_GROUPS[g][0]) < 0) continue;   /* (the group's page: its first field there; a
-                                                                 * SAMPLER's DEGRADE is not MACROSYN's) */
+                                                                 * SAMPLER's SIZE is not WAVSYNTH's) */
             for (int k = 0; k < 4; k++) if (KNOB_GROUPS[g][k] && !strcmp(fields[inst_field].label, KNOB_GROUPS[g][k])) in = 1;
             if (in) return KNOB_GROUPS[g][ki] ? field_named(KNOB_GROUPS[g][ki]) : -1;
         }
+        if (KNOB_PAGES[type][0] && fields[inst_field].row >= 5) return field_named(KNOB_PAGES[type][ki]);
         return -1;
     }
-    if (view == V_MIXER) {
-        /* K1-K4 map to tracks 1-4, MAIN, CHOR, DELY, RVER for tracks 5-8 */
-        if (mixer_field < 4) return mixer_field + ki;   /* K1-K4 -> tracks 1-4 */
-        if (mixer_field == 4 && ki < 4) return 4 + ki;  /* K1-K4 -> tracks 5-8 */
-        return -1;
-    }
+    if (view == V_MIXER) return -1;     /* (no knob groups: K1 and K2 edit the value at the cursor, as everywhere) */
     if (view != V_MODS || mods_field >= nfields) return -1;
     int start = mods_field;
     while (start > 0 && strncmp(fields[start].label, "MOD", 3)) start--;
@@ -813,14 +1009,10 @@ static int knob_field(int ki)           /* the field knob ki (0-3) turns in this
 }
 static void mixer_fields(void)
 {
+    /* (the mixer's cursor is its own: mixer_move, mixer_cell. A field a cell, in the page's order, so the page's
+     * keys and footer have one, as every view's; their labels are blank: the page draws its own) */
     nfields = 0;
-    /* 8 tracks in horizontal grid, each with LVL field at row 3 */
-    for (int t = 0; t < 8; t++) field("LVL", 3, 3 + t * 3, FK_HEX, &prj.vol_track[t], 0, 255, 0, 0xFF);
-    /* Main volume at row 14, column 10 */
-    field("MAIN", 14, 10, FK_HEX, &prj.vol_main, 0, 255, 0, 0xFF);
-    field("CHOR", 15, 10, FK_HEX, &prj.vol_cho, 0, 255, 0, 0xFF);
-    field("DELY", 16, 10, FK_HEX, &prj.vol_del, 0, 255, 0, 0xFF);
-    field("RVER", 17, 10, FK_HEX, &prj.vol_rev, 0, 255, 0, 0xFF);
+    for (int f = 0; f < MIX_F_COUNT; f++) field(0, 0, 0, FK_HEX, mixer_cell(f), 0, 0xFF, 0, 0xFF);
 }
 static void draw_fields(void)
 {
@@ -859,6 +1051,17 @@ static void draw_fields(void)
     }
 }
 
+/* the mixer's meters still have something to show: a level, a held peak, or a scope point not yet fallen
+ * (the screen redraws while they do, so they fall to silence even after the sound stops) */
+static int meters_falling(void)
+{
+    if (pv.mix_l || pv.mix_r || pv.mix_peak) return 1;
+    for (int t = 0; t < FM8_TRACKS; t++)
+        if (pv.levl[t] || pv.levr[t] || mix_peak_l[t] || mix_peak_r[t]) return 1;
+    for (int k = 0; k < FM8_SCOPE; k++) if (pv.scope[k]) return 1;
+    return 0;
+}
+
 static void draw_footer(void)
 {
     const char *h = "";
@@ -871,7 +1074,9 @@ static void draw_footer(void)
         static char kb[44];
         build_fields();
         h = view == V_INST ? "K3: NEXT INSTRUMENT  REC: DEFAULT" : "K3: NEXT INSTRUMENT";
-        if (view == V_INST_POOL) h = "OPTION+LEFT/RIGHT: FIRST/LAST  OPTION+UP/DOWN: +/-8";
+        /* (the spelled-out keys were 51 characters of a 40-column row: "FIRST/LAST" ran off the screen. The pad's
+         * own L/R and U/D, 40) */
+        if (view == V_INST_POOL) h = "OPTION+L/R: FIRST/LAST  OPTION+U/D: +/-8";
         if (knob_field(0) >= 0) {
             kb[0] = 0;
             for (int k = 0; k < 4; k++) {
@@ -887,7 +1092,8 @@ static void draw_footer(void)
         }
     }
     else if (view == V_PROJECT) h = "K4: TEMPO  SAVE: SAVE THE PROJECT";
-    put(0, 18, h, C_DGREY);
+    else if (view == V_MIXER) { h = "SEL+REC: MUTE  SEL+HOME: SOLO"; put(0, 18, h, C_DGREY); h = 0; }
+    if (h) put(0, 18, h, C_DGREY);
     if (plat_ms() - toast_t < 2000 && toast[0]) put(0, 19, toast, C_YELLOW);
     else {
         put(0, 19, "TRK", C_DGREY); put(3, 19, dec(cur_track + 1), C_WHITE);
@@ -907,6 +1113,11 @@ static void draw(void)
         draw_header();
         battery(232);                           /* the battery: standing, 3 bars inside, 7 x 10 at 232, 2 */
         minimap();                              /* the mini-map: bottom right, view indicator */
+        /* the body is clipped to rows 0-17 (y 216 is row 18), so the footer's two rows are the footer's alone: a
+         * view's page that grows a row too tall cannot run under it, and what a row lands on is not up to every
+         * view to remember. The footer draws below, after the clip is lifted (the mini-map, drawn above, keeps
+         * itself clear of 216 by its own assertion) */
+        g_clip(0, 0, G_W, 18 * CH);
         switch (view) {
         case V_SONG: draw_song(); break;
         case V_CHAIN: draw_chain(); break;
@@ -919,6 +1130,7 @@ static void draw(void)
         case V_PROJECT: draw_fields(); break;
         }
         if (view <= V_TABLE) draw_tracks_pane();
+        g_noclip();
         draw_footer();
         fx_help_draw();          /* the FX command help popup, over the footer */
         g_push();
@@ -1012,6 +1224,7 @@ static void edit_value(int delta, int big)
         int *fc = field_cursor();
         if (*fc < nfields) {
             field_t *f = &fields[*fc];
+            if (f->p == &new_go) return;     /* (NEW is a trigger, not a value: K1 and K2 leave it be) */
             int d = delta;
             if (big) d *= f->kind == FK_HEX || f->kind == FK_SHEX ? 16 : f->kind == FK_U16 ? 10 : 1;
             field_edit(f, d);
@@ -1073,8 +1286,9 @@ static void insert_value(void)
         if (view == V_PROJECT) {
             build_fields();
             int *fc = field_cursor();
-            if (*fc == 18) { model_new(); unsaved = 0; say("NEW SONG CREATED"); return; }
-            if (*fc < nfields && fields[*fc].p == &cpu_test) {
+            if (*fc >= nfields) return;
+            if (fields[*fc].p == &new_go) { model_new(); unsaved = 0; say("NEW SONG CREATED"); return; }
+            if (fields[*fc].p == &cpu_test) {
                 if (cpu_test) cpu_test_load(cpu_test);
                 else { plat_cpu_t c; plat_cpu(&c, 1); say("CPU MAX RESET"); }
                 return;
@@ -1164,6 +1378,7 @@ static void move_row(int d)
     case V_CHAIN: chain_row = clampi(chain_row + d, 0, 15); break;
     case V_PHRASE: ph_row = clampi(ph_row + d, 0, 15); break;
     case V_TABLE: tb_row = clampi(tb_row + d, 0, 15); break;
+    case V_MIXER: mixer_move(d, 0); break;
     default: {
         build_fields();
         int *fc = field_cursor();
@@ -1195,6 +1410,7 @@ static void move_col(int d)
     case V_CHAIN: chain_col = clampi(chain_col + d, 0, 1); break;
     case V_PHRASE: ph_col = clampi(ph_col + d, 0, 8); break;
     case V_TABLE: tb_col = clampi(tb_col + d, 0, 7); break;
+    case V_MIXER: mixer_move(d, 1); break;
     default: {
         build_fields();
         int *fc = field_cursor();
@@ -1265,14 +1481,17 @@ static void play_tap(int continue_song)
 static int key_note(int n) { return clampi(53 + n + (octave - 3) * 12, 0, 127); }
 
 /* ---- the pad: the M8's buttons on the keys (by position, the screen's names at OCT 3; OCT does not move them).
- * The arrows an inverted T: C#5 and D#5 up, D-5 down, B-4 and C-5 left, E-5 and F-5 right; past a gap (G-5):
- * G#5 HOME and A#5 SEL (black, the PIT and GLO keys), A-5 SHIFT (white). No PLAY (the FM-1's), no OPTION (REC clears).
+ * The M8's cluster itself: the arrows an inverted T (C#5 and D#5 up, D-5 down, B-4 and C-5 left, E-5 and F-5
+ * right); above and right of them OPTION (G-5) and EDIT (A#5), under those SHIFT (G#5) and PLAY (A-5). (HOME is
+ * the FM-1's own button, not an M8 key: not on the pad.)
  *   arrows: move (as SELECT / ALGORITHM; held, they repeat)   SHIFT + arrows: the views (the M8's map)
- *   SEL tap: as SEL (twice: as SEL twice)   SEL + arrows: the value, left/right 1, up/down 16 (as K1 / K2)
- *   HOME: as HOME
+ *   EDIT tap: as SEL (twice: as SEL twice)   EDIT + arrows: the value, left/right 1, up/down 16 (as K1 / K2)
+ *   OPTION + up/down: the data's stack (a phrase to its chain, a chain to its song row; and back down)
+ *   OPTION + EDIT: a copy (as EDIT held)   SHIFT + EDIT: delete (as REC held)   PLAY: as PLAY; SHIFT + PLAY: the
+ *   song from the track's row (as SEL + PLAY)
  * The menus start with the pad, the phrase view with notes; the last black key (KEY_MODE, always lit) or OCT- and
  * OCT+ together switch the view's keys. ---- */
-enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_OPTION, PK_HOME, PK_COUNT };   /* (EDIT: SEL; from it on, held keys) */
+enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_OPTION, PK_PLAY, PK_COUNT };   /* (EDIT: SEL; from it on, held keys) */
 static uint8_t pad_menus = 1, pad_phrase;   /* the keys are the pad: in the menus, in the phrase view */
 static int pad_on(void) { return view == V_PHRASE ? pad_phrase : pad_menus; }
 static int pad_of(int n)
@@ -1283,33 +1502,42 @@ static int pad_of(int n)
     case 9: return PK_DOWN;
     case 6: case 7: return PK_LEFT;     /* (B-4 and C-5: the whites left of down) */
     case 11: case 12: return PK_RIGHT;  /* (E-5 and F-5: the whites right of down) */
-    case 15: return PK_HOME;            /* (G-5 left free: a gap after the arrows) */
+    case 15: return PK_OPTION;          /* (G-5: above SHIFT, as the M8's OPTION over its SHIFT) */
     case 17: return PK_EDIT;
     case 16: return PK_SHIFT;
-    case 18: return PK_OPTION;          /* (G#3 white key to the RIGHT of SHIFT) */
+    case 18: return PK_PLAY;            /* (A-5: under EDIT, as the M8's PLAY) */
     }
     return PK_NONE;
 }
 static uint8_t pad_held[PK_COUNT];   /* (by function) */
 static uint32_t pad_sel_t;              /* when the pad's SEL went down */
 static uint8_t pad_edit_used;           /* EDIT did something with another key: no tap at its release */
+static uint8_t pad_option_used;         /* OPTION modified an arrow or EDIT: no FX chooser at its release */
 static int arrow_key = -1;              /* the arrow held, and when it acts again */
 static uint32_t arrow_next;
-static void pad_view(int a)             /* SHIFT + an arrow: SONG CHAIN PHRASE INST. TABLE across; PROJECT over
-                                         * SONG, MODS under INST. */
+static void pad_view(int a)              /* SHIFT + an arrow: the views, as the mini-map draws them */
 {
-    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1 };
-    static const int8_t LEFT[V_COUNT] = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1 };
-    static const int8_t UP[V_COUNT] = { V_PROJECT, -1, -1, -1, -1, V_INST, -1 };
-    static const int8_t DOWN[V_COUNT] = { -1, -1, -1, -1, V_MODS, -1, V_SONG };
-    /* (indexes: V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_PROJECT) */
-    const int8_t *m = a == PK_RIGHT ? RIGHT : a == PK_LEFT ? LEFT : a == PK_UP ? UP : DOWN;
-    if (m[view] >= 0) go(m[view]);
+    int v = nav_view(view, a == PK_RIGHT ? NAV_R : a == PK_LEFT ? NAV_L : a == PK_UP ? NAV_U : NAV_D);
+    if (v >= 0) go(v);
 }
 static void pad_arrow(int a, int repeat)
 {
     if (fx_help) {              /* the FX help popup: the DIRECTION keys pick a command */
         fx_help_move(a == PK_UP || a == PK_RIGHT ? 1 : -1);
+        return;
+    }
+    if (pad_held[PK_OPTION]) {
+        if (repeat) return;
+        pad_option_used = 1;
+        if (a == PK_UP) {       /* the data's stack, up a level: a phrase to its chain, a chain to its song row */
+            if (view == V_PHRASE) go(V_CHAIN);
+            else if (view == V_CHAIN) go(V_SONG);
+        }
+        else if (a == PK_DOWN) {    /* and back down: the song's cell to its chain, a chain's row to its phrase */
+            if (view == V_SONG && cur_chain() != FM8_NONE) go(V_CHAIN);
+            else if (view == V_CHAIN && cur_chain() != FM8_NONE &&
+                     prj.chains[cur_chain()].phrase[chain_row] != FM8_NONE) go(V_PHRASE);
+        }
         return;
     }
     if (pad_held[PK_SHIFT]) {
@@ -1419,6 +1647,7 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
         if (down) {
             pad_edit_used = 0; pad_sel_t = plat_ms();
             if (fx_help) { fx_help_hold = PK_EDIT; pad_edit_used = 1; }
+            else if (pad_held[PK_OPTION]) { sel_held_act(); pad_edit_used = 1; pad_option_used = 1; }   /* (OPTION + EDIT: a copy) */
             else if (pad_held[PK_SHIFT]) { rec_held_act(); pad_edit_used = 1; }
             else if (pad_held[PK_UP] || pad_held[PK_DOWN]) { fx_help_open(PK_EDIT); pad_edit_used = 1; }
         } else if (!pad_edit_used) {
@@ -1430,8 +1659,12 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
     case PK_SHIFT:
         if (!down && fx_help && fx_help_hold == PK_SHIFT) { fx_help_insert(); pad_edit_used = 1; dirty = 1; }
         break;
-    case PK_HOME:
-        if (down) tap(B_HOME);
+    case PK_OPTION:
+        if (down) pad_option_used = 0;
+        else if (!pad_option_used) tap(B_OPTION);   /* (a tap: the FX chooser; a modifier: none) */
+        break;
+    case PK_PLAY:
+        if (down) play_tap(pad_held[PK_SHIFT]);   /* (SHIFT + PLAY: the song from the track's row, as SEL + PLAY) */
         break;
     }
     dirty = 1;
@@ -1765,6 +1998,32 @@ static void key(int n, int down)
 static void knob(int k, int steps, int coarse)
 {
     if (!steps) return;
+    if (view == V_MIXER) {              /* (the M8's: K1-K4 are the four tracks on screen, LEFT/RIGHT the bank) */
+        if (k >= K_K1 && k <= K_K4) {   /* the knob is the bank's track, not the cursor's cell */
+            uint8_t *v = &prj.vol_track[mixer_bank * 4 + (k - K_K1)];
+            int mult = coarse ? 16 : 1; /* (SEL held: sixteen a click) */
+            *v = (uint8_t)clampi(*v + steps * mult, 0, 0xFF);
+            mixer_field = MIX_F_TRK + mixer_bank * 4 + (k - K_K1);   /* (the cursor follows the knob) */
+            changed();
+        }
+        else if (k == K_ALG) {          /* across: the bank, then the sends and the master's block once past them */
+            int n = steps > 0 ? steps : -steps;
+            for (int i = 0; i < n; i++) {
+                int d = steps > 0 ? 1 : -1;
+                if (mixer_field < MIX_F_CHO) {
+                    int b = mixer_bank + d;
+                    if (b >= 0 && b <= 1) mixer_bank = b;
+                    else mixer_move(d, 1);          /* (past the last track: on to the sends) */
+                } else mixer_move(d, 1);
+            }
+        }
+        else if (k == K_SELECT) { for (int i = 0; i < (steps < 0 ? -steps : steps); i++) mixer_move(steps > 0 ? 1 : -1, 0); }
+        else if (k == K_K3) player_peak_clear();            /* (the meters' peak: started again) */
+        else if (k == K_K4) prj.tempo = (uint16_t)clampi(prj.tempo + steps * (coarse ? 10 : 1), 20, 400);
+        else if (k == K_PRESETS) cur_track = clampi(cur_track + (steps > 0 ? 1 : -1), 0, 7);
+        dirty = 1;
+        return;
+    }
     if ((view == V_MODS || view == V_INST) && k >= K_K1 && k <= K_K4) {   /* (knob_field's settings) */
         build_fields();
         int f = knob_field(k - K_K1);
@@ -1937,8 +2196,10 @@ void ui_poll(void)
     }
     }
     last = in;
-    /* the screen: on a change, and while something plays */
-    if (dirty || (pv.mode != PM_STOP && now - last_draw >= 40) || (toast[0] && now - toast_t < 2100 && now - last_draw >= 200)) {
+    /* the screen: on a change, while something plays, and while the mixer's meters are still falling (they fall
+     * on after the sound stops: the page shows that, then settles) */
+    if (dirty || (pv.mode != PM_STOP && now - last_draw >= 40) || (view == V_MIXER && meters_falling() && now - last_draw >= 40) ||
+        (toast[0] && now - toast_t < 2100 && now - last_draw >= 200)) {
         if (plat_screen_lost()) g_invalidate();
         draw();
         dirty = 0;

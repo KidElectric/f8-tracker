@@ -10,6 +10,7 @@
 #include "seq/model.h"
 #include "seq/player.h"
 #include "snd/voice.h"
+#include "ui/ui.h"
 
 static uint32_t now_ms;
 static uint16_t fb[240 * 240];
@@ -133,7 +134,7 @@ int main(int argc, char **argv)
     turn(K_SELECT, 3);
     turn(K_K1, 24);
     shot("inst-macro");
-    turn(K_SELECT, -30); turn(K_ALG, -5); turn(K_SELECT, 4); shot("inst-macro-knobs");
+    turn(K_SELECT, -30); turn(K_ALG, -5); turn(K_SELECT, 5); shot("inst-macro-knobs");
     printf("playing: mode %d track0 step %d note %d\n", v.mode, v.step[0], v.note[0]);
     /* the CPU test: PROJECT, CPU TEST: HARMONICS X8, SEL loads it; PLAY: every track sounds */
     tap(B_PLAY);
@@ -149,5 +150,7 @@ int main(int argc, char **argv)
     for (int t = 0; t < FM8_TRACKS; t++) sounding += snd_active(t);
     printf("cpu test: %s, %d of %d tracks sounding, instrument 0 %s shape %d\n", prj.name, sounding, FM8_TRACKS,
            fm8_inst_type_name(prj.insts[0].type), prj.insts[0].p[XP_SHAPE]);
+    printf("mini-map: the views' places %s\n", ui_minimap_ok() ? "match their moves" : "DO NOT MATCH");
+    if (!ui_minimap_ok()) return 1;
     return v.mode == PM_SONG && sounding == FM8_TRACKS && prj.insts[7].type == IT_MACROSYN ? 0 : 1;
 }

@@ -9,5 +9,7 @@
 void ui_init(void);
 void ui_poll(void);                     /* a pass of the main loop: input, the screen, the LEDs */
 uint32_t ui_unsaved(void);              /* changes since the last save */
+int ui_minimap_ok(void);                /* (the tests) the mini-map's places against the views' moves */
+int ui_view(void);                      /* (the tests) the view shown: 0 SONG, 1 CHAIN, 2 PHRASE, ... */
 
 #endif

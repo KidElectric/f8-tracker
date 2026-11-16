@@ -63,7 +63,7 @@ static void tap(int b) { press(b); release(b); run(120); }
 static void turn(int k, int n) { next_in.knob[k] = (int16_t)n; run(30); }
 static void khold(int n) { next_in.notes |= 1u << n; run(60); }
 static void krel(int n) { next_in.notes &= ~(1u << n); run(60); }
-enum { P_LEFT = 6, P_UP = 8, P_DOWN = 9, P_RIGHT = 12, P_HOME = 15, P_SHIFT = 16, P_EDIT = 17 };
+enum { P_LEFT = 6, P_UP = 8, P_DOWN = 9, P_RIGHT = 12, P_OPTION = 15, P_SHIFT = 16, P_EDIT = 17, P_PLAY = 18 };
 static int key_note_of_test(int n) { return 53 + n; }   /* (OCT 3) */
 static void key(int n) { next_in.notes |= 1u << n; run(60); next_in.notes &= ~(1u << n); run(60); }
 
@@ -234,14 +234,39 @@ int main(void)
         WANT(prj.phrases[pp].s[2].note < FM8_NOTE_OFF, "back to notes: key 0 wrote nothing on row 2 (%02X)",
              prj.phrases[pp].s[2].note);
     }
-    /* the pad's HOME: from SONG up to PROJECT (then the arrows and SEL + left edit TRACK 1 there) */
+    /* the pad has no HOME (the FM-1's own button): from SONG, HOME the button up to PROJECT (then the arrows and
+     * EDIT + left edit TRACK 1 there) */
     tap(B_SEQ);
-    key(P_HOME);
+    tap(B_HOME);
     for (int i = 0; i < 12; i++) key(P_UP);
     for (int i = 0; i < 8; i++) key(P_DOWN);
     prj.vol_track[0] = 0x80;
     khold(P_EDIT); key(P_LEFT); krel(P_EDIT);
     WANT(prj.vol_track[0] == 0x7F, "pad HOME from SONG: not PROJECT (TRACK 1 %02X)", prj.vol_track[0]);
+    /* the pad's OPTION + down: SONG's cell to its CHAIN, the chain's row to its PHRASE; OPTION + up: back up */
+    tap(B_SEQ); turn(K_ALG, -20); turn(K_ALG, 1); turn(K_SELECT, -20);   /* (track 2, row 0: a chain) */
+    khold(P_OPTION); key(P_DOWN); krel(P_OPTION);
+    WANT(ui_view() == 1, "OPTION + down: not the cell's CHAIN (view %d)", ui_view());
+    khold(P_OPTION); key(P_DOWN); krel(P_OPTION);
+    WANT(ui_view() == 2, "OPTION + down: not the row's PHRASE (view %d)", ui_view());
+    key(25);                                          /* (the phrase's keys: the pad, so its arrows and PLAY work) */
+    khold(P_OPTION); key(P_UP);
+    krel(P_OPTION);
+    WANT(ui_view() == 1, "OPTION + up: not back to CHAIN (view %d)", ui_view());
+    khold(P_OPTION); key(P_UP); krel(P_OPTION);
+    WANT(ui_view() == 0, "OPTION + up: not back to SONG (view %d)", ui_view());
+    /* the pad's PLAY: as PLAY (in SONG: the song); SHIFT + PLAY: the song from the track's row */
+    {
+        key(P_PLAY); run(100);
+        player_view_t v0; player_view(&v0);
+        WANT(v0.mode == PM_SONG, "pad PLAY: not the song (mode %d)", v0.mode);
+        key(P_PLAY); run(60);                        /* (stop) */
+        khold(P_SHIFT); key(P_PLAY); krel(P_SHIFT); run(100);
+        player_view(&v0);
+        WANT(v0.mode == PM_SONG, "SHIFT + PLAY: not the song (mode %d)", v0.mode);
+        key(P_PLAY); run(60);
+        tap(B_EDIT); key(25); tap(B_SEQ);            /* (the phrase view's keys: back to notes) */
+    }
     /* LIVE REC (on at first): track 2's phrase playing, a key lands on the step playing (or the next), not at the
      * cursor (row 0), and the cursor goes there; REC + PLAY turns it off: then at the cursor */
     {
@@ -471,7 +496,8 @@ int main(void)
         }
         tap(B_EDIT);
     }
-    /* INST.: MACROSYN, the cursor on TIMBRE: K1-K4 TIMBRE COLOR REDUX DEGRADE; on FILTER: K2 CUTOFF, K3 RES */
+    /* INST.: MACROSYN's page: K1-K4 SHAPE TIMBRE COLOR REDUX wherever the cursor is (the M8's MSH/TIM/COL/RDX);
+     * the header's TYPE and NAME keep K1/K2; FMSYNTH's and SAMPLER's: on FILTER, K2 CUTOFF, K3 RES */
     {
         static fm8_inst_t snap[FM8_INSTS];
         tap(B_ENV); turn(K_ALG, -5); turn(K_SELECT, -30);   /* TYPE */
@@ -482,20 +508,46 @@ int main(void)
         WANT(in >= 0 && prj.insts[in].type == IT_MACROSYN, "INST.: not made a MACROSYN");
         if (in >= 0) {
             fm8_inst_t *x = &prj.insts[in], w = *x;
-            turn(K_SELECT, 4);                           /* NAME TRANSP. SHAPE TIMBRE */
+            turn(K_SELECT, 3);                           /* NAME TRANSP. SHAPE */
             turn(K_K1, 1); turn(K_K2, 2); turn(K_K3, 3); turn(K_K4, 4);
-            WANT(x->p[XP_TIMBRE] == (uint8_t)(w.p[XP_TIMBRE] + 1) && x->p[XP_COLOR] == (uint8_t)(w.p[XP_COLOR] + 2) &&
-                 x->p[XP_REDUX] == (uint8_t)(w.p[XP_REDUX] + 3) && x->p[XP_DEGRADE] == (uint8_t)(w.p[XP_DEGRADE] + 4),
-                 "MACROSYN knobs: %02X %02X %02X %02X", x->p[XP_TIMBRE], x->p[XP_COLOR], x->p[XP_REDUX], x->p[XP_DEGRADE]);
-            turn(K_SELECT, -30); turn(K_K1, -10); turn(K_K1, IT_WAVSYNTH);   /* WAVSYNTH: SIZE MULT WARP MIRROR */
-            turn(K_SELECT, 4);                           /* SIZE */
+            WANT(x->p[XP_SHAPE] == (uint8_t)(w.p[XP_SHAPE] + 1) && x->p[XP_TIMBRE] == (uint8_t)(w.p[XP_TIMBRE] + 2) &&
+                 x->p[XP_COLOR] == (uint8_t)(w.p[XP_COLOR] + 3) && x->p[XP_REDUX] == (uint8_t)(w.p[XP_REDUX] + 4) &&
+                 x->p[XP_DEGRADE] == w.p[XP_DEGRADE],
+                 "MACROSYN knobs: %02X %02X %02X %02X %02X", x->p[XP_SHAPE], x->p[XP_TIMBRE], x->p[XP_COLOR],
+                 x->p[XP_REDUX], x->p[XP_DEGRADE]);
+            /* ... and on DEGRADE's row K1 still turns the page's SHAPE (the knobs stay on the page's four) */
+            turn(K_SELECT, 4);                           /* TIMBRE COLOR REDUX DEGRADE */
+            w = *x;
+            turn(K_K1, 5);
+            WANT(x->p[XP_SHAPE] == (uint8_t)(w.p[XP_SHAPE] + 5) && x->p[XP_DEGRADE] == w.p[XP_DEGRADE],
+                 "MACROSYN on DEGRADE, K1: degrade %02X shape %02X", x->p[XP_DEGRADE], x->p[XP_SHAPE]);
+            turn(K_SELECT, -6);                          /* NAME: K1 its letter, the shape left alone */
+            w = *x;
+            turn(K_K1, 1);
+            WANT(x->name[0] != w.name[0] && x->p[XP_SHAPE] == w.p[XP_SHAPE], "MACROSYN on NAME, K1: '%s' shape %02X",
+                 x->name, x->p[XP_SHAPE]);
+            turn(K_SELECT, -1);                          /* TYPE */
+            turn(K_K1, -10); turn(K_K1, IT_WAVSYNTH);   /* WAVSYNTH: SHAPE SIZE MULT WARP */
+            turn(K_SELECT, 3);                           /* SHAPE SIZE (NAME TRANSP. SHAPE) */
             w = *x;
             turn(K_K1, 1); turn(K_K2, 2); turn(K_K3, 3); turn(K_K4, 4);
-            WANT(x->type == IT_WAVSYNTH && x->p[WP_SIZE] == (uint8_t)(w.p[WP_SIZE] + 1) && x->p[WP_MULT] == (uint8_t)(w.p[WP_MULT] + 2) &&
-                 x->p[WP_WARP] == (uint8_t)(w.p[WP_WARP] + 3) && x->p[WP_MIRROR] == (uint8_t)(w.p[WP_MIRROR] + 4),
-                 "WAVSYNTH knobs: %02X %02X %02X %02X", x->p[WP_SIZE], x->p[WP_MULT], x->p[WP_WARP], x->p[WP_MIRROR]);
+            WANT(x->type == IT_WAVSYNTH && x->p[WP_SHAPE] == (uint8_t)(w.p[WP_SHAPE] + 1) && x->p[WP_SIZE] == (uint8_t)(w.p[WP_SIZE] + 2) &&
+                 x->p[WP_MULT] == (uint8_t)(w.p[WP_MULT] + 3) && x->p[WP_WARP] == (uint8_t)(w.p[WP_WARP] + 4) &&
+                 x->p[WP_MIRROR] == w.p[WP_MIRROR],
+                 "WAVSYNTH knobs: %02X %02X %02X %02X %02X", x->p[WP_SHAPE], x->p[WP_SIZE], x->p[WP_MULT],
+                 x->p[WP_WARP], x->p[WP_MIRROR]);
+            /* DRUMSYN: MODEL DECAY TONE SNAP */
+            turn(K_SELECT, -3);                          /* TYPE */
+            turn(K_K1, -10); turn(K_K1, IT_DRUMSYN);
+            turn(K_SELECT, 3);                           /* TRANSP. MODEL DECAY */
+            w = *x;
+            turn(K_K1, 1); turn(K_K2, 2); turn(K_K3, 3); turn(K_K4, 4);
+            WANT(x->type == IT_DRUMSYN && x->p[0] == (uint8_t)(w.p[0] + 1) && x->p[1] == (uint8_t)(w.p[1] + 2) &&
+                 x->p[2] == (uint8_t)(w.p[2] + 3) && x->p[3] == (uint8_t)(w.p[3] + 4) && x->p[4] == w.p[4],
+                 "DRUMSYN knobs: %02X %02X %02X %02X %02X", x->p[0], x->p[1], x->p[2], x->p[3], x->p[4]);
             /* FMSYNTH: the grid: on operator B, K1-K4 its SHAPE RAT LEV FB (A's untouched) */
-            turn(K_SELECT, -30); turn(K_K1, -10); turn(K_K1, IT_FMSYNTH);
+            turn(K_SELECT, -3);                          /* TYPE */
+            turn(K_K1, -10); turn(K_K1, IT_FMSYNTH);
             {   /* a new FMSYNTH: no operator's feedback on (D's was MOD1's FF, A-C's the next one's SHAPE) */
                 int fb = 0; for (int o = 0; o < 4; o++) fb |= x->p[FP_OP + o * FP_OP_SIZE + FP_OP_FB];
                 WANT(!fb && x->p[FP_MOD] == 0xFF, "a new FMSYNTH: feedback %02X, MOD1 %02X", fb, x->p[FP_MOD]);
