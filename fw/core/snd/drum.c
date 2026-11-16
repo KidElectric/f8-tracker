@@ -72,6 +72,15 @@ static uint32_t noise_next(uint32_t *noise)
     return *noise;
 }
 
+/* A simple bandpass-like effect using difference of consecutive noise samples */
+static inline int32_t bpf_noise(uint32_t *noise)
+{
+    /* Difference of consecutive samples creates highpass, effectively bandpassing the noise */
+    int32_t n1 = (int32_t)((noise_next(noise) & 0xFF) - 128);
+    int32_t n2 = (int32_t)((noise_next(noise) & 0xFF) - 128);
+    return (n1 - n2) >> 1;
+}
+
 /* Bass drum: a decaying sine at the pitch, the tone tuning it a little, snap the punch */
 static void bass_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *out, int n)
 {
@@ -137,16 +146,18 @@ static void tom_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *ou
     }
 }
 
-/* Clap: multiple rapid bursts of noise for that characteristic hand-clap sound */
+/* Clap: white noise through a simulated bandpass filter, with sharp attack and quick decay */
 static void clap_drum(drum_state_t *s, int pitch, int tone, int snap, int16_t *out, int n)
 {
     (void)pitch; (void)tone;
     for (int i = 0; i < n; i++) {
-        int32_t noise = (int32_t)((noise_next(&s->noise) & 0xFF) - 128);
-        /* Clap has multiple quick bursts - use noise envelope modulation */
-        int32_t burst = (i & 7) < 2 ? 255 : (i & 7) < 5 ? 192 : 128;  /* bursts at 0,1 then 2,3,4 then 5,6,7 */
-        int32_t x = (noise * snap * burst) >> 16;
+        /* Bandpass noise using difference of consecutive noise samples */
+        int32_t nb = bpf_noise(&s->noise);
+        /* Sharp attack with quick decay */
+        int32_t x = (nb * (128 + snap)) >> 8;
         x = (x * (int32_t)s->env) >> 8;
+        /* Tone parameter adds slight resonance */
+        x = (x * (128 + tone)) >> 8;
         out[i] = (int16_t)clampi(x, -32767, 32767);
         s->pitch_acc += s->pitch_step;
         if (s->env > s->step) s->env -= s->step; else { s->env = 0; s->done = 1; }
