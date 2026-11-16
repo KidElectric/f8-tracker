@@ -3,3 +3,6 @@ dist/
 __pycache__/
 *.wav
 MEMD.md
+
+# macOS Finder
+.DS_Store
