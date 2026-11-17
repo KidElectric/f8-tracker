@@ -6,6 +6,6 @@ cd "$(dirname "$0")/../.."
 python3 -I fw/tools/gen.py build/gen >/dev/null
 mkdir -p build
 CXXO=$(sh fw/tests/cxx.sh build/cxx-vol)
-gcc -O1 -Wall -Wno-unused-function -Ifw/core -Ibuild/gen fw/core/*.c fw/core/seq/*.c fw/core/store/*.c fw/core/snd/*.c fw/core/ui/*.c \
+gcc -O1 -Wall -Wno-unused-function -Ifw/core -Ibuild/gen fw/core/*.c fw/core/fx/*.c fw/core/seq/*.c fw/core/store/*.c fw/core/snd/*.c fw/core/ui/*.c \
     build/gen/fonts.c fw/tests/vol_test.c $CXXO -lstdc++ -o build/vol_test
 ./build/vol_test

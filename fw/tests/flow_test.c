@@ -10,6 +10,7 @@
 #include "seq/model.h"
 #include "seq/player.h"
 #include "snd/voice.h"
+#include "fx/fx.h"
 
 static uint32_t now_ms;
 static uint16_t fb[240 * 240];
@@ -605,6 +606,73 @@ int main(void)
         WANT(most > 0 && most <= FX_HELP_MAX, "the busiest instrument offers %d commands, the popup holds %d",
              most, FX_HELP_MAX);
         printf("commands: %d ids, busiest instrument offers %d (popup holds %d)\n", FX_COUNT - 1, most, FX_HELP_MAX);
+    }
+    /* The effects' own page (prj.fx_p: defaulted, saved, heard -- and named nowhere). FX from the mixer reaches
+     * it, the arrows walk the three sends, K1 writes what is under the cursor into the song, and a TIME longer
+     * than the delay line says so instead of showing a byte that means something else. While here: the MIDI page,
+     * which was drawn and tested but had no arrow leading to it at all. */
+    {
+        tap(B_GLO);                                   /* PROJECT */
+        tap(B_FX);                                    /* the mixer */
+        WANT(ui_view() == 8, "FX from PROJECT: not the mixer (view %d)", ui_view());
+        tap(B_FX);
+        WANT(ui_view() == 10, "FX from the mixer: not the effects' page (view %d)", ui_view());
+        khold(P_SHIFT); key(P_LEFT); krel(P_SHIFT);
+        WANT(ui_view() == 8, "SHIFT + left: not back to the mixer (view %d)", ui_view());
+        khold(P_SHIFT); key(P_RIGHT); krel(P_SHIFT);
+        WANT(ui_view() == 10, "SHIFT + right: not the effects' page again (view %d)", ui_view());
+        tap(B_GLO);                                   /* the MIDI page: PROJECT's up, which nothing led to */
+        khold(P_SHIFT); key(P_UP); krel(P_SHIFT);
+        WANT(ui_view() == 9, "SHIFT + up from PROJECT: not the MIDI page (view %d)", ui_view());
+        khold(P_SHIFT); key(P_DOWN); krel(P_SHIFT);
+        WANT(ui_view() == 7, "SHIFT + down from MIDI: not PROJECT (view %d)", ui_view());
+        tap(B_FX); tap(B_FX);                         /* the mixer, then its effects' settings */
+        prj.tempo = 120;                              /* a beat is 500 ms here: the line holds it (650 ms) */
+        run(200);                                     /* (the audio's time does the tempo's work) */
+        prj.vol_cho = 0x80;
+        turn(K_K1, 1);                                /* the cursor starts on RETURN, the mixer's own byte */
+        WANT(prj.vol_cho == 0x81, "K1 on RETURN: vol_cho %02X, not 81", prj.vol_cho);
+        turn(K_SELECT, 2);                            /* RETURN, TYPE, DEPTH */
+        prj.fx_p[FXE_MOD][FXP_DEPTH] = 0x40;
+        turn(K_K1, 0x10);
+        WANT(prj.fx_p[FXE_MOD][FXP_DEPTH] == 0x50, "K1 on the mod's DEPTH: %02X, not 50",
+             prj.fx_p[FXE_MOD][FXP_DEPTH]);
+        shot("fx-mod");
+        turn(K_ALG, 1);                               /* the delay, the cursor where it was: TIME R */
+        prj.fx_p[FXE_DEL][FXP_TIME_R] = 0x10;
+        turn(K_K1, 0x70);                             /* eight beats: past the line at any tempo the song runs at */
+        WANT(prj.fx_p[FXE_DEL][FXP_TIME_R] == 0x80, "K1 on TIME R: %02X, not 80", prj.fx_p[FXE_DEL][FXP_TIME_R]);
+        int ms = fx_delay_ms(FXE_DEL, 1);
+        WANT(fx_delay_cut(FXE_DEL, 1), "TIME 80 (%d ms) is not marked as cut short", ms);
+        WANT(ms > 600 && ms < 700, "the line's ceiling reads %d ms, not about 650", ms);
+        shot("fx-delay-cut");
+        turn(K_K1, -0x70);                            /* back to a beat: 500 ms at this tempo, so the page writes MS,
+                                                         * not MAX -- through the knob, so the screen follows it */
+        run(60);
+        ms = fx_delay_ms(FXE_DEL, 1);
+        WANT(!fx_delay_cut(FXE_DEL, 1), "TIME 10 (%d ms) reads as cut short", ms);
+        shot("fx-delay");
+        turn(K_ALG, 1);                               /* the reverb: nothing sends on from it, so no TO REV row */
+        turn(K_SELECT, -20);                          /* back up to RETURN, however far the rows go */
+        turn(K_SELECT, 3);                            /* RETURN, SIZE, DECAY, SHIMMR */
+        prj.fx_p[FXE_REV][FXP_SHIM] = 0;
+        turn(K_K1, 0x30);
+        WANT(prj.fx_p[FXE_REV][FXP_SHIM] == 0x30, "K1 on SHIMMER: %02X, not 30", prj.fx_p[FXE_REV][FXP_SHIM]);
+        shot("fx-reverb");
+        /* a send with work is marked: an instrument sending into the reverb, then the page says so beside REVERB */
+        /* a send with work is marked: the instruments sending into the reverb (every one, because which of them
+         * the song reaches here depends on all the earlier sections), then the page says so beside REVERB */
+        for (int i = 0; i < FM8_INSTS; i++) prj.insts[i].rev = 0x40;
+        tap(B_SEQ); turn(K_SELECT, -20);                /* SONG, row 0: PLAY there is the song (in FX it is a phrase) */
+        tap(B_PLAY); run(300);
+        player_view_t vv; player_view(&vv);
+        WANT(vv.mode != PM_STOP, "the song is not playing (mode %d), so nothing can be sending", vv.mode);
+        WANT(fx_active() & (1u << FXE_REV), "an instrument sends into the reverb and fx_active says %02X", fx_active());
+        tap(B_GLO); tap(B_FX); tap(B_FX);               /* back to the effects' page, still playing */
+        WANT(ui_view() == 10, "back from SONG: not the effects' page (view %d)", ui_view());
+        run(120);
+        shot("fx-active");
+        tap(B_PLAY); run(60);                           /* (stopped: the tail rings out on the page's marks) */
     }
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");

@@ -5,6 +5,7 @@
 #include "player.h"
 #include "../snd/voice.h"
 #include "../snd/tables.h"
+#include "../fx/fx.h"
 #include "../plat.h"
 
 void (*player_out)(const int32_t *lr, int at, int n);
@@ -184,6 +185,7 @@ static void set_tempo(int bpm)
     prj.tempo = (uint16_t)bpm;
     tick_frames_q8 = (uint32_t)(((uint64_t)PLAT_RATE * 60 * 256) / ((uint32_t)bpm * FM8_PPQ));
     snd_tick_frames(tick_frames_q8);
+    fx_tempo(tick_frames_q8);       /* the delay's TIME is beats, so its frames move with the tempo */
 }
 
 void player_init(void)

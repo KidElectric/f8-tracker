@@ -97,6 +97,26 @@ enum { XP_SHAPE, XP_TIMBRE, XP_COLOR, XP_REDUX, XP_DEGRADE, XP_COUNT };
  * the accent, as a drum machine's does. */
 enum { DP_MODEL, DP_DECAY, DP_TONE, DP_EXTRA, DP_LEVEL, DP_COUNT };
 
+/* The three send effects, in the order the mixer's returns are (MOD FX, DELAY, REVERB). */
+enum { FXE_MOD, FXE_DEL, FXE_REV, FXE_COUNT };
+/* An effect setting's row (prj.fx_p[effect][]). A byte no effect of the three uses is drawn nowhere, never shown
+ * dead: MOD FX has no time or decay, the delay no size, the reverb no feedback (its DECAY is its feedback). */
+enum { FXP_TYPE,       /* MOD FX: the kind (MX_CHORUS / MX_FLANGER / MX_PHASER); unused elsewhere */
+       FXP_DEPTH,      /* MOD DEPTH: how far the pitch (MOD FX) or the line lengths (REVERB) swing */
+       FXP_FREQ,       /* MOD FREQ: how fast they swing */
+       FXP_TIME_L,     /* DELAY: TIME L -- high nibble beats, low nibble sixteenths of a beat */
+       FXP_TIME_R,     /* DELAY: TIME R, the same rule (the two different is what makes the ping-pong limp) */
+       FXP_FB,         /* DELAY: the repeats' level, FF a long tail, 00 the dry send alone */
+       FXP_SIZE,       /* REVERB: the room (its line lengths) */
+       FXP_DECAY,      /* REVERB: how long the tail lasts (the network's feedback) */
+       FXP_SHIM,       /* REVERB: SHIMMER: the tail fed back an octave up */
+       FXP_WIDTH,      /* all three: 00 both channels the same (mono), FF as wide as it gets */
+       FXP_RSEND,      /* MOD FX and DELAY: their own wet sent on into the reverb */
+       FXP_COUNT };
+/* MOD FX's kinds (FXP_TYPE). The M8's three: a chorus (a long swing, no feedback), a flanger (a short swing and
+ * feedback, so its sweeps comb), a phaser (no delay line at all: all-pass stages). */
+enum { MX_CHORUS, MX_FLANGER, MX_PHASER, MX_COUNT };
+
 typedef struct {
     char name[FM8_NAME];
     uint16_t tempo;                     /* BPM */
@@ -117,6 +137,10 @@ typedef struct {
     uint8_t midi_tinst[FM8_TRACKS];     /* INST#: the instrument that track plays (FM8_NONE: its own) */
     uint8_t midi_tpg[FM8_TRACKS];       /* 1: a program change picks that track's instrument */
     uint8_t midi_tmode[FM8_TRACKS];     /* MM_MONO / MM_LEGATO / MM_POLY */
+    /* The three send effects (the M8's Effect Settings view, under the mixer). Every effect reads its own row of
+     * fx_p, whose meaning is FXP_* below: the same byte means a different thing to each effect, as the M8's
+     * screen has it. A send's return volume is the mixer's vol_cho / vol_del / vol_rev. */
+    uint8_t fx_p[FXE_COUNT][FXP_COUNT];
     uint8_t song[FM8_SONG_ROWS][FM8_TRACKS];
     fm8_chain_t chains[FM8_CHAINS];
     fm8_phrase_t phrases[FM8_PHRASES];
@@ -187,6 +211,11 @@ enum { MS_CLOCK = 1, MS_TRANSPORT = 2, MS_SPP = 4 };   /* prj.midi_sync_in's bit
 enum { MM_MONO, MM_LEGATO, MM_POLY };                  /* prj.midi_tmode */
 const char *fm8_sync_in_name(int v);    /* "OFF", "CLOCK", "TRANSPORT", "TRANS+SPP", "CLK+TR+SPP" */
 const char *fm8_tmode_name(int m);      /* "MONO", "LEGATO", "POLY" */
+const char *fm8_fx_name(int e);         /* an effect's own name: "MOD FX", "DELAY", "REVERB" */
+const char *fm8_mx_name(int t);         /* MOD FX's kind: "CHORUS", "FLANGER", "PHASER" */
+int fm8_fx_nparam(int e);               /* how many parameters its page has */
+int fm8_fx_param(int e, int i);         /* the i'th one's FXP_*, or -1 */
+const char *fm8_fx_param_name(int e, int i);   /* and how the page names it */
 const char *fm8_midi_chan_name(int c);  /* "OFF", "1" .. "16" */
 
 /* ---- the project ---- */

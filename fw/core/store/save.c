@@ -27,14 +27,16 @@
 
 #define COPY_BYTES 0x4000u
 #define COPIES 23
-#define FORMAT 5                        /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14; 3: the mixer's master
+#define FORMAT 6                        /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14; 3: the mixer's master
                                          * stage's LIM, DJF and OTT bytes, 2026-11-15: a project grew 3 bytes;
                                          * 4: the FX command ids were reordered, 2026-11-16 -- FX_COUNT moved
                                          * last and the M8's sequencer commands into their block, so a command
                                          * saved as a byte means something else now. The layout check cannot see
                                          * this (no struct changed size), so the format is what retires them;
                                          * 5: MIDI IN's settings, 2026-11-16 -- a block before `song`, so the
-                                         * layout hash does move, and the format names the reason.) */
+                                         * layout hash does move, and the format names the reason;
+                                         * 6: the three send effects' settings, 2026-11-17 -- again a block before
+                                         * `song` (fx_p), so the layout hash moves with it.) */
 
 static uint32_t copy_at(int c) { return c < 17 ? 0x93000u + (uint32_t)c * COPY_BYTES : 0xE5000u + (uint32_t)(c - 17) * COPY_BYTES; }
 

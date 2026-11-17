@@ -170,6 +170,44 @@ const char *fm8_tmode_name(int m)
     static const char *N[3] = { "MONO", "LEGATO", "POLY" };
     return m >= 0 && m < 3 ? N[m] : "?";
 }
+
+/* ---- the send effects' names and their pages' rows ----
+ * One row a parameter the effect has, in the order its page draws it. A byte of prj.fx_p that no row names is a
+ * byte that effect does not have, and no field is drawn for it: a parameter shown but ignored is the dead-value
+ * shape (FMSYNTH's MOD1-4, prj.quantize) and this table is what keeps the page, the DSP and the tests agreeing. */
+const char *fm8_fx_name(int e)
+{
+    static const char *N[FXE_COUNT] = { "MOD FX", "DELAY", "REVERB" };
+    return e >= 0 && e < FXE_COUNT ? N[e] : "?";
+}
+const char *fm8_mx_name(int t)
+{
+    static const char *N[MX_COUNT] = { "CHORUS", "FLANGER", "PHASER" };
+    return t >= 0 && t < MX_COUNT ? N[t] : "?";
+}
+/* the time digit's length, spelled out: TIME is beats and sixteenths of a beat, so "10" is one beat. Used by the
+ * page's own readout, which shows the frames it came to at the current tempo (and so shows the clamp). */
+static const struct { uint8_t p; const char *name; } FX_ROWS[FXE_COUNT][FXP_COUNT] = {
+    { { FXP_TYPE, "MOD TYPE" }, { FXP_DEPTH, "MOD DEPTH" }, { FXP_FREQ, "MOD FREQ" },
+      { FXP_WIDTH, "WIDTH" }, { FXP_RSEND, "REVERB SND" } },
+    { { FXP_TIME_L, "TIME L" }, { FXP_TIME_R, "TIME R" }, { FXP_FB, "FEEDBACK" },
+      { FXP_WIDTH, "WIDTH" }, { FXP_RSEND, "REVERB SND" } },
+    { { FXP_SIZE, "SIZE" }, { FXP_DECAY, "DECAY" }, { FXP_DEPTH, "MOD DEPTH" }, { FXP_FREQ, "MOD FREQ" },
+      { FXP_WIDTH, "WIDTH" }, { FXP_SHIM, "SHIMMER" } },
+};
+static const int FX_NROW[FXE_COUNT] = { 5, 5, 6 };
+
+int fm8_fx_nparam(int e) { return e >= 0 && e < FXE_COUNT ? FX_NROW[e] : 0; }
+int fm8_fx_param(int e, int i)
+{
+    if (e < 0 || e >= FXE_COUNT || i < 0 || i >= FX_NROW[e]) return -1;
+    return FX_ROWS[e][i].p;
+}
+const char *fm8_fx_param_name(int e, int i)
+{
+    if (e < 0 || e >= FXE_COUNT || i < 0 || i >= FX_NROW[e]) return "?";
+    return FX_ROWS[e][i].name;
+}
 const char *fm8_midi_chan_name(int c)
 {
     static char b[2][3];
@@ -371,6 +409,17 @@ void model_new(void)
     for (int t = 0; t < FM8_TRACKS; t++) {
         prj.midi_ch[t] = 0; prj.midi_tinst[t] = FM8_NONE; prj.midi_tpg[t] = 0; prj.midi_tmode[t] = MM_MONO;
     }
+    /* The send effects start as a room you can hear: a chorus, a delay a beat long with three or four repeats and a
+     * plate. Not zeros -- a page of zeros is an effect you cannot tell is there (DRUMSYN learned that). Their sends
+     * are still 0 (the instruments decide), so a new song still sounds dry until something is sent. */
+    prj.fx_p[FXE_MOD][FXP_TYPE] = MX_CHORUS;
+    prj.fx_p[FXE_MOD][FXP_DEPTH] = 0x40; prj.fx_p[FXE_MOD][FXP_FREQ] = 0x20;
+    prj.fx_p[FXE_MOD][FXP_WIDTH] = 0x80; prj.fx_p[FXE_MOD][FXP_RSEND] = 0;
+    prj.fx_p[FXE_DEL][FXP_TIME_L] = 0x10; prj.fx_p[FXE_DEL][FXP_TIME_R] = 0x10;   /* a beat each side */
+    prj.fx_p[FXE_DEL][FXP_FB] = 0x60; prj.fx_p[FXE_DEL][FXP_WIDTH] = 0xC0;
+    prj.fx_p[FXE_REV][FXP_SIZE] = 0x60; prj.fx_p[FXE_REV][FXP_DECAY] = 0x70;
+    prj.fx_p[FXE_REV][FXP_DEPTH] = 0x20; prj.fx_p[FXE_REV][FXP_FREQ] = 0x10;
+    prj.fx_p[FXE_REV][FXP_WIDTH] = 0x80;
     for (int t = 0; t < FM8_TRACKS; t++) prj.vol_track[t] = 0xFF;
     memset(prj.song, FM8_NONE, sizeof prj.song);
     for (int c = 0; c < FM8_CHAINS; c++) memset(prj.chains[c].phrase, FM8_NONE, FM8_STEPS);

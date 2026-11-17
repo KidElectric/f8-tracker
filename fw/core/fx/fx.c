@@ -1,0 +1,444 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* The three send effects. See fx.h for the routing; this file is the DSP.
+ *
+ * Scale: the mix is int32 at the 16-bit scale (a full-scale sample is 32767). A send is clamped to that scale on
+ * the way in, the lines hold int16, and every gain is a shift of a 32-bit product -- no float, no 64-bit divide.
+ * A line's feedback is always under unity and every write is clamped, so no effect can grow without bound however
+ * loud it is fed or however long its tail is set (fx_test proves it with the loudest thing it can build).
+ *
+ * Shape of a block: each effect writes its own wet into `wet`, and fx_run adds that into the mix at the mixer's
+ * return volume. Doing it that way rather than writing straight into the mix is what keeps the three returns in
+ * one place and lets an effect be measured on its own (which is what fx_test does).
+ *
+ * The lines are the only big part, and they are PLAT_POOL: fx.o's pool is the first thing in the data region's
+ * pool (device/app.ld). All of it is sized by the four defines below -- about 146 KB at HEAD, against the
+ * roughly 172 KB build.py leaves past the spare zone's own 8 KB. */
+#include "fx.h"
+#include "../plat.h"
+#include "../snd/tables.h"
+#include <string.h>
+
+#define FXD_LN   28672                  /* a delay line's frames: 650 ms. TIME asks for beats; what does not fit
+                                         * waits as long as the line can and fx_delay_ms says what it came to, so
+                                         * the ceiling is on the page and not a silent surprise. A multiple of
+                                         * 1024 and of SND_BLOCK, so wrapping is a compare rather than a mask. */
+#define FXM_LN   1024                   /* MOD FX's line: 23 ms, more than a chorus or a flanger ever swings */
+#define FXS_LN   1024                   /* a shimmer line: 23 ms of the tail, read at twice the rate */
+#define FXS_HALF (FXS_LN / 2)           /* a grain: the two taps are this far apart and crossfade over it */
+#define FXR_LN   13588                  /* the reverb's eight lines together (their own lengths, and their offsets,
+                                         * are in RV_MAX and RV_BASE below -- they must and do add up) */
+
+/* The reverb's line lengths at SIZE FF, in frames: four a side, the two sides' lengths a little apart so the
+ * channels do not share their modes -- that sharing is what makes a cheap reverb ring. None is even, none is a
+ * multiple of another, none is within 3% of another.
+ * Macros rather than an array, because the check below has to be a constant expression: the device's compiler
+ * will not index an array in a _Static_assert and the host's would, so an array-shaped version passed the tests
+ * and failed the build. RV_BASE is the running sum, so the eight lines tile by construction rather than by a
+ * second list someone has to keep in step. */
+#define RV_L0 1487
+#define RV_L1 1601
+#define RV_L2 1723
+#define RV_L3 1861
+#define RV_L4 1543
+#define RV_L5 1663
+#define RV_L6 1789
+#define RV_L7 1921
+#define RV_SUM (RV_L0 + RV_L1 + RV_L2 + RV_L3 + RV_L4 + RV_L5 + RV_L6 + RV_L7)
+
+static const uint16_t RV_MAX[8] = { RV_L0, RV_L1, RV_L2, RV_L3, RV_L4, RV_L5, RV_L6, RV_L7 };
+static const int RV_BASE[8] = { 0, RV_L0, RV_L0 + RV_L1, RV_L0 + RV_L1 + RV_L2,
+                                RV_L0 + RV_L1 + RV_L2 + RV_L3,
+                                RV_L0 + RV_L1 + RV_L2 + RV_L3 + RV_L4,
+                                RV_L0 + RV_L1 + RV_L2 + RV_L3 + RV_L4 + RV_L5,
+                                RV_L0 + RV_L1 + RV_L2 + RV_L3 + RV_L4 + RV_L5 + RV_L6 };
+_Static_assert(RV_SUM == FXR_LN, "the eight lines do not add up to FXR_LN");
+
+/* ---- the state ---- */
+static int16_t dly_l[FXD_LN] PLAT_POOL;                 /* the ping-pong's two lines */
+static int16_t dly_r[FXD_LN] PLAT_POOL;
+static int16_t mod_l[FXM_LN] PLAT_POOL;                 /* MOD FX's line (chorus, flanger); the phaser uses none */
+static int16_t mod_r[FXM_LN] PLAT_POOL;
+static int16_t rv_mem[FXR_LN] PLAT_POOL;                /* the reverb's eight lines, end to end */
+static int16_t shim[2][FXS_LN] PLAT_POOL;               /* the shimmer's two lines */
+
+int32_t fx_send[FXE_COUNT][2 * SND_BLOCK];              /* a block's sends (fx.h) */
+
+static int32_t wet[2 * SND_BLOCK];                      /* the effect running now, before its return is mixed in */
+static int32_t chain[2 * SND_BLOCK];                    /* MOD FX's and DELAY's wet, on its way to the reverb */
+
+/* the delay */
+static int d_wp;                                        /* the two lines share their write head */
+static int d_n[2];                                      /* what TIME L and TIME R came to, in frames */
+static int32_t d_dmp[2];                                /* the feedback's one-pole, so the repeats darken */
+/* MOD FX */
+static int m_wp;
+static int32_t m_prev[2];                               /* the last sample's wet, a channel (the flanger's comb) */
+static int32_t m_ap[2][4][2];                           /* the phaser's stages: y[n-1] and x[n-1], a stage */
+/* the reverb */
+static uint16_t rv_wp[8];
+static int rv_len[8], rv_len_t[8];                      /* a line's length now and its target: they walk, never jump */
+static int32_t rv_lp[8];                                /* the damping filter's state, a line */
+static int rv_fb;                                       /* the network's feedback, Q15, from DECAY */
+static int rv_shim;                                     /* SHIMMER's gain, Q15 */
+static uint16_t sh_wp[2], sh_rp[2];                     /* a shimmer line's write head and its read position */
+/* shared */
+static const int16_t *SIN;                              /* snd_sin_tab(): a cycle of 1024, Q15 */
+static uint32_t lfo_ph[2], lfo_step[2];                 /* a phase a effect that swings: MOD FX, the reverb */
+static uint32_t beat_q8;                                /* a beat's frames, Q8: TIME's unit */
+static int32_t peak[FXE_COUNT];                         /* what an effect last put out (its meter, fx_active) */
+static uint32_t active;
+
+/* ---- small helpers ---- */
+static inline int32_t clamp16(int32_t v) { return v < -32768 ? -32768 : (v > 32767 ? 32767 : v); }
+static inline int32_t q15(int32_t a, int32_t b) { return (a * b) >> 15; }   /* a full scale, b 0..32768 */
+/* b 0..65536, and a is a clamped sample: 32,767 . 63,279 is 2.07e9, which still fits 31 bits, so this stays a
+ * single 32-bit multiply like q15. Two scales live here and mixing them up is not a rounding error but a factor
+ * of two: the phaser's coefficient, the flanger's comb and the delay's damping are Q15 (all under 32,768 by
+ * construction), the reverb's feedback and shimmer are Q16 -- read as Q15, rv_fb's table reaches 63,279 = a loop
+ * gain of 1.93, and rv_shim's 22,000 is .67 of the tail where the control says .34. */
+static inline int32_t q16(int32_t a, int32_t b) { return (a * b) >> 16; }
+
+/* An effect's width: 00 both channels hear the same (the mean, so it stays mono), FF each hears its own. */
+static inline void widen(int32_t l, int32_t r, int w, int32_t *ol, int32_t *or_)
+{
+    int32_t mid = (l + r) >> 1;
+    *ol = mid + (((l - mid) * w) >> 8);
+    *or_ = mid + (((r - mid) * w) >> 8);
+}
+
+/* A swing: the LFO's sample (or its opposite) moved by how deep the parameter says, in Q8 frames. `full` is the
+ * most it ever swings, in frames, and `dep` the parameter: (w +32768)/65536 . dep/255 . full, in Q8, which comes
+ * out of one shift because 255 . 256 is 65,280 and a shift of 16 is 65,536 (a part in 4,000). The whole product
+ * stays inside 32 bits -- 65535 . 255 . 96 is 1.6e9, and nothing swings further than 96 frames. */
+static inline int32_t swing(int dep, int full, int32_t w)
+{
+    return ((w + 32768) * dep * full) >> 16;
+}
+
+static inline int32_t lfo(int which)
+{
+    lfo_ph[which] += lfo_step[which];
+    return SIN[(lfo_ph[which] >> 14) & 1023];
+}
+
+/* How far a swing goes, in frames: the two effects that swing want different things from MOD DEPTH, and MOD FREQ
+ * means Hertz. A 2^24 phase a 1024-entry table at PLAT_RATE is a step of 380.4 per Hertz, and the parameter is
+ * passed a quarter-Hertz (x256), hence the 95/64 (380.4/256 = 1.486 = 95/64 to a part in 4,000). */
+static uint32_t lfo_rate(int p, int floor256)
+{
+    uint32_t hz256 = (uint32_t)floor256 + (uint32_t)p * (uint32_t)p / 80;   /* a quadratic: near enough to a log */
+    uint32_t s = (hz256 * 95) >> 6;
+    return s ? s : 1;
+}
+
+/* ---- what the parameters set ---- */
+static int time_cut[2];                                /* each side's TIME cut short by the line's ceiling: the page
+                                                        * says so, because a raw byte cannot (fx_delay_cut) */
+static int time_frames(int side)                        /* a TIME value's frames, at the tempo, under the ceiling */
+{
+    int32_t bf = (int32_t)((beat_q8 + 128) >> 8);        /* a beat's frames: beat_q8 is Q8 frames a beat already
+                                                             (a tick is 1/24 of it, and fx_tempo does the 24) */
+    int v = prj.fx_p[FXE_DEL][FXP_TIME_L + side];
+    int q = 16 * (v >> 4) + (v & 15);                   /* beats and sixteenths of a beat, in sixteenths of a beat */
+    if (!q) { time_cut[side] = 0; return 1; }           /* TIME 00 is not nothing: it is the shortest tap */
+    int64_t f = ((int64_t)bf * q) >> 4;
+    if (f < 1) { time_cut[side] = 0; return 1; }
+    time_cut[side] = f > FXD_LN - 2;
+    return time_cut[side] ? FXD_LN - 2 : (int)f;
+}
+
+static void fx_derive(void)
+{
+    if (!SIN) SIN = snd_sin_tab();
+    for (int s = 0; s < 2; s++) d_n[s] = time_frames(s);
+    lfo_step[0] = lfo_rate(prj.fx_p[FXE_MOD][FXP_FREQ], 8);       /* 0.03 .. 3.2 Hz */
+    /* SIZE: the room, as a share of a line's longest read -- half at 00 (a room), all of it at FF (a hall). The
+     * lines walk to the target a frame a sample, so turning it is a glide and not a click. */
+    int sz = prj.fx_p[FXE_REV][FXP_SIZE];
+    for (int i = 0; i < 8; i++) rv_len_t[i] = RV_MAX[i] / 2 + (RV_MAX[i] / 2 * sz) / 255;
+    /* DECAY: the network's feedback. The Hadamard mixing below keeps the network's energy (it is scaled by
+     * 1/sqrt(8), not 1/8), so the loop's gain IS this number and the tail is a property of it. The table is its
+     * Q15 value for a tail measured in seconds -- 0.15 s at 00 to about 9 s at FF, at a line of 1,600 frames;
+     * SIZE moves the tail with it, as a real room's does. Capped below unity: the damping takes the rest. */
+    static const uint16_t TAB[17] = { 8140, 13714, 21444, 29986, 37111, 44327, 49295, 53205, 56045,
+                                      58139, 59611, 60721, 61561, 62202, 62661, 63013, 63279 };
+    int d = prj.fx_p[FXE_REV][FXP_DECAY];
+    int i0 = d >> 4, i1 = i0 + 1 > 16 ? 16 : i0 + 1;
+    rv_fb = TAB[i0] + ((TAB[i1] - TAB[i0]) * (d & 15)) / 16;
+    rv_shim = (prj.fx_p[FXE_REV][FXP_SHIM] * 22000) / 255;        /* up to .34 of the tail, an octave up */
+    lfo_step[1] = lfo_rate(prj.fx_p[FXE_REV][FXP_FREQ], 4);       /* .016 .. 3.3 Hz, the same curve */
+}
+
+void fx_settings(void) { fx_derive(); }
+
+/* The settings are the song's, and the song can change under the sound: a save loaded, a NEW, the page's knobs.
+ * Rather than trusting every one of those paths to remember a hook, fx_run compares the bytes it works from with
+ * what they were last block (33 compares, nothing beside a block's work) and re-derives when any moved. A page
+ * that edits prj.fx_p is enough; no caller has to know this happens. */
+static uint8_t fx_cache[FXE_COUNT][FXP_COUNT];
+static void fx_check(void)
+{
+    if (memcmp(fx_cache, prj.fx_p, sizeof fx_cache)) {
+        memcpy(fx_cache, prj.fx_p, sizeof fx_cache);
+        fx_derive();
+    }
+}
+
+void fx_init(void)
+{
+    memset(dly_l, 0, sizeof dly_l); memset(dly_r, 0, sizeof dly_r);
+    memset(mod_l, 0, sizeof mod_l); memset(mod_r, 0, sizeof mod_r);
+    memset(rv_mem, 0, sizeof rv_mem); memset(shim, 0, sizeof shim);
+    memset(m_ap, 0, sizeof m_ap); memset(rv_lp, 0, sizeof rv_lp);
+    memset(rv_wp, 0, sizeof rv_wp); memset(sh_wp, 0, sizeof sh_wp); memset(sh_rp, 0, sizeof sh_rp);
+    sh_rp[1] = FXS_LN / 4;                              /* the sides a quarter of a cycle apart: not one grain */
+    d_wp = m_wp = 0; d_dmp[0] = d_dmp[1] = 0; m_prev[0] = m_prev[1] = 0;
+    lfo_ph[0] = lfo_ph[1] = 0; peak[0] = peak[1] = peak[2] = 0; active = 0;
+    fx_derive();
+    memcpy(fx_cache, prj.fx_p, sizeof fx_cache);
+    for (int i = 0; i < 8; i++) rv_len[i] = rv_len_t[i];
+}
+
+void fx_tempo(uint32_t tick_frames_q8)
+{
+    beat_q8 = tick_frames_q8 * 24;
+    for (int s = 0; s < 2; s++) d_n[s] = time_frames(s);
+}
+
+void fx_send_clear(void) { memset(fx_send, 0, sizeof fx_send); }
+
+int fx_delay_frames(int e, int side) { return (e == FXE_DEL && side >= 0 && side <= 1) ? time_frames(side) : 0; }
+int fx_delay_ms(int e, int side) { return (int)((int64_t)fx_delay_frames(e, side) * 1000 / PLAT_RATE); }
+/* 1 when a TIME is longer than the line: the echo is the longest the RAM holds, not what the byte asks for. Asked
+ * after fx_delay_frames or fx_delay_ms, which are what refresh it. */
+int fx_delay_cut(int e, int side) { return (e == FXE_DEL && side >= 0 && side <= 1) ? time_cut[side] : 0; }
+uint32_t fx_active(void) { return active; }
+
+/* ---- DELAY: ping-pong ----
+ * What a line holds is heard in its own channel; what is written into a line is the OTHER channel's send plus its
+ * own feedback. So a send into the left is heard at left as the dry (in the mix, from the voice), comes back from
+ * the left line after TIME L, is written into the right line by the crossing, and answers from the right after
+ * TIME R: the repeats walk across and back. Two different times is what makes it limp instead of tick.
+ * The dry is not passed through -- the voice already put it in the mix; an effect only ever adds. */
+static void run_delay(int w, int chain_n)
+{
+    int fb = prj.fx_p[FXE_DEL][FXP_FB];
+    int nl = d_n[0], nr = d_n[1];
+    for (int i = 0; i < SND_BLOCK; i++) {
+        int pl = d_wp - nl; if (pl < 0) pl += FXD_LN;
+        int pr = d_wp - nr; if (pr < 0) pr += FXD_LN;
+        int32_t tl = dly_l[pl], tr = dly_r[pr];
+        /* the way round darkens a little (a one-pole), so a long tail loses its top instead of buzzing */
+        d_dmp[0] += ((tr - d_dmp[0]) * 112) >> 8;
+        d_dmp[1] += ((tl - d_dmp[1]) * 112) >> 8;
+        int32_t wl = fx_send[FXE_DEL][2 * i + 1] + ((d_dmp[0] * fb) >> 8);
+        int32_t wr = fx_send[FXE_DEL][2 * i] + ((d_dmp[1] * fb) >> 8);
+        dly_l[d_wp] = (int16_t)clamp16(wl);
+        dly_r[d_wp] = (int16_t)clamp16(wr);
+        if (++d_wp >= FXD_LN) d_wp = 0;
+        int32_t ol, or_;
+        widen(tl, tr, w, &ol, &or_);
+        wet[2 * i] = ol; wet[2 * i + 1] = or_;
+        if (chain_n) { chain[2 * i] += (ol * chain_n) >> 8; chain[2 * i + 1] += (or_ * chain_n) >> 8; }
+    }
+}
+
+/* ---- MOD FX: chorus, flanger, phaser ----
+ * Chorus and flanger read one line whose length the LFO swings; they differ in how far it swings, how far off it
+ * reads, and whether its own output comes back in -- the flanger's comb is the point of it. The phaser has no
+ * line at all: four all-pass stages a channel with their pole swept, whose notches travel through the sound.
+ * Either way the two channels are swung in opposite, so the effect opens across the field. */
+static void run_mod(int chain_n)
+{
+    int type = prj.fx_p[FXE_MOD][FXP_TYPE];
+    int dep = prj.fx_p[FXE_MOD][FXP_DEPTH];
+    int w = prj.fx_p[FXE_MOD][FXP_WIDTH];
+    if (type == MX_PHASER) {
+        for (int i = 0; i < SND_BLOCK; i++) {
+            int32_t v = lfo(0);
+            int32_t a = ((v + 32768) * 24000) >> 16;     /* the pole: 0 .. 24000 = 0 .. .73 */
+            int32_t res[2];
+            for (int c = 0; c < 2; c++) {
+                int32_t aa = c ? a : 24000 - a;          /* the sides' notches on the way past each other */
+                if (aa < 0) aa = 0; if (aa > 30000) aa = 30000;
+                int32_t x = fx_send[FXE_MOD][2 * i + c], dry = x;
+                for (int s = 0; s < 4; s++) {
+                    /* y = a(x - y[n-1]) + x[n-1]: an all-pass, its phase the thing that moves */
+                    int32_t y = q15(x - m_ap[c][s][0], aa) + m_ap[c][s][1];
+                    m_ap[c][s][0] = y; m_ap[c][s][1] = x;
+                    x = y;
+                }
+                res[c] = (dry >> 1) + (x >> 1);          /* dry and swept, summed */
+            }
+            int32_t ol, or_;
+            widen(res[0], res[1], w, &ol, &or_);
+            wet[2 * i] = ol; wet[2 * i + 1] = or_;
+            if (chain_n) { chain[2 * i] += (ol * chain_n) >> 8; chain[2 * i + 1] += (or_ * chain_n) >> 8; }
+        }
+        return;
+    }
+    int fl = type == MX_FLANGER;
+    int base = fl ? 24 : 320;                            /* frames away: 0.55 ms, 7.3 ms */
+    int full = fl ? 20 : 96;                             /* how far it swings */
+    int fb = fl ? 14000 : 0;                             /* the flanger's comb; a chorus has none */
+    if (base + full >= FXM_LN - 2) { base = FXM_LN - 3 - full; }   /* (never: both kinds are far inside) */
+    for (int i = 0; i < SND_BLOCK; i++) {
+        int32_t v = lfo(0), rw[2];
+        for (int c = 0; c < 2; c++) {
+            int32_t off = (base << 8) + swing(dep, full, c ? -v : v);
+            int d = (int)(off >> 8);
+            if (d < 1) d = 1; if (d > FXM_LN - 2) d = FXM_LN - 2;
+            int p = m_wp - d; if (p < 0) p += FXM_LN;
+            int pv = p + 1; if (pv >= FXM_LN) pv = 0;    /* the neighbour further back, as in rvl_read: p-1 is the
+                                                            newest sample, which at p == 0 leaked the frame before */
+            int f = (int)(off & 255);
+            int16_t *buf = c ? mod_r : mod_l;
+            int32_t a = buf[p], b = buf[pv];
+            rw[c] = a + (((b - a) * f) >> 8);            /* the line, read where the swing says */
+            /* what goes into the line is the send plus the last sample's wet back through the comb (0 for a
+             * chorus, so a chorus writes its send and nothing else) */
+            int32_t wr = fx_send[FXE_MOD][2 * i + c] + q15(m_prev[c], fb);
+            buf[m_wp] = (int16_t)clamp16(wr);
+            m_prev[c] = rw[c];
+        }
+        if (++m_wp >= FXM_LN) m_wp = 0;
+        int32_t ol, or_;
+        widen(rw[0], rw[1], w, &ol, &or_);
+        wet[2 * i] = ol; wet[2 * i + 1] = or_;
+        if (chain_n) { chain[2 * i] += (ol * chain_n) >> 8; chain[2 * i + 1] += (or_ * chain_n) >> 8; }
+    }
+}
+
+/* ---- REVERB: a feedback delay network ----
+ * Eight lines, four a side. Their outputs go through an 8x8 Hadamard mixing -- its butterfly, scaled by
+ * 1/sqrt(8), which neither grows nor shrinks the network -- and back into the lines at DECAY's gain, damped on
+ * the way round. A line's read swings a little (MOD DEPTH, MOD FREQ), which is what keeps the tail from ringing:
+ * lines of fixed length ring, moving ones do not. A side's output is its four lines summed. SHIMMER takes the
+ * circulating signal and puts it back an octave up. */
+static inline int32_t rvl_read(int i, int32_t off_q8)     /* Q8 frames back from the line's write head */
+{
+    int len = rv_len[i];
+    int32_t p = (int32_t)rv_wp[i] - (off_q8 >> 8);
+    while (p < 0) p += len;
+    while (p >= len) p -= len;
+    int32_t f = off_q8 & 255;
+    int b = RV_BASE[i];
+    /* The neighbour is the one FURTHER back (older), not p-1. p-1 is the sample written last frame -- and at
+     * p == 0 it wraps to len-1, the newest thing in the line. That read as a leak: the impulse written at frame 0
+     * came back at frame 1 at whatever fraction the modulation had put on `f`, which is why a click into a room
+     * that should have answered at frame 743 answered at frame 1 as well. */
+    int q = p + 1; if (q >= len) q = 0;
+    int32_t a = rv_mem[b + p], o = rv_mem[b + q];
+    return a + (int32_t)(((o - a) * f) >> 8);
+}
+
+static void run_rev(void)
+{
+    int w = prj.fx_p[FXE_REV][FXP_WIDTH];
+    int dep = prj.fx_p[FXE_REV][FXP_DEPTH];
+    for (int i = 0; i < SND_BLOCK; i++) {
+        int32_t lp[8], mx[8];
+        int32_t v = lfo(1);
+        for (int n = 0; n < 8; n++) {
+            if (rv_len[n] < rv_len_t[n]) rv_len[n]++;
+            else if (rv_len[n] > rv_len_t[n]) rv_len[n]--;
+            /* two lines a side take the swing, the other two keep their length: enough to move the modes apart
+             * without wobbling the whole network (which is a chorus, not a room) */
+            int32_t mod = (n & 3) == 1 ? swing(dep, 6, v) : ((n & 3) == 3 ? swing(dep, 4, -v) : 0);
+            int32_t d = rvl_read(n, ((int32_t)rv_len[n] << 8) + mod);
+            /* the damping: a one-pole of about 3.5 kHz, so the top of the tail goes first, as a room's does */
+            rv_lp[n] += ((d - rv_lp[n]) * 112) >> 8;
+            lp[n] = mx[n] = rv_lp[n];
+        }
+        /* 1/sqrt(8), so the mixing is lossless. Before the butterfly, not after: the sums are up to eight
+         * full-scale lines (262,144) and that times 23,170 is 6e9, which does not fit 32 bits (it did, once --
+         * UBSan caught it at DECAY FF). The transform is linear, so scaling the inputs is the same arithmetic,
+         * and with each input under 11,585 no stage of the butterfly passes 92,682 either. What it costs is half
+         * a least count on each of the eight inputs, about -70 dB, under the lines' own 16-bit store. */
+        for (int n = 0; n < 8; n++) mx[n] = (mx[n] * 23170) >> 16;
+        for (int s = 1; s < 8; s <<= 1)                  /* the butterfly */
+            for (int n = 0; n < 8; n += s << 1)
+                for (int k = 0; k < s; k++) {
+                    int32_t a = mx[n + k], b = mx[n + k + s];
+                    mx[n + k] = a + b; mx[n + k + s] = a - b;
+                }
+
+        /* The shimmer: the tail read a second time at twice the rate -- an octave up -- and put back into the
+         * network, where the room then diffsuses it. Two taps a half-line apart, crossfaded over that half with
+         * a triangular window (their weights always sum to one), so a grain hands over at full weight instead of
+         * clicking.
+         * The octave is the read position GAINING on the write head: it advances two frames an input frame while
+         * the head advances one, so the distance between them shrinks by a frame a frame and two of the tail's
+         * frames are spent for every one written. Ramping that distance the other way -- which is what this did
+         * first, `r += 2` subtracted from the head -- walks backwards through the tail at 1x: a reverse reverb.
+         * It measures as louder-but-no-brighter, which is how it was caught. */
+        int32_t sh[2] = { 0, 0 };
+        if (rv_shim) {
+            for (int c = 0; c < 2; c++) {
+                shim[c][sh_wp[c]] = (int16_t)clamp16(lp[c * 4 + 3]);
+                int a = sh_rp[c], b = a + FXS_HALF; if (b >= FXS_LN) b -= FXS_LN;
+                int u = a < FXS_HALF ? a : FXS_LN - 1 - a;      /* up then down: this tap's window */
+                int32_t g = (shim[c][a] * u + shim[c][b] * (FXS_HALF - 1 - u)) / FXS_HALF;
+                sh[c] = q16(g, rv_shim);
+                int na = a + 2; if (na >= FXS_LN) na -= FXS_LN;
+                sh_rp[c] = (uint16_t)na;
+                if (++sh_wp[c] >= FXS_LN) sh_wp[c] = 0;
+            }
+        }
+        int32_t il = fx_send[FXE_REV][2 * i], ir = fx_send[FXE_REV][2 * i + 1];
+        for (int n = 0; n < 8; n++) {
+            int32_t in = n < 4 ? il : ir;
+            int32_t fed = mx[n] + sh[n < 4 ? 0 : 1] * 2;  /* (times two, not << 1: a shimmer read is negative) */
+            if (fed > 32767) fed = 32767; else if (fed < -32768) fed = -32768;   /* (before the gain: no overflow) */
+            rv_mem[RV_BASE[n] + rv_wp[n]] = (int16_t)clamp16(in + q16(fed, rv_fb));
+            if (++rv_wp[n] >= rv_len[n]) rv_wp[n] = 0;
+        }
+        int32_t l = (lp[0] + lp[1] + lp[2] + lp[3]) >> 2, r = (lp[4] + lp[5] + lp[6] + lp[7]) >> 2;
+        int32_t ol, or_;
+        widen(l, r, w, &ol, &or_);
+        wet[2 * i] = ol; wet[2 * i + 1] = or_;
+    }
+}
+
+/* ---- the block ---- */
+static void mix_return(int32_t *lr, int e, uint8_t vol)
+{
+    uint32_t g = VOL_DB_Q16[vol];                        /* the mixer's taper, the same one the tracks use */
+    int32_t pk = 0;
+    for (int i = 0; i < 2 * SND_BLOCK; i++) {
+        int32_t s = (int32_t)((wet[i] * (int32_t)g) >> 16);
+        lr[i] += s;
+        wet[i] = 0;
+        int32_t a = s < 0 ? -s : s;
+        if (a > pk) pk = a;
+    }
+    peak[e] = pk;
+}
+
+void fx_run(int32_t *lr)
+{
+    fx_check();
+    memset(wet, 0, sizeof wet); memset(chain, 0, sizeof chain);
+    /* the sends are held to the scale the lines can hold, so nothing downstream has to guess how loud it is */
+    for (int e = 0; e < FXE_COUNT; e++)
+        for (int i = 0; i < 2 * SND_BLOCK; i++) fx_send[e][i] = clamp16(fx_send[e][i]);
+    uint32_t sent = 0;
+    for (int e = 0; e < FXE_COUNT; e++)
+        for (int i = 0; i < 2 * SND_BLOCK; i++) if (fx_send[e][i]) { sent |= 1u << e; break; }
+
+    run_mod(prj.fx_p[FXE_MOD][FXP_RSEND]); mix_return(lr, FXE_MOD, prj.vol_cho);
+    run_delay(prj.fx_p[FXE_DEL][FXP_WIDTH], prj.fx_p[FXE_DEL][FXP_RSEND]); mix_return(lr, FXE_DEL, prj.vol_del);
+    for (int i = 0; i < 2 * SND_BLOCK; i++) {            /* what the two sent on is the reverb's too */
+        fx_send[FXE_REV][i] = clamp16(fx_send[FXE_REV][i] + chain[i]);
+        if (chain[i]) sent |= 1u << FXE_REV;
+    }
+    run_rev(); mix_return(lr, FXE_REV, prj.vol_rev);
+
+    uint32_t a = 0;
+    for (int e = 0; e < FXE_COUNT; e++) {                /* doing something: fed now, or still ringing */
+        if ((sent & (1u << e)) || peak[e] > 16) a |= 1u << e;
+        peak[e] -= peak[e] >> 4;                         /* the meter falls, in about a second */
+    }
+    active = a;
+}

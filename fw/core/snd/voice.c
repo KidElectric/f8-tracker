@@ -7,6 +7,7 @@
 #include "samples.h"
 #include "macro.h"
 #include "drum.h"
+#include "../fx/fx.h"
 #include "../plat.h"
 
 #define Q15 32767
@@ -147,6 +148,7 @@ void snd_init(void)
     memset(vc, 0, sizeof vc);
     macro_init(SND_VOICES);
     drum_init(SND_VOICES);
+    fx_init();
     snd_midi_reset();
     midi_bl_r = midi_bl_w = 0;
 }
@@ -693,6 +695,12 @@ static void voice_block(voice_t *v, int32_t *lr)
     /* pan: a channel's share, Q8 (128 a side at the middle: the gains' own scale) */
     int32_t pl = pan <= 128 ? 128 : 256 - pan * 2, prr = pan >= 128 ? 128 : pan * 2;
     int32_t gl = (int32_t)(((int64_t)tg16 * pl) >> 8), gr = (int32_t)(((int64_t)tg16 * prr) >> 8);   /* Q16 */
+    /* the sends (fx/fx.c): what the instrument sends to MOD FX, DELAY and REVERB, taken after the pan and after
+     * the track's volume -- as the M8's are, so a fader takes its sends with it. The instruments' own bytes were
+     * written by MFX/DEL/REV and read by nothing until here. A voice that sends nothing, which is nearly all of
+     * them nearly always, costs one test. */
+    int s_mo = in->cho, s_de = in->del, s_re = in->rev;
+    int sends = s_mo | s_de | s_re;
     /* the gains reach their new values over the block, one exact ramp from the last block's (an incremental
      * divide by SND_BLOCK truncated a small move to nothing: the low end of a fader's taper, where a click moves
      * the gain by a unit or two, would have stood still) */
@@ -706,6 +714,14 @@ static void voice_block(voice_t *v, int32_t *lr)
         int32_t l = (int32_t)(((int64_t)s * cl) >> 15), r = (int32_t)(((int64_t)s * cr) >> 15);
         lr[2 * i] += l;
         lr[2 * i + 1] += r;
+        if (sends) {
+            fx_send[FXE_MOD][2 * i] += (l * s_mo) >> 8;
+            fx_send[FXE_DEL][2 * i] += (l * s_de) >> 8;
+            fx_send[FXE_REV][2 * i] += (l * s_re) >> 8;
+            fx_send[FXE_MOD][2 * i + 1] += (r * s_mo) >> 8;
+            fx_send[FXE_DEL][2 * i + 1] += (r * s_de) >> 8;
+            fx_send[FXE_REV][2 * i + 1] += (r * s_re) >> 8;
+        }
         uint32_t a = (uint32_t)(s < 0 ? -s : s);
         if (a > peak) peak = a;
         uint32_t al = (uint32_t)(l < 0 ? -l : l), ar = (uint32_t)(r < 0 ? -r : r);
@@ -900,7 +916,13 @@ int snd_param(int vi, int cmd, int val)
 
 void snd_render(int32_t *lr, int frames)
 {
-    for (int at = 0; at + SND_BLOCK <= frames; at += SND_BLOCK)
+    /* A block at a time: the voices into the mix, then the three send effects, whose returns land in the same
+     * block. So the effects hear exactly what the block just played, and the master's stage (seq/player.c) finds
+     * the returns already in the mix it works on. */
+    for (int at = 0; at + SND_BLOCK <= frames; at += SND_BLOCK) {
+        fx_send_clear();
         for (int i = 0; i < SND_VOICES; i++)
             if (vc[i].on) voice_block(&vc[i], lr + 2 * at);
+        fx_run(lr + 2 * at);
+    }
 }

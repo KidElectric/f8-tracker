@@ -23,9 +23,10 @@
 #include "../snd/voice.h"
 #include "../snd/macro.h"
 #include "../snd/drum.h"
+#include "../fx/fx.h"                   /* the effects' own page: what a TIME comes to, and which sends have work */
 
-enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_COUNT };
-static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI" };
+enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_COUNT };
+static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX" };
 
 /* the mixer's cursor cells, in the page's order: the eight tracks' volumes, the three send returns, and the
  * master's block (MIX, LIM, DJF, OTT) */
@@ -39,7 +40,9 @@ static int chain_row, chain_col;
 static int ph_row, ph_col;
 static int tb_row, tb_col, tb_num = -1;
 static int inst_num, inst_follow = 1;
-static int inst_field, mods_field, proj_field, mixer_field, midi_field, name_pos;
+static int inst_field, mods_field, proj_field, mixer_field, midi_field, fx_field, name_pos;
+static uint8_t fx_sel;                      /* which send the FX page shows (the page's own state, not the song's) */
+static int fx_time_row[2];                  /* where TIME L and TIME R landed, for the milliseconds beside them */
 static uint8_t live_rec = 1;            /* LIVE REC: keys write where the playing phrase is, not at the cursor (REC + PLAY) */
 static int octave = 3;
 static int last_chain, last_phrase, last_inst, last_note = 60, last_vel = FM8_VEL_DEFAULT, last_cmd = FX_ARP;
@@ -126,13 +129,16 @@ static int nav_view(int v, int dir)
      *      SONG CHAIN PHRASE INST TABLE
      *                MIXER  MODS
      * (V_INST_POOL has no place of its own: ENV reaches it from INST., and HOME comes back; the mixer is entered
-     * with FX, and SHIFT + UP leaves it) */
-    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, -1, -1, -1 };
-    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1 };
-    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, -1, -1, -1, V_INST, -1, -1, V_PHRASE, -1 };
-    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT };
-    /* (indexes: V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI;
-     * the MIDI page is reached from PROJECT with SHIFT+UP, as the pool is reached from INST.) */
+     * with FX, and SHIFT + UP leaves it. Nor has the MIDI page or the effects' own page: the first is reached with
+     * SHIFT + UP from PROJECT, the second with FX from the mixer, as the pool is from INST.) */
+    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, -1, V_FX, -1, -1 };
+    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1, V_MIXER };
+    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, -1, -1, -1, V_INST, -1, V_MIDI, V_PHRASE, -1, V_MIXER };
+    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT, -1 };
+    /* (indexes: V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX.
+     * UP from PROJECT is the MIDI page and RIGHT from the mixer its effects' settings; both come back the way they
+     * came -- UP twice from SONG used to say it did while PROJECT's own UP was still -1, which left the MIDI page
+     * drawn but unreachable, and no arrow could ever reach it) */
     const int8_t *m = dir == NAV_R ? RIGHT : dir == NAV_L ? LEFT : dir == NAV_U ? UP : DOWN;
     return m[v];
 }
@@ -156,12 +162,12 @@ _Static_assert(MM_Y + 3 * MM_DY + 6 <= 18 * 12, "the mini-map runs into the foot
 _Static_assert(MM_Y >= 14 * 12, "the mini-map runs into the pages' own rows");
 /* A view's place in the map: its column and row. The layout IS nav_view's graph - a neighbour is one step away in
  * the map - and ui_minimap_ok (below, which ui_test runs) fails if the two ever drift apart. */
-static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1 };
-static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1 };
-/* (V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER) */
+static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1, -1 };
+static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1, -1 };
+/* (V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX) */
 /* the letter a view is drawn as. The M8's own set, which is why the mixer is X and the mods M (PHRASE and
  * PROJECT both begin with P, as they do on the M8's map). 0 where the view has no place. */
-static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X' };
+static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X', 0, 0 };
 /* the mini-map's own check (ui_test): every move in the graph is one step in the map */
 int ui_minimap_ok(void)
 {
@@ -513,7 +519,7 @@ static void proj_fields(void)
                                                                   * the footer's) */
 }
 
-static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : v == V_MIDI ? &midi_field : &proj_field; }
+static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : v == V_MIDI ? &midi_field : v == V_FX ? &fx_field : &proj_field; }
 static void midi_fields(void)
 {
     static const char *TRK[FM8_TRACKS] = { "TRK1", "TRK2", "TRK3", "TRK4", "TRK5", "TRK6", "TRK7", "TRK8" };
@@ -534,6 +540,45 @@ static void midi_fields(void)
     }
 }
 
+static const char *fxe_name(int e) { return e == FXE_DEL ? "DELAY" : e == FXE_REV ? "REVERB" : "MOD FX"; }
+static const char *fx_type_name(int t) { return t == MX_FLANGER ? "FLANGER" : t == MX_PHASER ? "PHASER" : "CHORUS"; }
+/* The three sends' own settings (prj.fx_p), one send a screen: only what its effect reads, so no parameter is ever
+ * shown dead -- MOD FX has no time or decay, the delay no size, the reverb no feedback (its DECAY is its feedback)
+ * and nothing sends on from the reverb. Which send is shown is the page's own state, not the song's, so it is
+ * picked with the arrows (knob(), below) and never a field: turning it must not mark the song unsaved. The
+ * defaults here are model.c's own, so DEFAULT puts a send back as a new song has it. */
+static void fx_fields(void)
+{
+    if (fx_sel >= FXE_COUNT) fx_sel = 0;
+    uint8_t *p = prj.fx_p[fx_sel];
+    int r = 3;
+    nfields = 0;
+    field("RETURN", r++, 0, FK_HEX, fx_sel == FXE_MOD ? &prj.vol_cho : fx_sel == FXE_DEL ? &prj.vol_del : &prj.vol_rev,
+          0, 0xFF, 0, 0xFF);                                  /* the mixer's own return: the same byte, here again */
+    if (fx_sel == FXE_MOD) {
+        field("TYPE", r++, 0, FK_ENUM, &p[FXP_TYPE], 0, MX_COUNT - 1, fx_type_name, MX_CHORUS);
+        field("DEPTH", r++, 0, FK_HEX, &p[FXP_DEPTH], 0, 0xFF, 0, 0x40);
+        field("FREQ", r++, 0, FK_HEX, &p[FXP_FREQ], 0, 0xFF, 0, 0x20);
+        field("WIDTH", r++, 0, FK_HEX, &p[FXP_WIDTH], 0, 0xFF, 0, 0x80);
+        field("TO REV", r++, 0, FK_HEX, &p[FXP_RSEND], 0, 0xFF, 0, 0);
+    } else if (fx_sel == FXE_DEL) {
+        field("TIME L", r++, 0, FK_HEX, &p[FXP_TIME_L], 0, 0xFF, 0, 0x10);
+        fx_time_row[0] = r - 1;
+        field("TIME R", r++, 0, FK_HEX, &p[FXP_TIME_R], 0, 0xFF, 0, 0x10);
+        fx_time_row[1] = r - 1;
+        field("FEEDBK", r++, 0, FK_HEX, &p[FXP_FB], 0, 0xFF, 0, 0x60);
+        field("WIDTH", r++, 0, FK_HEX, &p[FXP_WIDTH], 0, 0xFF, 0, 0xC0);
+        field("TO REV", r++, 0, FK_HEX, &p[FXP_RSEND], 0, 0xFF, 0, 0);
+    } else {
+        field("SIZE", r++, 0, FK_HEX, &p[FXP_SIZE], 0, 0xFF, 0, 0x60);
+        field("DECAY", r++, 0, FK_HEX, &p[FXP_DECAY], 0, 0xFF, 0, 0x70);
+        field("SHIMMR", r++, 0, FK_HEX, &p[FXP_SHIM], 0, 0xFF, 0, 0);
+        field("DEPTH", r++, 0, FK_HEX, &p[FXP_DEPTH], 0, 0xFF, 0, 0x20);
+        field("FREQ", r++, 0, FK_HEX, &p[FXP_FREQ], 0, 0xFF, 0, 0x10);
+        field("WIDTH", r++, 0, FK_HEX, &p[FXP_WIDTH], 0, 0xFF, 0, 0x80);
+    }
+}
+
 static void mixer_fields(void);
 static void mixer_move(int d, int across);   /* (the mixer's own cursor: the page's map) */
 static int clampi(int v, int a, int b);
@@ -543,6 +588,7 @@ static void build_fields(void)
     else if (view == V_MODS) mods_fields(&prj.insts[cur_inst()]);
     else if (view == V_PROJECT) proj_fields();
     else if (view == V_MIDI) midi_fields();
+    else if (view == V_FX) fx_fields();
     else if (view == V_MIXER) mixer_fields();
     else nfields = 0;
     if (view == V_MIXER) {              /* (its cursor's own range, not the page's count: none to wrap) */
@@ -1070,6 +1116,32 @@ static void draw_fields(void)
     }
 }
 
+/* The effects' own page: the send picked along the top (the one shown bright, and a mark on every one that
+ * actually has work -- fx_active(): a send above zero, or a tail still ringing), its parameters, and for the delay
+ * what its TIMEs come to in milliseconds. TIME is beats, so the byte alone says nothing, and the line's ceiling is
+ * RAM: when it bites, the figure turns yellow and says MAX instead of lying quietly. */
+static void draw_fxpage(void)
+{
+    int x = 0;
+    for (int e = 0; e < FXE_COUNT; e++) {
+        put(x, 1, fxe_name(e), e == fx_sel ? C_WHITE : C_DGREY);
+        if (fx_active() & 1u << e) put(x + 7, 1, "*", C_LGREEN);
+        x += 10;
+    }
+    draw_fields();
+    static const char *NOTE[FXE_COUNT] = { "DEPTH THE SWING  FREQ ITS SPEED",
+                                           "TIME: HI. BEATS  LO. 16THS OF A BEAT",
+                                           "DECAY THE TAIL  SHIMMER AN OCTAVE UP" };
+    put(0, 11, NOTE[fx_sel >= FXE_COUNT ? 0 : fx_sel], C_DGREY);
+    if (fx_sel == FXE_DEL)
+        for (int s = 0; s < 2; s++) {
+            int ms = fx_delay_ms(FXE_DEL, s);          /* (this is what works out the cut flag for this side) */
+            int cut = fx_delay_cut(FXE_DEL, s);
+            put(14, fx_time_row[s], dec(ms), cut ? C_YELLOW : C_LCYAN);
+            put(19, fx_time_row[s], cut ? "MS MAX" : "MS", cut ? C_YELLOW : C_LCYAN);
+        }
+}
+
 /* the mixer's meters still have something to show: a level, a held peak, or a scope point not yet fallen
  * (the screen redraws while they do, so they fall to silence even after the sound stops) */
 static int meters_falling(void)
@@ -1111,7 +1183,11 @@ static void draw_footer(void)
         }
     }
     else if (view == V_PROJECT) h = "K4: TEMPO  SAVE: SAVE THE PROJECT";
-    else if (view == V_MIXER) { h = "SEL+REC: MUTE  SEL+HOME: SOLO"; put(0, 18, h, C_DGREY); h = 0; }
+    else if (view == V_FX) h = "ALG: SEND  SEL/U-D: ROW  K1/K2: VALUE";
+    else if (view == V_MIXER) {     /* 40 columns: the mini-map sits at rows 15-17, columns 35-39, so the footer's
+                                     * own row is the whole width again -- and FX from here is where the returns'
+                                     * settings are, which is worth saying rather than leaving to be found */
+        h = "SEL+REC: MUTE  SEL+HOME: SOLO  FX: SETUP"; put(0, 18, h, C_DGREY); h = 0; }
     if (h) put(0, 18, h, C_DGREY);
     if (plat_ms() - toast_t < 2000 && toast[0]) put(0, 19, toast, C_YELLOW);
     else {
@@ -1149,6 +1225,7 @@ static void draw(void)
         case V_MIXER: draw_mixer(); break;
         case V_PROJECT: draw_fields(); break;
         case V_MIDI: draw_fields(); break;
+        case V_FX: draw_fxpage(); break;
         }
         if (view <= V_TABLE) draw_tracks_pane();
         g_noclip();
@@ -2178,6 +2255,15 @@ static void knob(int k, int steps, int coarse)
         dirty = 1;
         return;
     }
+    if (view == V_FX && k == K_ALG) {     /* ALG walks the three sends (held still at either end); SELECT and the
+                                             arrows keep their usual meaning here, the rows, as on every field page */
+        int n = (int)fx_sel + (steps > 0 ? 1 : -1);
+        if (n < 0) n = 0;
+        if (n >= FXE_COUNT) n = FXE_COUNT - 1;
+        fx_sel = (uint8_t)n;
+        dirty = 1;
+        return;
+    }
     if ((view == V_MODS || view == V_INST) && k >= K_K1 && k <= K_K4) {   /* (knob_field's settings) */
         build_fields();
         int f = knob_field(k - K_K1);
@@ -2209,6 +2295,7 @@ static void tap(int b)
     case B_FX:
         if (view == V_PROJECT) go(V_MIXER);   /* M8: Mixer view */
         else if (view == V_TABLE) go(V_MIXER);   /* B_FX in TABLE view goes to mixer */
+        else if (view == V_MIXER) go(V_FX);   /* the returns' own settings, one press further */
         else go(V_TABLE); break;
     case B_ENV:
         if (view == V_INST) go(V_INST_POOL);   /* M8: Instrument Pool */
@@ -2352,6 +2439,11 @@ void ui_poll(void)
     last = in;
     /* the screen: on a change, while something plays, and while the mixer's meters are still falling (they fall
      * on after the sound stops: the page shows that, then settles) */
+    static uint32_t fx_mark;            /* which sends the effects' page marked as having work at the last draw */
+    uint32_t fx_now = fx_active();
+    if (fx_now != fx_mark) { fx_mark = fx_now; if (view == V_FX) dirty = 1; }   /* a tail ending has no other reason
+                                                                                    * to redraw, and its mark has to
+                                                                                    * go with it */
     if (dirty || (pv.mode != PM_STOP && now - last_draw >= 40) || (view == V_MIXER && meters_falling() && now - last_draw >= 40) ||
         (toast[0] && now - toast_t < 2100 && now - last_draw >= 200)) {
         if (plat_screen_lost()) g_invalidate();

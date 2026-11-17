@@ -4,6 +4,11 @@ A survey of what the M8 does that FM-8 does not, made 2026-11-16 against the M8 
 (v20260421), Dirtywave's `changelog.txt` (1350 lines back to V1.0.3; the M8 is at 6.6.4) and the tree.
 It exists to answer one question: what is worth building next, and what is it blocked on.
 
+Every FM-8 claim below was re-checked against HEAD (`0c4a175`) on 2026-11-16, with the citations re-pointed
+after the MIDI IN and mixer work moved the lines; the eight host test runners pass there. What used to be a
+gap and no longer is lives in **Closed since the survey started**; the **Scoreboard** is the one-screen
+answer.
+
 ## How to read this
 
 The **FM-8 side** is checked against the code and cited `file:line`. The **M8 side** is a reading of the
@@ -17,14 +22,44 @@ earlier surveys got the budget wrong (see below), which is why it is stated firs
 **Not in this document:** the FX command set. That was surveyed and finished separately (`M8_FEATURES.md`
 now records it), including the two commands — SNI and TBC — that turned out not to be M8 commands at all.
 
+## Scoreboard (2026-11-16)
+
+One line each, so the shape of the list is visible without reading it. **Open** = buildable now, not
+built. **Deferred** = needs a card the hardware does not have. **Blocked** = needs another item here.
+
+| # | gap | status | waiting on |
+|---|---|---|---|
+| 1 | The three send effects (ModFX / Delay / Reverb) have no DSP | **done 2026-11-16** — DSP and their screen | per-send input EQ (§1) |
+| 2 | No filesystem (files, browser, bundles, templates, MSC, user samples) | **deferred — hardware** | no card slot |
+| 3 | MIDI IN: sync, sound module, note recording | **done 2026-11-16** | (CC in still open, gap 3) |
+| 4 | Scales — no model, no view, no `SCA`/`SCG` | open | nothing |
+| 5 | Engines: Hypersynth absent; WAVSYNTH has no wave tables/SCAN; FMSYNTH has no per-op MOD | open | gap 4 (Hypersynth's SCALE); flash (the full wave-table set) |
+| 6 | No EQ anywhere (instrument, main mix, returns) | open | nothing |
+| 7 | No render / export to WAV | blocked | gap 2 |
+| 8 | Tier two: DJ filter types, limiter ATK/REL, OTT bands, filter types, LFO tick shapes, effect & mixer FX commands, system settings + themes, snapshots, undo | open | its FX commands on gap 1 |
+
+Plus two things that are **not gaps** but keep getting listed as ones, because the hardware cannot do
+them at all: any audio input (line-in, mic, USB audio in, External Instrument) and anything needing
+user storage. See *Two hardware limits*.
+
+And one thing that is a bug rather than a gap: **fields and tables the firmware carries and nothing
+consumes** — see *Dead code*. All three are small, and all three are user-visible lies.
+
 ## First, the budget: there is room
 
 ```
-image 332616 B of 577724 (245108 B left: FWS's free part, the room to grow)
+image 342172 B of 577724 (235552 B left: FWS's free part, the room to grow)
+RAM   data region 449536 B = pool 392044 (the effects' 241758 at its bottom) + variables 29120 + spare 28368
 ```
 
-**245 KB free, about 42%** (`build/fw/ptfm.bin`; `BODY_LEN` in `fw/tools/build.py:69`). The build fails
-the link if the body outgrows its room, so this is enforced, not incidental.
+**230 KB free, about 41%** — 59% used. Measured 2026-11-16 with the send effects built in, against
+`build/fw/ptfm.bin`; `BODY_LEN = APP_SLOT - 0xEE0 - 32` in `fw/tools/build.py:69`. The build fails the
+link if the body outgrows its room (`build.py:353`), so this is enforced, not incidental.
+
+**Flash is not what runs out first — RAM does.** The effects took 241,758 B of the pool when they were
+added (two 57,344 B delay lines and a 27,176 B reverb), and that is what fixed the ping-pong delay at
+650 ms rather than the "several seconds" the M8 manages. Read the RAM line above before sizing anything
+that holds audio.
 
 Two surveys independently concluded these gaps are "flash-blocked" — one put the headroom at ~4 KiB, the
 other sized the image at 578 KB. Both read `build/fw/app.bin`, which is **the slot padded to its full
@@ -34,24 +69,58 @@ scale model and a WAV writer all fit. Only one item below is genuinely too big f
 
 ## The gaps
 
-### 1. The three send effects have no DSP — the largest single gap
+### 1. The three send effects — DSP done 2026-11-16; the screen is what is left
 
-The M8 has three global sends — **ModFX** (chorus/phaser/flanger/comb), a ping-pong **Delay**, and a
-**Reverb** with shimmer — each with input EQ, plus per-instrument send levels and three return volumes
-(manual pp.36–37, and the mixer section).
+> **Closed as to processing.** `fw/core/fx/fx.c` is the subsystem: a ping-pong delay whose TIME is
+> beats, an FDN reverb of eight lines with shimmer, and ModFX (chorus / flanger / phaser). The send
+> bus is in the render path (`voice.c:718-723` fills `fx_send`, `snd_render` clears and runs it at
+> `voice.c:923-926`), the lines are in the pool, and `fw/tests/fx_test.c` (`sh fw/tests/run_fx.sh`,
+> 55 checks, ASan+UBSan) measures each claim. All of it was **unrun before that**: the file also did
+> not compile for the device (below), so nothing here had ever executed.
 
-FM-8 has **all of the plumbing and none of the processing**. Per-instrument send fields (`cho`, `del`,
-`rev`, `fw/core/seq/model.h:67`), the FX commands that set them, the return volumes (`prj.vol_cho` /
-`vol_del` / `vol_rev`, written at `fw/core/seq/player.c:434-436`, edited by the UI at `fw/core/ui/ui.c:501-503`)
-and the mixer fields all exist. A grep for reverb/chorus/delay/flanger/phaser/comb/allpass **processing**
-across `fw/core/snd/` and `player.c` returns nothing but those names. `PLAN.md` says it: *"the sends
-exist, nothing processes them."*
+What the measurements now pin:
 
-**Size:** a subsystem — three DSP blocks, a send bus in the render path, delay-line memory in the pool,
-and an Effect Settings screen. **Not blocked**, and unusually for this list there is a **porting lead in
-the family**: the sibling PT/FM firmware runs REVERB / DELAY / CHORUS / DJFILTERS stages, and
-`fw/device/app.ld` already reserves room for "the effects' object". The tight item is delay-line RAM
-(a few seconds of stereo delay is hundreds of KB); the reverb and ModFX are small.
+- **Delay.** `TIME 10` is a beat: 22,050 frames at 120 BPM, 500 ms, and the first repeat comes back in
+  the *other* channel, the second back where it started, each quieter. `TIME 14`/`18` are a beat and a
+  quarter / and a half (625 / 750 ms). Ceiling 650 ms: `FXD_LN` is 28,672 frames and `fx_delay_ms`
+  reports what it settled on rather than the beats that were asked for.
+- **Reverb.** Pre-delay 16 ms at `SIZE 00` against 33 ms at `FF` (the lines are 743 and 1,486 frames),
+  tail −40 dB at 65 ms with `DECAY 00` against over 2 s at `FF`; a full-scale square at every setting
+  open stays inside full scale.
+- **Shimmer** really is an octave up, which is measurable because a *sine* has no second harmonic and a
+  linear network cannot invent one: at four pitches, 2f is absent from the tail with `SHIMMER 00` and
+  present at 0.016–0.14 of the tail's own level at `FF`, with the tail's level unchanged between them.
+- **Cost:** 6.7 µs a block on the host at −O1 for all three at once, against 1,451 µs of audio in a
+  block. No soft-float calls in `fx.o`.
+
+**RAM, which is what the ceiling is made of:** the effects take 241,758 B of the 392,044 B pool —
+`dly_l` + `dly_r` are 57,344 B each, `rv_mem` 27,176 B. The data region has 28,368 B of spare zone
+left. So a longer echo than 650 ms is not a constant edit; it has to be bought from the reverb.
+
+**Still open in this gap:**
+
+- **Per-send input EQ** (the M8 has one on each of the three), which is part of gap 6.
+- **The `X**` FX commands** that set these from a step (`XMT`/`XMM`/`XMF`/`XMW`/`XMR`,
+  `XDT`/`XDF`/`XDW`/`XDR`, `XRV`…) — listed under gap 8, and now unblocked.
+
+**Closed 2026-11-16: the Effect Settings page (`V_FX`).** `prj.fx_p` was defaulted, saved and heard,
+and `ui.c` did not name it once. There is a page now: `FX` from the mixer (so PROJECT → FX → FX) or
+SHIFT+RIGHT from it, ALG walks the three sends, and each shows only what its effect reads — MOD FX
+TYPE/DEPTH/FREQ/WIDTH/TO REV, DELAY TIME L/TIME R/FEEDBK/WIDTH/TO REV, REVERB SIZE/DECAY/SHIMMR/
+DEPTH/FREQ/WIDTH (nothing sends on from the reverb, so it has no TO REV row, and the delay has no
+size, the reverb no feedback). RETURN is the mixer's own byte again, so either page turns the same
+return; a send with work is marked by `fx_active()`, whose bit falling redraws its own mark.
+
+The delay's TIME is beats, so the row shows what it comes to — `fx_delay_ms()` beside the hex, and
+**`649 MS MAX` in yellow when the line's ceiling bites**, which is the case a raw byte made
+invisible. The ceiling flag comes from `fx.c` (`fx_delay_cut()`, set in `time_frames()`) rather than
+being recomputed in `ui.c`, so the two cannot drift apart. `flow_test` drives the page as a user
+would: reaches it, walks the three sends, edits DEPTH / TIME R / SHIMMER into `prj.fx_p`, and pins
+649 ms + cut against 500 ms + fits at 120 BPM.
+
+The build had been broken by `fx.c` since it was added: a `_Static_assert` that indexed a `static
+const` array. The host compiler accepted it, the device's would not, and because no test links the
+device image it passed nine host runners first. See *Patterns* in `MEMD.md`.
 
 ### 2. There is no filesystem, and no card slot to put one on — **deferred**
 
@@ -88,8 +157,11 @@ it starting off. See the entry in `MEMD.md` for the mechanisms; the clock is *lo
 rather than following its tempo, which is what keeps the rows on the beat over minutes.
 
 Still open on this side, and deliberately so: **MIDI CC mapping** (the M8's MIDI Mapping view, up to 128
-CC-to-parameter mappings learned with OPTION) was not in this round. MIDI **program change and CC in** for
-anything other than the track instrument are likewise not read yet.
+CC-to-parameter mappings learned with OPTION) was not in this round. Note the shape of what is left: CC
+bytes arrive and are **dropped** — `midi_channel_msg` (`fw/core/app.c:15`) dispatches 0x90, 0x80 and 0xC0
+and has no `0xB0` case, so a controller does nothing at all, and nothing is learned. Program change in
+**is** read, but only as the track's instrument (`player_midi_program`). So the CC work is one dispatch
+case plus a mapping table and its view, not a rewrite.
 
 ### 4. Scales — no model at all
 
@@ -97,7 +169,8 @@ The M8 has a Scale View (manual pp.28–29): up to 16 project scales plus factor
 per-interval enable and detune, and per-track override; scales quantise transpose, note entry, ARP and
 more, and drive the `SCA`/`SCG` FX commands.
 
-FM-8 has **nothing** — no `scale` member in `fm8_project_t`, no Scale view, no `SCA`/`SCG` in the FX enum.
+FM-8 has **nothing** — no `scale` member in `fm8_project_t`, no Scale view (the view enum is
+`V_SONG … V_MIDI`, `fw/core/ui/ui.c:27`), no SCALE field on PROJECT, no `SCA`/`SCG` in the FX enum.
 This is the same missing subsystem that blocks **Hypersynth's SCALE parameter** (gap 5).
 
 **Size:** a subsystem — data model, view, save format, note quantisation.
@@ -111,7 +184,7 @@ This is the same missing subsystem that blocks **Hypersynth's SCALE parameter** 
 | **FMSYNTH** | 12 algorithms, 12 op shapes (incl. NOISE and the wave tables), **per-operator MOD slots** | 12 algorithms ✓, but **10 op shapes** (no SW6, no NOISE) and **no per-op modulation slots** |
 
 **The one genuinely space-limited item:** the full 61 wave tables at full fidelity are roughly 250 KB
-against 245 KB free. A reduced set, a generated set, or a subset per shape would fit; the whole thing will
+against 241 KB free. A reduced set, a generated set, or a subset per shape would fit; the whole thing will
 not. The wave tables also **unblock FMSYNTH's wavetable op shapes**, so the two are worth sequencing
 together.
 
@@ -123,7 +196,7 @@ The M8 has a 3-band parametric EQ — LOW/MID/HIGH with gain, freq, Q and type (
 STEREO/MID/SIDE/L/R modes — **per instrument, on the main mix, and on each of the three effect returns**,
 with 128 assignable banks (manual pp.32–33).
 
-FM-8 has nothing. The only trace is a dim grey `"EQ"` label painted in the mixer (`fw/core/ui/ui.c:842`);
+FM-8 has nothing. The only trace is a dim grey `"EQ"` label painted in the mixer (`fw/core/ui/ui.c:868`);
 there is no EQ slot in `fm8_inst_t` and no bank in the project. A word-boundary grep for `EQ` across
 `fw/core` finds only that label and comments.
 
@@ -143,9 +216,10 @@ Note this is also the gate on "selection to sample", since FM-8 has no selection
 
 Each of these is contained; none is blocked.
 
-- **DJ filter**: cutoff only. The M8 has three mixed types (LP/HP, LP/BS, BS/HP), adjustable resonance, and
-  the `DJC`/`DJR`/`DJT` commands. FM-8 has a fixed `k` per side and no type or commands
-  (`master_stage`, `fw/core/seq/player.c`).
+- **DJ filter**: one type and fixed resonance. The M8 has three mixed types (LP/HP, LP/BS, BS/HP),
+  adjustable resonance, and the `DJC`/`DJR`/`DJT` commands. FM-8's is a single state-variable filter —
+  low-pass below 80, high-pass above — with `q` hard-wired per side (`0x5000` / `0x6800`,
+  `master_stage`, `fw/core/seq/player.c:71-91`) and no commands at all.
 - **Limiter**: fixed attack/release, no SOFT CLIP parameter (the M8 has ATK 0–100 ms, REL 4–1000 ms with
   00 = auto, and a soft-clip stage).
 - **OTT**: single-band, amount only — no TIME or COLOR.
@@ -157,25 +231,90 @@ Each of these is contained; none is blocked.
   (delay), `XRS`/`XRD`/`XRM`/`XRF`/`XRW`/`XRZ` (reverb), `EQM`/`EQI`, and the input-mixer block have no
   counterpart in FM-8's enum. The effect ones depend on gap 1. Naming nit: FM-8 calls the ModFX volume
   `VCH` where the M8 uses `VMX`.
-- **System settings view**: no backlight / metronome / count-in / note-preview / key-delay settings, and
-  no real-time clock or file date.
-- **Snapshots, undo, copy-paste, bundles, templates, live-mode cueing**: all absent. Snapshots and undo are
-  the two that need no new subsystem.
+- **System settings view**: no view at all — no backlight / metronome / count-in / note-preview /
+  key-delay settings, no real-time clock or file date, and **no theme picker** (see *Dead code*:
+  sixteen themes are compiled in and `g_theme(0)` is called once at boot, so the sixteen colour sets named
+  in `gfx.c:46` are unreachable).
+- **Snapshots, undo, copy-paste, bundles, templates, live-mode cueing**: all absent — no `undo`,
+  `snapshot` or `paste` anywhere in `fw/core`. FM-8 has LIVE REC (keys written to the row being heard)
+  and per-track mute/solo, which is not the M8's Live Mode (independent per-track start/stop with cueing).
+  Snapshots and undo are the two that need no new subsystem.
 
 ## Dead code: values the UI writes and nothing reads
 
 These are bugs, not gaps, and they share a shape worth watching for — a field that is stored, drawn,
-defaulted, and never consumed. Three were found and fixed this session (`FX_COUNT` mid-enum, `B_OPTION`
-declared past `B_COUNT`, `FX_HOP`'s dead row). Two more are live:
+defaulted, and never consumed. Three were found and fixed (`FX_COUNT` mid-enum, `B_OPTION` declared past
+`B_COUNT`, `FX_HOP`'s dead row — see *Closed since the survey started*). Three more are live, all three
+re-verified against HEAD on 2026-11-16:
 
-- **FMSYNTH's MOD1–4 macros do nothing.** `FX_FM1`–`FX_FM4` store them (`fw/core/snd/voice.c:857`), the UI
-  edits them (`fw/core/ui/ui.c:369-372`) and the model defaults them — but `render_fm` reads only RATIO,
-  LEVEL, FB and SHAPE from each operator (`voice.c:379-395`). `FP_MOD` never appears in the render path at
-  all. Four knobs on the FMSYNTH page are inert.
+- **FMSYNTH's MOD1–4 macros do nothing.** `FX_FM1`–`FX_FM4` store them (`fw/core/snd/voice.c:858`), the UI
+  edits them (`fw/core/ui/ui.c:374-377`) and the model defaults them — but `render_fm` (`voice.c:372`) reads
+  only RATIO, LEVEL, FB and SHAPE from each operator. `FP_MOD` never appears in the render path at all. Four
+  knobs on the FMSYNTH page are inert.
 - **`prj.quantize` ("LIVE QUANTIZE") is set and never read.** Written by the project view
-  (`fw/core/ui/ui.c:493`), declared at `fw/core/seq/model.h:104`, and the player has no quantise logic.
+  (`fw/core/ui/ui.c:498`), declared at `fw/core/seq/model.h:104`, and the player has no quantise logic.
+- **Sixteen colour themes are in flash and unreachable.** `THEMES[16][16]` and the sixteen names in
+  `THEME_NAMES` are compiled in (`fw/core/ui/gfx.c:10,46`), `g_theme`/`g_theme_now`/`g_theme_name` are all
+  implemented — and the only call anywhere is `g_theme(0)` at boot (`fw/core/ui/ui.c:2282`). The M8 has a
+  Theme view; FM-8 has the palettes and no way to ask for one. Either wire it to a settings field or drop
+  the table.
 
-Both are small fixes. Both are also user-visible lies — the UI offers a control that does nothing.
+All three are small fixes, and all three are user-visible lies — the UI offers a control that does
+nothing, or a look the user cannot ask for.
+
+## Closed since the survey started (2026-11-14 → 16)
+
+Things that were gaps and are not any more, with what proves them. Recorded so the list above is not
+re-lit from scratch:
+
+| closed | what | evidence |
+|---|---|---|
+| 2026-11-16 | **MIDI IN** — clock-locked sync, transport, song position, per-track note input (FM-8 as a sound module), MIDI note recording with DEL/KIL | `player_test.c` (37 checks + 1138 scripted MIDI messages): a 250 BPM clock driven into a 120 BPM song for 2 s must give more than 24 steps where the song's own tempo gives about 16, so the test cannot pass by ignoring the clock; START/STOP/CONTINUE with the position surviving the pause; SPP 64 lands track 1 on song row 4 |
+| 2026-11-16 | **The FX command set** — RND, RNL, ARC, RTO, RMX, TBX were `break`-only stubs and all six run now; SNI and TBC were deleted as not-M8 commands | `M8_FEATURES.md` records the set; `flow_test` sweeps every id through name/description tables |
+| 2026-11-16 | **Three shipping command-table bugs** — `FX_COUNT` parked mid-enum (`fm8_cmd_name` said `---` for 93 of the 123 real ids and a wrong name for six more), `B_OPTION` declared past `B_COUNT` (the OPTION button did nothing at all), `FX_HOP`'s dead row | `flow_test` sweeps every id; `ui_test` (the help popup's tallest page is 19 rows against its 20-row budget) |
+| 2026-11-16 | **DRUMSYN** — Felucca's twelve designed drum voices, replacing FM-8's own eight models (which hard-clipped 25% of every tonal hit) | all twelve render and ring out (`drum_models_test` covers eight; measured by hand 2026-11-16 across twelve: peaks 9,826–20,592 of 32,767, so none clips today); `drum_test`, `drum_key_test` |
+| 2026-11-15 | **The master stage is real DSP** — DJF, LIM and OTT in the render path, plus MIX | `player.c:60-120` `master_stage`; `vol_test` (limiter peak 17226, OTT's floor moves 25692 → 22732) |
+| 2026-11-15 | **Stereo metering and the fader taper** — per-channel held-and-falling meters, and the M8's −0.24 dB/click taper in place of a linear gain that spent 58% of the travel inaudibly | `vol_test` pins every step between −0.40 and −0.10 dB and no silent value |
+| 2026-11-15 | **The mixer page** — the M8's layout with the scope, bars, sends and master block, and a cursor that actually moves (its old `mixer_move` was not invertible: 21 of 45 moves did not return) | `ui_test`; all 15 cells × 4 directions verified |
+| 2026-11-15 | **The mini-map, the pad's button cluster, the FX help screen** — the map is generated from the navigation graph, the pad is OPTION/EDIT/SHIFT/PLAY, the help is the M8's full-screen list | `ui_minimap_ok` asserts every graph move is one map step |
+| 2026-11-16 | **The three send effects' DSP** — ping-pong delay with TIME in beats, an eight-line FDN reverb with a shimmer that measures an octave up, and ModFX; the send bus in the render path. Six defects came out of running it for the first time: a Hadamard scale that overflowed int32, the reverb's feedback table read as Q15 where it was built as Q16 (loop gain 1.13, so a tail that slammed its own clamp), fractional reads interpolating toward the *newest* sample (a leak: a click answered at frame 1 as well as at 743), the shimmer walking backwards through the tail instead of at twice the rate, a `beat_q8` multiplied by 24 twice (every TIME clamped to 650 ms), and a `_Static_assert` the device compiler refused, which is why none of it had ever been built | `fx_test`, 55 checks under ASan+UBSan: echo timing and channel, FB bounded, tail monotonic in DECAY and SIZE, DEPTH does something, WIDTH 00 mono, 2f appears only with SHIMMER, and a note's send heard after its voice is gone |
+
+**Housekeeping, not a gap — the drum tests are weaker than they look.** Three findings, all verified
+2026-11-16:
+
+- `drum_models_test.c:29` loops `m < 8`, so **four of the twelve voices are rendered by no test**. Raising
+  the bound to `DRUM_TYPE_COUNT` covers them; measured that way, all twelve sound (peaks 9,826–20,592 of
+  32,767 — nothing clips today).
+- **Nothing in the suite asserts a drum does not clip** — no `clip`, `32767` or saturation check exists in
+  any test file. That is exactly the defect the old engine shipped with (25% of every kick, tom and cowbell
+  came out a square wave), and it passed then for the same reason: the test only asked "is there sound".
+  One assertion per model — `peak < 32767`, or `samples_at_full_scale == 0` — closes it.
+- `drum_models_test.c` and `drum_key_test.c` have no `run_*.sh` and so are not run by the suite at all.
+
+All nine existing runners pass as of 2026-11-16 against HEAD: flow, player, ui, save, vol, render, sampler,
+drum, fx.
+
+## Docs drift: the user-facing pages are behind the firmware
+
+Not gaps in the product, but the same kind of lie: the printed help does not mention things that work.
+Checked 2026-11-16, all three verified by grep:
+
+- **DRUMSYN is undocumented.** `README.md:9` lists the voices as "WAVSYNTH, FMSYNTH, SAMPLER, MIDI OUT,
+  MACROSYN" and `QUICKSTART.md:76` says "K1 on TYPE picks WAVSYNTH, FMSYNTH, SAMPLER, MIDI OUT or
+  MACROSYN" — both list five of the six (`IT_COUNT` is 7 with `IT_NONE`, `fw/core/seq/model.h:40`). Its page
+  (MODEL / DECAY / TONE / EXTRA / LEVEL, twelve types) appears in no user doc, even though it is the engine
+  most drum work now goes through. (`README.md:42` credits Felucca for it, so the file knows it exists — the
+  feature lists did not catch up.)
+- **MIDI IN is undocumented.** `QUICKSTART.md` explains MIDI OUT (§ "MIDI OUT") and CLOCK OUT and then
+  stops: no SYNC IN, no record channel, no mention that PROJECT + SHIFT+UP opens a MIDI page (the view enum
+  has `V_MIDI`, `fw/core/ui/ui.c:27`). A user cannot discover from paper the round trip the firmware now
+  does.
+- `QUICKSTART.md:78`'s "thirteen drum hits" for SAMPLER is **correct**, incidentally, and should not be
+  "fixed": `SMP_COUNT` is 15 = thirteen single hits + `KIT` + `BREAK` (`fw/core/snd/samples.h:14`), and the
+  sampler test's "15 samples" counts all of them.
+
+These are thirty lines of prose, and they are what makes the closed gaps above visible to anyone who has
+not read this document.
 
 ## Where FM-8 is not behind
 
@@ -205,26 +344,35 @@ Worth recording so the list is not read as one-sided:
 
 ## `M8_FEATURES.md` is not a reliable checklist
 
-It has been corrected for the FX command set, but its other halves still mark capabilities as implemented
-that do not exist: the **EQ Editor**, the **File Browser**, **Song Template**, **Bundles**, **USB Drive
-Mode**, the **Sample Editor**, and **Song Snapshots**. It also mislabels some M8 semantics (RET, TBX, TIC)
-and calls DRUMSYN an M8 feature. Treat its checkmarks as "a byte or a label exists", not as "the
-behaviour exists". `MEMD.md` and `PLAN.md` are the more accurate record.
+It has been corrected for the FX command set, and it now points here, but its *Menu Navigation* and
+*System Features* halves still tick boxes for things that do not exist: the **EQ Editor**, the **Effect
+Settings View**, the **File Browser**, **Song Template**, **Bundles**, **USB Drive Mode**, the **Sample
+Editor**, **Song Snapshots**, the **Theme View**, the **System Settings View**, the **MIDI Mapping View**
+and **Live Mode** (FM-8 has LIVE REC and mute/solo, which are not it). Its PROJECT line also claims SCALE,
+which belongs to gap 4. It mislabels some M8 semantics (RET, TBX, TIC) and once called DRUMSYN an M8
+feature. Treat its checkmarks as "a byte or a label exists", not as "the behaviour exists". `MEMD.md` and
+`PLAN.md` are the more accurate record.
 
 ## Suggested order
 
-**Decided 2026-11-16: MIDI IN first, then DSP.** MIDI IN is done; DSP is next. Neither needs a card.
+**Decided 2026-11-16: MIDI IN first, then DSP.** Both are done — MIDI IN on 2026-11-16 (gap 3) and the
+send effects' DSP the same day (gap 1), with their **Effect Settings page** (`V_FX`) the same day too,
+so the DSP no longer only ever runs on its defaults.
 
 1. ~~**Wire up MIDI IN.**~~ **Done** — see gap 3.
-2. **The send effects (DSP).** The single largest musical gap. Several sibling FM-1 projects in
-   `../` are the place to draw the implementations from — PT/FM runs REVERB / DELAY / CHORUS / DJFILTERS
-   stages and `fw/device/app.ld` already reserves room for "the effects' object"; `ChoralRootFM1/`,
-   `Felucca/`, `sloop-fm1/` and `hortator/` are the same hardware family and worth mining for the
-   Delay/Reverb/ModFX blocks. Sequence the Effect Settings screen with it.
-3. **Fix the two dead-code reads.** Small, and both remove a lie from the UI.
+2. ~~**The send effects (DSP).**~~ **Done 2026-11-16** — see gap 1. It was written fresh rather than ported,
+   and the delay is 650 ms rather than "several seconds" because the pool has 241 KB of its 392 KB spoken
+   for. ~~The Effect Settings screen~~ **done the same day** — `V_FX`, reached with FX from the mixer.
+3. **The three dead reads.** `FP_MOD`, `prj.quantize`, and the themes — small, and each one takes a lie or
+   a dead table out of the box. If the settings page is what carries the theme picker, this and the system
+   settings item below are one job.
 4. **Scales**, which also unblocks Hypersynth's SCALE.
-5. **MIDI CC mapping** and the rest of the M8's MIDI-in surface (gap 3's note).
+5. **MIDI CC mapping** and the rest of the M8's MIDI-in surface (gap 3's note: one dispatch case, a mapping
+   table, a view).
 6. Then the contained wins: DJ filter type/resonance, limiter ATK/REL/soft clip, OTT bands, filter types,
    the missing FX commands, snapshots and undo.
-7. **Deferred, not queued:** the filesystem/sampling tier (no card slot — see gap 2), and with it
+7. **Housekeeping, whenever convenient:** the drum tests (a `m < 12` bound, a no-clipping assertion, two
+   runner scripts — see *Closed since the survey started*), and bringing `README.md` / `QUICKSTART.md` up to
+   date (DRUMSYN and MIDI IN are both missing from them — see *Docs drift*).
+8. **Deferred, not queued:** the filesystem/sampling tier (no card slot — see gap 2), and with it
    render/export. Revisit only as the USB-C question.
