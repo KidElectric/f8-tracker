@@ -210,6 +210,12 @@
             const node = new AudioWorkletNode(ctx, "ptfm-emulator", { numberOfInputs: 0, outputChannelCount: [2] });
             node.connect(ctx.destination);
             node.port.onmessage = e => onWorklet(e.data);
+            /* the worklet dying outside its own guard leaves the sound silent and the screen frozen with the
+             * context still "running": nothing else would say a word about it */
+            node.onprocessorerror = e => {
+                console.error("PT/FM worklet:", e);
+                page.soundText("THE SOUND ENGINE STOPPED (the console says why)", true);
+            };
             emu.ctx = ctx;
             emu.node = node;
             ctx.onstatechange = power;
@@ -242,18 +248,30 @@
      * lifted (a touch screen counts its tap only when the finger lifts: an AudioContext made at the touch can stay
      * suspended); every such gesture asks again while the sound is not running */
     let cycling = false;                             /* (RESET, ERASE DATA under way: they switch it on again) */
+    /* the sound the browser let go of: an output that changes (AirPods asleep, the display's audio appearing,
+     * the Mac waking, another app taking the device) leaves the context "suspended" on Chrome and "interrupted"
+     * on Safari, and either way the worklet stops -- which is where its port messages are handled too, so a
+     * context in a state that is not "running" stops the firmware's time and, before its first frame, does not
+     * let it boot at all (its "ready" never comes and the FM-1 never switches on). Asking again is allowed once
+     * a gesture has been had, whatever the state is called: the page asks on every gesture, when the tab comes
+     * back, and on a slow watch besides, so a route change costs a dropout instead of a click. POWER off closes
+     * the context and clears emu.ctx, so this never fights the power switch */
+    function nudge() {
+        const ctx = emu.ctx;
+        if (!ctx || cycling || document.hidden) return;
+        if (ctx.state !== "running") ctx.resume().catch(() => {});   /* (refused: the next gesture asks again) */
+    }
     function gesture() {
         if (cycling) return;
-        if (emu.ctx && emu.ctx.state === "suspended") emu.ctx.resume().catch(() => {});
+        nudge();
         powerOn();
     }
     window.addEventListener("pointerup", gesture, { capture: true });
     window.addEventListener("pointerdown", ev => { if (ev.pointerType === "mouse") gesture(); }, { capture: true });
     window.addEventListener("click", gesture, { capture: true });
     window.addEventListener("keydown", gesture, { capture: true });
-    document.addEventListener("visibilitychange", () => {
-        if (!document.hidden && emu.ctx && emu.ctx.state === "suspended") emu.ctx.resume().catch(() => {});
-    });
+    document.addEventListener("visibilitychange", nudge);
+    setInterval(nudge, 700);
 
     /* RESET: off and on again, as the FM-1's power switch, its flash kept; ERASE DATA (page.js's): off, the flash
      * erased, on again as a new FM-1 */
