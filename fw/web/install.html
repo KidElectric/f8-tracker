@@ -306,12 +306,16 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     notfound: "No FM-1 found. Is it connected by USB and switched on? Close what else uses its MIDI port, then try again.",
     model: "This is not an FM-1: ", stopped: "The FM-1 stopped answering, so nothing was written. Press INSTALL FIRMWARE again.",
     lost: "The FM-1 was disconnected. Connect it again and press INSTALL FIRMWARE.",
-    noloader: "The FM-1 went into update mode but cannot be found now. Plug its USB cable in again and press INSTALL FIRMWARE: it waits in update mode until an install finishes.",
+    noloader: "The FM-8 restarted into update mode but its MIDI port is not there now. In update mode macOS calls it "
+      + "\"Felucca Update\" (Windows: the same name, or a generic \"USB MIDI Device\"). Leave the FM-8 as it is and press "
+      + "INSTALL FIRMWARE again: this page finds a waiting loader and resumes the write where it stopped.",
     noreturn: "The FM-1 did not start again by itself: switch it off and on.",
     mismatch: "Written, but the FM-1 now reports another firmware: ",
     foreign: "The FM-1 waits in another firmware's update mode: finish that update with its own installer first. ",
   };
   let wrote = 0;                                     /* (the install's progress: the image read up to there, bytes) */
+  let sent = 0, checked = 0;                         /* (what crossed the wire: package bytes the loader asked for, and blocks
+                                                        it hashed against its own flash and could skip without reading) */
   let after = null, installedAs = null;              /* what follows the install: "clean" (CLEAN INSTALL's erase) or "convert"
                                                         (what an older PT/FM left converted); the identity the FM-1 reported */
   function step(k, a, end) {                         /* (write: a the loader's reads so far, end the image read up to there) */
@@ -327,18 +331,20 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
       status(wrote ? `Writing PT/FM: ${kb(wrote)} of ${kb(image.length)} KB. Keep the FM-1 connected.` : "Writing PT/FM. Keep the FM-1 connected.");
       bar.value = Math.min(100, ((74 + a) / TOTAL) * 100);
     }
+    if (k === "blocks") { sent = a || 0; checked = b || 0; }
     if (k === "reboot") status("Written. Waiting for the FM-1 to start PT/FM…");
     if (k === "done") {                              /* (with a conversion to follow, Done waits for its end) */
       bar.value = 100;
       installedAs = a || meta.product;
       if (after === "convert") status("Written. Waiting for the FM-1 to start PT/FM…");
-      else status("Done: the FM-1 runs PT/FM (" + installedAs + ").", "done");
+      else if (!sent) status(`Done (${installedAs}) - but nothing was written: the FM-8 already holds these bytes.`, "done");
+      else status(`Done: the FM-8 runs ${installedAs} - ${Math.round(sent / 1024)} KB written, ${checked} blocks checked against its flash.`, "done");
     }
   }
   window.addEventListener("beforeunload", (e) => { if (busy) { e.preventDefault(); e.returnValue = ""; } });
   $("go").addEventListener("click", async () => {
     if (busy || !image) return;
-    wrote = 0;
+    wrote = 0; sent = 0; checked = 0;
     offerOff();
     const clean = cleanOn();                         /* (as switched at the press) */
     after = clean ? "clean" : "convert";

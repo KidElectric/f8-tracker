@@ -20,7 +20,10 @@ function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = C
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const IS_OTA = (id) => /^ota-/i.test(id.model);
 // the port names an FM-1 shows, its update loader's too (the ports probed first; others only when hunting the loader)
-const FM1_PORT = /fm-1|felucca|ota|composite|sinco|usb-midi/i;
+// FM-8's own name too: its MIDI streaming interface carries iInterface = string 3 = "FM-8", and macOS names a
+// USB audio device's MIDI ports from the interface, so the port can be "FM-8" alone -- which is not the
+// device's iProduct ("FM-1 FM-8") that this filter was written for
+const FM1_PORT = /fm-1|fm-8|felucca|ota|composite|sinco|usb-midi/i;
 // the update loader this package carries, and the same loader under its other numbers ("ota-FM-1_9XX"). A
 // device left in the update mode of another
 // firmware (the stock updater's loader) is never written: its loader may lay the image out differently.
@@ -146,11 +149,21 @@ export class Updater {
     return null;
   }
 
-  // the FM-1 (or its update loader) among the MIDI ports: the ports with the names an FM-1 shows first (other
-  // gear never touched). deep (hunting the update loader only): then the other ports too, each taken only if it
-  // answers the FM-1 handshake (other gear gives no identity): Windows often names the loader generically ("USB
-  // MIDI Device") or keeps an earlier firmware's name for it, which the names alone miss
-  async find(filter, deep = false) {
+  // what the computer calls its MIDI inputs: when nothing answered, this is the difference between the cable
+  // being out, MIDI not being allowed, and the port being there under a name this page has never seen
+  portList() {
+    if (!this.access) return "no MIDI access";
+    const i = [...this.access.inputs.values()].map((p) => `"${p.name}" ${p.state}`);
+    return i.length ? i.join(", ") : "no input ports at all";
+  }
+
+  // the FM-1 (or its update loader) among the MIDI ports: the ports with the names an FM-1 shows first, so the
+  // usual case does not touch other gear at all. Then the rest too, each taken only if it answers the FM-1
+  // handshake (other gear gives no identity): Windows often names a device generically ("USB MIDI Device") or
+  // keeps an earlier firmware's name for it, macOS takes the MIDI interface's own string ("FM-8"), and either
+  // leaves a name that says nothing -- a name is a preference here, never a gate, because one read-only query
+  // is what decides
+  async find(filter, deep = true) {
     const outs = [...this.access.outputs.values()];
     const inputs = [...this.access.inputs.values()].filter((i) => i.state !== "disconnected");
     const fm1 = (i) => FM1_PORT.test(i.name || "");
@@ -180,6 +193,11 @@ export class Updater {
   // when the port disappears (lost: true) instead of waiting out idleMs
   async serve(link, image, finishAddr, idleMs, onProgress) {
     let served = 0, last = Date.now();
+    // What an install actually cost, so the page can say it instead of just finishing: package bytes served as
+    // data, and hash reads - a block the loader checked against its own flash and may skip without reading it.
+    // (A write that changes nothing transfers almost nothing, and looked the same as a full one.)
+    let sent = 0, checked = 0;
+    const done = (o) => Object.assign({ served, sent, checked }, o);
     // (with hashes, PT/FM's loader fetches only the blocks that differ: the progress then follows its place in the
     // firmware slot, as reads of a whole install (the head's 32, then 8 a block), so the page's bar moves as the FM-1's:
     // through its CHECKING, then through its WRITING, the blocks found equal skipped)
@@ -188,8 +206,8 @@ export class Updater {
     for (;;) {
       const pkt = await link.read(1000);
       if (!pkt) {
-        if (link.lost) return { served, finished: false, lost: true };
-        if (Date.now() - last > idleMs) return { served, finished: false };
+        if (link.lost) return done({ finished: false, lost: true });
+        if (Date.now() - last > idleMs) return done({ finished: false });
         continue;
       }
       const r = parseRequest(pkt);
@@ -197,7 +215,7 @@ export class Updater {
       last = Date.now();
       if (r.addr === 0xE0000000 || r.addr === 0xF0000000) {
         link.send(response(r.addr, [...new TextEncoder().encode("success"), 0]));
-        if (r.addr === finishAddr) return { served, finished: true };
+        if (r.addr === finishAddr) return done({ finished: true });
         continue;
       }
       if ((r.addr & 0xF0000000) >>> 0 === HASH_AT && r.len === 4) {    // a block's hash (PT/FM's loader asks)
@@ -205,8 +223,8 @@ export class Updater {
         if (off + 4096 > image.length) throw fail("badreq", `bad hash request ${r.addr.toString(16)}`);
         const c = crc32(image.subarray(off, off + 4096));
         if (!link.send(response(r.addr, [c & 0xFF, (c >>> 8) & 0xFF, (c >>> 16) & 0xFF, c >>> 24], r.fl)))
-          return { served, finished: false, lost: true };
-        served++;
+          return done({ finished: false, lost: true });
+        served++; checked++;
         if (slotAt < 0) slotAt = off;
         if (onProgress) onProgress(place(off + 4096), 0);
         continue;
@@ -214,9 +232,9 @@ export class Updater {
       if (r.len > MAXDATA || r.addr + r.len > image.length) throw fail("badreq", `bad request ${r.addr.toString(16)}+${r.len}`);
       await sleep(10);
       if (!link.send(response(r.addr, Array.from(image.subarray(r.addr, r.addr + r.len)), r.fl))) {
-        return { served, finished: false, lost: true };
+        return done({ finished: false, lost: true });
       }
-      served++;
+      served++; sent += r.len;
       const mark = slotAt >= 0 && r.addr >= slotAt + 0x8E000 && !slotRead;      // (the mark's block, fetched first, at the
       if (onProgress) onProgress(slotAt < 0 || r.addr < slotAt ? served : mark ? place(slotAt) : place(r.addr + r.len),
                                  mark ? 0 : r.addr + r.len);    // start: not how far the image has got)
@@ -228,7 +246,7 @@ export class Updater {
   async install(image, product, onStep) {
     const step = onStep || (() => {});
     const dev = await this.find((id) => !IS_OTA(id));
-    if (!dev) throw fail("notfound", "FM-1 not found (USB cable, and no other app using it?)");
+    if (!dev) throw fail("notfound", `FM-1 not found (USB cable, and no other app using it?) -- MIDI in: ${this.portList()}`);
     const [model] = product.split("_");
     if (dev.id.model !== model) { dev.link.close(); throw fail("model", `the device is ${dev.id.text}, the package is for ${product}`); }
     step("start", dev.id.text);
@@ -259,6 +277,8 @@ export class Updater {
     await sleep(2000);
     const s2 = await this.serve(ota.link, image, 0xF0000000, 180000, (n, end) => step("write", n, end));
     ota.link.close();
+    step("blocks", s2.sent, s2.checked);               // (what crossed the wire, and how many blocks the loader read
+                                                       //  its own flash for and skipped)
     if (s2.finished) {                                  // (all of it: the blocks found equal are never read, so the place
       step("write", 1179, image.length);                // the last read left can be short of the end; 1179: a whole install's)
       await sleep(500);
