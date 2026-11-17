@@ -6,3 +6,6 @@ MEMD.md
 
 # macOS Finder
 .DS_Store
+
+# screen dumps from the emulator and the UI tests
+*.ppm
