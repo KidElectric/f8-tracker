@@ -903,6 +903,15 @@ int main(void)
         for (int k = 0; c != FM8_NONE && k < FM8_CHAINS; k++)
             for (int r = 0; r < FM8_STEPS; r++) if (k != c && prj.chains[k].phrase[r] == p) others++;
         WANT(!others, "EDIT's new chain %02X or phrase %02X is used elsewhere (%d)", c, p, others);
+        if (c != FM8_NONE && p != FM8_NONE) {   /* a chain of empty phrases is a rest (greyed); a note ends that; an
+                                                 * OFF alone does not */
+            WANT(model_chain_silent(c) && model_phrase_silent(p), "a new chain of an empty phrase is not silent");
+            prj.phrases[p].s[0].note = 60;
+            WANT(!model_chain_silent(c) && !model_phrase_silent(p), "a chain with a note counts as silent");
+            prj.phrases[p].s[0].note = FM8_NOTE_OFF;
+            WANT(model_chain_silent(c), "a chain with only an OFF does not count as silent");
+            prj.phrases[p].s[0].note = FM8_NONE;
+        }
         fm8_chain_t was_c = c == FM8_NONE ? prj.chains[0] : prj.chains[c];
         tap(B_SEQ); tap(B_EDIT);                         /* the same cell again: opened, nothing new */
         WANT(ui_view() == 2 && prj.song[R][7] == c && (c == FM8_NONE || !memcmp(&was_c, &prj.chains[c], sizeof was_c)),

@@ -444,6 +444,22 @@ int model_chain_empty(int c)
         if (prj.chains[c].phrase[i] != FM8_NONE) return 0;
     return 1;
 }
+/* no note to play (OFFs and commands are not notes): a rest. The M8 greys such chains on its song screen (manual
+ * p. 9), so a silent chain kept for a track's place reads as one; model_chain_empty stays "no phrase at all", which
+ * is what makes a chain free to reuse. */
+int model_phrase_silent(int p)
+{
+    for (int i = 0; i < FM8_STEPS; i++) if (prj.phrases[p].s[i].note < FM8_NOTE_OFF) return 0;
+    return 1;
+}
+int model_chain_silent(int c)
+{
+    for (int i = 0; i < FM8_STEPS; i++) {
+        int p = prj.chains[c].phrase[i];
+        if (p != FM8_NONE && !model_phrase_silent(p)) return 0;
+    }
+    return 1;
+}
 int model_phrase_empty(int p)
 {
     for (int i = 0; i < FM8_STEPS; i++) {

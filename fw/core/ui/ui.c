@@ -1026,7 +1026,8 @@ static void draw_song(void)
             int sel = row == song_row && t == cur_track;
             int playing = pv.mode == PM_SONG && pv.playing[t] && pv.song_row[t] == row;
             const char *s = c == FM8_NONE ? "--" : hex2(c);
-            int col = c == FM8_NONE ? C_DGREY : playing ? C_LGREEN : model_chain_empty(c) ? C_LGREY : C_LBLUE;
+            int col = c == FM8_NONE ? C_DGREY : playing ? C_LGREEN : model_chain_silent(c) ? C_LGREY : C_LBLUE;   /* (no
+                                                                    * notes, a rest chain too: grey, as the M8's) */
             cell(3 + t * 3, 2 + i, s, col, cmode(row, t, sel));
         }
     }
@@ -1041,7 +1042,7 @@ static void draw_chain(void)
         int p = prj.chains[c].phrase[r];
         int playing = pv.playing[cur_track] && pv.chain[cur_track] == c && pv.chain_pos[cur_track] == r;
         put(0, 2 + r, hex1(r), playing ? C_LGREEN : C_DGREY);
-        cell(2, 2 + r, p == FM8_NONE ? "--" : hex2(p), p == FM8_NONE ? C_DGREY : model_phrase_empty(p) ? C_LGREY : C_LBLUE,
+        cell(2, 2 + r, p == FM8_NONE ? "--" : hex2(p), p == FM8_NONE ? C_DGREY : model_phrase_silent(p) ? C_LGREY : C_LBLUE,
              cmode(r, 0, r == chain_row && chain_col == 0));
         cell(6, 2 + r, hex2((uint8_t)prj.chains[c].tsp[r]), C_LGREY, cmode(r, 1, r == chain_row && chain_col == 1));
     }

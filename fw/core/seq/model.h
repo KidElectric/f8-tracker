@@ -243,6 +243,8 @@ void model_inst_tracks(uint8_t out[FM8_INSTS]);   /* each instrument's tracks (b
 int model_free_table(void);             /* 80-FF */
 int model_chain_empty(int c);           /* no phrase in it */
 int model_phrase_empty(int p);          /* no note, instrument or command */
+int model_phrase_silent(int p);         /* no note to play (a rest: OFFs and commands are not notes) */
+int model_chain_silent(int c);          /* none of its phrases has a note (the song view greys it) */
 int model_table_empty(int t);
 int model_chain_len(int c);             /* rows up to the first empty phrase */
 int model_chain_on_other_track(int c, int t);        /* in a song cell of another track */
