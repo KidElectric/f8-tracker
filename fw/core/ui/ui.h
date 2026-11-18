@@ -12,6 +12,8 @@ uint32_t ui_unsaved(void);              /* changes since the last save */
 int ui_minimap_ok(void);                /* (the tests) the mini-map's places against the views' moves */
 int ui_view(void);                      /* (the tests) the view shown: 0 SONG, 1 CHAIN, 2 PHRASE, ... */
 int ui_fx_help_rows(int type);          /* (the tests) the rows the FX command help needs for an instrument */
+int ui_fx_help_open(void);              /* (the tests) 1 while that help covers the page */
+int ui_fx_help_cmd(void);               /* (the tests) the command it highlights, -1 with no popup or no list */
 void ui_say(const char *s);             /* the toast (app.c's MIDI poll says CLOCK LOST, and the like) */
 void ui_midi_record_note(int chan, int note, int vel, int on);   /* a MIDI note into the playing phrase */
 int ui_fields_dropped(void);            /* (the tests) fields a page asked for past the table's room */

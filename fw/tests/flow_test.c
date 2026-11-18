@@ -234,6 +234,69 @@ int main(void)
         key(0);
         WANT(prj.phrases[pp].s[2].note < FM8_NOTE_OFF, "back to notes: key 0 wrote nothing on row 2 (%02X)",
              prj.phrases[pp].s[2].note);
+
+        /* The FX command help. The encoders move its cursor -- SELECT the rows, ALGORITHM the columns, as on
+         *  every field page -- and SEL, EDIT and SHIFT + LEFT all take the highlighted command and go back to the
+         *  page it covered. A turn of any other knob does nothing: the help covers the page, and a turn that fell
+         *  through used to edit the field hidden under it. */
+        uint8_t *cell = &prj.phrases[pp].s[0].fx[0].cmd;
+        turn(K_SELECT, -20);                            /* row 0: writing a note above walked the cursor down */
+        turn(K_ALG, -20); turn(K_ALG, 3);               /* column 0, then the first FX column */
+        tap(B_OPTION);
+        WANT(ui_fx_help_open(), "OPTION on an FX column did not open the command help");
+        int base = ui_fx_help_cmd();
+        tap(B_SEL);
+        WANT(!ui_fx_help_open(), "SEL left the command help up");
+        WANT(*cell == base, "SEL wrote %02X, not the highlighted %d", *cell, base);
+        tap(B_OPTION);
+        WANT(ui_fx_help_cmd() == base,
+             "the help did not open on the row's own command (%d, the row holds %02X)", ui_fx_help_cmd(), *cell);
+        turn(K_ALG, 4);
+        int c1 = ui_fx_help_cmd();
+        WANT(c1 != base, "ALGORITHM did not move the cursor (still %d)", c1);
+        turn(K_SELECT, 2);
+        int c2 = ui_fx_help_cmd();
+        WANT(c2 != c1, "SELECT did not move the cursor (still %d)", c2);
+        int tempo_before = prj.tempo;
+        turn(K_K1, 9); turn(K_K4, 3);
+        WANT(ui_fx_help_cmd() == c2, "a knob moved the help's cursor through (%d, was %d)", ui_fx_help_cmd(), c2);
+        WANT(*cell == base, "a knob fell through the help and wrote the cell (%02X, was %02X)", *cell, base);
+        WANT(prj.tempo == tempo_before, "K4 turned the tempo through the help (%d -> %d)", tempo_before, prj.tempo);
+        tap(B_EDIT);
+        WANT(!ui_fx_help_open() && *cell == c2, "EDIT did not take the command (open %d, cell %02X, want %d)",
+             ui_fx_help_open(), *cell, c2);
+        /* The pad's own arrows: the phrase view takes notes until the keybed is switched to the pad, so switch it */
+        press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
+        tap(B_OPTION); turn(K_ALG, 2);
+        int c4 = ui_fx_help_cmd();
+        WANT(c4 != base, "ALGORITHM did not move the cursor a second time (still %d)", c4);
+        key(P_RIGHT);
+        WANT(ui_fx_help_cmd() != c4, "the pad's right arrow did not move the cursor (still %d)", ui_fx_help_cmd());
+        int c5 = ui_fx_help_cmd();
+        khold(P_SHIFT); key(P_LEFT); krel(P_SHIFT);
+        WANT(!ui_fx_help_open() && *cell == c5,
+             "SHIFT + LEFT did not take the command (open %d, cell %02X, want %d)", ui_fx_help_open(), *cell, c5);
+        WANT(ui_view() == 2, "after the help: not the phrase view (view %d)", ui_view());
+        /* The way in is the way out on the pad too: OPTION opens the help and OPTION again takes the command. And
+         * entering with SHIFT + UP leaves it open once SHIFT comes off, so the arrows can be used at all. */
+        key(P_OPTION);
+        WANT(ui_fx_help_open(), "the pad's OPTION did not open the help");
+        turn(K_ALG, 3);
+        int c6 = ui_fx_help_cmd();
+        WANT(c6 != base, "ALGORITHM did not move the pad-opened help (still %d)", c6);
+        key(P_OPTION);
+        WANT(!ui_fx_help_open() && *cell == c6,
+             "the pad's OPTION did not take the command (open %d, cell %02X, want %d)",
+             ui_fx_help_open(), *cell, c6);
+        khold(P_SHIFT); key(P_UP); krel(P_SHIFT);
+        WANT(ui_fx_help_open(), "SHIFT + UP did not open the help, or it closed when SHIFT came off");
+        turn(K_SELECT, 1);
+        int c7 = ui_fx_help_cmd();
+        tap(B_SEL);
+        WANT(!ui_fx_help_open() && *cell == c7, "SEL did not take what SHIFT + UP opened (open %d, cell %02X, want %d)",
+             ui_fx_help_open(), *cell, c7);
+        key(25);                                        /* (back to notes) */
+        turn(K_ALG, 1);                                 /* and the page answers its own knobs again */
     }
     /* the pad has no HOME (the FM-1's own button): from SONG, HOME the button up to PROJECT (then the arrows and
      * EDIT + left edit TRACK 1 there) */

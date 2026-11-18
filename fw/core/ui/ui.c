@@ -59,12 +59,11 @@ static uint8_t btn_used[B_COUNT];
 static uint32_t sel_tap_t;
 static int sel_tap_view = -1;         /* the view SEL was last tapped in */
 static int preview_note = -1;
-/* the FX command help popup (M8: holding EDIT, or SHIFT, with UP/DOWN on an FX column) */
+/* the FX command help popup (M8: OPTION on an FX column, or holding EDIT or SHIFT with UP/DOWN on one) */
 static uint8_t fx_help;                 /* 1: the popup is open */
 static int fx_help_idx, fx_help_view, fx_help_col;
 static uint8_t fx_help_list[FX_HELP_MAX];
 static uint8_t fx_help_count;
-static int fx_help_hold;                /* the pad key that opened it (PK_EDIT or PK_SHIFT), -1 none */
 /* the grid the list is drawn on: nine tokens a row (the reference's count on the same 40 columns), a heading
  * row over each section. Laid out when the popup opens, so the draw and the cursor agree on where a command
  * is. The reference's own pitch is four columns a token, starting at column 2, which leaves the right margin
@@ -75,7 +74,7 @@ static int fx_help_hold;                /* the pad key that opened it (PK_EDIT o
 static uint8_t fxl_row[FX_HELP_MAX], fxl_col[FX_HELP_MAX], fxl_head_at[FXC_COUNT], fxl_rows;
 static const char *const FXC_NAMES[FXC_COUNT] = { "SEQUENCER", "MIXER/FX", "CURRENT INST" };
 static int fx_help_col_of(int v);
-static void fx_help_open(int hold);
+static void fx_help_open(void);
 static void fx_help_move(int dx, int dy);
 static void fx_help_insert(void);
 static void fx_help_draw(void);
@@ -1560,7 +1559,7 @@ static void go(int v)
     if (v == V_TABLE) tb_num = -1;
     /* the FX help belongs to the cell it was opened on: leaving the view dismisses it, rather than letting it
      * sit over the new one and insert into a phrase that is no longer shown */
-    fx_help = 0; fx_help_hold = -1;
+    fx_help = 0;
     dirty = 1;
 }
 
@@ -1622,7 +1621,13 @@ static void pad_view(int a)              /* SHIFT + an arrow: the views, as the 
 }
 static void pad_arrow(int a, int repeat)
 {
-    if (fx_help) {              /* the FX help popup: the DIRECTION keys move on its grid */
+    if (fx_help) {              /* the FX help popup: the DIRECTION keys move on its grid, and SHIFT + LEFT takes
+                                   the highlighted command back to the page the popup covers (checked here, because
+                                   this branch owns the keys while the help is up) */
+        if (pad_held[PK_SHIFT]) {
+            if (a == PK_LEFT && !repeat) fx_help_insert();
+            return;
+        }
         fx_help_move(a == PK_LEFT ? -1 : a == PK_RIGHT ? 1 : 0, a == PK_UP ? -1 : a == PK_DOWN ? 1 : 0);
         return;
     }
@@ -1639,11 +1644,11 @@ static void pad_arrow(int a, int repeat)
                      prj.chains[cur_chain()].phrase[chain_row] != FM8_NONE) go(V_PHRASE);
         }
         else if (fx_help_col_of(view) >= 0)  /* OPTION + L/R on a command: the FX help (the M8's gesture) */
-            fx_help_open(PK_OPTION);
+            fx_help_open();
         return;
     }
     if (pad_held[PK_SHIFT]) {
-        if (fx_help_col_of(view) >= 0 && (a == PK_UP || a == PK_DOWN)) fx_help_open(PK_SHIFT);
+        if (fx_help_col_of(view) >= 0 && (a == PK_UP || a == PK_DOWN)) fx_help_open();
         else if (!repeat) pad_view(a);
         return;
     }
@@ -1697,12 +1702,15 @@ static void fxl_build(int type)
 }
 /* the rows the help needs for an instrument, for ui_test: it must fit the screen, or a command is unreachable */
 int ui_fx_help_rows(int type) { fxl_build(type); return fxl_rows; }
+int ui_fx_help_open(void) { return fx_help; }
+int ui_fx_help_cmd(void) { return fx_help && fx_help_count ? fx_help_list[fx_help_idx] : -1; }
 
-static void fx_help_open(int hold)
+/* Open on the command the cell already holds, so the cursor starts where the row is. */
+static void fx_help_open(void)
 {
     int c = fx_help_col_of(view);
     if (c < 0) return;
-    fx_help = 1; fx_help_view = view; fx_help_col = c; fx_help_hold = hold;
+    fx_help = 1; fx_help_view = view; fx_help_col = c;
     fxl_build(prj.insts[cur_inst()].type);
     fx_help_idx = 0;
     int cur_cmd = view == V_PHRASE && cur_phrase() != FM8_NONE ? prj.phrases[cur_phrase()].s[ph_row].fx[c].cmd :
@@ -1738,6 +1746,14 @@ static void fx_help_move(int dx, int dy)
     }
     if (best >= 0) { fx_help_idx = best; dirty = 1; }
 }
+/* The encoders, on the help's grid as on every field page: SELECT walks the rows, ALGORITHM the columns.
+ *  The other four are ignored here -- the help covers the page, and a turn that fell through edited the field
+ *  hidden under it. */
+static void fx_help_knob(int k, int steps)
+{
+    for (int i = 0, n = steps < 0 ? -steps : steps; i < n; i++)
+        fx_help_move(k == K_ALG ? (steps > 0 ? 1 : -1) : 0, k == K_SELECT ? (steps > 0 ? 1 : -1) : 0);
+}
 static void fx_help_insert(void)
 {
     if (!fx_help) return;
@@ -1750,7 +1766,7 @@ static void fx_help_insert(void)
         last_cmd = cmd; changed();
     }
     say("FX: "); say(fm8_cmd_name(cmd));
-    fx_help = 0; fx_help_hold = -1;
+    fx_help = 0;
 }
 static void fx_help_draw(void)
 {
@@ -1758,7 +1774,7 @@ static void fx_help_draw(void)
     /* The M8's screen: a banner, the highlighted command's name and what it does, then every command the
      * instrument offers under its heading, on a grid. 240 px is 40 columns of the 6-px font, so a token and
      * its gap are 4 columns and ten fit a row; the reference draws nine on its wider screen. */
-    put(0, 0, "EFFECT COMMAND SELECT/HELP", C_LCYAN);
+    put(0, 0, "EFFECT COMMAND HELP  SEL: TAKE", C_LCYAN);
     if (!fx_help_count) return;
     int cmd = fx_help_list[fx_help_idx];
     /* "RANDOMIZE LEFT: WHAT IT DOES", wrapped over the two rows under the banner */
@@ -1815,18 +1831,22 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
     case PK_EDIT:                       /* (SHIFT + SEL: as REC held; held: as SEL held; UP/DOWN: FX help) */
         if (down) {
             pad_edit_used = 0; pad_sel_t = plat_ms();
-            if (fx_help) { fx_help_hold = PK_EDIT; pad_edit_used = 1; }
+            /* The help's way out is its way in: EDIT takes the highlighted command. It used to adopt the open popup
+             * as its own hold, whose release branch could not then run (pad_edit_used was already set), so pressing
+             * EDIT over the help did nothing at all. */
+            if (fx_help) { fx_help_insert(); pad_edit_used = 1; }
             else if (pad_held[PK_OPTION]) { sel_held_act(); pad_edit_used = 1; pad_option_used = 1; }   /* (OPTION + EDIT: a copy) */
             else if (pad_held[PK_SHIFT]) { rec_held_act(); pad_edit_used = 1; }
-            else if (pad_held[PK_UP] || pad_held[PK_DOWN]) { fx_help_open(PK_EDIT); pad_edit_used = 1; }
+            else if (pad_held[PK_UP] || pad_held[PK_DOWN]) { fx_help_open(); pad_edit_used = 1; }
         } else if (!pad_edit_used) {
-            if (fx_help && fx_help_hold == PK_EDIT) { fx_help_insert(); pad_edit_used = 1; }
-            else if (plat_ms() - pad_sel_t >= 500) sel_held_act();
-            else tap(B_SEL);
+            if (plat_ms() - pad_sel_t >= 500) sel_held_act();
+            else tap(B_SEL);            /* (a tap: as SEL, which takes the command when the help is up) */
         }
         break;
     case PK_SHIFT:
-        if (!down && fx_help && fx_help_hold == PK_SHIFT) { fx_help_insert(); pad_edit_used = 1; dirty = 1; }
+        /* A modifier only. It used to insert at its release, which made the SHIFT + UP way in unusable: the popup
+         * closed the moment SHIFT came off, before an arrow could be pressed. Out goes SHIFT + LEFT, SEL, EDIT or
+         * OPTION -- the last is how it came in. */
         break;
     case PK_OPTION:
         if (down) pad_option_used = 0;
@@ -2288,6 +2308,10 @@ static void knob(int k, int steps, int coarse)
 
 static void tap(int b)
 {
+    /* The help's confirms: SEL or EDIT takes the highlighted command and the popup goes, back to the page it
+     *  covered. Before this, SEL inserted the *last* command used and EDIT jumped to the phrase view -- both
+     *  blind, with the list still covering the screen. */
+    if (fx_help && (b == B_SEL || b == B_EDIT)) { fx_help_insert(); return; }
     switch (b) {
     case B_SEQ: go(V_SONG); break;
     case B_ARP: go(V_CHAIN); break;
@@ -2306,8 +2330,8 @@ static void tap(int b)
         go(view == V_PHRASE ? V_CHAIN : view == V_CHAIN ? V_SONG : view == V_SONG ? V_PROJECT : V_PHRASE);
         break;
     case B_OPTION:   /* M8: FX helper/chooser */
-        if (fx_help) fx_help_insert();    /* a second OPTION: insert the selected command */
-        else fx_help_open(PK_OPTION);
+        if (fx_help) fx_help_insert();    /* a second OPTION, button or pad: take the selected command */
+        else fx_help_open();
         break;
     case B_SEL: {
         uint32_t now = plat_ms();
@@ -2385,7 +2409,12 @@ void ui_poll(void)
     int sel_held = (in.buttons >> B_SEL) & 1;
     /* knobs */
     for (int k = 0; k < K_COUNT; k++)
-        if (in.knob[k]) { knob(k, in.knob[k], sel_held); if (sel_held) btn_used[B_SEL] = 1; dirty = 1; }
+        if (in.knob[k]) {
+            if (fx_help) fx_help_knob(k, in.knob[k]);   /* the help is modal: its cursor, and nothing else */
+            else knob(k, in.knob[k], sel_held);
+            if (sel_held) btn_used[B_SEL] = 1;
+            dirty = 1;
+        }
     /* buttons */
     uint32_t pressed = in.buttons & ~last.buttons, released = last.buttons & ~in.buttons;
     for (int b = 0; b < B_COUNT; b++) {
