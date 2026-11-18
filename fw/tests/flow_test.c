@@ -734,6 +734,17 @@ int main(void)
         WANT(ui_inst() == FM8_INSTS - 1, "OPTION + RIGHT in the pool: %02X, want 7F", ui_inst());
         PADK(15); key(7); key(11); PADR(15);   /* OPTION + LEFT: the first; OPTION + DOWN: 8 on */
         WANT(ui_inst() == 8, "OPTION + LEFT, DOWN in the pool: %02X, want 08", ui_inst());
+        {   /* K1: the highlighted one's TYPE, as INST.'s TYPE field (an empty slot made one); the name kept */
+            fm8_inst_t was8 = prj.insts[8];
+            prj.insts[8].type = IT_NONE;
+            turn(K_K1, 1);
+            WANT(prj.insts[8].type == IT_WAVSYNTH, "K1 in the pool on an empty slot: type %d, want WAVSYNTH",
+                 prj.insts[8].type);
+            turn(K_K1, IT_DRUMSYN - IT_WAVSYNTH);
+            WANT(prj.insts[8].type == IT_DRUMSYN && ui_inst() == 8, "K1 in the pool: type %d on %02X, want DRUMSYN on 08",
+                 prj.insts[8].type, ui_inst());
+            prj.insts[8] = was8;
+        }
         tap(B_SEL);                      /* SEL: open it */
         WANT(ui_view() == 4 && ui_inst() == 8, "SEL in the pool: view %d on %02X, want INST. 08", ui_view(), ui_inst());
         tap(B_ENV);                      /* the pool again: still 08 */

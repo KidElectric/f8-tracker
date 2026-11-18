@@ -135,9 +135,12 @@ def main():
         inc.append("-I" + str(Path(a.extra).resolve()))
     files = sources(a.extra) + sorted(gen.glob("*.c"))
     wasm = work / "ptfm.wasm"
-    debug = ["-DPTFM_DEBUG", f'-DPTFM_VERSION="{version(a.release)} DEBUG"'] if a.debug else []
+    # (PROJECT names the version and the build's code: the emulator has no code of its own, so it says what it is)
+    debug = ["-DPTFM_DEBUG", f'-DPTFM_VERSION="{version(a.release)} DEBUG"'] if a.debug else \
+            [f'-DPTFM_VERSION="{version(False)}"']
     if a.release:                                   # (STATUS and ABOUT name the version, as the device's release does)
         debug = [f'-DPTFM_VERSION="{version(True)}"']
+    debug.append('-DPTFM_BUILD="EMULATOR"')
     if a.debug and a.release:
         sys.exit("emulator/build.py: --debug is a dev build (--out), never the release's")
     defines = ["-D" + d for d in a.define]

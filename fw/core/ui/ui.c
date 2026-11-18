@@ -25,6 +25,15 @@
 #include "../snd/drum.h"
 #include "../fx/fx.h"                   /* the effects' own page: what a TIME comes to, and which sends have work */
 
+/* what PROJECT says is running: fw/VERSION's number ("0.1 DEV") and the build's code, the one the installer and the
+ * red screens print (fw/tools/build.py passes both; the emulator its version and EMULATOR; the host tests neither) */
+#ifndef PTFM_VERSION
+#define PTFM_VERSION "HOST"
+#endif
+#ifndef PTFM_BUILD
+#define PTFM_BUILD "--------"
+#endif
+
 enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_COUNT };
 static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX" };
 
@@ -616,6 +625,19 @@ static void build_fields(void)
 static int *field_cursor(void) { return field_cursor_of(view); }
 
 static const char NAME_CHARS[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.";
+/* An instrument's TYPE stepped by delta (held at NONE and the last): a new type starts from its defaults, the
+ * name kept. INST.'s TYPE field and the pool's K1 both. */
+static void inst_retype(fm8_inst_t *in, int delta)
+{
+    int v = in->type + delta;
+    if (v < 0) v = 0;
+    if (v >= IT_COUNT) v = IT_COUNT - 1;
+    if (v == in->type) return;
+    char name[FM8_NAME];
+    memcpy(name, in->name, FM8_NAME);
+    model_inst_default(in, v);
+    memcpy(in->name, name, FM8_NAME);
+}
 static void field_edit(field_t *f, int delta)
 {
     int v;
@@ -629,18 +651,9 @@ static void field_edit(field_t *f, int delta)
         i = ((i + delta) % n + n) % n;
         s[name_pos] = NAME_CHARS[i];
         break; }
-    case FK_TYPE: {
-        fm8_inst_t *in = (fm8_inst_t *)((uint8_t *)f->p - 0);   /* type is the first byte */
-        v = in->type + delta;
-        if (v < 0) v = 0;
-        if (v >= IT_COUNT) v = IT_COUNT - 1;
-        if (v != in->type) {
-            char name[FM8_NAME];
-            memcpy(name, in->name, FM8_NAME);
-            model_inst_default(in, v);
-            memcpy(in->name, name, FM8_NAME);
-        }
-        break; }
+    case FK_TYPE:
+        inst_retype((fm8_inst_t *)f->p, delta);   /* (type is the first byte) */
+        break;
     case FK_U16: {
         uint16_t *p = (uint16_t *)f->p;
         v = *p + delta;
@@ -1127,6 +1140,11 @@ static void draw_fields(void)
         for (int c = 1; c < 4; c++) put(FM_COL[c], 6, FM_COLN[c], on ? C_LGREEN : C_DGREY);
     }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_NONE) put(0, 6, "K1: PICK A TYPE", C_DGREY);
+    if (view == V_PROJECT) {            /* the firmware: the right column's foot, clear of the mini-map (column 35) */
+        static const char fv[] = "FM-8 " PTFM_VERSION;
+        put(14, 15, sizeof fv - 1 <= 21 ? fv : PTFM_VERSION, C_LGREY);   /* (a DEBUG build's longer version: alone) */
+        put(14, 16, "BUILD", C_DGREY); put(20, 16, PTFM_BUILD, C_LGREY);
+    }
     if (view == V_PROJECT) {            /* the audio interrupt's load: the last half's, the most, the dropouts */
         plat_cpu_t c;
         plat_cpu(&c, 0);
@@ -1215,7 +1233,7 @@ static void draw_footer(void)
         build_fields();
         /* (40 columns: the M8's OPTION + L/R said beside PRESETS, both of which step the instrument) */
         h = view == V_INST ? "PRESETS/OPT+L/R: INST  REC: DEFAULT" : "PRESETS/OPTION+L/R: INSTRUMENT";
-        if (view == V_INST_POOL) h = "SEL: OPEN IT  EDIT: USE FOR NEW NOTES";
+        if (view == V_INST_POOL) h = "K1: TYPE  SEL: OPEN  EDIT: FOR NEW NOTES";
         if (knob_field(0) >= 0) {
             kb[0] = 0;
             for (int k = 0; k < 4; k++) {
@@ -1371,6 +1389,11 @@ static void edit_value(int delta, int big)
         } else { edit_fx(&s->fx[(tb_col - 2) / 2], !((tb_col - 2) & 1), delta * (big ? 16 : 1), type); return; }
         changed();
         break; }
+    case V_INST_POOL:                   /* the highlighted instrument's TYPE (K1, K2, EDIT + L/R): an empty slot made
+                                         * one, as on INST. (It had no value to edit, so K1 did nothing) */
+        inst_retype(&prj.insts[inst_num], delta);
+        changed();
+        break;
     default: {
         build_fields();
         int *fc = field_cursor();

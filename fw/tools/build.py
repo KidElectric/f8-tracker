@@ -408,7 +408,8 @@ def build_app(version, code, bringup):
     rw = None                                      # (FM-8 keeps its texts as plain strings: no packed copies)
     core_inc = rel(rw) if rw else "core"
     cflags = [*CFLAGS, *APP_EXTRA, "-I" + core_inc, "-Idevice/include", "-I" + rel(GEN), POOL, SPARE_SEC, *C2_SEC, COLD,
-              f'-DPTFM_VERSION="{version}"', *(["-DUI_TXT_PACKED", "-Werror=int-conversion"] if rw else []), *debug]
+              f'-DPTFM_VERSION="{version}"', f'-DPTFM_BUILD="{code}"',   # (PROJECT names both)
+              *(["-DUI_TXT_PACKED", "-Werror=int-conversion"] if rw else []), *debug]
     # (packed: a table's text number given where a text is wanted, without T(), is an error, not a warning)
     jobs = [(SRC / "device" / "crt0.S", OBJ / "crt0.o", []),
             (SRC / "hal" / "fm1_vec.S", OBJ / "fm1_vec.o", []),
