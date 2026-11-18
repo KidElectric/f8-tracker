@@ -39,7 +39,9 @@ static int song_row, song_scroll;
 static int chain_row, chain_col;
 static int ph_row, ph_col;
 static int tb_row, tb_col, tb_num = -1;
-static int inst_num, inst_follow = 1;
+static int inst_num;                    /* the instrument INST., MODS and the pool edit: chosen on the way in (go),
+                                         * then changed only on purpose (PRESETS, the pool) */
+static int inst_shown = -1;             /* the one their field cursors were last on (another: from TYPE) */
 static int inst_field, mods_field, proj_field, mixer_field, midi_field, fx_field, name_pos;
 static uint8_t fx_sel;                      /* which send the FX page shows (the page's own state, not the song's) */
 static int fx_time_row[2];                  /* where TIME L and TIME R landed, for the milliseconds beside them */
@@ -241,8 +243,15 @@ static int inst_at_cursor(void)
         if (prj.phrases[p].s[r].inst != FM8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
     return track_inst();
 }
-static int cur_inst(void) { return inst_follow ? inst_at_cursor() : inst_num; }
+static int inst_page(int v) { return v == V_INST || v == V_MODS || v == V_INST_POOL; }
+/* the instrument in hand: on INST., MODS and the pool the one being edited (inst_num); elsewhere the phrase
+ * cursor's. (It used to follow the cursor on the instrument pages too, until K3 switched that off: PRESETS --
+ * the track -- then stepped the instrument shown or did nothing, depending on which knob was turned last.) */
+static int cur_inst(void) { return inst_page(view) ? inst_num : inst_at_cursor(); }
 static int cur_table(void) { return tb_num >= 0 ? tb_num : cur_inst(); }
+/* the instrument whose commands the cell takes (the FX columns and their help): in TABLE an instrument's own table
+ * (00-7F) that instrument's, else the instrument in hand */
+static int cmd_inst(void) { int t = view == V_TABLE ? cur_table() : -1; return t >= 0 && t < FM8_INSTS ? t : cur_inst(); }
 
 /* ---- the FX commands' help ----
  * The text is the model's (fm8_cmd_desc, beside the names): the footer draws a description alone, and the
@@ -288,6 +297,7 @@ static field_t fields[MAXF];
 static int nfields;
 static int fields_dropped;              /* a page past MAXF: its rows vanish silently, so the tests count them */
 int ui_fields_dropped(void) { return fields_dropped; }
+int ui_inst(void) { return cur_inst(); }
 static void field(const char *label, int row, int col, int kind, void *p, int lo, int hi, const char *(*name)(int), int def)
 {
     if (nfields >= MAXF) { fields_dropped++; return; }
@@ -1163,7 +1173,7 @@ static void draw_footer(void)
     else if (view == V_MODS || view == V_INST || view == V_INST_POOL) {   /* (the knobs' settings: "K1:ATK K2:DEC K3:SUS K4:REL") */
         static char kb[44];
         build_fields();
-        h = view == V_INST ? "K3: NEXT INSTRUMENT  REC: DEFAULT" : "K3: NEXT INSTRUMENT";
+        h = view == V_INST ? "PRESETS: INSTRUMENT  REC: DEFAULT" : "PRESETS: INSTRUMENT";
         /* (the spelled-out keys were 51 characters of a 40-column row: "FIRST/LAST" ran off the screen. The pad's
          * own L/R and U/D, 40) */
         if (view == V_INST_POOL) h = "OPTION+L/R: FIRST/LAST  OPTION+U/D: +/-8";
@@ -1190,8 +1200,15 @@ static void draw_footer(void)
     if (h) put(0, 18, h, C_DGREY);
     if (plat_ms() - toast_t < 2000 && toast[0]) put(0, 19, toast, C_YELLOW);
     else {
-        put(0, 19, "TRK", C_DGREY); put(3, 19, dec(cur_track + 1), C_WHITE);
-        put(6, 19, "OCT", C_DGREY); put(9, 19, dec(octave), C_WHITE);
+        if (inst_page(view)) {          /* (PRESETS picks the instrument here, not the track: the row says which) */
+            int t = prj.insts[inst_num].type;
+            put(0, 19, "PRESETS:INST", C_DGREY); put(13, 19, hex2(inst_num), C_WHITE);
+            put(16, 19, t == IT_NONE ? "EMPTY" : fm8_inst_type_name(t), C_WHITE);
+            put(26, 19, "OCT", C_DGREY); put(30, 19, dec(octave), C_WHITE);
+        } else {
+            put(0, 19, "TRK", C_DGREY); put(3, 19, dec(cur_track + 1), C_WHITE);
+            put(6, 19, "OCT", C_DGREY); put(9, 19, dec(octave), C_WHITE);
+        }
         if (unsaved) put(39, 19, "*", C_YELLOW);
     }
 }
@@ -1251,7 +1268,7 @@ static void edit_fx(fm8_fx_t *f, int on_cmd, int delta, int type)
 
 static void edit_value(int delta, int big)
 {
-    int type = prj.insts[cur_inst()].type;
+    int type = prj.insts[cmd_inst()].type;
     switch (view) {
     case V_SONG: {
         uint8_t *c = &prj.song[song_row][cur_track];
@@ -1536,7 +1553,8 @@ static void move_item(int d)
         break; }
     case V_PHRASE: chain_row = clampi(chain_row + d, 0, 15); break;
     case V_TABLE: tb_num = clampi((tb_num < 0 ? cur_inst() : tb_num) + d, 0, 255); break;
-    case V_INST: case V_MODS: inst_follow = 0; inst_num = clampi((inst_follow ? cur_inst() : inst_num) + d, 0, FM8_INSTS - 1); break;
+    /* (INST. and MODS: none. K3 stepped the instrument here, and on any field the knobs did not name it still
+     * did -- a "parameter" knob that changed which instrument was edited. PRESETS does that now: inst_step) */
     }
     dirty = 1;
 }
@@ -1544,22 +1562,47 @@ static void move_item(int d)
 static void go(int v)
 {
     if (v == view) return;
+    int from = view;
+    /* (before the view changes: cur_table() and cur_inst() read it) */
+    int from_tb = from == V_TABLE && tb_num >= 0 && tb_num < FM8_INSTS ? tb_num : -1;
     view = v;
     if (v == V_CHAIN || v == V_PHRASE) {   /* another chain or phrase than the last shown: from its top */
         static int shown_chain = -1, shown_phrase = -1;
         if (cur_chain() != shown_chain) { chain_row = 0; chain_col = 0; shown_chain = cur_chain(); }
         if (v == V_PHRASE && cur_phrase() != shown_phrase) { ph_row = 0; ph_col = 0; shown_phrase = cur_phrase(); }
     }
-    if (v == V_INST || v == V_MODS) {
-        static int shown = -1;
-        inst_follow = 1; inst_num = inst_at_cursor();
-        last_inst = inst_num;           /* (a free one shown stays this phrase's once it is given a type) */
-        if (inst_num != shown) { inst_field = 0; mods_field = 0; shown = inst_num; }   /* another one: from TYPE */
+    /* Into INST., MODS or the pool from elsewhere: the instrument is chosen here, once -- from TABLE its own
+     * instrument's (00-7F), else the phrase cursor's. Between the three it stays: the pool's pick and PRESETS'
+     * steps are not undone by moving to MODS and back. */
+    if (inst_page(v) && !inst_page(from)) {
+        inst_num = from_tb >= 0 ? from_tb : inst_at_cursor();
+        /* A phrase that names no instrument yet: the one shown is the one its notes will take (a free one, given
+         * a type here), so it becomes the default. Only then: merely looking at an instrument the phrase already
+         * names does not change what the next empty I cell gets (the M8: the last value edited). */
+        int p = cur_phrase(), named = 0;
+        if (p != FM8_NONE) for (int r = 0; r < FM8_STEPS; r++) if (prj.phrases[p].s[r].inst != FM8_NONE) named = 1;
+        if (from_tb < 0 && !named) last_inst = inst_num;
+        if (inst_num != inst_shown) { inst_field = 0; mods_field = 0; inst_shown = inst_num; }   /* another one: from TYPE */
     }
-    if (v == V_TABLE) tb_num = -1;
+    if (v == V_TABLE) tb_num = inst_page(from) ? inst_num : -1;   /* (from an instrument page: that one's table) */
     /* the FX help belongs to the cell it was opened on: leaving the view dismisses it, rather than letting it
      * sit over the new one and insert into a phrase that is no longer shown */
     fx_help = 0;
+    dirty = 1;
+}
+/* PRESETS on INST., MODS and the pool (the M8's OPTION + LEFT / RIGHT there): the instrument edited, d at a time,
+ * held at 00 and 7F. Nothing in a phrase changes. The field cursor stays where it is (draw_fields keeps it on the
+ * page); an empty slot is said, since it shows only TYPE until K1 picks one. */
+static void inst_step(int d)
+{
+    int n = clampi(inst_num + d, 0, FM8_INSTS - 1);
+    if (n == inst_num) return;
+    inst_num = inst_shown = n;
+    if (prj.insts[n].type == IT_NONE) {
+        char s[20];
+        strcpy(s, "INST "); strcat(s, hex2(n)); strcat(s, " - EMPTY");
+        say(s);
+    }
     dirty = 1;
 }
 
@@ -1716,7 +1759,7 @@ static void fx_help_open(void)
     int c = fx_help_col_of(view);
     if (c < 0) return;
     fx_help = 1; fx_help_view = view; fx_help_col = c;
-    fxl_build(prj.insts[cur_inst()].type);
+    fxl_build(prj.insts[cmd_inst()].type);
     fx_help_idx = 0;
     int cur_cmd = view == V_PHRASE && cur_phrase() != FM8_NONE ? prj.phrases[cur_phrase()].s[ph_row].fx[c].cmd :
                  view == V_TABLE ? prj.tables[cur_table()].s[tb_row].fx[c].cmd : 0;
@@ -2010,7 +2053,7 @@ static void load_now(void)              /* the player stopped: the project in */
     sv_pending = 0; sv_busy = 0; sv_confirm = 0; dirty = 1;
     if (rc != SAVE_OK) { save_scan(sv_list); say(rc == SAVE_E_FORMAT ? "OLDER FORMAT: CANNOT LOAD" : "LOAD FAILED: NOTHING CHANGED"); return; }
     song_row = song_scroll = chain_row = chain_col = ph_row = ph_col = tb_row = tb_col = 0;
-    cur_track = 0; tb_num = -1; inst_follow = 1; inst_num = 0;
+    cur_track = 0; tb_num = -1; inst_num = 0; inst_shown = -1;
     last_chain = last_phrase = last_inst = 0;
     unsaved = 0;
     save_close();
@@ -2288,6 +2331,9 @@ static void knob(int k, int steps, int coarse)
         dirty = 1;
         return;
     }
+    /* INST., MODS and the pool: PRESETS is the instrument (SEL held: 16 at a time, as the M8's OPTION + UP/DOWN);
+     * the footer's last row says so. Everywhere else it stays the track. */
+    if (inst_page(view) && k == K_PRESETS) { inst_step(steps * (coarse ? 16 : 1)); return; }
     if ((view == V_MODS || view == V_INST) && k >= K_K1 && k <= K_K4) {   /* (knob_field's settings) */
         build_fields();
         int f = knob_field(k - K_K1);
@@ -2298,6 +2344,11 @@ static void knob(int k, int steps, int coarse)
             dirty = 1;
             return;
         }
+        /* A knob the page does not name: K1 / K2 edit the cursor's field (below, as everywhere); K3 and K4 do
+         * nothing. They fell through to the general meanings -- K3 the next instrument, K4 the tempo -- so on
+         * TYPE, NAME, MIRROR, the mixer rows or FILTER's empty fourth, a knob that looked like a setting changed
+         * which instrument was being edited, or the song's tempo. */
+        if (k == K_K3 || k == K_K4) return;
     }
     switch (k) {
     case K_SELECT: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_row(steps > 0 ? 1 : -1); break;

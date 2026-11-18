@@ -17,5 +17,6 @@ int ui_fx_help_cmd(void);               /* (the tests) the command it highlights
 void ui_say(const char *s);             /* the toast (app.c's MIDI poll says CLOCK LOST, and the like) */
 void ui_midi_record_note(int chan, int note, int vel, int on);   /* a MIDI note into the playing phrase */
 int ui_fields_dropped(void);            /* (the tests) fields a page asked for past the table's room */
+int ui_inst(void);                      /* (the tests) the instrument in hand: INST./MODS/pool's, else the cursor's */
 
 #endif

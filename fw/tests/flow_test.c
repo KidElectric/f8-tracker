@@ -653,6 +653,64 @@ int main(void)
         }
         tap(B_EDIT);
     }
+    /* Which instrument INST. edits (INSTRUMENT_PLAN.md steps 1-3). It is chosen on the way in and changes only
+     * on purpose: PRESETS steps it (never the track there); K3 and K4 on a field no knob names do nothing (they
+     * used to step the instrument and set the tempo); MODS, the pool and back keep it; looking at instruments
+     * does not change what an empty I cell gets. */
+    {
+        static fm8_phrase_t ph_snap[FM8_PHRASES];
+        tap(B_SEQ); turn(K_ALG, -20); turn(K_SELECT, -20);    /* track 1, song row 0 */
+        tap(B_ARP); turn(K_SELECT, -20);                       /* its chain's first phrase */
+        tap(B_EDIT); turn(K_SELECT, -20); turn(K_ALG, -10); turn(K_ALG, 2);   /* row 0's I */
+        int p = prj.chains[prj.song[0][0]].phrase[0];
+        uint8_t *i0 = &prj.phrases[p].s[0].inst, was = *i0;
+        const int x = 2;
+        *i0 = x;                         /* (the session so far left the row bare: name one) */
+        turn(K_K1, 1); turn(K_K1, -1);   /* the cell edited: the default an empty I cell gets is now x */
+        WANT(*i0 == x, "K1 +1 -1 on row 0's I: %02X, want %02X", *i0, x);
+        tap(B_ENV);
+        WANT(ui_view() == 4 && ui_inst() == x, "ENV from the phrase: view %d instrument %02X, want INST. %02X",
+             ui_view(), ui_inst(), x);
+        turn(K_SELECT, -30);             /* TYPE: no knob names it */
+        int tempo = prj.tempo, type = prj.insts[x].type;
+        turn(K_K3, 2); turn(K_K4, 3);
+        WANT(ui_inst() == x && prj.tempo == tempo && prj.insts[x].type == type,
+             "K3/K4 on TYPE: instrument %02X (was %02X), tempo %d (was %d), type %d (was %d)",
+             ui_inst(), x, prj.tempo, tempo, prj.insts[x].type, type);
+        memcpy(ph_snap, prj.phrases, sizeof ph_snap);
+        turn(K_PRESETS, 3);
+        WANT(ui_inst() == x + 3, "PRESETS +3 on INST.: instrument %02X, want %02X", ui_inst(), x + 3);
+        WANT(!memcmp(ph_snap, prj.phrases, sizeof ph_snap), "PRESETS on INST. changed a phrase");
+        tap(B_LFO);                      /* MODS */
+        WANT(ui_view() == 5 && ui_inst() == x + 3, "INST. -> MODS: instrument %02X, want %02X", ui_inst(), x + 3);
+        tap(B_ENV);                      /* back to INST. */
+        WANT(ui_view() == 4 && ui_inst() == x + 3, "MODS -> INST.: instrument %02X, want %02X", ui_inst(), x + 3);
+        tap(B_ENV);                      /* the pool */
+        turn(K_PRESETS, -1);
+        WANT(ui_view() == 6 && ui_inst() == x + 2, "PRESETS in the pool: view %d instrument %02X, want %02X",
+             ui_view(), ui_inst(), x + 2);
+        tap(B_ENV);                      /* the pool's pick, opened */
+        WANT(ui_view() == 4 && ui_inst() == x + 2, "pool -> INST.: instrument %02X, want the pool's %02X",
+             ui_inst(), x + 2);
+        turn(K_PRESETS, -200);           /* held at 00 */
+        WANT(ui_inst() == 0, "PRESETS past the start: instrument %02X, want 00", ui_inst());
+        turn(K_PRESETS, x);
+        tap(B_FX);                       /* TABLE: the edited instrument's own table */
+        WANT(ui_view() == 3, "FX from INST.: view %d, want TABLE", ui_view());
+        tap(B_ENV);                      /* and back: the same instrument, not the phrase cursor's */
+        WANT(ui_inst() == x, "INST. -> TABLE -> INST.: instrument %02X, want %02X", ui_inst(), x);
+        turn(K_PRESETS, 5);
+        tap(B_EDIT);                     /* the phrase: an empty I cell takes the last value edited (x), not
+                                          * the one last looked at (x + 5) */
+        turn(K_SELECT, 15);              /* row 15's I */
+        uint8_t *i15 = &prj.phrases[p].s[15].inst;
+        WANT(*i15 == FM8_NONE, "row 15's I is not empty (%02X)", *i15);
+        turn(K_K1, 1);
+        WANT(*i15 == x, "an empty I cell after looking at %02X: got %02X, want the last edited %02X", x + 5, *i15, x);
+        tap(B_REC);                      /* (cleared again) */
+        WANT(*i15 == FM8_NONE, "REC did not clear row 15's I");
+        *i0 = was;
+    }
     /* Every FX command, named and described. FX_COUNT sitting mid-enum once left 99 of 123 ids returning "---"
      * (and six returning another command's name), which nothing caught: this is the loop that would have. */
     {
