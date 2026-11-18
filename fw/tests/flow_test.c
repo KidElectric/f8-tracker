@@ -64,7 +64,7 @@ static void tap(int b) { press(b); release(b); run(120); }
 static void turn(int k, int n) { next_in.knob[k] = (int16_t)n; run(30); }
 static void khold(int n) { next_in.notes |= 1u << n; run(60); }
 static void krel(int n) { next_in.notes &= ~(1u << n); run(60); }
-enum { P_LEFT = 6, P_UP = 8, P_DOWN = 9, P_RIGHT = 12, P_OPTION = 15, P_SHIFT = 16, P_EDIT = 17, P_PLAY = 18 };
+enum { P_LEFT = 7, P_UP = 10, P_DOWN = 9, P_RIGHT = 12, P_OPTION = 15, P_SHIFT = 16, P_EDIT = 17, P_PLAY = 18 };
 static int key_note_of_test(int n) { return 53 + n; }   /* (OCT 3) */
 static void key(int n) { next_in.notes |= 1u << n; run(60); next_in.notes &= ~(1u << n); run(60); }
 
@@ -89,7 +89,7 @@ int main(void)
     app_init(); run(50);
     /* track 1: SEL (chain), ARP (chain view), SEL (phrase), EDIT (phrase view), four notes */
     tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);
-    key(0); key(4); key(7); key(12);
+    key(0); key(4); key(13); key(14);           /* four notes written, the instrument made: keys the pad does not own */
     tap(B_SEQ);
     /* track 2: one slot right, the same, then make its instrument a SAMPLER (drums) */
     turn(K_ALG, 1);
@@ -126,7 +126,10 @@ int main(void)
     for (int t = 2; t < FM8_TRACKS; t++) {
         run(500);                       /* (no double taps between tracks) */
         tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);
-        key(t); key(t + 3);
+        static const int nk[8][2] = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 8 }, { 13, 14 }, { 19, 20 }, { 21, 22 },
+                                      { 23, 24 } };   /* key pairs the pad does not own: 7 and 9 to 12, 15 to 18 are
+                                                         its arrows and its cluster */
+        key(nk[t][0]); key(nk[t][1]);
         tap(B_SEQ);
         turn(K_ALG, 1);
     }
@@ -157,7 +160,7 @@ int main(void)
     tap(B_ARP); turn(K_K1, 1);          /* phrase */
     tap(B_EDIT); tap(B_ENV);
     turn(K_K1, -10); turn(K_K1, IT_FMSYNTH);    /* TYPE: down to NONE, up to FMSYNTH */
-    tap(B_EDIT); key(0); key(7);
+    tap(B_EDIT); key(0); key(13);
     tap(B_SEQ); turn(K_ALG, 1);
     turn(K_K1, 1);
     tap(B_ARP); turn(K_K1, 1);
@@ -196,14 +199,14 @@ int main(void)
     turn(K_K1, -1);
     WANT(prj.vol_track[3] == (uint8_t)(v4 - 1), "down to CHORUS and up: not TRACK 4, above it (%02X)", prj.vol_track[3]);
     /* the same with the arrow keys (outside the phrase view): up to NAME, D-5 down eight, F-5 right, D-5 down:
-     * TRACK 6; B-4 left: TRACK 2 */
-    for (int i = 0; i < 12; i++) key(8);                /* C#5: up to NAME */
-    for (int i = 0; i < 8; i++) key(9);
-    key(12); key(9);
+     * TRACK 6; C-5 left: TRACK 2 */
+    for (int i = 0; i < 12; i++) key(P_UP);              /* D#-5: up to NAME */
+    for (int i = 0; i < 8; i++) key(P_DOWN);
+    key(P_RIGHT); key(P_DOWN);
     v6 = prj.vol_track[5];
     turn(K_K1, -1);
     WANT(prj.vol_track[5] == (uint8_t)(v6 - 1), "arrows: not TRACK 6 (%02X)", prj.vol_track[5]);
-    key(6);
+    key(P_LEFT);
     v1 = prj.vol_track[1];
     turn(K_K1, -1);
     WANT(prj.vol_track[1] == (uint8_t)(v1 - 1), "arrow left: not TRACK 2 (%02X)", prj.vol_track[1]);
@@ -223,17 +226,38 @@ int main(void)
     WANT(pp != FM8_NONE, "SHIFT + arrows did not reach a phrase");
     if (pp != FM8_NONE) {
         for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = FM8_NONE;
+        /* The pad is on here as in every view. The keys it does not own still write notes; its own keys move the
+         * cursor instead of writing. Writing a note walks the cursor down a row, so the rows below read as the row
+         * the cursor reached. */
         turn(K_SELECT, -20);
         key(0);
-        WANT(prj.phrases[pp].s[0].note < FM8_NOTE_OFF, "phrase view, notes: key 0 wrote nothing");
-        press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
+        WANT(prj.phrases[pp].s[0].note < FM8_NOTE_OFF, "phrase view, pad on: a plain key wrote no note");
         key(P_DOWN); key(0);
-        WANT(prj.phrases[pp].s[1].note == FM8_NONE && prj.phrases[pp].s[2].note == FM8_NONE,
-             "phrase view, pad: a key wrote a note (%02X %02X)", prj.phrases[pp].s[1].note, prj.phrases[pp].s[2].note);
-        key(25);                                          /* (the last black key: back to notes) */
-        key(0);
-        WANT(prj.phrases[pp].s[2].note < FM8_NOTE_OFF, "back to notes: key 0 wrote nothing on row 2 (%02X)",
-             prj.phrases[pp].s[2].note);
+        WANT(prj.phrases[pp].s[2].note < FM8_NOTE_OFF && prj.phrases[pp].s[1].note == FM8_NONE,
+             "the pad's DOWN did not move the cursor (row 1 %02X, row 2 %02X)",
+             prj.phrases[pp].s[1].note, prj.phrases[pp].s[2].note);
+        int had = 0, now = 0;
+        for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) had++;
+        key(P_LEFT); key(P_UP); key(P_DOWN); key(11); key(P_RIGHT);   /* the five arrows, D-5 and E-5 both down */
+        for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) now++;
+        WANT(now == had, "a pad key wrote a note in the phrase view (%d notes, was %d)", now, had);
+        turn(K_SELECT, -20); key(0);                      /* the rest key clears a step with the pad on too (it used
+                                                             to be a notes-mode key only) */
+        turn(K_SELECT, -20); key(26);
+        WANT(prj.phrases[pp].s[0].note == FM8_NONE, "the rest key did not clear the step with the pad on (%02X)",
+             prj.phrases[pp].s[0].note);
+        /* One switch, everywhere: the mode is not remembered per view, so it survives walking away and back */
+        press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
+        tap(B_SEQ); tap(B_EDIT);
+        for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = FM8_NONE;
+        turn(K_SELECT, -20); key(P_LEFT);
+        now = 0; for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) now++;
+        WANT(now == 1, "the pad-off mode did not follow into the phrase view (%d notes, want 1)", now);
+        press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
+        for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = FM8_NONE;
+        turn(K_SELECT, -20); key(P_LEFT);
+        now = 0; for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) now++;
+        WANT(now == 0, "the pad came back on but C-5 wrote a note anyway (%d)", now);
 
         /* The FX command help. The encoders move its cursor -- SELECT the rows, ALGORITHM the columns, as on
          *  every field page -- and SEL, EDIT and SHIFT + LEFT all take the highlighted command and go back to the
@@ -265,8 +289,7 @@ int main(void)
         tap(B_EDIT);
         WANT(!ui_fx_help_open() && *cell == c2, "EDIT did not take the command (open %d, cell %02X, want %d)",
              ui_fx_help_open(), *cell, c2);
-        /* The pad's own arrows: the phrase view takes notes until the keybed is switched to the pad, so switch it */
-        press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
+        /* The pad's own arrows, and the help over them */
         tap(B_OPTION); turn(K_ALG, 2);
         int c4 = ui_fx_help_cmd();
         WANT(c4 != base, "ALGORITHM did not move the cursor a second time (still %d)", c4);
@@ -295,7 +318,6 @@ int main(void)
         tap(B_SEL);
         WANT(!ui_fx_help_open() && *cell == c7, "SEL did not take what SHIFT + UP opened (open %d, cell %02X, want %d)",
              ui_fx_help_open(), *cell, c7);
-        key(25);                                        /* (back to notes) */
         turn(K_ALG, 1);                                 /* and the page answers its own knobs again */
     }
     /* the pad has no HOME (the FM-1's own button): from SONG, HOME the button up to PROJECT (then the arrows and
@@ -313,7 +335,6 @@ int main(void)
     WANT(ui_view() == 1, "OPTION + down: not the cell's CHAIN (view %d)", ui_view());
     khold(P_OPTION); key(P_DOWN); krel(P_OPTION);
     WANT(ui_view() == 2, "OPTION + down: not the row's PHRASE (view %d)", ui_view());
-    key(25);                                          /* (the phrase's keys: the pad, so its arrows and PLAY work) */
     khold(P_OPTION); key(P_UP);
     krel(P_OPTION);
     WANT(ui_view() == 1, "OPTION + up: not back to CHAIN (view %d)", ui_view());
@@ -329,7 +350,7 @@ int main(void)
         player_view(&v0);
         WANT(v0.mode == PM_SONG, "SHIFT + PLAY: not the song (mode %d)", v0.mode);
         key(P_PLAY); run(60);
-        tap(B_EDIT); key(25); tap(B_SEQ);            /* (the phrase view's keys: back to notes) */
+        tap(B_EDIT); tap(B_SEQ);                  /* (the keys need no switching: notes write with the pad on) */
     }
     /* LIVE REC (on at first): track 2's phrase playing, a key lands on the step playing (or the next), not at the
      * cursor (row 0), and the cursor goes there; REC + PLAY turns it off: then at the cursor */

@@ -1580,27 +1580,31 @@ static void play_tap(int continue_song)
 static int key_note(int n) { return clampi(53 + n + (octave - 3) * 12, 0, 127); }
 
 /* ---- the pad: the M8's buttons on the keys (by position, the screen's names at OCT 3; OCT does not move them).
- * The M8's cluster itself: the arrows an inverted T (C#5 and D#5 up, D-5 down, B-4 and C-5 left, E-5 and F-5
- * right); above and right of them OPTION (G-5) and EDIT (A#5), under those SHIFT (G#5) and PLAY (A-5). (HOME is
- * the FM-1's own button, not an M8 key: not on the pad.)
+ * The M8's cluster itself: C-5 left, D-5 and E-5 down, D#-5 up, F-5 right -- the black key raised between the two
+ * whites that go down, a white each side of that row. Above and right of them OPTION (G-5) and EDIT (A#5), under
+ * those SHIFT (G#5) and PLAY (A-5). (HOME is the FM-1's own button, not an M8 key: not on the pad.)
  *   arrows: move (as SELECT / ALGORITHM; held, they repeat)   SHIFT + arrows: the views (the M8's map)
  *   EDIT tap: as SEL (twice: as SEL twice)   EDIT + arrows: the value, left/right 1, up/down 16 (as K1 / K2)
  *   OPTION + up/down: the data's stack (a phrase to its chain, a chain to its song row; and back down)
  *   OPTION + EDIT: a copy (as EDIT held)   SHIFT + EDIT: delete (as REC held)   PLAY: as PLAY; SHIFT + PLAY: the
  *   song from the track's row (as SEL + PLAY)
- * The menus start with the pad, the phrase view with notes; the last black key (KEY_MODE, always lit) or OCT- and
- * OCT+ together switch the view's keys. ---- */
+ *   The pad is the pad in every view. It used to be remembered per view -- the menus on, the phrase view off -- so
+ *   walking SHIFT + RIGHT into a phrase cost you the arrows, and OCT- + OCT+ pressed in a menu switched the menus'
+ *   own pad off: which mode you were in depended on where you had been. One switch now, everywhere -- the last
+ *   black key (KEY_MODE, always lit) or OCT- and OCT+ together. With the pad on, the keys that are not the pad
+ *   still write notes and still light as notes, so the pad costs nine keys rather than the keyboard; switch it off
+ *   to have those nine back as the top of the keyboard. The rest key works in both modes. ---- */
 enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_OPTION, PK_PLAY, PK_COUNT };   /* (EDIT: SEL; from it on, held keys) */
-static uint8_t pad_menus = 1, pad_phrase;   /* the keys are the pad: in the menus, in the phrase view */
-static int pad_on(void) { return view == V_PHRASE ? pad_phrase : pad_menus; }
+static uint8_t pad_mode = 1;            /* the keys are the pad: one switch, every view */
+static int pad_on(void) { return pad_mode; }
 static int pad_of(int n)
 {
     if (!pad_on()) return PK_NONE;
     switch (n) {
-    case 8: case 10: return PK_UP;
-    case 9: return PK_DOWN;
-    case 6: case 7: return PK_LEFT;     /* (B-4 and C-5: the whites left of down) */
-    case 11: case 12: return PK_RIGHT;  /* (E-5 and F-5: the whites right of down) */
+    case 10: return PK_UP;              /* (D#-5: the black key raised between the two whites that go down) */
+    case 9: case 11: return PK_DOWN;    /* (D-5 and E-5, each side of it) */
+    case 7: return PK_LEFT;             /* (C-5) */
+    case 12: return PK_RIGHT;           /* (F-5) */
     case 15: return PK_OPTION;          /* (G-5: above SHIFT, as the M8's OPTION over its SHIFT) */
     case 17: return PK_EDIT;
     case 16: return PK_SHIFT;
@@ -1608,6 +1612,7 @@ static int pad_of(int n)
     }
     return PK_NONE;
 }
+static int pad_here(int n) { return pad_of(n) != PK_NONE; }    /* a key the pad owns right now */
 static uint8_t pad_held[PK_COUNT];   /* (by function) */
 static uint32_t pad_sel_t;              /* when the pad's SEL went down */
 static uint8_t pad_edit_used;           /* EDIT did something with another key: no tap at its release */
@@ -1859,13 +1864,12 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
     dirty = 1;
     return 1;
 }
-static void pad_switch(void)            /* KEY_MODE or OCT- + OCT+: the view's keys, notes <-> the pad */
+static void pad_switch(void)            /* KEY_MODE or OCT- + OCT+: the keys, notes <-> the pad (every view) */
 {
-    uint8_t *m = view == V_PHRASE ? &pad_phrase : &pad_menus;
-    *m = !*m;
+    pad_mode = !pad_mode;
     memset(pad_held, 0, sizeof pad_held);
     arrow_key = -1;
-    say(*m ? "KEYS: M8 PAD" : "KEYS: NOTES");
+    say(pad_mode ? "KEYS: M8 PAD" : "KEYS: NOTES");
 }
 
 /* ---- SAVE: the list of slots (PROJECT_001 ...; * filled); SEL or SAVE saves (a filled one: asks first, SEL or
@@ -2138,13 +2142,13 @@ static void key(int n, int down)
     int live = -1, ahead = 0;
     if (live_rec) live = live_row(&ahead);
     int row = live >= 0 ? live : ph_row;
-    if (view == V_PHRASE && p != FM8_NONE && n == KEY_REST && !pad_on()) {   /* a rest: the step cleared, skipped */
+    if (view == V_PHRASE && p != FM8_NONE && n == KEY_REST) {   /* a rest: the step cleared (both key modes) */
         prj.phrases[p].s[row].note = FM8_NONE;
         ph_row = live >= 0 ? row : (ph_row + 1) & 15;
         changed();
         return;
     }
-    if (view == V_PHRASE && p != FM8_NONE && !pad_on()) {   /* (the pad on: the other keys only sound) */
+    if (view == V_PHRASE && p != FM8_NONE && !pad_here(n)) {   /* (the pad's own keys never write: they navigate) */
         fm8_step_t *s = &prj.phrases[p].s[row];
         s->note = (uint8_t)note;
         last_note = note;
@@ -2182,7 +2186,7 @@ static int live_row(int *ahead)
 {
     int p = cur_phrase();
     *ahead = 0;
-    if (!(view == V_PHRASE && p != FM8_NONE && !pad_on() && pv.mode != PM_STOP && pv.playing[cur_track] &&
+    if (!(view == V_PHRASE && p != FM8_NONE && pv.mode != PM_STOP && pv.playing[cur_track] &&
           pv.phrase[cur_track] == p)) return -1;
     int st = pv.step_ticks[cur_track] ? pv.step_ticks[cur_track] : 1;
     uint32_t tf = pv.tick_frames_q8 ? pv.tick_frames_q8 : 256;
@@ -2378,10 +2382,11 @@ static void leds(void)
         int lit = 0;
         for (int t = 0; t < FM8_TRACKS; t++) if (pv.note[t] == note) lit = 1;
         if (n == KEY_MODE) { plat_led(LED_NOTE(n), 204); continue; }   /* (80%: the keys' mode switch) */
-        if (n == KEY_REST && view == V_PHRASE && !pad_on()) { plat_led(LED_NOTE(n), 128); continue; }   /* (the rest key, lit) */
-        if (pad_on()) {                 /* the pad: only its keys lit (a held SEL, SHIFT, HOME: full) */
+        if (n == KEY_REST && view == V_PHRASE) { plat_led(LED_NOTE(n), 128); continue; }   /* (the rest key, lit in both modes) */
+        if (pad_here(n)) {              /* the pad's keys, lit (a held SEL, SHIFT, HOME: full). The rest of the
+                                           keybed still lights as notes, because it still writes them */
             int a = pad_of(n);
-            plat_led(LED_NOTE(n), !a ? 0 : a >= PK_EDIT && pad_held[a] ? 255 : 128);
+            plat_led(LED_NOTE(n), a >= PK_EDIT && pad_held[a] ? 255 : 128);
             continue;
         }
         plat_led(LED_NOTE(n), lit ? 255 : (note % 12 == 0 ? 48 : 0));

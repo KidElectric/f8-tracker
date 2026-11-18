@@ -92,7 +92,7 @@ int main(int argc, char **argv)
     tap(B_SEL);                         /* a phrase */
     shot("chain");
     tap(B_EDIT);                        /* the phrase view */
-    key(0); key(4); key(7); key(12);    /* F3 A3 C4 F4 written, the instrument made */
+    key(0); key(4); key(13); key(14);   /* four notes written, the instrument made -- keys the pad does not own */
     turn(K_SELECT, -4);                 /* back up */
     turn(K_ALG, 3);                     /* to FX1's command */
     turn(K_K1, 1);                      /* ARP */
@@ -120,9 +120,9 @@ int main(int argc, char **argv)
     shot("project");
     /* the MIDI page is reached from PROJECT with SHIFT+UP (the pool's route from INST): every note and the
      * paging the song answers to. */
-    next_in.notes |= 1u << 16;          /* (SHIFT is pad key 16, UP is 8) */
-    run(30);                            /* (its edge first: the scan walks the notes low to high, and 8 < 16) */
-    key(8);
+    next_in.notes |= 1u << 16;          /* (SHIFT is pad key 16, UP is 10) */
+    run(30);                            /* (its edge first: the scan walks the notes low to high, and 10 < 16) */
+    key(10);
     next_in.notes &= ~(1u << 16);
     run(30);
     shot("midi");

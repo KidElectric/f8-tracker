@@ -43,30 +43,36 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 | SAVE / SAVE held | the project list: save / load (see below) |
 | SEL + SAVE / held | in INST. or MODS: the instrument library: save / load |
 | OCT- / OCT+ | the keys' octave |
-| the last black key (F#6), or OCT- + OCT+ together | the keys of this kind of view: notes or the **M8 pad** (the menus start with the pad, the phrase view with notes); that key is always lit and never plays |
-| the last white key (G-6) | in the phrase view, with notes: a rest (the step cleared and skipped), lit |
+| the last black key (F#6), or OCT- + OCT+ together | the keys of this kind: notes or the **M8 pad**. One switch for the whole FM-8, not one per view: what you set is what every view uses. That key is always lit and never plays |
+| the last white key (G-6) | in the phrase view: a rest (the step cleared and skipped), lit **in both key modes** |
 
-**The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them):
+**The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them). The four arrows are
+the M8's own shape: the black key **up** with a white each side of it **down**, and a white **left** and **right**:
 
 ```
  black:   C#5 D#5         PIT   GLO
-          ^   ^          HOME   SEL
+           ·    ^          OPT   EDIT
  white: B-4 C-5 D-5 E-5 F-5  G-5   A-5
-         <   <   v   >   >   gap  SHIFT
+           ·   <   v   v   >   SHF  PLAY
 ```
+
+(`·`: still a note — the pad takes nine keys, not the keyboard.)
 
 | Pad | Does |
 |---|---|
 | arrows | move the cursor (held: repeat) |
 | SHIFT + arrows | the views: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG; MODS below INST. |
-| SEL | as SEL (twice: as SEL twice) |
-| SEL + arrows | the value: left/right 1, up/down 16 |
-| HOME | as HOME (up a level) |
+| EDIT | as SEL (twice: as SEL twice); EDIT + arrows: the value, left/right 1, up/down 16 |
+| SHIFT + EDIT | delete what the cursor is on (as REC held) |
+| OPTION | on an FX column: the command help — its arrows pick, OPTION again (or SEL, or EDIT, or SHIFT + LEFT) takes it |
+| OPTION + up / down | the data's stack: a phrase to its chain, a chain to its song row, and back down |
+| OPTION + EDIT | a copy (as EDIT held) |
+| PLAY | as PLAY; SHIFT + PLAY: the song from this track's row (as SEL + PLAY) |
 
-No PLAY or OPTION on the pad: the FM-1's PLAY (SEL + PLAY: the song from this row) and REC (clear).
-
-The other keys sound the instrument (they do not write notes while the phrase view has the pad). In the emulator
-the pad is V and B (left), H and J (up), N (down), M and comma (right), semicolon (HOME), quote (SEL), slash (SHIFT).
+With the pad on, the nine keys it does not own still write notes in the phrase view and still light as notes; switch
+to notes when you want them as the top of the keyboard. The rest key works in both modes. In the emulator the pad is
+**B** (left), **N** and **M** (down), **J** (up), **,** (right), **;** (OPTION), **/** (SHIFT), **'** (EDIT), **Q**
+(PLAY); the mode key is **6** and the rest key **Y**.
 
 Every view follows the cursor: CHAIN shows the chain under the song cursor, PHRASE the phrase under the chain
 cursor, INSTRUMENT the instrument of the step under the phrase cursor.
