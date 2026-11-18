@@ -653,6 +653,25 @@ int model_free_inst(void)
     for (int i = 0; i < FM8_INSTS; i++) if (prj.insts[i].type == IT_NONE) return i;
     return -1;
 }
+/* the first bank of 16 (00, 10, ... 70) whose instruments are all empty and that no phrase names, or -1: where a
+ * kit goes (MAKE KIT), so it never overwrites an instrument or takes a number a phrase already plays */
+int model_free_bank(void)
+{
+    static uint8_t named[FM8_INSTS / 16];
+    memset(named, 0, sizeof named);
+    for (int p = 0; p < FM8_PHRASES; p++)
+        for (int s = 0; s < FM8_STEPS; s++) {
+            int n = prj.phrases[p].s[s].inst;
+            if (n != FM8_NONE) named[(n & 0x7F) / 16] = 1;
+        }
+    for (int b = 0; b < FM8_INSTS / 16; b++) {
+        if (named[b]) continue;
+        int empty = 1;
+        for (int i = 0; i < 16 && empty; i++) empty = prj.insts[b * 16 + i].type == IT_NONE;
+        if (empty) return b * 16;
+    }
+    return -1;
+}
 int model_free_table(void)
 {
     for (int t = 0x80; t < FM8_TABLES; t++) if (model_table_empty(t)) return t;

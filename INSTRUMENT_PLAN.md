@@ -104,6 +104,21 @@ Steps 5-6 as built:
 - The phrase: on the I column the footer names the cell's instrument (`INST 05 WAVSYNTH  NAME`; `--`: "the
   instrument playing goes on"); EDIT held + DOWN on an I of `00` opens the pool there.
 - Not done from step 5: the pool's clone / clear / mixer columns / reorder (listed there as later).
+- Also: K1 / K2 / EDIT + L/R in the pool set the highlighted instrument's TYPE (`inst_retype`, shared with
+  INST.'s TYPE field); PROJECT names the firmware (`FM-8 0.1 DEV`, `BUILD <code>`).
+
+Steps 8-10 as built (2026-11-17, after `cca87bd`):
+- `key16(n)` counts the keys neither the pad nor KEY_MODE / KEY_REST own, so the map follows the pad's. With the
+  pad on (its nine keys since `7a9487d`) they are 0-6, 8, 13, 14, 19-24.
+- The I column: a key writes `bank + digit` (the bank the cell's high digit, or `last_inst`'s), fills an empty
+  note with `last_note`, makes it the default, plays it (an empty slot: written, said, not made), cursor down;
+  LIVE REC as notes. Other note keys write nothing there (the pad off: keys 16 on). LEDs: the bank's sixteen,
+  the cell's own brightest, empty slots faint. Footer: `KEYS 30-3F  35 DRUMSYN SNARE`.
+- MAKE KIT: a `KIT  SEL: MAKE` row on DRUMSYN's page (row 11, under LEVEL). `model_free_bank()` (all sixteen
+  empty and named by no phrase); `x0`-`xB` the twelve models, named; `xC`-`xF` left free; the bank the default;
+  toast `KIT MADE AT 10-1B`.
+- Not done: the footer's `KEYS:` note for V/FX (step 11, hex entry), a `player_test.c` case for a kit played on
+  one track, and step 12 (kits in the library).
 
 Steps 1-3 as built differ from the text below in these ways:
 - `cur_inst()` was not split into two functions: it returns `inst_num` on INST./MODS/pool and the cursor's

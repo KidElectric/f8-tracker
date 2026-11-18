@@ -10,6 +10,7 @@
 #include "seq/model.h"
 #include "seq/player.h"
 #include "snd/voice.h"
+#include "snd/drum.h"
 #include "fx/fx.h"
 
 static uint32_t now_ms;
@@ -758,11 +759,11 @@ int main(void)
         static fm8_phrase_t keep;
         keep = prj.phrases[p];
         for (int r = 0; r < FM8_STEPS; r++) prj.phrases[p].s[r].inst = FM8_NONE;   /* a phrase naming none */
-        turn(K_SELECT, -20);
+        turn(K_SELECT, -20); turn(K_ALG, -10);   /* the note column (on I the keys are a bank's instruments) */
         key(0);                          /* a note: it takes the pick, though track 1 has its own */
         WANT(prj.phrases[p].s[0].inst == pick, "a note after the pool's pick took %02X, want %02X",
              prj.phrases[p].s[0].inst, pick);
-        turn(K_SELECT, -20);             /* row 0's I, now the pick: EDIT + DOWN does not leave (not 00) */
+        turn(K_SELECT, -20); turn(K_ALG, 2);   /* row 0's I, now the pick */
         prj.phrases[p].s[0].inst = 0;
         PADK(17); key(11); PADR(17);     /* EDIT + DOWN on 00: the pool, on 00 */
         WANT(ui_view() == 6 && ui_inst() == 0, "EDIT + DOWN on I 00: view %d on %02X, want the pool on 00",
@@ -772,6 +773,77 @@ int main(void)
         prj.phrases[p] = keep;
         #undef PADK
         #undef PADR
+    }
+    /* Drum kits (INSTRUMENT_PLAN.md steps 8-10): the sixteen keys, MAKE KIT, and the I column's keys playing a bank.
+     * The project is put back afterwards: the sections below expect it as it was. */
+    {
+        static fm8_inst_t insts_keep[FM8_INSTS];
+        static fm8_phrase_t phrases_keep[FM8_PHRASES];
+        memcpy(insts_keep, prj.insts, sizeof insts_keep);
+        memcpy(phrases_keep, prj.phrases, sizeof phrases_keep);
+        /* step 8: with the pad on, exactly sixteen keys are digits, 0-F in key order, none the pad's or the two
+         * fixed keys (25 the mode switch, 26 the rest) */
+        int seen = 0, order = 1, last = -1;
+        for (int n = 0; n < 27; n++) {
+            int d = ui_key16(n);
+            if (d < 0) continue;
+            seen++;
+            if (d != last + 1) order = 0;
+            last = d;
+            if (n == 25 || n == 26 || n == 7 || (n >= 9 && n <= 12) || (n >= 15 && n <= 18)) order = 0;
+        }
+        WANT(seen == 16 && order, "the sixteen keys: %d of them, in order %d", seen, order);
+
+        /* step 10: MAKE KIT from a DRUMSYN: the first free bank, twelve drums named after their models */
+        tap(B_SEQ); turn(K_ALG, -20); turn(K_SELECT, -20); tap(B_ARP); turn(K_SELECT, -20); tap(B_EDIT);
+        int p = prj.chains[prj.song[0][0]].phrase[0];
+        tap(B_ENV); turn(K_SELECT, -30);                 /* TYPE */
+        int me = ui_inst();
+        turn(K_K1, -10); turn(K_K1, IT_DRUMSYN);
+        WANT(prj.insts[me].type == IT_DRUMSYN, "not made a DRUMSYN (%d)", prj.insts[me].type);
+        int b = model_free_bank();
+        WANT(b >= 0 && (b & 15) == 0, "no free bank (%d)", b);
+        fm8_inst_t mine = prj.insts[me];
+        turn(K_SELECT, 8);                               /* NAME TRANSP. MODEL DECAY TONE EXTRA LEVEL KIT */
+        turn(K_K1, 3);                                   /* (a trigger: K1 leaves it, and everything, be) */
+        WANT(!memcmp(&mine, &prj.insts[me], sizeof mine) && prj.insts[b].type == IT_NONE, "K1 on KIT changed something");
+        tap(B_SEL);
+        int ok = b >= 0;
+        for (int m = 0; ok && m < 16; m++) {
+            const fm8_inst_t *in = &prj.insts[b + m];
+            if (m < DRUM_MODES) {
+                const char *nm = drum_model_name(m);
+                ok = in->type == IT_DRUMSYN && in->p[DP_MODEL] == m && !strncmp(in->name, nm, strlen(nm));
+            } else ok = in->type == IT_NONE;
+            if (!ok) printf("FAIL: MAKE KIT: %02X is type %d model %d '%.11s'\n", b + m, in->type, in->p[DP_MODEL], in->name);
+        }
+        WANT(ok, "MAKE KIT at %02X", b);
+        WANT(!memcmp(&mine, &prj.insts[me], sizeof mine), "MAKE KIT changed the instrument it was made from (%02X)", me);
+        int b2 = model_free_bank();
+        WANT(b2 != b, "the kit's bank %02X still counts as free", b);
+
+        /* step 9: the I column's keys play the kit's bank (the default since MAKE KIT); a row with no note takes
+         * the last one; the cursor goes down; an empty slot is written but not made */
+        tap(B_EDIT);
+        for (int r = 0; r < FM8_STEPS; r++) { prj.phrases[p].s[r].inst = FM8_NONE; prj.phrases[p].s[r].note = FM8_NONE; }
+        turn(K_SELECT, -20); turn(K_ALG, -10); turn(K_ALG, 2);   /* row 0's I */
+        key(2);                                          /* digit 2: the snare */
+        key(8);                                          /* digit 7 (key 8: 7 is the pad's LEFT): the conga */
+        key(22);                                         /* digit D: an empty slot of the bank */
+        fm8_step_t *s = prj.phrases[p].s;
+        WANT(s[0].inst == b + 2 && s[0].note != FM8_NONE && s[0].note < FM8_NOTE_OFF,
+             "I column, key 2: row 0 inst %02X note %02X, want %02X and a note", s[0].inst, s[0].note, b + 2);
+        WANT(s[1].inst == b + 7, "I column, key 8: row 1 inst %02X, want %02X", s[1].inst, b + 7);
+        WANT(s[2].inst == b + 13 && prj.insts[b + 13].type == IT_NONE,
+             "I column, an empty slot: row 2 inst %02X, type %d (want %02X, still empty)", s[2].inst,
+             prj.insts[b + 13].type, b + 13);
+        WANT(ui_view() == 2 && s[3].inst == FM8_NONE, "the I column's keys wrote past row 2 (%02X)", s[3].inst);
+        turn(K_ALG, -2);                                 /* the note column: keys are notes again */
+        key(0);
+        WANT(s[3].note != FM8_NONE && s[3].note < FM8_NOTE_OFF,
+             "the note column after the I column: a key wrote no note on row 3 (%02X)", s[3].note);
+        memcpy(prj.insts, insts_keep, sizeof insts_keep);
+        memcpy(prj.phrases, phrases_keep, sizeof phrases_keep);
     }
     /* Every FX command, named and described. FX_COUNT sitting mid-enum once left 99 of 123 ids returning "---"
      * (and six returning another command's name), which nothing caught: this is the loop that would have. */

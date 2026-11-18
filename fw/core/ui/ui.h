@@ -18,5 +18,6 @@ void ui_say(const char *s);             /* the toast (app.c's MIDI poll says CLO
 void ui_midi_record_note(int chan, int note, int vel, int on);   /* a MIDI note into the playing phrase */
 int ui_fields_dropped(void);            /* (the tests) fields a page asked for past the table's room */
 int ui_inst(void);                      /* (the tests) the instrument in hand: INST./MODS/pool's, else the cursor's */
+int ui_key16(int n);                    /* (the tests) the hex digit key n is in the I column, or -1 */
 
 #endif

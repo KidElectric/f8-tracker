@@ -225,6 +225,7 @@ extern const uint8_t MIDI_CC_DEFAULT[];   /* MIDI OUT's ten CC slots' numbers, n
 int model_free_chain(void);             /* the first unused number, or -1 */
 int model_free_phrase(void);
 int model_free_inst(void);
+int model_free_bank(void);              /* the first bank of 16 all empty and named by no phrase (its first), or -1 */
 /* clearing and cloning (the UI's REC held and SEL held) */
 void model_phrase_clear(int p);         /* its steps empty */
 void model_chain_clear(int c);          /* its rows empty (the phrases kept) */

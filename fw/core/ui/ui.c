@@ -339,6 +339,8 @@ static const char *smp_name(int i) { return snd_sample_name(i); }
 static const char *midi_off_name(int v) { return v == MIDI_OFF ? "OFF" : ""; }
 static const char *macro_name(int s) { return macro_shape_name(s); }
 
+static uint8_t kit_go;                  /* (DRUMSYN's KIT row: a trigger, nothing reads it) */
+static const char *kit_name(int v) { (void)v; return "SEL: MAKE"; }   /* (ends at 19: CHO is at 21) */
 static void inst_fields(fm8_inst_t *in)
 {
     nfields = 0;
@@ -367,6 +369,11 @@ static void inst_fields(fm8_inst_t *in)
          * the snare's SNAPPY, the rim's DRIVE, the bell's STRIKE): EXTRA, as its meaning is the type's */
         field("EXTRA", 9, 0, FK_HEX, &in->p[DP_EXTRA], 0, 255, 0, 0x80);
         field("LEVEL", 10, 0, FK_HEX, &in->p[DP_LEVEL], 0, 255, 0, 0x80);
+        field("KIT", 11, 0, FK_ONOFF, &kit_go, 0, 1, kit_name, 0);   /* (a trigger, as PROJECT's NEW: SEL makes a
+                                                                     * kit in the first free bank; this one stays.
+                                                                     * Row 11, under LEVEL: the cursor's next row
+                                                                     * down, its column the nearest -- on 12 the
+                                                                     * mixer column's CHO came first) */
     } else if (in->type == IT_MIDIOUT) {
         /* (no sound: no filter, mixer or modulation; the ten CC slots in two columns, A-E and F-J) */
         static const char *CCN[MIDI_CCS] = { "CC A", "CC B", "CC C", "CC D", "CC E",
@@ -1209,21 +1216,25 @@ static void draw_footer(void)
     const char *h = "";
     int p = cur_phrase();
     if (view == V_PHRASE && p != FM8_NONE && ph_col >= 3) h = cmd_help(prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].cmd);
-    else if (view == V_PHRASE && p != FM8_NONE && ph_col == 2) {   /* the I column: what the cell names */
+    else if (view == V_PHRASE && p != FM8_NONE && ph_col == 2) {   /* the I column: the bank the keys play, and
+                                                                       * what the cell names */
         static char ib[44];
-        int i = prj.phrases[p].s[ph_row].inst;
-        if (i == FM8_NONE) h = "--: THE INSTRUMENT PLAYING GOES ON";
+        int i = prj.phrases[p].s[ph_row].inst, b = (i != FM8_NONE ? i : last_inst) & 0x70;
+        strcpy(ib, "KEYS "); strcat(ib, hex2(b)); strcat(ib, "-"); strcat(ib, hex2(b + 15)); strcat(ib, "  ");
+        if (i == FM8_NONE) strcat(ib, "--: THE LAST GOES ON");
         else {
             const fm8_inst_t *in = &prj.insts[i & 0x7F];
-            strcpy(ib, "INST "); strcat(ib, hex2(i & 0x7F)); strcat(ib, " ");
+            strcat(ib, hex2(i & 0x7F)); strcat(ib, " ");
             strcat(ib, in->type == IT_NONE ? "EMPTY" : fm8_inst_type_name(in->type));
             if (in->type != IT_NONE) {
                 char nm[FM8_NAME];
                 memcpy(nm, in->name, FM8_NAME - 1); nm[FM8_NAME - 1] = 0;
-                strcat(ib, "  "); strcat(ib, nm);
+                for (int k = FM8_NAME - 2; k >= 0 && (nm[k] == '-' || nm[k] == ' ' || !nm[k]); k--) nm[k] = 0;   /* (the
+                                                                                  * name's blank tail: the row is 40) */
+                if (nm[0]) { strcat(ib, " "); strcat(ib, nm); }
             }
-            h = ib;
         }
+        h = ib;
     }
     else if (view == V_TABLE && tb_col >= 2) h = cmd_help(prj.tables[cur_table()].s[tb_row].fx[(tb_col - 2) / 2].cmd);
     else if (view == V_SONG) h = "SEL: NEW CHAIN  SEL SEL: LAST  REC: CLEAR";
@@ -1399,7 +1410,8 @@ static void edit_value(int delta, int big)
         int *fc = field_cursor();
         if (*fc < nfields) {
             field_t *f = &fields[*fc];
-            if (f->p == &new_go) return;     /* (NEW is a trigger, not a value: K1 and K2 leave it be) */
+            if (f->p == &new_go || f->p == &kit_go) return;   /* (NEW and KIT are triggers, not values: K1 and K2
+                                                               * leave them be) */
             int d = delta;
             if (big) d *= f->kind == FK_HEX || f->kind == FK_SHEX ? 16 : f->kind == FK_U16 ? 10 : 1;
             field_edit(f, d);
@@ -1441,6 +1453,28 @@ static void clear_value(void)
 }
 
 static void insert_new(void);
+/* MAKE KIT (INSTRUMENT_PLAN.md step 10): the first free bank (model_free_bank: all empty, named by no phrase) made a
+ * drum kit -- x0 on, one DRUMSYN a model in drum_model_name's order, each named after it, the designed settings;
+ * the rest of the bank left free for the user's own. Nothing is overwritten, the instrument it was asked from
+ * included. The bank becomes the default, so the I column's keys play it at once. */
+static void make_kit(void)
+{
+    int b = model_free_bank();
+    if (b < 0) { say("NO FREE BANK FOR A KIT"); return; }
+    for (int m = 0; m < DRUM_MODES && m < 16; m++) {
+        fm8_inst_t *in = &prj.insts[b + m];
+        model_inst_default(in, IT_DRUMSYN);
+        in->p[DP_MODEL] = (uint8_t)m;
+        const char *nm = drum_model_name(m);
+        for (int k = 0; nm[k] && k < FM8_NAME - 1; k++) in->name[k] = nm[k];
+    }
+    last_inst = b; inst_picked = 1;
+    changed();
+    char s[28];
+    strcpy(s, "KIT MADE AT "); strcat(s, hex2(b)); strcat(s, "-");
+    strcat(s, hex2(b + (DRUM_MODES < 16 ? DRUM_MODES : 16) - 1));
+    say(s);
+}
 static void insert_value(void)
 {
     switch (view) {
@@ -1472,6 +1506,7 @@ static void insert_value(void)
         if (view == V_INST || view == V_PROJECT) {
             build_fields();
             int *fc = field_cursor();
+            if (*fc < nfields && fields[*fc].p == &kit_go) { make_kit(); return; }
             if (*fc < nfields && fields[*fc].kind == FK_NAME) { name_pos = (name_pos + 1) % (FM8_NAME - 1); dirty = 1; }
         }
     }
@@ -1720,6 +1755,26 @@ static int pad_of(int n)
     return PK_NONE;
 }
 static int pad_here(int n) { return pad_of(n) != PK_NONE; }    /* a key the pad owns right now */
+/* ---- the sixteen keys (INSTRUMENT_PLAN.md step 8) ----
+ * The keys neither the pad nor the two fixed ones (KEY_MODE, KEY_REST) own, in key order, are a hex digit each:
+ * with the pad on 0-6, 8, 13, 14, 19-24 -- exactly sixteen -- and with it off keys 0-15. Counted, not tabled, so
+ * the lights, the footer and the input follow the pad's map wherever it moves. -1: not one of them. */
+static int key16(int n)
+{
+    if (n < 0 || n >= 27 || n == KEY_MODE || n == KEY_REST || pad_here(n)) return -1;
+    int d = 0;
+    for (int k = 0; k < n; k++) if (k != KEY_MODE && k != KEY_REST && !pad_here(k)) d++;
+    return d < 16 ? d : -1;
+}
+/* the phrase's I column: the sixteen keys are a bank's instruments (step 9), the bank the high digit of the
+ * cursor's cell, or of the last instrument when the cell is empty */
+static int keys_inst(void) { return view == V_PHRASE && ph_col == 2 && cur_phrase() != FM8_NONE && !fx_help; }
+static int key_bank(void)
+{
+    int c = prj.phrases[cur_phrase()].s[ph_row].inst;
+    return (c != FM8_NONE ? c : last_inst) & 0x70;
+}
+int ui_key16(int n) { return key16(n); }
 static uint8_t pad_held[PK_COUNT];   /* (by function) */
 static uint32_t pad_sel_t;              /* when the pad's SEL went down */
 static uint8_t pad_edit_used;           /* EDIT did something with another key: no tap at its release */
@@ -2282,6 +2337,31 @@ static void key(int n, int down)
         changed();
         return;
     }
+    /* The I column: a key is an instrument of the bank (key16's digit), not a note -- a kit made by MAKE KIT, or
+     * any bank of patches, played into the track. The row takes the instrument; a row with no note takes the last
+     * one (an instrument alone plays nothing; an OFF stays an OFF). Heard, then the cursor down, as a note. */
+    if (view == V_PHRASE && p != FM8_NONE && ph_col == 2 && key16(n) >= 0) {
+        fm8_step_t *s = &prj.phrases[p].s[row];
+        int c = s->inst != FM8_NONE ? s->inst : last_inst, i = ((c & 0x70) + key16(n)) & 0x7F;
+        s->inst = (uint8_t)i; last_inst = i; inst_picked = 1;
+        if (s->note == FM8_NONE) s->note = (uint8_t)last_note;
+        changed();
+        int nn = s->note < FM8_NOTE_OFF ? s->note : last_note;
+        if (prj.insts[i].type == IT_NONE) {
+            char t[20];
+            strcpy(t, "INST "); strcat(t, hex2(i)); strcat(t, " - EMPTY");
+            say(t);
+            preview_note = -1;
+        } else {
+            if (pv.mode == PM_STOP) player_preview_on_track(cur_track, i, nn);
+            else if (!ahead) player_preview(i, nn, 1);
+            preview_note = ahead ? -1 : note;   /* (released by its key; the voice, not the pitch) */
+        }
+        ph_row = live >= 0 ? row : (ph_row + 1) & 15;
+        return;
+    }
+    if (view == V_PHRASE && p != FM8_NONE && ph_col == 2 && !pad_here(n)) return;   /* (the pad off: keys past the
+                                                                                   * sixteen write nothing here) */
     if (view == V_PHRASE && p != FM8_NONE && !pad_here(n)) {   /* (the pad's own keys never write: they navigate) */
         fm8_step_t *s = &prj.phrases[p].s[row];
         s->note = (uint8_t)note;
@@ -2530,6 +2610,12 @@ static void leds(void)
                                            keybed still lights as notes, because it still writes them */
             int a = pad_of(n);
             plat_led(LED_NOTE(n), a >= PK_EDIT && pad_held[a] ? 255 : 128);
+            continue;
+        }
+        if (keys_inst()) {              /* the I column: the bank's sixteen lit, the cell's own brightest, an empty
+                                           slot faint; any other note key (the pad off: 16 on) dark, as it is idle */
+            int d = key16(n), c = prj.phrases[cur_phrase()].s[ph_row].inst, i = key_bank() + d;
+            plat_led(LED_NOTE(n), d < 0 ? 0 : c == i ? 255 : prj.insts[i].type != IT_NONE ? 128 : 24);
             continue;
         }
         plat_led(LED_NOTE(n), lit ? 255 : (note % 12 == 0 ? 48 : 0));
