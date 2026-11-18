@@ -120,7 +120,8 @@ would: reaches it, walks the three sends, edits DEPTH / TIME R / SHIMMER into `p
 
 The build had been broken by `fx.c` since it was added: a `_Static_assert` that indexed a `static
 const` array. The host compiler accepted it, the device's would not, and because no test links the
-device image it passed nine host runners first. See *Patterns* in `MEMD.md`.
+device image it passed nine host runners first. The lesson is in *Patterns* of `MEMD.md` -- the project's memory
+file, which stays on the developer's disk and is not committed, so it may not be here.
 
 ### 2. There is no filesystem, and no card slot to put one on — **deferred**
 
@@ -153,7 +154,7 @@ begin here.
 `plat_midi_rx` existed, implemented on both ports, and nothing in `fw/core` called it: FM-8 was MIDI-**out**
 only. It is wired up now — clock/transport/song-position in, per-track MIDI note input (FM-8 as a sound
 module), and MIDI note recording into a phrase. A MIDI settings page on PROJECT (SHIFT+UP) holds it, all of
-it starting off. See the entry in `MEMD.md` for the mechanisms; the clock is *locked* to the incoming clock
+it starting off. `MEMD.md` (local, not committed) holds the mechanisms; the clock is *locked* to the incoming clock
 rather than following its tempo, which is what keeps the rows on the beat over minutes.
 
 Still open on this side, and deliberately so: **MIDI CC mapping** (the M8's MIDI Mapping view, up to 128
@@ -350,8 +351,9 @@ Settings View**, the **File Browser**, **Song Template**, **Bundles**, **USB Dri
 Editor**, **Song Snapshots**, the **Theme View**, the **System Settings View**, the **MIDI Mapping View**
 and **Live Mode** (FM-8 has LIVE REC and mute/solo, which are not it). Its PROJECT line also claims SCALE,
 which belongs to gap 4. It mislabels some M8 semantics (RET, TBX, TIC) and once called DRUMSYN an M8
-feature. Treat its checkmarks as "a byte or a label exists", not as "the behaviour exists". `MEMD.md` and
-`PLAN.md` are the more accurate record.
+feature. Treat its checkmarks as "a byte or a label exists", not as "the behaviour exists". `PLAN.md` is the more
+accurate record of the repo, and the commit messages carry what each change found (`MEMD.md`, when a developer has
+it beside this checkout, is the running log of it all).
 
 ## Suggested order
 

@@ -6,7 +6,8 @@ This document lists features from the M8 operation manual and indicates whether 
 exist in the code (the EQ Editor, the File Browser, Song Template, Bundles, USB Drive Mode, the Sample
 Editor, Song Snapshots), and some M8 semantics are mislabelled (RET, TBX, TIC; SNI and TBC are not M8
 commands at all). Read a checkmark as "a byte or a label exists", not as "the behaviour exists".
-`MEMD.md` and `PLAN.md` are the more accurate record.
+`PLAN.md` is the more accurate record, and the commit messages say what each change found. (`MEMD.md`, the project's
+memory file, is more accurate still where it exists -- but it is a local file, kept out of the repo.)
 
 For what is missing and what it is worth building next, see **[GAPS.md](GAPS.md)** — a ranked survey of
 the remaining gaps against the manual and Dirtywave's changelog, with the flash budget and the
