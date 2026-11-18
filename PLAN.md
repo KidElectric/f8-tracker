@@ -120,7 +120,63 @@ free flash. Plan:
   check that no soft-float or soft-double helper is linked.
 - Order: after (or with) the CPU measurement; the drums are light.
 
+## HYPERSYNTH (the M8's chord synth): planned (2026-11-17), after `INSTRUMENT_PLAN.md`
+
+An M8 track is one note at a time; Hypersynth is how one track plays a chord: one note in, up to six out. It fits
+the per-step instrument model as it is (the row's instrument a Hypersynth, its note the root), so it needs no
+sequencer change. (FM-8 already has a chord source of a sort: MACROSYN's WAVE_PARAPHONIC, four voices whose chord
+COLOR picks from a set, as the M8's Macrosynth has.)
+
+**What the M8's is** (operation manual v20260421, p. 60): "a 6 note saw wave chord synthesizer". 16 chord banks of
+up to 6 intervals; each interval two saws, detuned by SWARM and spread by WIDTH; a square sub-oscillator 1 or 2
+octaves under the root. Parameters: SCALE (one of the song's scales, 00 the song/track's), CHORD (the bank, and
+its intervals edited in place; copy/paste), SHIFT (cross-fade the first three intervals against the last three),
+SWARM, WIDTH (00 mono to FF full stereo), SUBOSC (under 80: 2 octaves down, over: 1); then the usual filter,
+AMP/LIM and the sends. The manual lists no Hypersynth FX commands.
+
+**Three things decide it before any engine code:**
+
+1. **CPU, measured first.** A voice is 12 band-limited saws and a square: ~13 oscillators a track, ~100 for eight
+   tracks, where WAVSYNTH is one. The FM-1's MACROSYN measurements (above: HARMONICS X8 56%, one core) are the
+   yardstick, and core 2 now has the send effects. Step 1 is a **HYPER X8** entry in PROJECT's CPU TEST: 8 tracks,
+   each 13 polyBLEP saws (`stmlib/dsp/polyblep.h`, or Braids' saw from `analog_oscillator`) at a held chord, read
+   MAX. Under ~70% with the effects on: build it as the M8 has it. Over: one saw an interval with SWARM as a fixed
+   per-interval detune (6 + 1 oscillators), and/or a limit on how many Hypersynth voices sound at once (a ninth
+   note steals the oldest), said on the INST. page.
+2. **The chord banks do not fit in an instrument.** 16 banks x 6 intervals is 96 bytes; `inst.p` is 32. Make them
+   the song's, as grooves are: `prj.chords[16][6]` (signed semitones above the root, `FM8_NONE` unused), 96 bytes
+   once, with 16 designed defaults (major, minor, 7ths, sus2/4, add9, 6ths, power, octaves, ...: written down in
+   the model with `model_new`). The instrument keeps the bank number and the knobs. This is a new part of the
+   project save (`fw/core/store/save.c`): the header's layout changes, so `save_load` must take a save without
+   the part (defaults) instead of listing it as another format.
+3. **SCALE waits for scales** (`GAPS.md` gap 4). Ship with SCALE absent (chords chromatic, as written); add the
+   field, at the same `inst.p` byte reserved now, when scales exist.
+
+**The instrument** (`IT_HYPERSYN`; `inst.p` as every engine's, the four a modulation slot reaches first at
+`p[1..4]`):
+- `HP_CHORD` (bank 0-F), `HP_SHIFT`, `HP_SWARM`, `HP_WIDTH`, `HP_SUBOSC`; `HP_SCALE` reserved.
+- The page: CHORD shows the bank's intervals beside it (`0 4 7 B -- --`), editable there (the cursor on an
+  interval, K1 +/-1 semitone, REC clears it): the edit changes the song's bank, for every Hypersynth using it,
+  as on the M8. Knobs: `KNOB_PAGES[IT_HYPERSYN] = { "SHIFT", "SWARM", "WIDTH", "SUBOSC" }`.
+- Mod destinations: SHIFT, SWARM, WIDTH, SUBOSC.
+- FX commands (FM-8's, the M8 documents none): one a knob, as MACROSYN's `MSH TIM COL ...`, plus one that picks
+  the chord bank for the step (`CRD x`), so a phrase can change chord a row without changing instrument.
+- Stereo: WIDTH needs the voice to render two channels, and today every engine renders one: the voice path takes
+  one sample `s` and splits it by PAN into `l`/`r` (`fw/core/snd/voice.c:714`). So Hypersynth is the first stereo
+  engine: the voice path needs a two-channel engine output (filter, AMP/LIM and the sends run twice, or once on
+  the mid with the width added after) — likely the larger part of the work, and a CPU cost to include in the
+  HYPER X8 measurement. Fallback: WIDTH 00 only (mono) at first.
+
+**Later, if wanted: chord entry from the keys.** On a Hypersynth row's note column, a chord held on the keys writes
+its lowest note as the root and sets a bank's intervals to the others (the first unused bank, or the row's): the
+keyboard's polyphony used without making a track polyphonic.
+
+**Order:** 1 (the CPU TEST entry and the measurement) decides the engine's shape; then the chord banks in the
+model and the save (with `save_test.c`: an old save loads with default chords); then the engine, the page, the
+mods and commands; tests as MACROSYN's (A-4 at 440 Hz for the root; all banks at notes 0/127 under ASan; the
+CPU TEST entry kept as a regression).
+
 ## Later
 
-- HYPERSYNTH (supersaw chords; CPU-heavy), EXTERNAL INST (needs audio input; unclear on the FM-1).
+- EXTERNAL INST (needs audio input; unclear on the FM-1).
 - `--debug` builds no longer compile (no store/crc); output files are still named `ptfm.*`.
