@@ -223,10 +223,16 @@ static int cur_phrase(void)
     int c = cur_chain();
     return c == FM8_NONE ? FM8_NONE : prj.chains[c].phrase[chain_row];
 }
-/* the instrument for a phrase that names none yet: the track's own; else the last one, if no other track plays
- * it; else a free one (so ENV on a new track's new phrase never opens, and retypes, another track's instrument) */
+/* last_inst was chosen on purpose: an I cell edited, SEL SEL's new instrument, the pool's pick. (Otherwise it is
+ * only what ENV showed an empty phrase, or what the keys last filled in.) */
+static uint8_t inst_picked;
+/* the instrument for a phrase that names none yet: the one picked on purpose (the M8's "last edited", as the
+ * pool's EDIT / SHIFT + LEFT sets it), whichever track plays it; else the track's own; else the last one, if no
+ * other track plays it; else a free one (so ENV on a new track's new phrase never opens, and retypes, another
+ * track's instrument) */
 static int track_inst(void)
 {
+    if (inst_picked) return last_inst;
     int i = model_track_inst(cur_track);
     if (i >= 0) return i;
     if (!model_inst_on_other_track(last_inst, cur_track)) return last_inst;
@@ -923,16 +929,34 @@ static void draw_mixer(void)
     g_text(MIX_METER_X + 3, MIX_METER_Y + MIX_METER_H + 2, &FONT_T, "EQ", C_DGREY);
 }
 
+/* The pool: every instrument, a row each, sixteen on the page. The cursor is the instrument INST. and MODS edit
+ * (inst_num), so whatever moves it -- SELECT, the arrows, PRESETS -- is the pick, and SEL / ENV open it. A row:
+ * its number, NAME, TYPE (an empty slot "--"), and the tracks whose phrases name it (their digits). (It used to
+ * draw inst_num on the top line whatever happened: a list that scrolled under a cursor that never moved.) */
+static int pool_scroll;
+enum { POOL_ROWS = 16 };
 static void draw_inst_pool(void)
 {
-    for (int t = 0; t < FM8_TRACKS; t++) put(3 + t * 3, 1, dec(t + 1), C_LGREY);
-    for (int i = 0; i < 16; i++) {
-        int row = inst_num + i;
-        put(0, 2 + i, hex2(row), row == inst_num ? C_WHITE : C_DGREY);
-        if (row < FM8_INSTS) {
-            const fm8_inst_t *in = &prj.insts[row];
-            put(15, 2 + i, in->name, C_LCYAN);
-            put(25, 2 + i, fm8_inst_type_name(in->type), C_LGREY);
+    static uint8_t used[FM8_INSTS];
+    if (inst_num < pool_scroll) pool_scroll = inst_num;
+    if (inst_num >= pool_scroll + POOL_ROWS) pool_scroll = inst_num - (POOL_ROWS - 1);
+    model_inst_tracks(used);
+    put(3, 1, "NAME", C_LGREY); put(15, 1, "TYPE", C_LGREY); put(24, 1, "TRACKS", C_LGREY);
+    for (int i = 0; i < POOL_ROWS; i++) {
+        int n = pool_scroll + i, y = 2 + i;
+        if (n >= FM8_INSTS) break;
+        const fm8_inst_t *in = &prj.insts[n];
+        int empty = in->type == IT_NONE;
+        cell(0, y, hex2(n), empty ? C_DGREY : C_WHITE, n == inst_num);
+        if (!empty) {
+            char nm[FM8_NAME];
+            memcpy(nm, in->name, FM8_NAME - 1); nm[FM8_NAME - 1] = 0;
+            put(3, y, nm, C_LCYAN);
+        }
+        put(15, y, empty ? "--" : fm8_inst_type_name(in->type), empty ? C_DGREY : C_LGREY);
+        for (int t = 0; t < FM8_TRACKS; t++) {
+            char d[2] = { (char)(used[n] >> t & 1 ? '1' + t : '.'), 0 };
+            put(24 + t, y, d, used[n] >> t & 1 ? C_WHITE : C_DGREY);
         }
     }
 }
@@ -1167,16 +1191,31 @@ static void draw_footer(void)
     const char *h = "";
     int p = cur_phrase();
     if (view == V_PHRASE && p != FM8_NONE && ph_col >= 3) h = cmd_help(prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].cmd);
+    else if (view == V_PHRASE && p != FM8_NONE && ph_col == 2) {   /* the I column: what the cell names */
+        static char ib[44];
+        int i = prj.phrases[p].s[ph_row].inst;
+        if (i == FM8_NONE) h = "--: THE INSTRUMENT PLAYING GOES ON";
+        else {
+            const fm8_inst_t *in = &prj.insts[i & 0x7F];
+            strcpy(ib, "INST "); strcat(ib, hex2(i & 0x7F)); strcat(ib, " ");
+            strcat(ib, in->type == IT_NONE ? "EMPTY" : fm8_inst_type_name(in->type));
+            if (in->type != IT_NONE) {
+                char nm[FM8_NAME];
+                memcpy(nm, in->name, FM8_NAME - 1); nm[FM8_NAME - 1] = 0;
+                strcat(ib, "  "); strcat(ib, nm);
+            }
+            h = ib;
+        }
+    }
     else if (view == V_TABLE && tb_col >= 2) h = cmd_help(prj.tables[cur_table()].s[tb_row].fx[(tb_col - 2) / 2].cmd);
     else if (view == V_SONG) h = "SEL: NEW CHAIN  SEL SEL: LAST  REC: CLEAR";
     else if (view == V_CHAIN) h = "SEL: NEW PHRASE  SEL SEL: LAST  K3: NEXT";
     else if (view == V_MODS || view == V_INST || view == V_INST_POOL) {   /* (the knobs' settings: "K1:ATK K2:DEC K3:SUS K4:REL") */
         static char kb[44];
         build_fields();
-        h = view == V_INST ? "PRESETS: INSTRUMENT  REC: DEFAULT" : "PRESETS: INSTRUMENT";
-        /* (the spelled-out keys were 51 characters of a 40-column row: "FIRST/LAST" ran off the screen. The pad's
-         * own L/R and U/D, 40) */
-        if (view == V_INST_POOL) h = "OPTION+L/R: FIRST/LAST  OPTION+U/D: +/-8";
+        /* (40 columns: the M8's OPTION + L/R said beside PRESETS, both of which step the instrument) */
+        h = view == V_INST ? "PRESETS/OPT+L/R: INST  REC: DEFAULT" : "PRESETS/OPTION+L/R: INSTRUMENT";
+        if (view == V_INST_POOL) h = "SEL: OPEN IT  EDIT: USE FOR NEW NOTES";
         if (knob_field(0) >= 0) {
             kb[0] = 0;
             for (int k = 0; k < 4; k++) {
@@ -1315,7 +1354,7 @@ static void edit_value(int delta, int big)
         case 2:
             if (s->inst == FM8_NONE) s->inst = (uint8_t)last_inst;
             else s->inst = (uint8_t)clampi(s->inst + delta * (big ? 16 : 1), 0, FM8_INSTS - 1);
-            last_inst = s->inst;
+            last_inst = s->inst; inst_picked = 1;
             break;
         default:
             edit_fx(&s->fx[(ph_col - 3) / 2], !((ph_col - 3) & 1), delta * (big ? 16 : 1), type);
@@ -1427,7 +1466,7 @@ static void insert_value(void)
         if (ph_col == 2) {
             int i = model_free_inst(); if (i < 0) { say("NO FREE INSTRUMENT"); return; }
             model_inst_default(&prj.insts[i], IT_WAVSYNTH);
-            prj.phrases[p].s[ph_row].inst = (uint8_t)i; last_inst = i; changed();
+            prj.phrases[p].s[ph_row].inst = (uint8_t)i; last_inst = i; inst_picked = 1; changed();
             say("NEW INSTRUMENT");
         } else if (ph_col >= 3 && (ph_col - 3) % 2 == 1 && prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].cmd == FX_TBL) {
             int t = model_free_table(); if (t < 0) { say("NO FREE TABLE"); return; }
@@ -1492,6 +1531,7 @@ static void move_row(int d)
     case V_PHRASE: ph_row = clampi(ph_row + d, 0, 15); break;
     case V_TABLE: tb_row = clampi(tb_row + d, 0, 15); break;
     case V_MIXER: mixer_move(d, 0); break;
+    case V_INST_POOL: inst_num = clampi(inst_num + d, 0, FM8_INSTS - 1); break;   /* (the page follows: draw) */
     default: {
         build_fields();
         int *fc = field_cursor();
@@ -1524,6 +1564,7 @@ static void move_col(int d)
     case V_PHRASE: ph_col = clampi(ph_col + d, 0, 8); break;
     case V_TABLE: tb_col = clampi(tb_col + d, 0, 7); break;
     case V_MIXER: mixer_move(d, 1); break;
+    case V_INST_POOL: inst_num = clampi(inst_num + d * POOL_ROWS, 0, FM8_INSTS - 1); break;   /* (a page: a bank) */
     default: {
         build_fields();
         int *fc = field_cursor();
@@ -1581,7 +1622,7 @@ static void go(int v)
          * names does not change what the next empty I cell gets (the M8: the last value edited). */
         int p = cur_phrase(), named = 0;
         if (p != FM8_NONE) for (int r = 0; r < FM8_STEPS; r++) if (prj.phrases[p].s[r].inst != FM8_NONE) named = 1;
-        if (from_tb < 0 && !named) last_inst = inst_num;
+        if (from_tb < 0 && !named && !inst_picked) last_inst = inst_num;   /* (a pick stands: it is what was shown) */
         if (inst_num != inst_shown) { inst_field = 0; mods_field = 0; inst_shown = inst_num; }   /* another one: from TYPE */
     }
     if (v == V_TABLE) tb_num = inst_page(from) ? inst_num : -1;   /* (from an instrument page: that one's table) */
@@ -1662,8 +1703,23 @@ static uint8_t pad_edit_used;           /* EDIT did something with another key: 
 static uint8_t pad_option_used;         /* OPTION modified an arrow or EDIT: no FX chooser at its release */
 static int arrow_key = -1;              /* the arrow held, and when it acts again */
 static uint32_t arrow_next;
+/* The pool's pick for the phrase (the M8's SHIFT + LEFT from the pool, here also the EDIT button): the
+ * instrument new notes and an empty I cell take from now on, whichever track plays it; then the phrase. */
+static void pool_use(void)
+{
+    char s[24];
+    last_inst = inst_num; inst_picked = 1;
+    strcpy(s, "INST "); strcat(s, hex2(inst_num)); strcat(s, " FOR NEW NOTES");
+    go(V_PHRASE);
+    say(s);
+}
 static void pad_view(int a)              /* SHIFT + an arrow: the views, as the mini-map draws them */
 {
+    if (view == V_INST_POOL && (a == PK_LEFT || a == PK_RIGHT)) {   /* (the pool has no place on the map: the
+                                                                     * M8's two ways out of it) */
+        if (a == PK_LEFT) pool_use(); else go(V_INST);
+        return;
+    }
     int v = nav_view(view, a == PK_RIGHT ? NAV_R : a == PK_LEFT ? NAV_L : a == PK_UP ? NAV_U : NAV_D);
     if (v >= 0) go(v);
 }
@@ -1677,6 +1733,19 @@ static void pad_arrow(int a, int repeat)
             return;
         }
         fx_help_move(a == PK_LEFT ? -1 : a == PK_RIGHT ? 1 : 0, a == PK_UP ? -1 : a == PK_DOWN ? 1 : 0);
+        return;
+    }
+    if (pad_held[PK_OPTION] && (view == V_INST || view == V_MODS)) {   /* the M8's: the previous / next instrument,
+                                                                         * UP / DOWN 16 (as PRESETS, SEL held) */
+        pad_option_used = 1;
+        inst_step(a == PK_LEFT ? -1 : a == PK_RIGHT ? 1 : a == PK_UP ? -16 : 16);
+        return;
+    }
+    if (pad_held[PK_OPTION] && view == V_INST_POOL) {   /* the M8's: +/- 8, and the first / the last */
+        pad_option_used = 1;
+        if (a == PK_UP || a == PK_DOWN) inst_num = clampi(inst_num + (a == PK_UP ? -8 : 8), 0, FM8_INSTS - 1);
+        else if (!repeat) inst_num = a == PK_LEFT ? 0 : FM8_INSTS - 1;
+        dirty = 1;
         return;
     }
     if (pad_held[PK_OPTION]) {
@@ -1702,17 +1771,15 @@ static void pad_arrow(int a, int repeat)
     }
     if (pad_held[PK_EDIT]) {
         pad_edit_used = 1;
+        if (a == PK_DOWN && !repeat && view == V_PHRASE && ph_col == 2 && cur_phrase() != FM8_NONE &&
+            prj.phrases[cur_phrase()].s[ph_row].inst == 0) { go(V_INST_POOL); return; }   /* (the M8's: EDIT + DOWN
+                                                                                          * on 00, the pool) */
         if (a == PK_LEFT || a == PK_RIGHT) edit_value(a == PK_RIGHT ? 1 : -1, 0);
         else edit_value(a == PK_UP ? 1 : -1, 1);
         return;
     }
-    if (view == V_INST_POOL) {
-        if (a == PK_UP) { inst_num = clampi(inst_num - 8, 0, FM8_INSTS - 1); dirty = 1; }
-        else if (a == PK_DOWN) { inst_num = clampi(inst_num + 8, 0, FM8_INSTS - 1); dirty = 1; }
-        else if (a == PK_LEFT) { inst_num = 0; dirty = 1; }
-        else if (a == PK_RIGHT) { inst_num = FM8_INSTS - 1; dirty = 1; }
-        return;
-    }
+    /* (the pool: UP / DOWN the next instrument, LEFT / RIGHT a page -- move_row, move_col. They were +/- 8 and the
+     * first / the last, which is OPTION's on the M8, so no arrow moved the cursor by one) */
     if (a == PK_UP || a == PK_DOWN) move_row(a == PK_UP ? -1 : 1);
     else move_col(a == PK_LEFT ? -1 : 1);
 }
@@ -2054,7 +2121,7 @@ static void load_now(void)              /* the player stopped: the project in */
     if (rc != SAVE_OK) { save_scan(sv_list); say(rc == SAVE_E_FORMAT ? "OLDER FORMAT: CANNOT LOAD" : "LOAD FAILED: NOTHING CHANGED"); return; }
     song_row = song_scroll = chain_row = chain_col = ph_row = ph_col = tb_row = tb_col = 0;
     cur_track = 0; tb_num = -1; inst_num = 0; inst_shown = -1;
-    last_chain = last_phrase = last_inst = 0;
+    last_chain = last_phrase = last_inst = 0; inst_picked = 0;
     unsaved = 0;
     save_close();
     say("LOADED");
@@ -2165,15 +2232,16 @@ static void key(int n, int down)
     if (pad_key(n, down)) return;
     int note = key_note(n);
     
-    /* V_INST_POOL: notes select instruments */
-    if (view == V_INST_POOL) {
-        if (down) {
-            inst_num = clampi(note - 12, 0, FM8_INSTS - 1);   /* C-3 = instrument 0 */
-            dirty = 1;
-        }
+    /* The pool: a key plays the highlighted instrument (the M8's PLAY there), its release below. An empty slot is
+     * silent: nothing is made in it, as the other pages' keys would. (Keys used to pick an instrument by pitch,
+     * C-3 the first: a cursor that jumped with every note, and nothing heard.) */
+    if (view == V_INST_POOL && down) {
+        if (prj.insts[inst_num].type == IT_NONE) return;
+        player_preview(inst_num, note, 1);
+        preview_note = note;
         return;
     }
-    
+
     if (!down) {
         if (preview_note == note) { player_preview(cur_inst(), note, 0); preview_note = -1; }
         return;
@@ -2370,7 +2438,7 @@ static void tap(int b)
     switch (b) {
     case B_SEQ: go(V_SONG); break;
     case B_ARP: go(V_CHAIN); break;
-    case B_EDIT: go(V_PHRASE); break;
+    case B_EDIT: if (view == V_INST_POOL) pool_use(); else go(V_PHRASE); break;   /* (from the pool: with its pick) */
     case B_FX:
         if (view == V_PROJECT) go(V_MIXER);   /* M8: Mixer view */
         else if (view == V_TABLE) go(V_MIXER);   /* B_FX in TABLE view goes to mixer */
@@ -2389,6 +2457,7 @@ static void tap(int b)
         else fx_help_open();
         break;
     case B_SEL: {
+        if (view == V_INST_POOL) { go(V_INST); break; }   /* the pool: open the highlighted one (the pad's EDIT too) */
         uint32_t now = plat_ms();
         if (now - sel_tap_t < 400 && sel_tap_view == view) {   /* (a double tap: in one view, not across two) */
             if (view == V_SONG && prj.song[song_row][cur_track] != FM8_NONE) {   /* SEL SEL: the last chain */

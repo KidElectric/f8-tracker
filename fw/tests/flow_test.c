@@ -710,6 +710,57 @@ int main(void)
         tap(B_REC);                      /* (cleared again) */
         WANT(*i15 == FM8_NONE, "REC did not clear row 15's I");
         *i0 = was;
+
+        /* steps 5-6: the pad's OPTION + arrows on INST. (the M8's), the pool's cursor and its ways out */
+        #define PADK(k) do { next_in.notes |= 1u << (k); run(30); } while (0)
+        #define PADR(k) do { next_in.notes &= ~(1u << (k)); run(30); } while (0)
+        tap(B_ENV);                      /* INST.: the cursor's instrument */
+        int base = ui_inst();
+        PADK(15); key(12); PADR(15);     /* OPTION + RIGHT */
+        WANT(ui_inst() == base + 1, "OPTION + RIGHT on INST.: %02X, want %02X", ui_inst(), base + 1);
+        PADK(15); key(11); PADR(15);     /* OPTION + DOWN: 16 on */
+        WANT(ui_inst() == base + 17, "OPTION + DOWN on INST.: %02X, want %02X", ui_inst(), base + 17);
+        PADK(15); key(10); key(7); PADR(15);   /* OPTION + UP, OPTION + LEFT: back */
+        WANT(ui_inst() == base, "OPTION + UP, LEFT on INST.: %02X, want %02X", ui_inst(), base);
+        tap(B_ENV);                      /* the pool, on the same one */
+        WANT(ui_view() == 6 && ui_inst() == base, "ENV twice: view %d on %02X, want the pool on %02X", ui_view(),
+             ui_inst(), base);
+        turn(K_SELECT, 3);               /* the cursor: three down */
+        key(11);                         /* the pad's DOWN: one more */
+        WANT(ui_inst() == base + 4, "the pool's cursor (SELECT 3, DOWN): %02X, want %02X", ui_inst(), base + 4);
+        turn(K_ALG, 1);                  /* a page */
+        WANT(ui_inst() == base + 20, "ALG in the pool: %02X, want %02X (a page of 16)", ui_inst(), base + 20);
+        PADK(15); key(12); PADR(15);     /* OPTION + RIGHT: the last */
+        WANT(ui_inst() == FM8_INSTS - 1, "OPTION + RIGHT in the pool: %02X, want 7F", ui_inst());
+        PADK(15); key(7); key(11); PADR(15);   /* OPTION + LEFT: the first; OPTION + DOWN: 8 on */
+        WANT(ui_inst() == 8, "OPTION + LEFT, DOWN in the pool: %02X, want 08", ui_inst());
+        tap(B_SEL);                      /* SEL: open it */
+        WANT(ui_view() == 4 && ui_inst() == 8, "SEL in the pool: view %d on %02X, want INST. 08", ui_view(), ui_inst());
+        tap(B_ENV);                      /* the pool again: still 08 */
+        int pick = 0x09;
+        turn(K_SELECT, pick - 8);
+        PADK(16); key(12); PADR(16);     /* SHIFT + RIGHT: INST. */
+        WANT(ui_view() == 4 && ui_inst() == pick, "SHIFT + RIGHT in the pool: view %d on %02X", ui_view(), ui_inst());
+        tap(B_ENV);
+        tap(B_EDIT);                     /* the EDIT button: the phrase, the pick the default */
+        WANT(ui_view() == 2, "EDIT in the pool: view %d, want the phrase", ui_view());
+        static fm8_phrase_t keep;
+        keep = prj.phrases[p];
+        for (int r = 0; r < FM8_STEPS; r++) prj.phrases[p].s[r].inst = FM8_NONE;   /* a phrase naming none */
+        turn(K_SELECT, -20);
+        key(0);                          /* a note: it takes the pick, though track 1 has its own */
+        WANT(prj.phrases[p].s[0].inst == pick, "a note after the pool's pick took %02X, want %02X",
+             prj.phrases[p].s[0].inst, pick);
+        turn(K_SELECT, -20);             /* row 0's I, now the pick: EDIT + DOWN does not leave (not 00) */
+        prj.phrases[p].s[0].inst = 0;
+        PADK(17); key(11); PADR(17);     /* EDIT + DOWN on 00: the pool, on 00 */
+        WANT(ui_view() == 6 && ui_inst() == 0, "EDIT + DOWN on I 00: view %d on %02X, want the pool on 00",
+             ui_view(), ui_inst());
+        PADK(16); key(7); PADR(16);      /* SHIFT + LEFT: back to the phrase with 00 as the pick */
+        WANT(ui_view() == 2, "SHIFT + LEFT in the pool: view %d, want the phrase", ui_view());
+        prj.phrases[p] = keep;
+        #undef PADK
+        #undef PADR
     }
     /* Every FX command, named and described. FX_COUNT sitting mid-enum once left 99 of 123 ids returning "---"
      * (and six returning another command's name), which nothing caught: this is the loop that would have. */

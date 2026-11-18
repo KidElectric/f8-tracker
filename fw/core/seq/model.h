@@ -238,6 +238,7 @@ int model_clone_chain(int c);           /* a copy in the first free chain, its p
                                          * however often the chain plays it): its number, or -1 (not enough free) */
 int model_track_inst(int track);        /* the first instrument the track's phrases name, or -1 */
 int model_inst_on_other_track(int inst, int track);   /* 1: another track's phrases name it */
+void model_inst_tracks(uint8_t out[FM8_INSTS]);   /* each instrument's tracks (bit t: track t's phrases name it) */
 int model_free_table(void);             /* 80-FF */
 int model_chain_empty(int c);           /* no phrase in it */
 int model_phrase_empty(int p);          /* no note, instrument or command */

@@ -85,8 +85,27 @@ which on purpose; and an instrument pool that lists them and hands one to the ph
 
 ## Steps
 
-**Progress (2026-11-17): steps 1-3 done in the working tree, not committed;** `run_flow.sh` and `run_ui.sh` pass,
-the device build not run. What was built differs from the text below in these ways:
+**Progress (2026-11-17): steps 1-3 committed (`861d38b`); steps 5 and 6 built after it** (`run_flow.sh`,
+`run_ui.sh` and `fw/build.sh` pass). Step 4 dropped: the M8 changes instrument on its instrument view only with
+OPTION + LEFT/RIGHT (manual p. 17), which FM-8 now has beside PRESETS; an editable INST. field above TYPE would be
+one more place the cursor lands where K1 changes the instrument — the confusion steps 1-3 removed.
+
+Steps 5-6 as built:
+- The pool: a cursor (`inst_num`) and a page that follows it; a row is number, NAME, TYPE (`--` empty) and the
+  tracks whose phrases name it (`model_inst_tracks`, one pass over the song). SELECT / UP-DOWN one, ALG / LEFT-RIGHT
+  a page of 16, OPTION + UP/DOWN 8, OPTION + LEFT/RIGHT first/last, PRESETS 1 (SEL held 16). SEL (and the pad's
+  EDIT tap) or ENV: INST. on it; SHIFT + RIGHT: INST.; the EDIT button or SHIFT + LEFT: the phrase, the pick the
+  default for new notes (`INST 09 FOR NEW NOTES`). A key plays the highlighted instrument (an empty one: silent).
+- INST. and MODS: OPTION + LEFT/RIGHT step the instrument as PRESETS does, OPTION + UP/DOWN 16; the footer says
+  `PRESETS/OPT+L/R: INST`.
+- A default chosen on purpose (an I cell edited, SEL SEL's new instrument, the pool's pick: `inst_picked`) is what
+  new notes on a phrase naming none take, whichever track plays it — the M8's "last edited". Without one, FM-8's
+  track logic stands (the track's own; else the last, if no other track plays it; else a free one).
+- The phrase: on the I column the footer names the cell's instrument (`INST 05 WAVSYNTH  NAME`; `--`: "the
+  instrument playing goes on"); EDIT held + DOWN on an I of `00` opens the pool there.
+- Not done from step 5: the pool's clone / clear / mixer columns / reorder (listed there as later).
+
+Steps 1-3 as built differ from the text below in these ways:
 - `cur_inst()` was not split into two functions: it returns `inst_num` on INST./MODS/pool and the cursor's
   instrument elsewhere, which gives every caller the right one without touching them.
 - `go()` still writes `last_inst`, but only when the phrase names no instrument yet (`flow_test`'s "ENV first"

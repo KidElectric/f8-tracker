@@ -512,6 +512,30 @@ static int track_names(int t, int i)        /* i < 0: the first one named; else 
     return i < 0 ? -1 : 0;
 }
 int model_track_inst(int t) { return track_names(t, -1); }
+/* every instrument's tracks at once (bit t: track t's chains' phrases name it), for the pool's page: the song walked
+ * once into each phrase's tracks, then each phrase's steps once -- not track_names a row at a time */
+void model_inst_tracks(uint8_t out[FM8_INSTS])
+{
+    static uint8_t ph[FM8_PHRASES];
+    memset(ph, 0, sizeof ph);
+    memset(out, 0, FM8_INSTS);
+    for (int r = 0; r < FM8_SONG_ROWS; r++)
+        for (int t = 0; t < FM8_TRACKS; t++) {
+            int c = prj.song[r][t];
+            if (c == FM8_NONE) continue;
+            for (int k = 0; k < FM8_STEPS; k++) {
+                int p = prj.chains[c].phrase[k];
+                if (p != FM8_NONE) ph[p] |= (uint8_t)(1u << t);
+            }
+        }
+    for (int p = 0; p < FM8_PHRASES; p++) {
+        if (!ph[p]) continue;
+        for (int s = 0; s < FM8_STEPS; s++) {
+            int n = prj.phrases[p].s[s].inst;
+            if (n != FM8_NONE) out[n & 0x7F] |= ph[p];
+        }
+    }
+}
 int model_inst_on_other_track(int i, int t)
 {
     for (int o = 0; o < FM8_TRACKS; o++) if (o != t && track_names(o, i)) return 1;

@@ -103,6 +103,7 @@ int main(int argc, char **argv)
     shot("fx-help");
     tap(B_ENV);
     shot("inst");
+    tap(B_ENV); shot("inst-pool"); tap(B_ENV);   /* the pool (ENV again), and back on the same instrument */
     turn(K_SELECT, 3);                  /* SHAPE */
     turn(K_K1, 2);
     turn(K_ALG, 1);                     /* AMP column */
