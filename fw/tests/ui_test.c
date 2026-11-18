@@ -99,6 +99,12 @@ int main(int argc, char **argv)
     turn(K_ALG, 1);
     turn(K_K1, 0x37 - 0);               /* its value: 37 */
     shot("phrase");
+    /* selection mode (the pad's SHIFT + OPTION), widened two rows down and one column left; HOME leaves it */
+    next_in.notes |= 1u << 16; run(30); key(15); next_in.notes &= ~(1u << 16); run(30);
+    turn(K_SELECT, 2); turn(K_ALG, -3);
+    shot("phrase-select");
+    tap(B_HOME);
+    turn(K_SELECT, -2); turn(K_ALG, 3);
     tap(B_OPTION);                      /* OPTION: the FX help, the whole screen (the M8's) */
     shot("fx-help");
     tap(B_ENV);

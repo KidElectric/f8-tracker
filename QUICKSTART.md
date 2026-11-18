@@ -21,22 +21,26 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 5. **PLAY** loops the phrase. **PLAY** again stops it.
 6. **SEQ**, then **PLAY** plays the whole song from the cursor's row.
 
+Shorter: on an empty song cell, **EDIT** alone makes the chain and its phrase and opens the phrase (steps 2-4 in
+one press). On a chain row with no phrase, **EDIT** makes the phrase.
+
 ## The controls
 
 | Control | Does |
 |---|---|
 | SELECT / ALGORITHM | the cursor: rows / columns |
 | K1 / K2 | the value under the cursor: small / big steps (hold SEL for bigger) |
-| K3 | the previous / next item: phrase in the chain, chain in the song, instrument, table |
+| K3 | the previous / next item: phrase in the chain, chain in the song, table |
 | K4 | the tempo |
-| PRESETS | the track, 1 to 8 |
-| SEQ, ARP, EDIT | the SONG, CHAIN and PHRASE views |
+| PRESETS | the track, 1 to 8; on INST., MODS and the pool, the instrument (OPTION + LEFT / RIGHT too) |
+| SEQ, ARP, EDIT | the SONG, CHAIN and PHRASE views (EDIT makes a missing chain / phrase on the way) |
 | FX, ENV, LFO, GLO | the TABLE, INSTRUMENT, MODS and PROJECT views |
 | HOME | up one level: phrase to chain to song |
 | SEL | in an empty song or chain cell: a **new** chain or phrase (never one another track plays); elsewhere the last value. **SEL twice**: the last chain or phrase instead (to reuse it), a new instrument in the instrument column |
 | REC | clear the cell; on an empty note it writes OFF |
 | SEL held (½ s) | **copy**: in CHAIN, the row's phrase becomes a copy with a new number (edit it, the original stays); in SONG, the cell's chain becomes a copy, its phrases copied too |
-| REC held (½ s), or the pad's SHIFT + SEL | in PHRASE or TABLE: **empty** it; in CHAIN: **delete** the row's phrase (emptied, its number free again; if another row or chain plays it, only taken out of this row); in SONG: delete the cell's chain and its phrases no other chain plays (if another cell plays it, only taken out) |
+| REC held (½ s) in PHRASE | **recording on / off**: off, the keys only play (nothing written); the REC LED is lit while on |
+| REC held (½ s) elsewhere | in TABLE: **empty** it (a phrase: select all and cut, below); in CHAIN: **delete** the row's phrase (emptied, its number free again; if another row or chain plays it, only taken out of this row); in SONG: delete the cell's chain and its phrases no other chain plays (if another cell plays it, only taken out) |
 | PLAY | play / stop what the view shows; **SEL + PLAY**: the song from this row |
 | SEL + REC / SEL + HOME | mute / solo the track |
 | REC + PLAY | live recording on / off (on: keys write where the phrase plays) |
@@ -63,16 +67,31 @@ the M8's own shape: the black key **up** with a white each side of it **down**, 
 | arrows | move the cursor (held: repeat) |
 | SHIFT + arrows | the views: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG; MODS below INST. |
 | EDIT | as SEL (twice: as SEL twice); EDIT + arrows: the value, left/right 1, up/down 16 |
-| SHIFT + EDIT | delete what the cursor is on (as REC held) |
+| SHIFT + OPTION | **selection mode** (SONG, CHAIN, PHRASE, TABLE): the arrows widen it; SHIFT + OPTION again: whole columns, then everything; HOME leaves it |
+| OPTION in selection mode | **copy** the selection |
+| EDIT + OPTION | **cut**: in selection mode the selection; else the value under the cursor (an empty note: a note-off) |
+| SHIFT + EDIT | **paste** at the cursor (in the columns it came from when the cursor's do not hold the same kind) |
+| SHIFT + OPTION, then EDIT | **clone**: in CHAIN / SONG, the row's phrase or the cell's chain copied to a new number |
 | OPTION | on an FX column: the command help — its arrows pick, OPTION again (or SEL, or EDIT, or SHIFT + LEFT) takes it |
 | OPTION + up / down | the data's stack: a phrase to its chain, a chain to its song row, and back down |
-| OPTION + EDIT | a copy (as EDIT held) |
 | PLAY | as PLAY; SHIFT + PLAY: the song from this track's row (as SEL + PLAY) |
 
 With the pad on, the nine keys it does not own still write notes in the phrase view and still light as notes; switch
 to notes when you want them as the top of the keyboard. The rest key works in both modes. In the emulator the pad is
 **B** (left), **N** and **M** (down), **J** (up), **,** (right), **;** (OPTION), **/** (SHIFT), **'** (EDIT), **Q**
 (PLAY); the mode key is **6** and the rest key **Y**.
+
+**The phrase's I column: the keys are instruments.** On the I column the keys play and write a bank's instruments
+(a kit made with MAKE KIT on a DRUMSYN, or any 16 of your own) instead of notes; the bank is the row's, or the last
+one used, and the footer says which (`KEYS 10-19`). Each key writes its instrument (a row with no note gets the last
+one), plays it and moves down.
+- **M8 pad on:** six keys below the pad (F-4 to A#4) and four above it, with a dead key between them and the pad,
+  so the arrows and the drums work together. Ten keys: OCT- / OCT+ move them along the bank (x0-x9, x6-xF).
+- **Notes:** the first sixteen keys (F-4 up) are x0-xF side by side.
+
+**Recording on / off:** hold REC in the phrase view to switch it. Off, the keys only play -- the I column's
+instruments, or the row's instrument at the key's note -- and nothing is written; the footer says `REC OFF` and the
+REC LED goes dark. Hold REC again to record.
 
 Every view follows the cursor: CHAIN shows the chain under the song cursor, PHRASE the phrase under the chain
 cursor, INSTRUMENT the instrument of the step under the phrase cursor.
