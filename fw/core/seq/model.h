@@ -206,6 +206,9 @@ enum {
     FX_CCA, FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ, FX_PGM,
     /* MACROSYN (and DEG, SAMPLER's) */
     FX_MSH, FX_TIM, FX_COL, FX_RDX,
+    /* DRUMSYN: its MODEL DECAY TONE EXTRA LEVEL (it once borrowed WAVSYNTH's SHP..MIR for these, which a phrase
+     * saved then still holds: snd_param reads those on a drum as these) */
+    FX_DMD, FX_DDC, FX_DTN, FX_DEX, FX_DLV,
     FX_COUNT,                           /* the number of commands (the name tables' length; keep it last) */
 };
 const char *fm8_cmd_name(int cmd);      /* "ARP"; "---" for none */

@@ -146,6 +146,18 @@ int main(void)
             }
             if (hit < 0) { dead++; printf("%s  %s DEAD", line++ % 6 ? "" : "\n ", fm8_cmd_name(cmd)); }
         }
+        /* DRUMSYN once borrowed WAVSYNTH's SHP..MIR for its MDL..LEV: a phrase saved then still holds them, and
+         * on a drum they must still do what they did (not offered, so not in the walk above) */
+        for (int cmd = FX_SHP; T[t].type == IT_DRUMSYN && cmd <= FX_MIR; cmd++) {
+            int hit = -1;
+            song(T[t].type, cmd, 0, 0); render(base);
+            for (unsigned v = 0; v < sizeof VALS && hit < 0; v++) {
+                song(T[t].type, cmd, VALS[v], 1); render(out);
+                if (memcmp(base, out, sizeof base)) hit = VALS[v];
+            }
+            checked++;
+            if (hit < 0) { dead++; printf("\n   %s (an old phrase's, on a drum) DEAD", fm8_cmd_name(cmd)); }
+        }
         printf("\n");
     }
     printf("cmds: %d commands offered, %d do nothing\n", checked, dead);

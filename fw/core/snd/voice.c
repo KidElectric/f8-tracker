@@ -904,6 +904,9 @@ int snd_note(int vi) { return vc[vi].on ? vc[vi].note : -1; }
 uint8_t snd_level(int vi) { return vc[vi].on ? vc[vi].level : 0; }
 void snd_meter(int vi, uint8_t *l, uint8_t *r) { *l = vc[vi].levl; *r = vc[vi].levr; }
 
+_Static_assert(WP_SIZE == DP_DECAY && WP_MULT == DP_TONE && WP_WARP == DP_EXTRA && WP_MIRROR == DP_LEVEL,
+               "an old phrase's SIZ..MIR on a drum must land on DECAY..LEVEL");
+
 int snd_param(int vi, int cmd, int val)
 {
     voice_t *v = &vc[vi];
@@ -920,17 +923,22 @@ int snd_param(int vi, int cmd, int val)
     case FX_DEL_SEND: in->del = (uint8_t)val; return 1;
     case FX_REV: in->rev = (uint8_t)val; return 1;
     case FX_FLT: in->filter = (uint8_t)(val % FLT_COUNT); return 1;
-    case FX_SHP:
-        if (in->type == IT_DRUMSYN) {   /* DRUMSYN's MODEL: its twelve, and a hit that is sounding struck again as
-                                         * the new one (the model is the strike's: beside its note, SHP came after
-                                         * the strike and was never heard) */
-            in->p[DP_MODEL] = (uint8_t)(val % DRUM_MODES);
-            if (v->on && !v->sdone && !v->killing)
-                drum_strike((int)(v - vc), in->p[DP_MODEL], v->note, v->vel, in->p[DP_DECAY], in->p[DP_TONE],
-                            in->p[DP_EXTRA], in->p[DP_LEVEL]);
-            return 1;
-        }
-        in->p[WP_SHAPE] = (uint8_t)(val % WS_SHAPES); return 1;
+    case FX_SHP:                        /* (on a drum: MDL, from when DRUMSYN borrowed these; SIZ..MIR land on
+                                         * DECAY..LEVEL by the same bytes) */
+        if (in->type != IT_DRUMSYN) { in->p[WP_SHAPE] = (uint8_t)(val % WS_SHAPES); return 1; }
+        /* fall through */
+    case FX_DMD:                        /* DRUMSYN's MODEL: its twelve, and a hit that is sounding struck again as
+                                         * the new one (the model is the strike's: beside its note, the command
+                                         * came after the strike and was never heard) */
+        in->p[DP_MODEL] = (uint8_t)(val % DRUM_MODES);
+        if (v->on && !v->sdone && !v->killing)
+            drum_strike((int)(v - vc), in->p[DP_MODEL], v->note, v->vel, in->p[DP_DECAY], in->p[DP_TONE],
+                        in->p[DP_EXTRA], in->p[DP_LEVEL]);
+        return 1;
+    case FX_DDC: in->p[DP_DECAY] = (uint8_t)val; return 1;
+    case FX_DTN: in->p[DP_TONE] = (uint8_t)val; return 1;
+    case FX_DEX: in->p[DP_EXTRA] = (uint8_t)val; return 1;
+    case FX_DLV: in->p[DP_LEVEL] = (uint8_t)val; return 1;
     case FX_SIZ: in->p[WP_SIZE] = (uint8_t)val; return 1;
     case FX_MUL: in->p[WP_MULT] = (uint8_t)val; return 1;
     case FX_WRP: in->p[WP_WARP] = (uint8_t)val; return 1;

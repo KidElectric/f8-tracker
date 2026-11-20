@@ -26,6 +26,7 @@ static const char ENGINE_NAMES[][4] = {
     "PLY", "STA", "LOP", "LEN", "SLI", "DEG",
     "CCA", "CCB", "CCC", "CCD", "CCE", "CCF", "CCG", "CCH", "CCI", "CCJ", "PGM",
     "MSH", "TIM", "COL", "RDX",
+    "MDL", "DEC", "TON", "EXT", "LEV",
 };
 _Static_assert(sizeof ENGINE_NAMES / sizeof ENGINE_NAMES[0] == FX_COUNT - FX_MOD_END,
                "ENGINE_NAMES must name FX_MOD_END .. FX_COUNT - 1");
@@ -76,6 +77,7 @@ static const char *const ENGINE_FULL[] = {
     "MIDI CC A", "MIDI CC B", "MIDI CC C", "MIDI CC D", "MIDI CC E",
     "MIDI CC F", "MIDI CC G", "MIDI CC H", "MIDI CC I", "MIDI CC J", "PROGRAM CHANGE",
     "MACROSYN SHAPE", "MACROSYN TIMBRE", "MACROSYN COLOR", "MACROSYN REDUX",
+    "DRUMSYN MODEL", "DRUMSYN DECAY", "DRUMSYN TONE", "DRUMSYN EXTRA", "DRUMSYN LEVEL",
 };
 _Static_assert(sizeof ENGINE_FULL / sizeof ENGINE_FULL[0] == FX_COUNT - FX_MOD_END, "ENGINE_FULL must match");
 
@@ -144,6 +146,8 @@ static const char *const ENGINE_DESC[] = {
     "SEND THAT CC SLOT'S VALUE NOW", "SEND THAT CC SLOT'S VALUE NOW", "SEND THAT CC SLOT'S VALUE NOW",
     "SEND THAT CC SLOT'S VALUE NOW", "PROGRAM CHANGE XX NOW",
     "THE MACROSYN'S SHAPE", "THE MACROSYN'S TIMBRE", "THE MACROSYN'S COLOR", "THE MACROSYN'S SAMPLE RATE",
+    "THE DRUM'S MODEL; RESTRIKES A HIT", "THE DRUM'S DECAY", "THE DRUM'S TONE", "THE DRUM'S EXTRA",
+    "THE DRUM'S LEVEL",
 };
 _Static_assert(sizeof ENGINE_DESC / sizeof ENGINE_DESC[0] == FX_COUNT - FX_MOD_END, "ENGINE_DESC must match");
 
@@ -240,9 +244,8 @@ static const uint8_t SMP_CMDS[] = { FX_PLY, FX_STA, FX_LOP, FX_LEN, FX_SLI, FX_D
 static const uint8_t MAC_CMDS[] = { FX_MSH, FX_TIM, FX_COL, FX_RDX, FX_DEG };
 static const uint8_t MIDI_CMDS[] = { FX_CCA, FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ,
                                      FX_PGM };
-/* DRUMSYN's: its MODEL DECAY TONE EXTRA LEVEL (p[0..4]) under WAVSYNTH's names. Not PLY or DEG, which it once
- * offered: PLY wrote p[5], which a drum does not have, and DEG p[4], LEVEL again, under another name */
-static const uint8_t DRUM_CMDS[] = { FX_SHP, FX_SIZ, FX_MUL, FX_WRP, FX_MIR };
+/* DRUMSYN's: its MODEL DECAY TONE EXTRA LEVEL (p[0..4]), under its own names */
+static const uint8_t DRUM_CMDS[] = { FX_DMD, FX_DDC, FX_DTN, FX_DEX, FX_DLV };
 
 int fm8_cmd_for(int inst_type, int i)
 {
