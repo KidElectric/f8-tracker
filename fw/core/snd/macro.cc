@@ -5,6 +5,7 @@
 // code runs none, and the build refuses .init_array).
 #include <new>
 #include "braids/macro_oscillator.h"
+#include "stmlib/utils/random.h"
 #include "macro.h"
 #include "voice.h"
 extern "C" {
@@ -27,7 +28,13 @@ static const char SHAPE_NAMES[MACRO_SHAPES][10] = {
 
 extern "C" void macro_init(int voices)
 {
+    /* Braids' noise (stmlib's Random) is one state for every oscillator, and nothing else sets it: seeded here,
+     * every init starts the same stream -- the same song renders the same twice (cmds_test compares renders) */
+    stmlib::Random::Seed(0x21);
     for (int v = 0; v < voices && v < SND_VOICES; v++) {
+        /* (zeroed first: placement new runs no initialiser for Braids' plain members, and Init leaves some of
+         * its models' state as the memory had it -- the last song's, or the pool's power-on contents) */
+        for (unsigned i = 0; i < sizeof osc_mem[v]; i++) osc_mem[v][i] = 0;
         new (osc_mem[v]) MacroOscillator();
         osc(v)->Init();
     }

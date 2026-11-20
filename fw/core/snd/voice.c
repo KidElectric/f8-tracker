@@ -414,10 +414,13 @@ static void render_fm(voice_t *v, int32_t *out, int32_t pq, const int *mods)
         int32_t y[4], mix = 0;
         for (int o = 0; o < 4; o++) {
             const uint8_t *op = p + FP_OP + o * FP_OP_SIZE;
+            /* the modulation in: each modulator's output at its own level (an operator's LEV is its volume, the
+             * M8's -- as a modulator, its depth). It was the sum at the receiver's level, so a modulator's own
+             * LEV did nothing: A's, a modulator in 11 of the 12 algorithms, was dead (cmds_test, FMA) */
             int64_t m = 0;
             for (int k = 0; k < o; k++)
-                if (ALG_MOD[alg][o] & (1 << k)) m += y[k];
-            m = (m * lev[o]) * 256;
+                if (ALG_MOD[alg][o] & (1 << k)) m += (int64_t)y[k] * lev[k];
+            m *= 256;
             m += ((int64_t)v->fprev[o] * fb[o]) * 64;
             int32_t s = op_wave(op[FP_OP_SHAPE], v->fph[o] + (uint32_t)m);
             v->fprev[o] = s;
@@ -917,7 +920,17 @@ int snd_param(int vi, int cmd, int val)
     case FX_DEL_SEND: in->del = (uint8_t)val; return 1;
     case FX_REV: in->rev = (uint8_t)val; return 1;
     case FX_FLT: in->filter = (uint8_t)(val % FLT_COUNT); return 1;
-    case FX_SHP: in->p[WP_SHAPE] = (uint8_t)(val % WS_SHAPES); return 1;
+    case FX_SHP:
+        if (in->type == IT_DRUMSYN) {   /* DRUMSYN's MODEL: its twelve, and a hit that is sounding struck again as
+                                         * the new one (the model is the strike's: beside its note, SHP came after
+                                         * the strike and was never heard) */
+            in->p[DP_MODEL] = (uint8_t)(val % DRUM_MODES);
+            if (v->on && !v->sdone && !v->killing)
+                drum_strike((int)(v - vc), in->p[DP_MODEL], v->note, v->vel, in->p[DP_DECAY], in->p[DP_TONE],
+                            in->p[DP_EXTRA], in->p[DP_LEVEL]);
+            return 1;
+        }
+        in->p[WP_SHAPE] = (uint8_t)(val % WS_SHAPES); return 1;
     case FX_SIZ: in->p[WP_SIZE] = (uint8_t)val; return 1;
     case FX_MUL: in->p[WP_MULT] = (uint8_t)val; return 1;
     case FX_WRP: in->p[WP_WARP] = (uint8_t)val; return 1;
@@ -954,7 +967,18 @@ int snd_param(int vi, int cmd, int val)
         fm8_mod_t *m = &in->mod[slot];
         switch (k & 7) {
         case FX_MOD_AMT: case FX_MOD_LAMT: m->amt = (uint8_t)val; break;
-        case FX_MOD_ATK: m->a = (uint8_t)val; break;
+        case FX_MOD_ATK: {              /* (an attack under way: the rest of it timed by the new ATK, from where it
+                                         * is -- the row's commands come after its note started the envelope, so
+                                         * without this an ATK beside a note never reached that note) */
+            mod_state_t *s = &v->m[slot];
+            const uint32_t was = ENV_FRAMES[m->a], now = ENV_FRAMES[(uint8_t)val];
+            m->a = (uint8_t)val;
+            if ((m->type == MT_AHD || m->type == MT_ADSR || m->type == MT_TRIG) && s->stage == 1) {
+                const uint32_t done = was > s->left ? was - s->left : 0;
+                s->left = now > done ? now - done : 1;
+                s->step = (Q15 - s->v) / (int32_t)s->left;
+            }
+            break; }
         case FX_MOD_HOLD: m->b = (uint8_t)val; break;
         case FX_MOD_DEC: m->c = (uint8_t)val; break;
         case FX_MOD_LFREQ: m->c = (uint8_t)val; break;

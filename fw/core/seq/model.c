@@ -240,7 +240,9 @@ static const uint8_t SMP_CMDS[] = { FX_PLY, FX_STA, FX_LOP, FX_LEN, FX_SLI, FX_D
 static const uint8_t MAC_CMDS[] = { FX_MSH, FX_TIM, FX_COL, FX_RDX, FX_DEG };
 static const uint8_t MIDI_CMDS[] = { FX_CCA, FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ,
                                      FX_PGM };
-static const uint8_t DRUM_CMDS[] = { FX_SHP, FX_SIZ, FX_MUL, FX_WRP, FX_MIR, FX_PLY, FX_DEG };
+/* DRUMSYN's: its MODEL DECAY TONE EXTRA LEVEL (p[0..4]) under WAVSYNTH's names. Not PLY or DEG, which it once
+ * offered: PLY wrote p[5], which a drum does not have, and DEG p[4], LEVEL again, under another name */
+static const uint8_t DRUM_CMDS[] = { FX_SHP, FX_SIZ, FX_MUL, FX_WRP, FX_MIR };
 
 int fm8_cmd_for(int inst_type, int i)
 {
