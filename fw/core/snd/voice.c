@@ -21,6 +21,8 @@ typedef struct {
     int32_t rnd, rnd_to;                /* RANDOM / DRUNK */
     uint32_t seed;
     uint8_t cycles;                     /* an LFO's cycles done (HOLD / ONCE) */
+    uint16_t rate;                      /* its time's pace, Q8 (256 as set; 0 the same): the slot before it, on
+                                         * MOD RATE, sets it a block at a time */
 } mod_state_t;
 
 typedef struct {
@@ -240,10 +242,12 @@ static int32_t mod_block(voice_t *v, int i)
     const fm8_mod_t *m = &v->in.mod[i];
     mod_state_t *s = &v->m[i];
     if (!s->stage || m->type == MT_OFF) return 0;
+    const uint32_t rate = s->rate ? s->rate : 256;   /* (MOD RATE's: the frames this block is worth to the slot) */
     switch (m->type) {
     case MT_AHD: case MT_TRIG: case MT_ADSR: case MT_DRUM:
         for (int n = 0; n < 2; n++) {   /* (two half-blocks: a stage change mid-block lands nearer) */
-            uint32_t fr = SND_BLOCK / 2;
+            uint32_t fr = (SND_BLOCK / 2 * rate) >> 8;
+            if (fr < 1) fr = 1;
             if (s->stage == 4 || s->stage == 6 || !s->stage) break;
             if (s->left <= fr) {
                 s->left = 0;
@@ -274,7 +278,8 @@ static int32_t mod_block(voice_t *v, int i)
         /* FREQ: cycles a tick = c / 256 */
         uint32_t inc = (uint32_t)(((uint64_t)m->c * tick_recip) >> 8);   /* (c << 32) / tick frames: a frame, 2^32 a cycle */
         uint32_t was = s->ph;
-        s->ph += inc * SND_BLOCK;
+        uint64_t adv = ((uint64_t)inc * SND_BLOCK * rate) >> 8;
+        s->ph += (uint32_t)(adv > 0xFFFFFFF0u ? 0xFFFFFFF0u : adv);   /* (at most a cycle a block: one wrap seen) */
         if (s->ph < was) {              /* a cycle done */
             s->cycles++;
             s->rnd = s->rnd_to;
@@ -569,16 +574,33 @@ static void voice_block(voice_t *v, int32_t *lr)
         v->levl = v->levr = 0;
         return;
     }
-    int32_t mv[4];
+    int32_t mc[4];
     int32_t volmod = -1, pit_q8 = 0;
     int cutoff = in->cutoff, res = in->res, amp = in->amp, pan = in->pan;
     int ep[4] = { in->p[1], in->p[2], in->p[3], in->p[4] };    /* the engine's modulated parameters */
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {       /* each slot's value this block, at its own depth: -255..255 */
         const fm8_mod_t *m = &in->mod[i];
         int32_t x = mod_block(v, i);
         int32_t amt = m->type == MT_TRIG || m->type == MT_LFO ? (int8_t)m->amt * 2 : m->amt;
-        int32_t c = (int32_t)(((int64_t)x * amt) >> 15);   /* -255..255 */
-        mv[i] = x;
+        mc[i] = (int32_t)(((int64_t)x * amt) >> 15);
+    }
+    /* modulating modulators (the M8's: 1 acts on 2, 2 on 3, 3 on 4, 4 on 1). MOD AMT: the slot's value, 0..100%,
+     * scales the next one's depth this block (a slot that is itself scaled hands its scaled value on, in slot
+     * order). MOD RATE: its value paces the next one's time from the next block -- x1 at rest, up to x8 at full,
+     * down to x1/8 when it swings negative (an LFO) */
+    for (int i = 0; i < 4; i++) v->m[i].rate = 256;
+    for (int i = 0; i < 4; i++) {
+        const int j = (i + 1) & 3, c = mc[i];
+        if (in->mod[i].type == MT_OFF) continue;
+        if (in->mod[i].dest == MD_MOD_AMT) mc[j] = mc[j] * (c < 0 ? 0 : c) / 255;
+        else if (in->mod[i].dest == MD_MOD_RATE) {
+            int r = 256 + c * 7;
+            v->m[j].rate = (uint16_t)(r < 32 ? 32 : r > 2048 ? 2048 : r);
+        }
+    }
+    for (int i = 0; i < 4; i++) {
+        const fm8_mod_t *m = &in->mod[i];
+        const int32_t c = mc[i];
         switch (m->dest) {
         case MD_VOL: volmod = (volmod < 0 ? 0 : volmod) + c; break;
         case MD_PIT: pit_q8 += c * 16; break;
@@ -591,7 +613,6 @@ static void voice_block(voice_t *v, int32_t *lr)
             if (m->dest >= MD_ENGINE && m->dest < MD_ENGINE + 4) ep[m->dest - MD_ENGINE] += c;
         }
     }
-    (void)mv;
     int32_t vol = volmod < 0 ? 255 : volmod > 255 ? 255 : volmod;
     cutoff = clampu8(cutoff); res = clampu8(res); amp = clampu8(amp); pan = clampu8(pan);
 

@@ -94,5 +94,47 @@ int main(void)
         }
     }
     printf("mods: %d destinations, %d do nothing, %d on a silent note\n", checked, dead, silent);
-    return dead || silent ? 1 : 0;
+
+    /* what modulating modulators does, not only that it does something (a MACROSYN, its VOLUME in slot 2) */
+    int bad = 0;
+    {   /* MOD AMT at 0%: slot 1 holds the next slot's depth at nothing -- the note as if slot 2 were off */
+        fm8_inst_t in;
+        model_inst_default(&in, IT_MACROSYN);
+        memset(in.mod, 0, sizeof in.mod);
+        play(&in, base);
+        in.mod[1].type = MT_LFO; in.mod[1].dest = MD_CUTOFF; in.mod[1].amt = 0x7F;
+        in.mod[1].a = LFO_SQUUP; in.mod[1].b = LFO_RETRIG; in.mod[1].c = 0x40;
+        in.filter = FLT_LP; in.cutoff = 0x80;
+        play(&in, out);                                        /* (the LFO on: it must differ from the plain) */
+        in.mod[0].type = MT_AHD; in.mod[0].dest = MD_MOD_AMT; in.mod[0].amt = 0;   /* at 0%: */
+        in.mod[0].b = 0xFF; in.mod[0].c = 0xFF;
+        static int32_t zero[2 * N];
+        play(&in, zero);
+        in.mod[0].type = MT_OFF; in.mod[1].type = MT_OFF;     /* the same filter, no modulation at all */
+        play(&in, base);
+        const int same = !memcmp(zero, base, sizeof zero), moved = memcmp(out, base, sizeof out) != 0;
+        if (!same || !moved) bad++;
+        printf("MOD AMT at 0%%: the next slot %s\n", same && moved ? "silenced (ok)" : "STILL HEARD");
+    }
+    {   /* MOD RATE at full: slot 2's envelope on VOLUME runs ~8x as fast, so the note ends ~8x sooner */
+        fm8_inst_t in;
+        model_inst_default(&in, IT_MACROSYN);
+        memset(in.mod, 0, sizeof in.mod);
+        in.mod[1].type = MT_AHD; in.mod[1].dest = MD_VOL; in.mod[1].amt = 0xFF;
+        in.mod[1].a = 0; in.mod[1].b = 0x20; in.mod[1].c = 0x40;
+        int end[2];
+        for (int k = 0; k < 2; k++) {
+            if (k) { in.mod[0].type = MT_AHD; in.mod[0].dest = MD_MOD_RATE; in.mod[0].amt = 0xFF;
+                     in.mod[0].a = 0; in.mod[0].b = 0xFF; in.mod[0].c = 0xFF; }
+            play(&in, out);
+            end[k] = 0;
+            for (int i = 0; i < 2 * N; i++) if (out[i] > 64 || out[i] < -64) end[k] = i / 2;
+        }
+        const double r = end[0] ? (double)end[1] / end[0] : 1;
+        const int ok = end[0] > 0 && end[0] < N - SND_BLOCK && r > 1.0 / 12 && r < 1.0 / 4;   /* (not a clean 1/8: the first block is at x1 -- MOD RATE paces from the next -- and slot 1 ramps up through its own attack) */
+        if (!ok) bad++;
+        printf("MOD RATE at full: the next slot's envelope ends at %d frames, %d without (%.2fx, want 1/12..1/4) %s\n",
+               end[1], end[0], r, ok ? "ok" : "WRONG");
+    }
+    return dead || silent || bad ? 1 : 0;
 }
