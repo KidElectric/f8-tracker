@@ -351,7 +351,9 @@ static int cmd_step(int type, int cmd, int delta)
 /* ---- fields (INST, MODS, PROJECT) ---- */
 /* (FK_CDB: an int16 in centi-dB, shown as dB to a tenth, a click 0.1 dB and SEL held 1 dB; FK_HZ: a uint16 in
  * hertz, a click ~3% of it -- a constant pitch step, so 20 hz to 20 khz is not 20,000 clicks -- SEL held 8 times) */
-enum { FK_HEX, FK_SHEX, FK_ENUM, FK_ONOFF, FK_NAME, FK_TYPE, FK_U16, FK_DEC, FK_CDB, FK_HZ };
+enum { FK_HEX, FK_SHEX, FK_ENUM, FK_ONOFF, FK_NAME, FK_TYPE, FK_U16, FK_DEC, FK_CDB, FK_HZ, FK_DEST };
+/* (FK_DEST: a modulation destination, stepped through the MODS page's list in the M8's order, fm8_mod_dest_at,
+ * and shown as its place in it -- the numbers stored are not in that order) */
 typedef struct {
     const char *label;
     int row, col;
@@ -462,6 +464,11 @@ static void inst_fields(fm8_inst_t *in)
             field("", 7 + o, 9, FK_HEX, &op[FP_OP_RATIO], 1, 255, 0, 0x10);
             field("", 7 + o, 13, FK_HEX, &op[FP_OP_LEVEL], 0, 255, 0, 0x80);
             field("", 7 + o, 17, FK_HEX, &op[FP_OP_FB], 0, 255, 0, 0);
+            /* its two MOD slots: which of MOD1-4 drives its LEV, RAT, PIT or FBK (the M8's; below them) */
+            field("", 7 + o, 22, FK_ENUM, &in->p[FP_OPMOD + o * 2], 0, FM_OPMOD_COUNT - 1, fm8_opmod_name, 0);
+            field_vc(22);
+            field("", 7 + o, 29, FK_ENUM, &in->p[FP_OPMOD + o * 2 + 1], 0, FM_OPMOD_COUNT - 1, fm8_opmod_name, 0);
+            field_vc(29);
         }
         field("MOD1", 11, 0, FK_HEX, &in->p[FP_MOD], 0, 255, 0, 0xFF);
         field("MOD2", 11, 11, FK_HEX, &in->p[FP_MOD + 1], 0, 255, 0, 0); field_vc(16);
@@ -488,7 +495,7 @@ static void mods_fields(fm8_inst_t *in)
         fm8_mod_t *m = &in->mod[i];
         int row = i & 1 ? 10 : 2, col = i >= 2 ? 21 : 0;
         field(SLOT[i], row, col, FK_ENUM, &m->type, 0, MT_COUNT - 1, fm8_mod_type_name, MT_OFF);
-        field("DEST", row + 1, col, FK_ENUM, &m->dest, 0, MD_ENGINE + 3, mod_dest_name_cur, MD_OFF);
+        field("DEST", row + 1, col, FK_DEST, &m->dest, 0, MD_OFFERED - 1, mod_dest_name_cur, MD_OFF);
         switch (m->type) {
         case MT_AHD:
             field("AMT", row + 2, col, FK_HEX, &m->amt, 0, 255, 0, 255);
@@ -796,6 +803,12 @@ static void field_edit(field_t *f, int delta)
         if (v > 127) v = 127;
         *f->p = (uint8_t)(int8_t)v;
         break;
+    case FK_DEST:
+        v = fm8_mod_dest_index(*f->p) + delta;
+        if (v < 0) v = MD_OFFERED - 1;
+        if (v >= MD_OFFERED) v = 0;
+        *f->p = (uint8_t)fm8_mod_dest_at(v);
+        break;
     case FK_ENUM: case FK_ONOFF:
         v = *f->p + delta;
         if (v < f->lo) v = f->hi;
@@ -827,6 +840,7 @@ static void field_draw(field_t *f, int sel)
     const char *vs;
     switch (f->kind) {
     case FK_U16: case FK_HZ: vs = dec(*(uint16_t *)f->p); break;
+    case FK_DEST: vs = hex2(fm8_mod_dest_index(*f->p)); break;
     case FK_CDB: {                      /* +6.0, -12.0, 0.0 (no stdio: the device has no C library) */
         char *b = fbuf[fn++ & 7];
         int c = *(int16_t *)f->p, a = c < 0 ? -c : c, t = (a + 5) / 10, i = 0;
@@ -1278,6 +1292,7 @@ static void draw_fields(void)
     if (view == V_INST && prj.insts[cur_inst()].type == IT_FMSYNTH) {
         int on = fm_grid_col(inst_field) >= 0;   /* (the knobs on an operator: the headers green) */
         for (int c = 1; c < 4; c++) put(FM_COL[c], 6, FM_COLN[c], on ? C_LGREEN : C_DGREY);
+        put(22, 6, "MOD A", C_DGREY); put(29, 6, "MOD B", C_DGREY);
     }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_NONE) put(0, 6, "K1: PICK A TYPE", C_DGREY);
     if (view == V_PROJECT) {            /* the firmware: the right column's foot, clear of the mini-map (column 35) */

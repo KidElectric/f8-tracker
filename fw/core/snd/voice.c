@@ -305,7 +305,9 @@ static void wave_build(voice_t *v, const uint8_t *p)
     int len = size ? size + 1 : 256;
     int reps = 1 + mult / 32;
     int w = 128 + warp / 2;             /* the skew's knee: 128 (none) .. 255 */
-    int mir = mirror * 2;               /* 0..510: the mirror's place in a 256-wide cycle; 0 none */
+    int mir = mirror;                   /* the mirror's place in the 256-wide cycle, 0 none: the M8's "0 to 200%",
+                                         * 80 (100%) the middle -- a saw folds to a triangle -- and FF the end, as
+                                         * good as none. (It was mirror * 2, so 80 up was past the cycle: dead) */
     uint32_t seed = 0xACE1u;
     v->wave_len = (uint16_t)len;
     memcpy(v->wave_key, p, 5);
@@ -376,14 +378,36 @@ static const uint8_t ALG_MOD[12][4] = {
 };
 static const uint8_t ALG_CAR[12] = { 8, 8, 8, 8, 8, 12, 10, 14, 14, 14, 15, 12 };
 
-static void render_fm(voice_t *v, int32_t *out, uint32_t inc)
+static uint32_t note_inc(int32_t pq);
+static inline int clampu8(int x);
+
+/* pq: the note's pitch, Q8 semitones (modulated); mods: MOD1-4 as modulated now (0..255 each). Each operator's two
+ * MOD slots (FP_OPMOD) pick one of MOD1-4 and what it drives on that operator, as the M8's: LEV scales its level
+ * from 0 to its own, RAT adds 0 to +16.00 to its ratio, PIT adds 0 to +12 semitones, FBK scales its feedback
+ * from 0 to its own. With every slot OFF (a new FMSYNTH, a song from before them) the operators are as set. */
+static void render_fm(voice_t *v, int32_t *out, int32_t pq, const int *mods)
 {
     const uint8_t *p = v->in.p;
     int alg = p[FP_ALGO] % 12;
     uint32_t oinc[4];
+    int32_t lev[4], fb[4];
     int ncar = 0;
     for (int o = 0; o < 4; o++) {
-        oinc[o] = (uint32_t)(((uint64_t)inc * p[FP_OP + o * FP_OP_SIZE + FP_OP_RATIO]) >> 4);
+        const uint8_t *op = p + FP_OP + o * FP_OP_SIZE;
+        int32_t ratio = op[FP_OP_RATIO], semi_q8 = 0;   /* (ratio: 1/16ths, 10 = 1.00) */
+        lev[o] = op[FP_OP_LEVEL]; fb[o] = op[FP_OP_FB];
+        for (int k = 0; k < 2; k++) {
+            const int s = p[FP_OPMOD + o * 2 + k];
+            if (s <= 0 || s >= FM_OPMOD_COUNT) continue;
+            const int32_t mv = clampu8(mods[(s - 1) / FMT_COUNT]);
+            switch ((s - 1) % FMT_COUNT) {
+            case FMT_LEV: lev[o] = lev[o] * mv / 255; break;
+            case FMT_RAT: ratio += mv * 256 / 255; break;
+            case FMT_PIT: semi_q8 += mv * 12 * 256 / 255; break;
+            default: fb[o] = fb[o] * mv / 255; break;
+            }
+        }
+        oinc[o] = (uint32_t)(((uint64_t)note_inc(pq + semi_q8) * (uint32_t)ratio) >> 4);
         if (ALG_CAR[alg] & (1 << o)) ncar++;
     }
     for (int i = 0; i < SND_BLOCK; i++) {
@@ -393,13 +417,13 @@ static void render_fm(voice_t *v, int32_t *out, uint32_t inc)
             int64_t m = 0;
             for (int k = 0; k < o; k++)
                 if (ALG_MOD[alg][o] & (1 << k)) m += y[k];
-            m = (m * op[FP_OP_LEVEL]) << 8;
-            m += ((int64_t)v->fprev[o] * op[FP_OP_FB]) << 6;
+            m = (m * lev[o]) * 256;
+            m += ((int64_t)v->fprev[o] * fb[o]) * 64;
             int32_t s = op_wave(op[FP_OP_SHAPE], v->fph[o] + (uint32_t)m);
             v->fprev[o] = s;
             v->fph[o] += oinc[o];
             y[o] = s;
-            if (ALG_CAR[alg] & (1 << o)) mix += (s * op[FP_OP_LEVEL]) >> 8;
+            if (ALG_CAR[alg] & (1 << o)) mix += (s * lev[o]) >> 8;
         }
         out[i] = mix / ncar;
     }
@@ -578,6 +602,8 @@ static void voice_block(voice_t *v, int32_t *lr)
     int32_t volmod = -1, pit_q8 = 0;
     int cutoff = in->cutoff, res = in->res, amp = in->amp, pan = in->pan;
     int ep[4] = { in->p[1], in->p[2], in->p[3], in->p[4] };    /* the engine's modulated parameters */
+    if (in->type == IT_FMSYNTH)         /* (FMSYNTH's four are MOD1-4, which its operators' MOD slots read) */
+        for (int k = 0; k < 4; k++) ep[k] = in->p[FP_MOD + k];
     for (int i = 0; i < 4; i++) {       /* each slot's value this block, at its own depth: -255..255 */
         const fm8_mod_t *m = &in->mod[i];
         int32_t x = mod_block(v, i);
@@ -587,15 +613,18 @@ static void voice_block(voice_t *v, int32_t *lr)
     /* modulating modulators (the M8's: 1 acts on 2, 2 on 3, 3 on 4, 4 on 1). MOD AMT: the slot's value, 0..100%,
      * scales the next one's depth this block (a slot that is itself scaled hands its scaled value on, in slot
      * order). MOD RATE: its value paces the next one's time from the next block -- x1 at rest, up to x8 at full,
-     * down to x1/8 when it swings negative (an LFO) */
+     * down to x1/8 when it swings negative (an LFO). MOD BOTH: the two at once. MOD BINV: both, the rate flipped
+     * (the M8's changelog: a full value slows the next slot to x1/8 instead) */
     for (int i = 0; i < 4; i++) v->m[i].rate = 256;
     for (int i = 0; i < 4; i++) {
-        const int j = (i + 1) & 3, c = mc[i];
+        const int j = (i + 1) & 3, c = mc[i], d = in->mod[i].dest;
         if (in->mod[i].type == MT_OFF) continue;
-        if (in->mod[i].dest == MD_MOD_AMT) mc[j] = mc[j] * (c < 0 ? 0 : c) / 255;
-        else if (in->mod[i].dest == MD_MOD_RATE) {
+        if (d == MD_MOD_AMT || d == MD_MOD_BOTH || d == MD_MOD_BINV) mc[j] = mc[j] * (c < 0 ? 0 : c) / 255;
+        if (d == MD_MOD_RATE || d == MD_MOD_BOTH || d == MD_MOD_BINV) {
             int r = 256 + c * 7;
-            v->m[j].rate = (uint16_t)(r < 32 ? 32 : r > 2048 ? 2048 : r);
+            r = r < 32 ? 32 : r > 2048 ? 2048 : r;
+            if (d == MD_MOD_BINV) r = 65536 / r;            /* (the reciprocal: x8 becomes x1/8) */
+            v->m[j].rate = (uint16_t)r;
         }
     }
     for (int i = 0; i < 4; i++) {
@@ -629,7 +658,7 @@ static void voice_block(voice_t *v, int32_t *lr)
         if (memcmp(key, v->wave_key, 5)) wave_build(v, key);
         render_wav(v, buf, inc, in->p[WP_SHAPE] == WS_NOISE);
     } else if (in->type == IT_FMSYNTH) {
-        render_fm(v, buf, inc);
+        render_fm(v, buf, pq, ep);
     } else if (in->type == IT_SAMPLER) {
         render_smp(v, buf, v->pitch_q8 + pit_q8, ep);
     } else if (in->type == IT_MACROSYN) {

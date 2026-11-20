@@ -293,11 +293,35 @@ const char *fm8_mod_dest_name(int inst_type, int d)
     static const char *S[] = { "START", "LOOP ST", "LENGTH", "DEGRADE", "-", "-", "-", "-" };
     static const char *X[] = { "TIMBRE", "COLOR", "REDUX", "DEGRADE", "-", "-", "-", "-" };
     static const char *D[] = { "DECAY", "TONE", "EXTRA", "LEVEL", "-", "-", "-", "-" };   /* (DP_DECAY..DP_LEVEL) */
+    if (d == MD_MOD_BOTH) return "MOD BOTH";
+    if (d == MD_MOD_BINV) return "MOD BINV";
     if (d < MD_ENGINE) return d >= 0 ? N[d] : "?";
     d -= MD_ENGINE;
     if (d >= 8) return "?";
     return inst_type == IT_WAVSYNTH ? W[d] : inst_type == IT_FMSYNTH ? F[d] : inst_type == IT_SAMPLER ? S[d] :
            inst_type == IT_MACROSYN ? X[d] : inst_type == IT_DRUMSYN ? D[d] : "-";
+}
+/* the MODS page's list, in the M8's order: OFF VOLUME PITCH FINETUNE, the engine's four, CUTOFF RES AMP PAN,
+ * then the four that act on the next slot -- not the numbers' order (MOD BOTH / BINV were added after the
+ * engine's block, so a saved song's numbers kept their meaning) */
+static const uint8_t DEST_ORDER[MD_OFFERED] = {
+    MD_OFF, MD_VOL, MD_PIT, MD_FINE, MD_ENGINE, MD_ENGINE + 1, MD_ENGINE + 2, MD_ENGINE + 3,
+    MD_CUTOFF, MD_RES, MD_AMP, MD_PAN, MD_MOD_AMT, MD_MOD_RATE, MD_MOD_BOTH, MD_MOD_BINV };
+int fm8_mod_dest_at(int i) { return i >= 0 && i < MD_OFFERED ? DEST_ORDER[i] : MD_OFF; }
+int fm8_mod_dest_index(int d)
+{
+    for (int i = 0; i < MD_OFFERED; i++) if (DEST_ORDER[i] == d) return i;
+    return 0;
+}
+const char *fm8_opmod_name(int v)
+{
+    static const char *T[FMT_COUNT] = { "LEV", "RAT", "PIT", "FBK" };
+    static char b[8];
+    if (v <= 0 || v >= FM_OPMOD_COUNT) return "OFF";
+    v--;
+    b[0] = (char)('1' + v / FMT_COUNT); b[1] = ' ';
+    memcpy(b + 2, T[v % FMT_COUNT], 4);
+    return b;
 }
 const char *fm8_shape_name(int s)
 {

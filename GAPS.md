@@ -33,7 +33,7 @@ built. **Deferred** = needs a card the hardware does not have. **Blocked** = nee
 | 2 | No filesystem (files, browser, bundles, templates, MSC, user samples) | **deferred — hardware** | no card slot |
 | 3 | MIDI IN: sync, sound module, note recording | **done 2026-11-16** | (CC in still open, gap 3) |
 | 4 | Scales — no model, no view, no `SCA`/`SCG` | open | nothing |
-| 5 | Engines: Hypersynth absent; WAVSYNTH has no wave tables/SCAN; FMSYNTH has no per-op MOD | open | gap 4 (Hypersynth's SCALE); flash (the full wave-table set) |
+| 5 | Engines: Hypersynth absent; WAVSYNTH has no wave tables/SCAN; FMSYNTH's per-op MOD done 2026-11-19 | open | gap 4 (Hypersynth's SCALE); flash (the full wave-table set) |
 | 6 | EQ: the main mix's is done (2026-11-19: three bands, the EQ page right of the effects'); none yet on the instruments or the returns | open | nothing |
 | 7 | No render / export to WAV | blocked | gap 2 |
 | 8 | Tier two: DJ filter types, limiter ATK/REL, OTT bands, filter types, LFO tick shapes, effect & mixer FX commands, snapshots, undo | open | its FX commands on gap 1 |   (system settings + themes closed 2026-11-18 — the **System Settings View**)
@@ -247,13 +247,14 @@ Each of these is contained; none is blocked.
 
 These are bugs, not gaps, and they share a shape worth watching for — a field that is stored, drawn,
 defaulted, and never consumed. Three were found and fixed (`FX_COUNT` mid-enum, `B_OPTION` declared past
-`B_COUNT`, `FX_HOP`'s dead row — see *Closed since the survey started*). Two more are live, both
-re-verified against HEAD on 2026-11-16:
+`B_COUNT`, `FX_HOP`'s dead row — see *Closed since the survey started*). One more is live, re-verified
+against HEAD on 2026-11-16:
 
-- **FMSYNTH's MOD1–4 macros do nothing.** `FX_FM1`–`FX_FM4` store them (`fw/core/snd/voice.c:858`), the UI
-  edits them (`fw/core/ui/ui.c:374-377`) and the model defaults them — but `render_fm` (`voice.c:372`) reads
-  only RATIO, LEVEL, FB and SHAPE from each operator. `FP_MOD` never appears in the render path at all. Four
-  knobs on the FMSYNTH page are inert.
+- (**FMSYNTH's MOD1–4** are no longer dead, 2026-11-19: each operator has the M8's two MOD slots, routing one
+  of MOD1–4 to its LEV, RAT, PIT or FBK, and `mods_test` checks all four. The same sweep found and closed the
+  rest of this shape on the MODS page: DRUMSYN's PITCH/FINETUNE and its engine four, MOD AMT and MOD RATE on
+  every engine, and WAVSYNTH MIRROR from 80 up. **`fw/tests/run_mods.sh` is the guard against this shape for
+  modulation now** — every destination the page offers, on every engine, must change the sound.)
 - **`prj.quantize` ("LIVE QUANTIZE") is set and never read.** Written by the project view
   (`fw/core/ui/ui.c:498`), declared at `fw/core/seq/model.h:104`, and the player has no quantise logic.
 (The third — the sixteen themes — is no longer dead: the **System Settings View**'s THEME field steps
@@ -364,7 +365,8 @@ so the DSP no longer only ever runs on its defaults.
 2. ~~**The send effects (DSP).**~~ **Done 2026-11-16** — see gap 1. It was written fresh rather than ported,
    and the delay is 650 ms rather than "several seconds" because the pool has 241 KB of its 392 KB spoken
    for. ~~The Effect Settings screen~~ **done the same day** — `V_FX`, reached with FX from the mixer.
-3. **The two dead reads.** `FP_MOD` and `prj.quantize` — small, each takes a lie out of the box.
+3. **The last dead read.** `prj.quantize` — small, it takes a lie out of the box. (`FP_MOD` went
+   2026-11-19: FMSYNTH's operator MOD slots.)
    (The third, the themes, went with the **System Settings View**, closed 2026-11-18.)
 4. **Scales**, which also unblocks Hypersynth's SCALE.
 5. **MIDI CC mapping** and the rest of the M8's MIDI-in surface (gap 3's note: one dispatch case, a mapping

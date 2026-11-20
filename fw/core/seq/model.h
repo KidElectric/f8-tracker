@@ -41,9 +41,12 @@ enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN, IT
 
 /* modulation slots */
 enum { MT_OFF, MT_AHD, MT_ADSR, MT_DRUM, MT_LFO, MT_TRIG, MT_TRACK, MT_COUNT };
-/* their destinations: the common ones, then the engine's own from MD_ENGINE */
+/* their destinations: the common ones, then the engine's own from MD_ENGINE (four used, eight kept), then MOD BOTH
+ * and MOD BINV -- after the engine's block, not with MOD AMT / RATE, so that a song saved before them keeps its
+ * engine destinations' numbers (the MODS page lists them in the M8's order, fm8_mod_dest_at) */
 enum { MD_OFF, MD_VOL, MD_PIT, MD_FINE, MD_CUTOFF, MD_RES, MD_AMP, MD_PAN, MD_MOD_AMT, MD_MOD_RATE, MD_ENGINE,
-       MD_COUNT = MD_ENGINE + 8 };
+       MD_MOD_BOTH = MD_ENGINE + 8, MD_MOD_BINV, MD_COUNT };
+#define MD_OFFERED 16                   /* the MODS page's list: OFF to PAN, the engine's four, the four MOD ones */
 enum { LFO_TRI, LFO_SIN, LFO_RAMPDN, LFO_RAMPUP, LFO_EXPDN, LFO_EXPUP, LFO_SQUDN, LFO_SQUUP, LFO_RANDOM, LFO_DRUNK,
        LFO_SHAPES };
 enum { LFO_FREE, LFO_RETRIG, LFO_HOLD, LFO_ONCE, LFO_TRIGS };
@@ -75,7 +78,14 @@ enum { WP_SHAPE, WP_SIZE, WP_MULT, WP_WARP, WP_MIRROR, WP_COUNT };
 /* FMSYNTH's parameters, over inst.p: ALGO, then for each operator A-D: SHAPE, RATIO (semitone offset style, see fm.c),
  * LEVEL, FEEDBACK; then the four MOD macro values */
 enum { FP_ALGO, FP_OP = 1, FP_OP_SHAPE = 0, FP_OP_RATIO = 1, FP_OP_LEVEL = 2, FP_OP_FB = 3, FP_OP_SIZE = 4,
-       FP_MOD = FP_OP + 4 * FP_OP_SIZE };   /* (an operator 4 bytes: they were 3 apart, so FB was the next one's SHAPE) */
+       FP_MOD = FP_OP + 4 * FP_OP_SIZE,     /* (an operator 4 bytes: they were 3 apart, so FB was the next one's SHAPE) */
+       FP_OPMOD = FP_MOD + 4 };             /* each operator's two MOD slots, A's first (8 bytes, to 28) */
+/* an operator's MOD slot (the M8's): which of MOD1-4 drives what on it. 0 off; else 1 + source * 4 + target, the
+ * source MOD1..4 (0-3), the target FMT_*: LEV scales the level from 0 to its own, RAT adds 0 to +16.00 to the
+ * ratio, PIT adds 0 to +12 semitones, FBK scales the feedback from 0 to its own. (A song from before them reads 0:
+ * off, the sound it had.) */
+enum { FMT_LEV, FMT_RAT, FMT_PIT, FMT_FBK, FMT_COUNT };
+#define FM_OPMOD_COUNT (1 + 4 * FMT_COUNT)
 /* SAMPLER's parameters, over inst.p: the four a modulation slot reaches first (p[1..4], as every engine's), then
  * the rest. START, LOOP ST and LENGTH are 00-FF of the sample (or of its slice); LENGTH FF: to its end. */
 enum { SP_SAMPLE, SP_START, SP_LOOP, SP_LENGTH, SP_DEGRADE, SP_PLAY, SP_SLICE, SP_DETUNE, SP_STEPS, SP_COUNT };
@@ -211,6 +221,9 @@ int fm8_cmd_section(int i);             /* which heading the i-th offered comman
 const char *fm8_inst_type_name(int t);
 const char *fm8_mod_type_name(int t);
 const char *fm8_mod_dest_name(int inst_type, int d);
+int fm8_mod_dest_at(int i);             /* the MODS page's i-th destination (0..MD_OFFERED-1), the M8's order */
+int fm8_mod_dest_index(int d);          /* and back: a destination's place in that list (0 for one not in it) */
+const char *fm8_opmod_name(int v);      /* an FM operator's MOD slot: "OFF", "1 LEV" .. "4 FBK" */
 const char *fm8_shape_name(int s);
 const char *fm8_lim_name(int l);
 const char *fm8_filter_name(int f);

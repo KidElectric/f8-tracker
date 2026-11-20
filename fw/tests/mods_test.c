@@ -58,7 +58,8 @@ int main(void)
     model_new();
     for (unsigned t = 0; t < sizeof T / sizeof T[0]; t++) {
         printf("%s\n", T[t].name);
-        for (int d = MD_OFF + 1; d < MD_ENGINE + 4; d++) {      /* (MD_ENGINE + 3: the last the MODS page offers) */
+        for (int di = 1; di < MD_OFFERED; di++) {               /* the MODS page's list, as it offers it */
+            const int d = fm8_mod_dest_at(di);
             const char *dn = fm8_mod_dest_name(T[t].type, d);
             if (!strcmp(dn, "-")) continue;                      /* not offered for this type */
             fm8_inst_t in;
@@ -69,11 +70,16 @@ int main(void)
              * a SAMPLER that loops a short region (LOOP ST and LENGTH are only heard once the play reaches the
              * region's end, and the whole sample is longer than this render), a WAVSYNTH saw (AMP on a full-scale
              * pulse clips back to the same square; MIRROR leaves a sine, already symmetric, as it was) */
-            if (d >= MD_ENGINE) in.p[1 + d - MD_ENGINE] = 0x80;
+            const int eng = d >= MD_ENGINE && d < MD_ENGINE + 4;
+            if (eng) in.p[(T[t].type == IT_FMSYNTH ? FP_MOD : 1) + d - MD_ENGINE] = 0x80;
+            /* FMSYNTH's MOD1-4 reach the sound only through an operator's MOD slot (as on the M8): every operator's
+             * first slot routes the one under test to its level */
+            if (T[t].type == IT_FMSYNTH && eng)
+                for (int o = 0; o < 4; o++) in.p[FP_OPMOD + o * 2] = (uint8_t)(1 + (d - MD_ENGINE) * FMT_COUNT + FMT_LEV);
             if (T[t].type == IT_SAMPLER) { in.p[SP_PLAY] = SM_FWDLOOP; in.p[SP_LENGTH] = 0x10; }
             if (T[t].type == IT_WAVSYNTH) in.p[WP_SHAPE] = WS_SAW;
             memset(in.mod, 0, sizeof in.mod);
-            const int on_next = d == MD_MOD_AMT || d == MD_MOD_RATE;
+            const int on_next = d == MD_MOD_AMT || d == MD_MOD_RATE || d == MD_MOD_BOTH || d == MD_MOD_BINV;
             if (on_next) {                                       /* the slot they act on: an LFO on CUTOFF */
                 in.mod[1].type = MT_LFO; in.mod[1].dest = MD_CUTOFF; in.mod[1].amt = 0x60;
                 in.mod[1].a = LFO_TRI; in.mod[1].b = LFO_RETRIG; in.mod[1].c = 0x40;
@@ -115,6 +121,48 @@ int main(void)
         const int same = !memcmp(zero, base, sizeof zero), moved = memcmp(out, base, sizeof out) != 0;
         if (!same || !moved) bad++;
         printf("MOD AMT at 0%%: the next slot %s\n", same && moved ? "silenced (ok)" : "STILL HEARD");
+    }
+    {   /* FMSYNTH's operator MOD slots: each target -- LEV RAT PIT FBK -- moves with the MOD it is given */
+        static const char *TN[FMT_COUNT] = { "LEV", "RAT", "PIT", "FBK" };
+        for (int tg = 0; tg < FMT_COUNT; tg++) {
+            fm8_inst_t in;
+            model_inst_default(&in, IT_FMSYNTH);
+            memset(in.mod, 0, sizeof in.mod);
+            in.p[FP_MOD + 1] = 0x80;                             /* MOD2, mid-way */
+            for (int o = 0; o < 4; o++) {
+                in.p[FP_OP + o * FP_OP_SIZE + FP_OP_FB] = 0x40;   /* (some feedback for FBK to scale) */
+                in.p[FP_OPMOD + o * 2 + 1] = (uint8_t)(1 + 1 * FMT_COUNT + tg);   /* slot B: MOD2 -> the target */
+            }
+            play(&in, base);
+            in.mod[0].type = MT_AHD; in.mod[0].dest = MD_ENGINE + 1; in.mod[0].amt = 0xFF;   /* an envelope on MOD2 */
+            in.mod[0].a = 0; in.mod[0].b = 0x20; in.mod[0].c = 0x40;
+            play(&in, out);
+            double diff = 0, e = energy(base);
+            for (int i = 0; i < 2 * N; i++) { double x = out[i] - base[i]; diff += x * x; }
+            const double rel = e ? 100 * sqrt(diff / e) : 0;
+            if (rel <= 1.0) bad++;
+            printf("FMSYNTH operator slot, MOD2 -> %s: %.1f%% %s\n", TN[tg], rel, rel > 1.0 ? "ok" : "DEAD");
+        }
+    }
+    {   /* MOD BINV at full: the rate flipped -- slot 2's envelope runs at x1/8, so the note lasts several times longer */
+        fm8_inst_t in;
+        model_inst_default(&in, IT_MACROSYN);
+        memset(in.mod, 0, sizeof in.mod);
+        in.mod[1].type = MT_AHD; in.mod[1].dest = MD_VOL; in.mod[1].amt = 0xFF;
+        in.mod[1].a = 0; in.mod[1].b = 0x08; in.mod[1].c = 0x10;
+        int end[2];
+        for (int k = 0; k < 2; k++) {
+            if (k) { in.mod[0].type = MT_AHD; in.mod[0].dest = MD_MOD_BINV; in.mod[0].amt = 0xFF;
+                     in.mod[0].a = 0; in.mod[0].b = 0xFF; in.mod[0].c = 0xFF; }
+            play(&in, out);
+            end[k] = 0;
+            for (int i = 0; i < 2 * N; i++) if (out[i] > 64 || out[i] < -64) end[k] = i / 2;
+        }
+        const double r = end[0] ? (double)end[1] / end[0] : 0;
+        const int ok = end[0] > 0 && r > 3;
+        if (!ok) bad++;
+        printf("MOD BINV at full: the next slot's envelope ends at %d frames, %d without (%.1fx, want > 3x) %s\n",
+               end[1], end[0], r, ok ? "ok" : "WRONG");
     }
     {   /* MOD RATE at full: slot 2's envelope on VOLUME runs ~8x as fast, so the note ends ~8x sooner */
         fm8_inst_t in;
