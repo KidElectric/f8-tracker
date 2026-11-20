@@ -34,9 +34,9 @@ built. **Deferred** = needs a card the hardware does not have. **Blocked** = nee
 | 3 | MIDI IN: sync, sound module, note recording | **done 2026-11-16** | (CC in still open, gap 3) |
 | 4 | Scales — no model, no view, no `SCA`/`SCG` | open | nothing |
 | 5 | Engines: Hypersynth absent; WAVSYNTH has no wave tables/SCAN; FMSYNTH has no per-op MOD | open | gap 4 (Hypersynth's SCALE); flash (the full wave-table set) |
-| 6 | No EQ anywhere (instrument, main mix, returns) | open | nothing |
+| 6 | EQ: the main mix's is done (2026-11-19: three bands, the EQ page right of the effects'); none yet on the instruments or the returns | open | nothing |
 | 7 | No render / export to WAV | blocked | gap 2 |
-| 8 | Tier two: DJ filter types, limiter ATK/REL, OTT bands, filter types, LFO tick shapes, effect & mixer FX commands, system settings + themes, snapshots, undo | open | its FX commands on gap 1 |
+| 8 | Tier two: DJ filter types, limiter ATK/REL, OTT bands, filter types, LFO tick shapes, effect & mixer FX commands, snapshots, undo | open | its FX commands on gap 1 |   (system settings + themes closed 2026-11-18 — the **System Settings View**)
 
 Plus two things that are **not gaps** but keep getting listed as ones, because the hardware cannot do
 them at all: any audio input (line-in, mic, USB audio in, External Instrument) and anything needing
@@ -232,10 +232,12 @@ Each of these is contained; none is blocked.
   (delay), `XRS`/`XRD`/`XRM`/`XRF`/`XRW`/`XRZ` (reverb), `EQM`/`EQI`, and the input-mixer block have no
   counterpart in FM-8's enum. The effect ones depend on gap 1. Naming nit: FM-8 calls the ModFX volume
   `VCH` where the M8 uses `VMX`.
-- **System settings view**: no view at all — no backlight / metronome / count-in / note-preview /
-  key-delay settings, no real-time clock or file date, and **no theme picker** (see *Dead code*:
-  sixteen themes are compiled in and `g_theme(0)` is called once at boot, so the sixteen colour sets named
-  in `gfx.c:46` are unreachable).
+- **System settings — the rest of the M8's page.** The view exists now (the **System Settings View**,
+  closed 2026-11-18): the theme (all sixteen palettes, one step at a time, the page's palette at once),
+  the keys' note preview (on/off, its velocity, the octave) and ERASE DATA, and the M8 has more the FM-1
+  cannot give: backlight dimming or off (the backlight's line is the key matrix's enable — PA2, driven low
+  once at boot and never toggled, `fw/hal/fm1_lcd_hw.h` — so "on always" is hardware, not a choice), and
+  no metronome / count-in / key-delay / real-time clock to offer.
 - **Snapshots, undo, copy-paste, bundles, templates, live-mode cueing**: all absent — no `undo`,
   `snapshot` or `paste` anywhere in `fw/core`. FM-8 has LIVE REC (keys written to the row being heard)
   and per-track mute/solo, which is not the M8's Live Mode (independent per-track start/stop with cueing).
@@ -245,7 +247,7 @@ Each of these is contained; none is blocked.
 
 These are bugs, not gaps, and they share a shape worth watching for — a field that is stored, drawn,
 defaulted, and never consumed. Three were found and fixed (`FX_COUNT` mid-enum, `B_OPTION` declared past
-`B_COUNT`, `FX_HOP`'s dead row — see *Closed since the survey started*). Three more are live, all three
+`B_COUNT`, `FX_HOP`'s dead row — see *Closed since the survey started*). Two more are live, both
 re-verified against HEAD on 2026-11-16:
 
 - **FMSYNTH's MOD1–4 macros do nothing.** `FX_FM1`–`FX_FM4` store them (`fw/core/snd/voice.c:858`), the UI
@@ -254,11 +256,8 @@ re-verified against HEAD on 2026-11-16:
   knobs on the FMSYNTH page are inert.
 - **`prj.quantize` ("LIVE QUANTIZE") is set and never read.** Written by the project view
   (`fw/core/ui/ui.c:498`), declared at `fw/core/seq/model.h:104`, and the player has no quantise logic.
-- **Sixteen colour themes are in flash and unreachable.** `THEMES[16][16]` and the sixteen names in
-  `THEME_NAMES` are compiled in (`fw/core/ui/gfx.c:10,46`), `g_theme`/`g_theme_now`/`g_theme_name` are all
-  implemented — and the only call anywhere is `g_theme(0)` at boot (`fw/core/ui/ui.c:2282`). The M8 has a
-  Theme view; FM-8 has the palettes and no way to ask for one. Either wire it to a settings field or drop
-  the table.
+(The third — the sixteen themes — is no longer dead: the **System Settings View**'s THEME field steps
+  all sixteen, `g_theme` applied at once and the choice kept in the settings' record. Closed 2026-11-18.)
 
 All three are small fixes, and all three are user-visible lies — the UI offers a control that does
 nothing, or a look the user cannot ask for.
@@ -278,6 +277,7 @@ re-lit from scratch:
 | 2026-11-15 | **Stereo metering and the fader taper** — per-channel held-and-falling meters, and the M8's −0.24 dB/click taper in place of a linear gain that spent 58% of the travel inaudibly | `vol_test` pins every step between −0.40 and −0.10 dB and no silent value |
 | 2026-11-15 | **The mixer page** — the M8's layout with the scope, bars, sends and master block, and a cursor that actually moves (its old `mixer_move` was not invertible: 21 of 45 moves did not return) | `ui_test`; all 15 cells × 4 directions verified |
 | 2026-11-15 | **The mini-map, the pad's button cluster, the FX help screen** — the map is generated from the navigation graph, the pad is OPTION/EDIT/SHIFT/PLAY, the help is the M8's full-screen list | `ui_minimap_ok` asserts every graph move is one map step |
+| 2026-11-18 | **System Settings View** — the M8's page as the FM-1 can give it: THEME (all sixteen palettes, stepped, the screen's at once), the keys' note preview (KEYS on/off, KEYS VEL, KEYS OCT — applied at once, the preview silent or loud accordingly), ERASE DATA (the M8's factory reset: every project slot and library block wiped, the settings to factory), and ABOUT. Two GLOs from anywhere reach it (the second from PROJECT, where the first leads; GLO or HOME comes back). The record lives at 0xFD000 in two 4 KB blocks, power-cut safe across every write and firmware update (it is outside the image's range), out of the projects' files: `settings_test` (28 checks: defaults, cycle, a cut at each of the four writes, three corruptions, the clamp of a wider record, the flush's 300 ms / 2 s cadence) + `flow_test`'s settings section (theme/keys through the knobs, a power-on keeping them, the wipe, a factory power-on after) |
 | 2026-11-16 | **The three send effects' DSP** — ping-pong delay with TIME in beats, an eight-line FDN reverb with a shimmer that measures an octave up, and ModFX; the send bus in the render path. Six defects came out of running it for the first time: a Hadamard scale that overflowed int32, the reverb's feedback table read as Q15 where it was built as Q16 (loop gain 1.13, so a tail that slammed its own clamp), fractional reads interpolating toward the *newest* sample (a leak: a click answered at frame 1 as well as at 743), the shimmer walking backwards through the tail instead of at twice the rate, a `beat_q8` multiplied by 24 twice (every TIME clamped to 650 ms), and a `_Static_assert` the device compiler refused, which is why none of it had ever been built | `fx_test`, 55 checks under ASan+UBSan: echo timing and channel, FB bounded, tail monotonic in DECAY and SIZE, DEPTH does something, WIDTH 00 mono, 2f appears only with SHIMMER, and a note's send heard after its voice is gone |
 
 **Housekeeping, not a gap — the drum tests are weaker than they look.** Three findings, all verified
@@ -346,10 +346,9 @@ Worth recording so the list is not read as one-sided:
 ## `M8_FEATURES.md` is not a reliable checklist
 
 It has been corrected for the FX command set, and it now points here, but its *Menu Navigation* and
-*System Features* halves still tick boxes for things that do not exist: the **EQ Editor**, the **Effect
-Settings View**, the **File Browser**, **Song Template**, **Bundles**, **USB Drive Mode**, the **Sample
-Editor**, **Song Snapshots**, the **Theme View**, the **System Settings View**, the **MIDI Mapping View**
-and **Live Mode** (FM-8 has LIVE REC and mute/solo, which are not it). Its PROJECT line also claims SCALE,
+*System Features* halves still tick boxes for things that do not exist: the **EQ Editor**, the **File
+Browser**, **Song Template**, **Bundles**, **USB Drive Mode**, the **Sample Editor**, **Song Snapshots**,
+the **MIDI Mapping View** and **Live Mode** (FM-8 has LIVE REC and mute/solo, which are not it). Its PROJECT line also claims SCALE,
 which belongs to gap 4. It mislabels some M8 semantics (RET, TBX, TIC) and once called DRUMSYN an M8
 feature. Treat its checkmarks as "a byte or a label exists", not as "the behaviour exists". `PLAN.md` is the more
 accurate record of the repo, and the commit messages carry what each change found (`MEMD.md`, when a developer has
@@ -365,9 +364,8 @@ so the DSP no longer only ever runs on its defaults.
 2. ~~**The send effects (DSP).**~~ **Done 2026-11-16** — see gap 1. It was written fresh rather than ported,
    and the delay is 650 ms rather than "several seconds" because the pool has 241 KB of its 392 KB spoken
    for. ~~The Effect Settings screen~~ **done the same day** — `V_FX`, reached with FX from the mixer.
-3. **The three dead reads.** `FP_MOD`, `prj.quantize`, and the themes — small, and each one takes a lie or
-   a dead table out of the box. If the settings page is what carries the theme picker, this and the system
-   settings item below are one job.
+3. **The two dead reads.** `FP_MOD` and `prj.quantize` — small, each takes a lie out of the box.
+   (The third, the themes, went with the **System Settings View**, closed 2026-11-18.)
 4. **Scales**, which also unblocks Hypersynth's SCALE.
 5. **MIDI CC mapping** and the rest of the M8's MIDI-in surface (gap 3's note: one dispatch case, a mapping
    table, a view).

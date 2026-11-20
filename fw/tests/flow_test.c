@@ -31,6 +31,7 @@ void plat_output(int mono, int db) { (void)mono; (void)db; }
 void plat_usb_gain(int db) { (void)db; }
 #include "fake_flash.h"
 #include "store/save.h"
+#include "store/settings.h"
 #include "ui/ui.h"
 uint32_t plat_fw_end(void) { return 0x50000; }
 int plat_sysex_send(const uint8_t *m, uint32_t n) { (void)m; (void)n; return 0; }
@@ -65,7 +66,7 @@ static void tap(int b) { press(b); release(b); run(120); }
 static void turn(int k, int n) { next_in.knob[k] = (int16_t)n; run(30); }
 static void khold(int n) { next_in.notes |= 1u << n; run(60); }
 static void krel(int n) { next_in.notes &= ~(1u << n); run(60); }
-enum { P_LEFT = 7, P_UP = 10, P_DOWN = 9, P_RIGHT = 12, P_OPTION = 15, P_SHIFT = 16, P_EDIT = 17, P_PLAY = 18 };
+enum { P_LEFT = 7, P_UP = 10, P_DOWN = 9, P_RIGHT = 11, P_OPTION = 15, P_SHIFT = 16, P_EDIT = 17, P_PLAY = 18 };   /* (F-5, 12: a note) */
 static int key_note_of_test(int n) { return 53 + n; }   /* (OCT 3) */
 static void key(int n) { next_in.notes |= 1u << n; run(60); next_in.notes &= ~(1u << n); run(60); }
 
@@ -128,8 +129,8 @@ int main(void)
         run(500);                       /* (no double taps between tracks) */
         tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);
         static const int nk[8][2] = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 8 }, { 13, 14 }, { 19, 20 }, { 21, 22 },
-                                      { 23, 24 } };   /* key pairs the pad does not own: 7 and 9 to 12, 15 to 18 are
-                                                         its arrows and its cluster */
+                                      { 23, 24 } };   /* key pairs the pad does not own: 7, 9 to 11, 15 to 18 are
+                                                         its arrows and its cluster (12: a note) */
         key(nk[t][0]); key(nk[t][1]);
         tap(B_SEQ);
         turn(K_ALG, 1);
@@ -199,7 +200,7 @@ int main(void)
     uint8_t v4 = prj.vol_track[3];
     turn(K_K1, -1);
     WANT(prj.vol_track[3] == (uint8_t)(v4 - 1), "down to CHORUS and up: not TRACK 4, above it (%02X)", prj.vol_track[3]);
-    /* the same with the arrow keys (outside the phrase view): up to NAME, D-5 down eight, F-5 right, D-5 down:
+    /* the same with the arrow keys (outside the phrase view): up to NAME, D-5 down eight, E-5 right, D-5 down:
      * TRACK 6; C-5 left: TRACK 2 */
     for (int i = 0; i < 12; i++) key(P_UP);              /* D#-5: up to NAME */
     for (int i = 0; i < 8; i++) key(P_DOWN);
@@ -239,9 +240,14 @@ int main(void)
              prj.phrases[pp].s[1].note, prj.phrases[pp].s[2].note);
         int had = 0, now = 0;
         for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) had++;
-        key(P_LEFT); key(P_UP); key(P_DOWN); key(11); key(P_RIGHT);   /* the five arrows, D-5 and E-5 both down */
+        key(P_LEFT); key(P_UP); key(P_DOWN); key(P_RIGHT);            /* the four arrows: none writes */
         for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) now++;
         WANT(now == had, "a pad key wrote a note in the phrase view (%d notes, was %d)", now, had);
+        uint8_t fwas = prj.phrases[pp].s[3].note;                    /* the cursor's row after the arrows' up, down */
+        key(12);                                                     /* F-5: freed -- a plain key again, it writes */
+        WANT(prj.phrases[pp].s[3].note < FM8_NOTE_OFF && prj.phrases[pp].s[3].note != fwas,
+             "F-5 with the pad on wrote nothing (or the same note): %02X, was %02X",
+             prj.phrases[pp].s[3].note, fwas);
         turn(K_SELECT, -20); key(0);                      /* the rest key clears a step with the pad on too (it used
                                                              to be a notes-mode key only) */
         turn(K_SELECT, -20); key(26);
@@ -352,6 +358,67 @@ int main(void)
         WANT(v0.mode == PM_SONG, "SHIFT + PLAY: not the song (mode %d)", v0.mode);
         key(P_PLAY); run(60);
         tap(B_EDIT); tap(B_SEQ);                  /* (the keys need no switching: notes write with the pad on) */
+    }
+    /* The pad's mute / solo / clear (the M8's, every view): OPTION then SHIFT mutes the cursor's track, OPTION +
+     * PLAY solos, all three held clears; the other order (SHIFT then OPTION) is the selection mode's way in */
+    {
+        tap(B_SEQ); turn(K_SELECT, -20); turn(K_ALG, -8);   /* the song, row 0, track 0 */
+        khold(P_OPTION); key(P_SHIFT); krel(P_OPTION);      /* (release OPTION first: the latch) */
+        WANT(player_muted(0), "OPTION then SHIFT did not mute track 0");
+        khold(P_OPTION); key(P_PLAY); krel(P_OPTION);
+        WANT(player_soloed(0), "OPTION + PLAY did not solo track 0");
+        khold(P_OPTION); khold(P_SHIFT); key(P_PLAY); krel(P_SHIFT); krel(P_OPTION);
+        WANT(!player_muted(0) && !player_soloed(0), "all three held cleared neither (mute %d, solo %d)",
+             player_muted(0), player_soloed(0));
+        khold(P_SHIFT); khold(P_OPTION); krel(P_OPTION); krel(P_SHIFT);
+        WANT(!player_muted(0), "SHIFT then OPTION muted (it enters the selection mode, it does not mute)");
+        tap(B_HOME);                                        /* leave the selection mode */
+        WANT(!player_muted(1) && !player_soloed(1), "a stray mute or solo survived (track 1: %d, %d)",
+             player_muted(1), player_soloed(1));
+    }
+    /* The M8's clone: [SHIFT]+[OPTION, then EDIT] -- on the chain page the row's phrase (the M8's "selected
+     * phrase" is the row's, from any column of it), on the song page the cell's chain */
+    {
+        int sr = -1, sc = -1;
+        for (int r = 0; r < FM8_SONG_ROWS && sr < 0; r++)
+            for (int t = 0; t < FM8_TRACKS; t++)
+                if (prj.song[r][t] != FM8_NONE && prj.chains[prj.song[r][t]].phrase[0] != FM8_NONE)
+                    { sr = r; sc = t; break; }
+        WANT(sr >= 0, "no song cell with a chain that has a phrase to clone");
+        if (sr >= 0) {
+            tap(B_SEQ);
+            turn(K_SELECT, -256); turn(K_ALG, -8);         /* the song's row 0, track 0 (clamped) */
+            turn(K_SELECT, sr); turn(K_ALG, sc);           /* the found cell */
+            int c0 = prj.song[sr][sc];
+            khold(P_OPTION); key(P_DOWN); krel(P_OPTION);  /* the cell's chain, on the chain page */
+            WANT(ui_view() == 1, "OPTION + down: not the chain page (view %d)", ui_view());
+            turn(K_SELECT, -20); turn(K_ALG, -8);         /* the chain's row 0, the phrase column (clamped) */
+            uint8_t n0 = FM8_NONE;
+            int p0 = prj.chains[c0].phrase[0];
+            if (p0 != FM8_NONE) n0 = prj.phrases[p0].s[0].note;
+            khold(P_SHIFT); khold(P_OPTION); key(P_EDIT); krel(P_OPTION); krel(P_SHIFT);   /* the M8's clone */
+            int p1 = prj.chains[c0].phrase[0];
+            WANT(p1 != FM8_NONE && p1 != p0, "chain page, phrase column: did not clone (was %02X, now %02X)",
+                 p0, p1);
+            key(P_RIGHT);                                  /* the row's TSP column, where it used to dead-end */
+            khold(P_SHIFT); khold(P_OPTION); key(P_EDIT); krel(P_OPTION); krel(P_SHIFT);
+            int p2 = prj.chains[c0].phrase[0];
+            WANT(p2 != FM8_NONE && p2 != p1, "chain page, TSP column: did not clone (was %02X, now %02X)",
+                 p1, p2);
+            /* the easy way: the way-in, released, then a quick EDIT -- holding all three is a mouthful */
+            khold(P_SHIFT); khold(P_OPTION); krel(P_OPTION); krel(P_SHIFT); key(P_EDIT);
+            int p3 = prj.chains[c0].phrase[0];
+            WANT(p3 != FM8_NONE && p3 != p2, "the way-in, released, then EDIT: did not clone (was %02X, now %02X)",
+                 p2, p3);
+            WANT(prj.phrases[p2].s[0].note == n0, "the clone's content drifted (note %02X, want %02X)",
+                 prj.phrases[p2].s[0].note, n0);
+            khold(P_OPTION); key(P_UP); krel(P_OPTION);    /* back to the song, the same cell */
+            turn(K_SELECT, -256); turn(K_ALG, -8); turn(K_SELECT, sr); turn(K_ALG, sc);
+            khold(P_SHIFT); khold(P_OPTION); key(P_EDIT); krel(P_OPTION); krel(P_SHIFT);
+            int n1 = prj.song[sr][sc];
+            WANT(n1 != FM8_NONE && n1 != c0, "song page: did not clone the cell's chain (was %02X, now %02X)",
+                 c0, n1);
+        }
     }
     /* LIVE REC (on at first): track 2's phrase playing, a key lands on the step playing (or the next), not at the
      * cursor (row 0), and the cursor goes there; REC + PLAY turns it off: then at the cursor */
@@ -732,9 +799,9 @@ int main(void)
         #define PADR(k) do { next_in.notes &= ~(1u << (k)); run(30); } while (0)
         tap(B_ENV);                      /* INST.: the cursor's instrument */
         int base = ui_inst();
-        PADK(15); key(12); PADR(15);     /* OPTION + RIGHT */
+        PADK(15); key(11); PADR(15);     /* OPTION + RIGHT */
         WANT(ui_inst() == base + 1, "OPTION + RIGHT on INST.: %02X, want %02X", ui_inst(), base + 1);
-        PADK(15); key(11); PADR(15);     /* OPTION + DOWN: 16 on */
+        PADK(15); key(9); PADR(15);      /* OPTION + DOWN: 16 on */
         WANT(ui_inst() == base + 17, "OPTION + DOWN on INST.: %02X, want %02X", ui_inst(), base + 17);
         PADK(15); key(10); key(7); PADR(15);   /* OPTION + UP, OPTION + LEFT: back */
         WANT(ui_inst() == base, "OPTION + UP, LEFT on INST.: %02X, want %02X", ui_inst(), base);
@@ -742,13 +809,13 @@ int main(void)
         WANT(ui_view() == 6 && ui_inst() == base, "ENV twice: view %d on %02X, want the pool on %02X", ui_view(),
              ui_inst(), base);
         turn(K_SELECT, 3);               /* the cursor: three down */
-        key(11);                         /* the pad's DOWN: one more */
+        key(9);                          /* the pad's DOWN: one more */
         WANT(ui_inst() == base + 4, "the pool's cursor (SELECT 3, DOWN): %02X, want %02X", ui_inst(), base + 4);
         turn(K_ALG, 1);                  /* a page */
         WANT(ui_inst() == base + 20, "ALG in the pool: %02X, want %02X (a page of 16)", ui_inst(), base + 20);
-        PADK(15); key(12); PADR(15);     /* OPTION + RIGHT: the last */
+        PADK(15); key(11); PADR(15);     /* OPTION + RIGHT: the last */
         WANT(ui_inst() == FM8_INSTS - 1, "OPTION + RIGHT in the pool: %02X, want 7F", ui_inst());
-        PADK(15); key(7); key(11); PADR(15);   /* OPTION + LEFT: the first; OPTION + DOWN: 8 on */
+        PADK(15); key(7); key(9); PADR(15);   /* OPTION + LEFT: the first; OPTION + DOWN: 8 on */
         WANT(ui_inst() == 8, "OPTION + LEFT, DOWN in the pool: %02X, want 08", ui_inst());
         {   /* K1: the highlighted one's TYPE, as INST.'s TYPE field (an empty slot made one); the name kept */
             fm8_inst_t was8 = prj.insts[8];
@@ -766,7 +833,7 @@ int main(void)
         tap(B_ENV);                      /* the pool again: still 08 */
         int pick = 0x09;
         turn(K_SELECT, pick - 8);
-        PADK(16); key(12); PADR(16);     /* SHIFT + RIGHT: INST. */
+        PADK(16); key(11); PADR(16);     /* SHIFT + RIGHT: INST. */
         WANT(ui_view() == 4 && ui_inst() == pick, "SHIFT + RIGHT in the pool: view %d on %02X", ui_view(), ui_inst());
         tap(B_ENV);
         tap(B_EDIT);                     /* the EDIT button: the phrase, the pick the default */
@@ -780,7 +847,7 @@ int main(void)
              prj.phrases[p].s[0].inst, pick);
         turn(K_SELECT, -20); turn(K_ALG, 2);   /* row 0's I, now the pick */
         prj.phrases[p].s[0].inst = 0;
-        PADK(17); key(11); PADR(17);     /* EDIT + DOWN on 00: the pool, on 00 */
+        PADK(17); key(9); PADR(17);      /* EDIT + DOWN on 00: the pool, on 00 */
         WANT(ui_view() == 6 && ui_inst() == 0, "EDIT + DOWN on I 00: view %d on %02X, want the pool on 00",
              ui_view(), ui_inst());
         PADK(16); key(7); PADR(16);      /* SHIFT + LEFT: back to the phrase with 00 as the pick */
@@ -1043,6 +1110,31 @@ int main(void)
         WANT(ui_view() == 8, "SHIFT + left: not back to the mixer (view %d)", ui_view());
         khold(P_SHIFT); key(P_RIGHT); krel(P_SHIFT);
         WANT(ui_view() == 10, "SHIFT + right: not the effects' page again (view %d)", ui_view());
+        {   /* the EQ page: RIGHT from the effects', its curve drawn, LEFT back */
+            int16_t g[EQ_BANDS]; uint16_t hz[EQ_BANDS]; uint8_t ty[EQ_BANDS];
+            memcpy(g, prj.eq_gain, sizeof g); memcpy(hz, prj.eq_freq, sizeof hz); memcpy(ty, prj.eq_type, sizeof ty);
+            prj.eq_type[0] = EQT_LOWSHELF; prj.eq_gain[0] = 600; prj.eq_freq[0] = 120;   /* a shape to see (set */
+            prj.eq_gain[1] = -900; prj.eq_freq[1] = 1500;                                /* first: the move */
+            prj.eq_gain[2] = 400;                                                         /* redraws the page) */
+            khold(P_SHIFT); key(P_RIGHT); krel(P_SHIFT);
+            WANT(ui_view() == 11, "SHIFT + right from the effects: not the EQ page (view %d)", ui_view());
+            run(120);
+            shot("eq");
+            turn(K_SELECT, -20);                        /* the top row: GAIN */
+            turn(K_K1, 3);                              /* three clicks: 0.3 dB, band 1's own (K1 once changed the band) */
+            WANT(prj.eq_gain[0] == 630 && prj.eq_gain[1] == -900, "K1 on GAIN: %d / %d, want 630 / -900",
+                 prj.eq_gain[0], prj.eq_gain[1]);
+            turn(K_ALG, 1);                             /* ALG: band 2 */
+            turn(K_K1, -2);
+            WANT(prj.eq_gain[0] == 630 && prj.eq_gain[1] == -920, "ALG then K1: band 2's GAIN %d, want -920", prj.eq_gain[1]);
+            turn(K_SELECT, 1);                          /* FREQ: a click ~3% of it, not 1 hz */
+            turn(K_K1, 1);
+            WANT(prj.eq_freq[1] == 1500 + 1500 / 32, "K1 on FREQ: %d, want %d", prj.eq_freq[1], 1500 + 1500 / 32);
+            turn(K_ALG, -5);                            /* (back to band 1, held there) */
+            memcpy(prj.eq_gain, g, sizeof g); memcpy(prj.eq_freq, hz, sizeof hz); memcpy(prj.eq_type, ty, sizeof ty);
+            khold(P_SHIFT); key(P_LEFT); krel(P_SHIFT);
+            WANT(ui_view() == 10, "SHIFT + left from the EQ: not the effects' page (view %d)", ui_view());
+        }
         tap(B_GLO);                                   /* the MIDI page: PROJECT's up, which nothing led to */
         khold(P_SHIFT); key(P_UP); krel(P_SHIFT);
         WANT(ui_view() == 9, "SHIFT + up from PROJECT: not the MIDI page (view %d)", ui_view());
@@ -1095,6 +1187,105 @@ int main(void)
         run(120);
         shot("fx-active");
         tap(B_PLAY); run(60);                           /* (stopped: the tail rings out on the page's marks) */
+    }
+    /* The system settings (V_SETTINGS): the M8's page, as the FM-1 can give it. Two GLOs from anywhere (the
+     * second one from PROJECT, where the first leads) reach it, and GLO comes back; the theme and the keys'
+     * preview apply at once, the record settles to the flash a moment after the turn; ABOUT asks and shows,
+     * and ERASE wipes everything this test has made -- last, so a power-on after it is factory. */
+    {
+        tap(B_PLAY); run(600);                          /* stop, and let the tails die */
+        for (int i = 0; i < FM8_INSTS; i++) prj.insts[i].rev = 0;   /* (nothing under the keys' check but the keys) */
+        run(2000);
+        player_peak_clear();
+        key(1); run(300);
+        player_view_t pk; player_view(&pk);
+        WANT(pk.mix_peak > 0, "the keys' preview sounds at all (peak %d)", pk.mix_peak);
+
+        tap(B_GLO);                                     /* from wherever the test ended: PROJECT */
+        WANT(ui_view() == 7, "GLO: PROJECT (view %d)", ui_view());
+        tap(B_GLO);                                     /* the second: the settings' page */
+        WANT(ui_view() == 12, "two GLOs: SETTINGS (view %d)", ui_view());
+        shot("settings");
+        turn(K_SELECT, -20);                            /* the cursor's top: THEME */
+
+        /* the theme: stepped, the palette at once, held at its ends */
+        settings.theme = 0; settings_dirty();
+        turn(K_K1, 4);
+        WANT(settings.theme == 4 && ui_theme() == 4, "K1: theme %d, palette %d, want 4/4", settings.theme, ui_theme());
+        turn(K_K2, 12);
+        WANT(settings.theme == SET_THEMES - 1, "K2 to the ceiling: %d, want %d", settings.theme, SET_THEMES - 1);
+        turn(K_K1, -20);
+        WANT(settings.theme == 0, "held at the floor: %d, want 0", settings.theme);
+        shot("settings-theme");
+
+        /* the keys' preview: ON makes a key sound, OFF makes it make none (the line's, as the M8 says) */
+        turn(K_SELECT, 1);                              /* KEYS */
+        settings.keys_on = 1; settings_dirty();
+        player_peak_clear();
+        key(1); run(300);
+        player_view(&pk);
+        WANT(pk.mix_peak > 0, "KEYS on: a key sounds (peak %d)", pk.mix_peak);
+        turn(K_K1, -1);                                 /* OFF */
+        WANT(settings.keys_on == 0, "K1: KEYS off, got %d", settings.keys_on);
+        run(1500);                                      /* (the ON note's release, to die) */
+        player_peak_clear();
+        key(1); run(300);
+        player_view(&pk);
+        WANT(pk.mix_peak == 0, "KEYS off: a key makes no sound (peak %d)", pk.mix_peak);
+        turn(K_K1, 1);                                  /* (on again) */
+
+        /* the preview's volume and octave: the value, and the keys at once */
+        turn(K_SELECT, 1);                              /* KEYS VEL */
+        settings.keys_vol = 0x20; settings_dirty();
+        turn(K_K1, 0x30);
+        WANT(settings.keys_vol == 0x50, "K1: KEYS VEL %02X, want 50", settings.keys_vol);
+        turn(K_SELECT, 1);                              /* KEYS OCT */
+        settings.keys_oct = 4;
+        turn(K_K1, -2);
+        WANT(settings.keys_oct == 2 && ui_octave() == 2, "K1: KEYS OCT %d, the octave %d, want 2/2",
+             settings.keys_oct, ui_octave());
+        shot("settings-keys");
+
+        /* a moment after the turn: the record settles, and a power-on finds it (the theme at zero again) */
+        run(500);
+        app_init(); run(300);
+        WANT(settings.theme == 0 && settings.keys_on == 1 && settings.keys_vol == 0x50 && settings.keys_oct == 2,
+             "a power-on keeps the settings: theme %d keys %d vol %02X oct %d",
+             settings.theme, settings.keys_on, settings.keys_vol, settings.keys_oct);
+        WANT(ui_theme() == 0 && ui_octave() == 2, "the page's values with it: %d %d", ui_theme(), ui_octave());
+
+        /* ABOUT: SEL on its row opens the whole screen; HOME comes back */
+        tap(B_GLO); tap(B_GLO);                         /* (the page again, the cursor at the top) */
+        turn(K_SELECT, -20);
+        turn(K_SELECT, 5);                              /* THEME KEYS VEL OCT ERASE ABOUT */
+        tap(B_SEL);
+        run(300);
+        shot("settings-about");
+        tap(B_HOME);
+        run(300);
+        turn(K_SELECT, -20);
+        WANT(settings.theme == 0, "and back on the page (theme %d)", settings.theme);
+
+        /* ERASE DATA: SEL asks, SEL erases, a power-on is factory */
+        turn(K_SELECT, 4);                              /* ERASE DATA */
+        tap(B_SEL);                                     /* the question */
+        run(300);
+        shot("settings-erase");
+        tap(B_SEL);                                     /* ERASE IT */
+        run(800);
+        save_slot_t L[SAVE_SLOTS];
+        save_scan(L);
+        int used = 0;
+        for (int sl = 0; sl < SAVE_SLOTS; sl++) if (L[sl].used) used++;
+        WANT(used == 0, "the projects' slots wiped (%d still used)", used);
+        WANT(prj.name[0] == '-' && prj.tempo == 120, "the project new (name %s tempo %d)", prj.name, prj.tempo);
+        WANT(settings.theme == 0 && settings.keys_on == 1 && settings.keys_vol == 0x60 && settings.keys_oct == 3,
+             "the settings factory: theme %d keys %d vol %02X oct %d",
+             settings.theme, settings.keys_on, settings.keys_vol, settings.keys_oct);
+        app_init(); run(300);
+        WANT(settings.theme == 0 && settings.keys_on == 1 && settings.keys_vol == 0x60 && settings.keys_oct == 3,
+             "and a power-on after the wipe: factory (%d %d %02X %d)",
+             settings.theme, settings.keys_on, settings.keys_vol, settings.keys_oct);
     }
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");

@@ -32,12 +32,14 @@ void player_ext_clock(uint32_t n, uint32_t at_ms, uint32_t per_us);
 void player_midi_note(int chan, int note, int vel, int on);
 void player_midi_program(int chan, int prog);
 void player_preview(int inst, int note, int on);    /* the keys: inst at note on the keys' voice */
+void player_preview_vol(uint8_t vel);               /* a preview note's velocity (the settings'; 0: the default) */
 void player_audition(const fm8_inst_t *in, int note, int on);   /* the keys: an instrument not in the project (copied) */
 void player_preview_on_track(int track, int inst, int note);   /* a key in the phrase view: on the track's voice */
 void player_mute(int track, int on);
 void player_solo(int track);                    /* solo it (or nothing if it is the solo already) */
 int player_muted(int track);
 int player_soloed(int track);
+void player_all_on(void);                     /* every track on: all mutes off, the solo off (the M8's clear) */
 
 /* what the screens read (a copy made a half) */
 #define FM8_SCOPE 128                   /* the mix's scope: a point a block, 128 of them (about the last 186 ms) */

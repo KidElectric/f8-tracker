@@ -11,6 +11,8 @@ void ui_poll(void);                     /* a pass of the main loop: input, the s
 uint32_t ui_unsaved(void);              /* changes since the last save */
 int ui_minimap_ok(void);                /* (the tests) the mini-map's places against the views' moves */
 int ui_view(void);                      /* (the tests) the view shown: 0 SONG, 1 CHAIN, 2 PHRASE, ... */
+int ui_theme(void);                     /* (the tests) the theme in force (g_theme's: the settings' THEME) */
+int ui_octave(void);                     /* (the tests) the octave the keys play at (the settings' KEYS OCT) */
 int ui_fx_help_rows(int type);          /* (the tests) the rows the FX command help needs for an instrument */
 int ui_fx_help_open(void);              /* (the tests) 1 while that help covers the page */
 int ui_fx_help_cmd(void);               /* (the tests) the command it highlights, -1 with no popup or no list */

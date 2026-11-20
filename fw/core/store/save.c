@@ -27,7 +27,7 @@
 
 #define COPY_BYTES 0x4000u
 #define COPIES 23
-#define FORMAT 6                        /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14; 3: the mixer's master
+#define FORMAT 7                        /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14; 3: the mixer's master
                                          * stage's LIM, DJF and OTT bytes, 2026-11-15: a project grew 3 bytes;
                                          * 4: the FX command ids were reordered, 2026-11-16 -- FX_COUNT moved
                                          * last and the M8's sequencer commands into their block, so a command
@@ -36,7 +36,9 @@
                                          * 5: MIDI IN's settings, 2026-11-16 -- a block before `song`, so the
                                          * layout hash does move, and the format names the reason;
                                          * 6: the three send effects' settings, 2026-11-17 -- again a block before
-                                         * `song` (fx_p), so the layout hash moves with it.) */
+                                         * `song` (fx_p), so the layout hash moves with it;
+                                         * 7: the main mix's 3-band parametric EQ, 2026-11-18 -- again a block
+                                         * before `song` (eq_*), so the layout hash moves with it.) */
 
 static uint32_t copy_at(int c) { return c < 17 ? 0x93000u + (uint32_t)c * COPY_BYTES : 0xE5000u + (uint32_t)(c - 17) * COPY_BYTES; }
 
@@ -305,6 +307,13 @@ int save_delete(int slot)               /* every copy of slot: its first block e
     return rc;
 }
 
+void save_wipe(void)                    /* every copy, every slot (FACTORY RESET): the projects' whole region */
+{
+    for (int c = 0; c < COPIES; c++) plat_flash_erase(copy_at(c));
+    memset(copy_slot, -1, sizeof copy_slot);
+    cur_slot = -1;
+}
+
 int save_load(int slot)
 {
     if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_NONE;
@@ -488,4 +497,10 @@ int inst_lib_load(int slot, int inst)
     prj.insts[inst] = ie.inst;
     prj.tables[inst] = ie.table;
     return SAVE_OK;
+}
+
+void inst_lib_wipe(void)                /* every block (FACTORY RESET): the library's whole region */
+{
+    for (int b = 0; b < IB_BLOCKS; b++) plat_flash_erase(ib_at(b));
+    memset(ib_group, -1, sizeof ib_group);
 }

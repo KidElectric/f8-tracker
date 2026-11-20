@@ -404,6 +404,12 @@ void model_new(void)
     prj.vol_main = 0xFF;
     prj.vol_cho = prj.vol_del = prj.vol_rev = 0xFF;
     prj.lim = 0; prj.djf = 0x80; prj.ott = 0;   /* (the limiter off, the DJ filter off, no OTT: the M8's defaults) */
+    /* the main mix's EQ: three bands that leave the sound alone -- a bell or a shelf at 0 dB passes it exactly
+     * (and costs nothing: eq.c skips it). Not a LOWCUT: a cut is never flat, whatever its gain, and one at 50 hz,
+     * Q 0x50, lifted a kick's peak to twice itself and pushed the mix past the limiter */
+    prj.eq_gain[0] = 0; prj.eq_freq[0] = 50;    prj.eq_q[0] = 0x50; prj.eq_type[0] = EQT_BELL;   prj.eq_mode[0] = EQM_STEREO;
+    prj.eq_gain[1] = 0; prj.eq_freq[1] = 1547;  prj.eq_q[1] = 0x64; prj.eq_type[1] = EQT_BELL;   prj.eq_mode[1] = EQM_STEREO;
+    prj.eq_gain[2] = 0; prj.eq_freq[2] = 5000;  prj.eq_q[2] = 0x50; prj.eq_type[2] = EQT_HISHELF; prj.eq_mode[2] = EQM_STEREO;
     /* MIDI IN, all off: a new song answers nothing until it is set up (see the block in model.h) */
     prj.midi_sync_in = 0; prj.midi_rec_chan = 0; prj.midi_rec_vel = 0; prj.midi_rec_del = 0;
     for (int t = 0; t < FM8_TRACKS; t++) {

@@ -134,6 +134,18 @@ int main(int argc, char **argv)
     run(30);
     shot("midi");
     WANT(ui_fields_dropped() == 0, "%d field(s) fell off a page: the fields[] table is full", ui_fields_dropped());
+    /* the system settings: two GLOs (the second from PROJECT, where the first leads), its fields, the tools'
+     * pages (ABOUT and ERASE's question, both left kept), and GLO the way out -- on to the save's pages */
+    tap(B_GLO); tap(B_GLO);
+    shot("settings");
+    turn(K_SELECT, 5);                    /* ABOUT, the page's last field */
+    tap(B_SEL);
+    shot("settings-about");
+    tap(B_HOME);
+    turn(K_SELECT, -1);                   /* ERASE DATA */
+    tap(B_SEL);
+    shot("settings-erase");
+    tap(B_HOME);                          /* (keep: the session's project stands) */
     tap(B_GLO);
     tap(B_SAVE); shot("save-list"); tap(B_HOME);
     tap(B_ENV); press(B_SEL); press(B_SAVE); release(B_SAVE); release(B_SEL); shot("inst-lib"); tap(B_HOME); tap(B_GLO);

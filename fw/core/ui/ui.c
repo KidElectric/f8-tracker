@@ -19,7 +19,13 @@
 #include "../plat.h"
 #include "../seq/model.h"
 #include "../seq/player.h"
+#include "../snd/eq.h"
 #include "../store/save.h"
+
+/* forward declarations for views defined later in this file */
+static void eq_fields(void);
+static void draw_eqpage(void);
+#include "../store/settings.h"
 #include "../snd/voice.h"
 #include "../snd/macro.h"
 #include "../snd/drum.h"
@@ -34,8 +40,8 @@
 #define PTFM_BUILD "--------"
 #endif
 
-enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_COUNT };
-static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX" };
+enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_COUNT };
+static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS" };
 
 /* the mixer's cursor cells, in the page's order: the eight tracks' volumes, the three send returns, and the
  * master's block (MIX, LIM, DJF, OTT) */
@@ -51,8 +57,9 @@ static int tb_row, tb_col, tb_num = -1;
 static int inst_num;                    /* the instrument INST., MODS and the pool edit: chosen on the way in (go),
                                          * then changed only on purpose (PRESETS, the pool) */
 static int inst_shown = -1;             /* the one their field cursors were last on (another: from TYPE) */
-static int inst_field, mods_field, proj_field, mixer_field, midi_field, fx_field, name_pos;
+static int inst_field, mods_field, proj_field, mixer_field, midi_field, fx_field, settings_field, name_pos;
 static uint8_t fx_sel;                      /* which send the FX page shows (the page's own state, not the song's) */
+static uint8_t eq_band;                       /* which band the EQ page shows (the page's own state) */
 static int fx_time_row[2];                  /* where TIME L and TIME R landed, for the milliseconds beside them */
 static uint8_t live_rec = 1;            /* LIVE REC: keys write where the playing phrase is, not at the cursor (REC + PLAY) */
 static uint8_t rec_on = 1;              /* REC: the phrase's keys write (on) or only play (off); REC held in PHRASE
@@ -77,6 +84,8 @@ static uint8_t fx_help;                 /* 1: the popup is open */
 static int fx_help_idx, fx_help_view, fx_help_col;
 static uint8_t fx_help_list[FX_HELP_MAX];
 static uint8_t fx_help_count;
+/* the settings page's two full screens (the M8's): ABOUT (what the firmware is), and ERASE DATA's question. */
+static uint8_t about_open, erase_open, erase_busy;   /* erase_busy: the ERASING page is out, the wipe runs next pass */
 /* the grid the list is drawn on: nine tokens a row (the reference's count on the same 40 columns), a heading
  * row over each section. Laid out when the popup opens, so the draw and the cursor agree on where a command
  * is. The reference's own pitch is four columns a token, starting at column 2, which leaves the right margin
@@ -95,6 +104,8 @@ static int live_row(int *ahead);        /* (key() records through it; the MIDI r
 
 uint32_t ui_unsaved(void) { return unsaved; }
 int ui_view(void) { return view; }
+int ui_theme(void) { return g_theme_now(); }
+int ui_octave(void) { return octave; }
 static void changed(void) { unsaved++; dirty = 1; }
 static void say(const char *s) { strncpy(toast, s, sizeof toast - 1); toast[sizeof toast - 1] = 0; toast_t = plat_ms(); dirty = 1; }
 void ui_say(const char *s) { say(s); }   /* (app.c's MIDI poll: CLOCK LOST, and the like) */
@@ -142,15 +153,19 @@ static int nav_view(int v, int dir)
      *                MIXER  MODS
      * (V_INST_POOL has no place of its own: ENV reaches it from INST., and HOME comes back; the mixer is entered
      * with FX, and SHIFT + UP leaves it. Nor has the MIDI page or the effects' own page: the first is reached with
-     * SHIFT + UP from PROJECT, the second with FX from the mixer, as the pool is from INST.) */
-    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, -1, V_FX, -1, -1 };
-    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1, V_MIXER };
-    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, -1, -1, -1, V_INST, -1, V_MIDI, V_PHRASE, -1, V_MIXER };
-    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT, -1 };
-    /* (indexes: V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX.
-     * UP from PROJECT is the MIDI page and RIGHT from the mixer its effects' settings; both come back the way they
-     * came -- UP twice from SONG used to say it did while PROJECT's own UP was still -1, which left the MIDI page
-     * drawn but unreachable, and no arrow could ever reach it) */
+     * SHIFT + UP from PROJECT, the second with FX from the mixer, as the pool is from INST. Nor the settings'
+     * page: two GLOs from anywhere (the second one from PROJECT, where the first leads) or SHIFT + RIGHT from
+     * PROJECT, and GLO or LEFT comes back, as the M8's System Settings is from its Project.) */
+    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, V_SETTINGS, V_FX, -1, V_EQ, -1, -1 };
+    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1, V_MIXER, V_FX, V_PROJECT };
+    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, -1, -1, -1, V_INST, -1, V_MIDI, V_PHRASE, -1, V_MIXER, V_FX, -1 };
+    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT, -1, -1, -1 };
+    _Static_assert(V_COUNT == 13, "a view added: give it its place in each of the four moves above");
+    /* (indexes: V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX,
+     * V_EQ, V_SETTINGS. RIGHT from the effects' page is the EQ's, and LEFT or SHIFT + UP comes back. UP from PROJECT is the MIDI page, RIGHT from the mixer its effects' settings, and RIGHT from
+     * PROJECT the system's own; each comes back the way it came -- UP twice from SONG used to say it did while
+     * PROJECT's own UP was still -1, which left the MIDI page drawn but unreachable, and no arrow could ever
+     * reach it) */
     const int8_t *m = dir == NAV_R ? RIGHT : dir == NAV_L ? LEFT : dir == NAV_U ? UP : DOWN;
     return m[v];
 }
@@ -174,12 +189,14 @@ _Static_assert(MM_Y + 3 * MM_DY + 6 <= 18 * 12, "the mini-map runs into the foot
 _Static_assert(MM_Y >= 14 * 12, "the mini-map runs into the pages' own rows");
 /* A view's place in the map: its column and row. The layout IS nav_view's graph - a neighbour is one step away in
  * the map - and ui_minimap_ok (below, which ui_test runs) fails if the two ever drift apart. */
-static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1, -1 };
-static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1, -1 };
-/* (V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX) */
+static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1, -1, -1, -1 };
+static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1, -1, -1, -1 };
+/* (V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX,
+ * V_EQ, V_SETTINGS: the last four have no place, as the map's) */
 /* the letter a view is drawn as. The M8's own set, which is why the mixer is X and the mods M (PHRASE and
  * PROJECT both begin with P, as they do on the M8's map). 0 where the view has no place. */
-static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X', 0, 0 };
+static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X', 0, 0, 0, 0 };
+_Static_assert(V_COUNT == 13, "a view added: give it its mini-map place (or -1) in MM_COL, MM_ROW and MM_LET");
 /* the mini-map's own check (ui_test): every move in the graph is one step in the map */
 int ui_minimap_ok(void)
 {
@@ -284,6 +301,8 @@ static int grid_row(void) { return view == V_SONG ? song_row : view == V_CHAIN ?
 static int grid_col(void) { return view == V_SONG ? cur_track : view == V_CHAIN ? chain_col : view == V_PHRASE ? ph_col : tb_col; }
 /* selection mode: an anchor and the cursor; wider (SHIFT + OPTION again) 1 every row of those columns, 2 all */
 static uint8_t sel_mode, sel_wide;
+static uint32_t sel_chord_t;   /* when the way-in's keys let go: a quick EDIT after it is the M8's clone */
+static uint8_t sel_chord_live;  /* the way-in's two keys are still being held */
 static int sel_r0, sel_c0;
 static void sel_box(int *r0, int *r1, int *c0, int *c1)
 {
@@ -330,7 +349,9 @@ static int cmd_step(int type, int cmd, int delta)
 }
 
 /* ---- fields (INST, MODS, PROJECT) ---- */
-enum { FK_HEX, FK_SHEX, FK_ENUM, FK_ONOFF, FK_NAME, FK_TYPE, FK_U16, FK_DEC };
+/* (FK_CDB: an int16 in centi-dB, shown as dB to a tenth, a click 0.1 dB and SEL held 1 dB; FK_HZ: a uint16 in
+ * hertz, a click ~3% of it -- a constant pitch step, so 20 hz to 20 khz is not 20,000 clicks -- SEL held 8 times) */
+enum { FK_HEX, FK_SHEX, FK_ENUM, FK_ONOFF, FK_NAME, FK_TYPE, FK_U16, FK_DEC, FK_CDB, FK_HZ };
 typedef struct {
     const char *label;
     int row, col;
@@ -584,7 +605,7 @@ static void proj_fields(void)
                                                                   * the footer's) */
 }
 
-static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : v == V_MIDI ? &midi_field : v == V_FX ? &fx_field : &proj_field; }
+static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : v == V_MIDI ? &midi_field : v == V_FX ? &fx_field : v == V_SETTINGS ? &settings_field : &proj_field; }
 static void midi_fields(void)
 {
     static const char *TRK[FM8_TRACKS] = { "TRK1", "TRK2", "TRK3", "TRK4", "TRK5", "TRK6", "TRK7", "TRK8" };
@@ -644,6 +665,56 @@ static void fx_fields(void)
     }
 }
 
+/* The 3-band EQ page (the M8's EQ Editor, slice A: the mix only, no banks yet). A band is a RBJ biquad with
+ * settings: GAIN (centi-dB, signed), FREQ (Hz), Q (byte/32), TYPE (7), MODE (5). The page shows the combined
+ * curve (eq_db()) and a 3×5 grid for the three bands' five parameters each. */
+
+
+/* The system settings (the M8's System Settings, as the FM-1 can give them): the theme (the sixteen the
+ * firmware carries, one a palette: g_theme), the keys' preview (its sound and its volume: the player reads
+ * the settings where it plays them), and the octave at power-on. None of it is the song's: a change applies
+ * at once and goes to the settings' own record in the flash (settings.c), not to the project's save -- so a
+ * theme never lights the SAVE star, and one project's theme is every project's. (The M8's own has a backlight
+ * setting; the FM-1 cannot: the backlight's line enables the key matrix, and switching it freezes the keys --
+ * the page says so rather than offer a control that would.)
+ * The tools' rows are triggers, as PROJECT's NEW and the instrument page's KIT: their bytes nothing reads, and
+ * SEL acts where the name says. */
+static uint8_t erase_go, about_go;                  /* (triggers: nothing reads them) */
+static const char *theme_name(int v) { return g_theme_name(v); }
+static const char *erase_name(int v) { (void)v; return "SEL: ERASE"; }
+static const char *about_name(int v) { (void)v; return "SEL: OPEN"; }
+static void settings_fields(void)
+{
+    nfields = 0;
+    field("THEME", 2, 0, FK_ENUM, &settings.theme, 0, G_THEMES - 1, theme_name, 0);
+    field("KEYS", 3, 0, FK_ONOFF, &settings.keys_on, 0, 1, onoff_name, 1);
+    field("KEYS VEL", 4, 0, FK_HEX, &settings.keys_vol, 0x01, 0x7F, 0, 0x60);
+    field("KEYS OCT", 5, 0, FK_DEC, &settings.keys_oct, 0, 7, 0, 3);
+    field("ERASE DATA", 8, 0, FK_ONOFF, &erase_go, 0, 1, erase_name, 0);
+    field("ABOUT", 9, 0, FK_ONOFF, &about_go, 0, 1, about_name, 0);
+}
+
+/* A settings' change: step it (held at its ends, as a hex's: no wrap -- a theme a step at a time through the
+ * sixteen), apply the one that applies (the theme at once: the palette; the volume where the player plays it),
+ * and make the record due. It never touches the song: changed()'s star is the project's own. */
+static void settings_apply(field_t *f)
+{
+    if (f->p == &settings.theme) g_theme(settings.theme);        /* (it rebuilds the palette and invalidates the screen) */
+    else if (f->p == &settings.keys_vol) player_preview_vol(settings.keys_vol);
+    else if (f->p == &settings.keys_oct) octave = settings.keys_oct;   /* (at once: the keys move, the value says why) */
+    settings_dirty();
+    dirty = 1;
+}
+static void settings_edit(field_t *f, int d)
+{
+    int v = *f->p + d;
+    if (v < f->lo) v = f->lo;
+    if (v > f->hi) v = f->hi;
+    if (v == *f->p) return;
+    *f->p = (uint8_t)v;
+    settings_apply(f);
+}
+
 static void mixer_fields(void);
 static void mixer_move(int d, int across);   /* (the mixer's own cursor: the page's map) */
 static int clampi(int v, int a, int b);
@@ -654,6 +725,8 @@ static void build_fields(void)
     else if (view == V_PROJECT) proj_fields();
     else if (view == V_MIDI) midi_fields();
     else if (view == V_FX) fx_fields();
+    else if (view == V_EQ) eq_fields();
+    else if (view == V_SETTINGS) settings_fields();
     else if (view == V_MIXER) mixer_fields();
     else nfields = 0;
     if (view == V_MIXER) {              /* (its cursor's own range, not the page's count: none to wrap) */
@@ -702,6 +775,21 @@ static void field_edit(field_t *f, int delta)
         if (v > f->hi) v = f->hi;
         *p = (uint16_t)v;
         break; }
+    case FK_CDB: {
+        int16_t *p = (int16_t *)f->p;
+        v = *p + delta * 10;
+        if (v < f->lo) v = f->lo;
+        if (v > f->hi) v = f->hi;
+        *p = (int16_t)v;
+        break; }
+    case FK_HZ: {
+        uint16_t *p = (uint16_t *)f->p;
+        int step = *p / 32;
+        v = *p + delta * (step < 1 ? 1 : step);
+        if (v < f->lo) v = f->lo;
+        if (v > f->hi) v = f->hi;
+        *p = (uint16_t)v;
+        break; }
     case FK_SHEX:
         v = (int8_t)*f->p + delta;
         if (v < -128) v = -128;
@@ -738,7 +826,15 @@ static void field_draw(field_t *f, int sel)
     }
     const char *vs;
     switch (f->kind) {
-    case FK_U16: vs = dec(*(uint16_t *)f->p); break;
+    case FK_U16: case FK_HZ: vs = dec(*(uint16_t *)f->p); break;
+    case FK_CDB: {                      /* +6.0, -12.0, 0.0 (no stdio: the device has no C library) */
+        char *b = fbuf[fn++ & 7];
+        int c = *(int16_t *)f->p, a = c < 0 ? -c : c, t = (a + 5) / 10, i = 0;
+        if (c) b[i++] = c > 0 ? '+' : '-';
+        if (t >= 100) b[i++] = (char)('0' + t / 100);
+        b[i++] = (char)('0' + t / 10 % 10); b[i++] = '.'; b[i++] = (char)('0' + t % 10); b[i] = 0;
+        vs = b;
+        break; }
     case FK_SHEX: vs = shex(*f->p); break;
     case FK_DEC: vs = dec(*f->p); break;
     default: vs = hex2(*f->p);
@@ -1237,6 +1333,145 @@ static void draw_fxpage(void)
         }
 }
 
+/* The 3-band EQ page (the M8's EQ Editor, slice A: the mix only, no banks yet). A band is a RBJ biquad with
+ * settings: GAIN (centi-dB, signed), FREQ (Hz), Q (byte/32), TYPE (7), MODE (5). The page shows the combined
+ * curve (eq_db()) and a 3×5 grid for the three bands' five parameters each. */
+static const char *eq_type_name(int t)
+{
+    static const char *names[EQT_COUNT] = { "LOWCUT", "LOWSHELF", "BELL", "BANDPASS", "HISHELF", "HICUT", "ALLPASS" };
+    return names[t];
+}
+
+static const char *eq_mode_name(int t)
+{
+    static const char *names[EQM_COUNT] = { "STEREO", "MID", "SIDE", "LEFT", "RIGHT" };
+    return names[t];
+}
+
+static void eq_fields(void)
+{
+    /* the band ALG picks (its name drawn by the page, row 1), its five settings; each one's reset (EDIT held)
+     * the band's new-song value, as model_new() sets it */
+    static const uint16_t DEF_HZ[EQ_BANDS] = { 50, 1547, 5000 };
+    static const uint8_t DEF_Q[EQ_BANDS] = { 0x50, 0x64, 0x50 }, DEF_TYPE[EQ_BANDS] = { EQT_BELL, EQT_BELL, EQT_HISHELF };
+    if (eq_band >= EQ_BANDS) eq_band = 0;
+    const int b = eq_band;
+    nfields = 0;
+    field("GAIN", 2, 0, FK_CDB, &prj.eq_gain[b], -1200, 1200, NULL, 0);
+    field("FREQ", 3, 0, FK_HZ, &prj.eq_freq[b], 20, 20000, NULL, DEF_HZ[b]);
+    field("Q", 4, 0, FK_HEX, &prj.eq_q[b], 1, 127, NULL, DEF_Q[b]);
+    field_vc(8);                        /* (a one-letter label sits tight: lined up with the rest instead) */
+    field("TYPE", 5, 0, FK_ENUM, &prj.eq_type[b], 0, EQT_COUNT - 1, eq_type_name, DEF_TYPE[b]);
+    field("MODE", 6, 0, FK_ENUM, &prj.eq_mode[b], 0, EQM_COUNT - 1, eq_mode_name, EQM_STEREO);
+}
+
+/* The system settings (V_SETTINGS): the theme and the keys' preview, each a step at a time (K1 / K2, SEL
+ * held bigger), then the two tools. The page's own rows and the footer's last say what SEL and REC do; the
+ * values are the settings' (settings.c), not the song's, so changing one never lights the SAVE star. */
+/* The EQ page (the M8's EQ Editor, slice A: the mix only). Shows the combined curve (eq_db()) and
+ * the current band's 5 parameters: GAIN, FREQ, Q, TYPE, MODE. */
+/* the curve's box, in pixels: under the fields (rows 1-6), above the mini-map (y 180 on), +-12 dB tall */
+enum { EQC_X = 3, EQC_Y = 8 * 12, EQC_W = 234, EQC_H = 80 };
+_Static_assert(EQC_Y + EQC_H <= MM_Y, "the EQ curve runs into the mini-map");
+static int eqc_y(int cdb)                /* centi-dB to the box's row: +12 dB its top, -12 its bottom */
+{
+    int y = EQC_Y + (EQC_H - 1) / 2 - cdb * (EQC_H - 1) / 2400;
+    return y < EQC_Y ? EQC_Y : y > EQC_Y + EQC_H - 1 ? EQC_Y + EQC_H - 1 : y;
+}
+static void draw_eqpage(void)
+{
+    static int16_t cdb[EQC_W];          /* (static: off the main loop's stack) */
+    char bn[] = "BAND 1";               /* the band ALG picks */
+    bn[5] = (char)('1' + eq_band);
+    put(0, 1, bn, C_LCYAN);
+    put(8, 1, "ALG: BAND", C_DGREY);
+    static const int16_t GRID_HZ[3] = { 100, 1000, 10000 };
+    for (int x = 0; x < EQC_W; x++)     /* the grid: 0 and +-6 dB across, 100 hz, 1 khz and 10 khz down */
+        for (int d = -600; d <= 600; d += 600) g_px(EQC_X + x, eqc_y(d), C_DGREY);
+    for (int i = 0; i < 3; i++)
+        for (int y = 0; y < EQC_H; y++) g_px(EQC_X + eq_curve_x(GRID_HZ[i], EQC_W), EQC_Y + y, C_DGREY);
+    eq_curve(cdb, EQC_W);               /* the combined gain, a point a pixel, joined */
+    for (int x = 0; x < EQC_W; x++) {
+        int y0 = eqc_y(cdb[x]), y1 = x ? eqc_y(cdb[x - 1]) : y0;
+        for (int y = y0 < y1 ? y0 : y1; y <= (y0 < y1 ? y1 : y0); y++) g_px(EQC_X + x, y, C_WHITE);
+    }
+    for (int b = 0; b < EQ_BANDS; b++) {   /* each band's dot at its frequency on the curve, the one edited yellow */
+        int x = eq_curve_x(prj.eq_freq[b], EQC_W), y = eqc_y(cdb[x]);
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++) g_px(EQC_X + x + dx, y + dy, b == eq_band ? C_YELLOW : C_LGREY);
+    }
+    draw_fields();
+}
+
+static void draw_settings(void)
+{
+    draw_fields();
+    put(0, 10, "TOOLS", C_DGREY);
+}
+
+/* ABOUT: what the firmware is, and where the settings live (the M8's, as the FM-1 can give them). EDIT and
+ * HOME both close it; nothing else acts while it is up (ui_poll's modal). */
+static void draw_about(void)
+{
+    static const char v[] = "FM-8 " PTFM_VERSION;
+    put(0, 0, "ABOUT", C_WHITE);
+    put(0, 2, sizeof v - 1 <= 24 ? v : "FM-8", C_LCYAN);
+    if (sizeof v - 1 > 24) put(30, 2, PTFM_VERSION, C_LGREY);
+    put(0, 3, "BUILD", C_LGREY);
+    put(8, 3, PTFM_BUILD, C_LGREY);
+    put(0, 6, "THE M8'S SYSTEM SETTINGS,", C_LGREY);
+    put(0, 7, "AS THE FM-1 CAN GIVE THEM.", C_LGREY);
+    put(0, 9, "THE THEME, THE KEYS' PREVIEW", C_LGREY);
+    put(0, 10, "AND ITS VOLUME, THE OCTAVE;", C_LGREY);
+    put(0, 11, "ERASE WHAT YOU SAVED; ABOUT.", C_LGREY);
+    put(0, 13, "SAVED IN THE FLASH, OUT OF", C_DGREY);
+    put(0, 14, "THE SONGS, KEPT BY UPDATES.", C_DGREY);
+    put(0, 19, "EDIT / HOME: BACK", C_LGREEN);
+}
+
+/* ERASE DATA's question, and the ERASING page (the wipe runs between the two; it holds the audio off, as a
+ * save does). SEL or REC erases; HOME keeps everything. */
+static void draw_erase(void)
+{
+    if (erase_busy) {
+        put(0, 8, "ERASING", C_WHITE);
+        put(0, 10, "(THE SOUND STOPS A MOMENT)", C_DGREY);
+        return;
+    }
+    put(0, 3, "ERASE ALL SAVED?", C_WHITE);
+    put(0, 5, "THE PROJECTS' SLOTS, AND THE", C_LGREY);
+    put(0, 6, "INSTRUMENTS' LIBRARY, ARE ERASED.", C_LGREY);
+    put(0, 7, "THE SETTINGS GO BACK TO", C_LGREY);
+    put(0, 8, "FACTORY. IT CANNOT BE UNDONE.", C_YELLOW);
+    put(0, 17, "SEL / REC: ERASE IT", C_LGREEN);
+    put(0, 18, "HOME: KEEP, BACK TO THE PAGE", C_LGREY);
+}
+
+static void erase_run(void)
+{
+    /* The M8's FACTORY RESET, as FM-8's storage: every project slot and every library block erased (a power
+     * cut midway leaves the blocks not yet erased, which read as free at the next start), the settings back to
+     * factory, the project new. The record that was there is gone with the rest; the new one is written as the
+     * settings settle. */
+    save_wipe();
+    inst_lib_wipe();
+    settings_default();
+    settings_dirty();
+    model_new();
+    g_theme(settings.theme);
+    player_preview_vol(settings.keys_vol);
+    octave = settings.keys_oct;
+    player_stop();
+    song_row = song_scroll = chain_row = chain_col = ph_row = ph_col = tb_row = tb_col = 0;
+    cur_track = 0; tb_num = -1; inst_num = 0; inst_shown = -1;
+    last_chain = last_phrase = last_inst = 0; inst_picked = 0;
+    unsaved = 0;
+    erase_busy = 0;
+    erase_open = 0;
+    say("ERASED");
+    dirty = 1;
+}
+
 /* the mixer's meters still have something to show: a level, a held peak, or a scope point not yet fallen
  * (the screen redraws while they do, so they fall to silence even after the sound stops) */
 static int meters_falling(void)
@@ -1301,6 +1536,8 @@ static void draw_footer(void)
         }
     }
     else if (view == V_PROJECT) h = "K4: TEMPO  SAVE: SAVE THE PROJECT";
+    else if (view == V_SETTINGS) h = "K1/K2: CHANGE  SEL: TOOLS  GLO: BACK";
+    else if (view == V_EQ) h = "ALG: BAND  SEL/U-D: ROW  K1/K2: VALUE";
     else if (view == V_FX) h = "ALG: SEND  SEL/U-D: ROW  K1/K2: VALUE";
     else if (view == V_MIXER) {     /* 40 columns: the mini-map sits at rows 15-17, columns 35-39, so the footer's
                                      * own row is the whole width again -- and FX from here is where the returns'
@@ -1332,6 +1569,8 @@ static void draw(void)
         g_clear(C_BLACK);
         if (sv_open) { draw_save(); g_push(); continue; }
         if (fx_help) { fx_help_draw(); g_push(); continue; }   /* the FX help: the whole screen, as the M8's */
+        if (about_open) { draw_about(); g_push(); continue; }  /* the settings' ABOUT: the whole screen */
+        if (erase_open) { draw_erase(); g_push(); continue; }  /* its ERASE DATA's question, then the ERASING page */
         draw_header();
         battery(232);                           /* the battery: standing, 3 bars inside, 7 x 10 at 232, 2 */
         minimap();                              /* the mini-map: bottom right, view indicator */
@@ -1352,6 +1591,8 @@ static void draw(void)
         case V_PROJECT: draw_fields(); break;
         case V_MIDI: draw_fields(); break;
         case V_FX: draw_fxpage(); break;
+        case V_EQ: draw_eqpage(); break;
+        case V_SETTINGS: draw_settings(); break;
         }
         if (view <= V_TABLE) draw_tracks_pane();
         g_noclip();
@@ -1447,6 +1688,18 @@ static void edit_value(int delta, int big)
         inst_retype(&prj.insts[inst_num], delta);
         changed();
         break;
+    case V_SETTINGS: {
+        build_fields();
+        int *fc = field_cursor();
+        if (*fc < nfields) {
+            field_t *f = &fields[*fc];
+            if (f->p == &erase_go || f->p == &about_go) return;   /* (the tools' triggers: K1 and K2 leave them be)
+                                                                  *  (SEL acts on them, in insert_value) */
+            int d = delta;
+            if (big) d *= f->kind == FK_HEX ? 16 : 1;
+            settings_edit(f, d);
+        }
+        break; }
     default: {
         build_fields();
         int *fc = field_cursor();
@@ -1455,7 +1708,8 @@ static void edit_value(int delta, int big)
             if (f->p == &new_go || f->p == &kit_go) return;   /* (NEW and KIT are triggers, not values: K1 and K2
                                                                * leave them be) */
             int d = delta;
-            if (big) d *= f->kind == FK_HEX || f->kind == FK_SHEX ? 16 : f->kind == FK_U16 ? 10 : 1;
+            if (big) d *= f->kind == FK_HEX || f->kind == FK_SHEX ? 16 : f->kind == FK_U16 || f->kind == FK_CDB ? 10
+                        : f->kind == FK_HZ ? 8 : 1;
             field_edit(f, d);
         }
     }
@@ -1480,13 +1734,24 @@ static void clear_value(void)
         if (tb_col == 0) s->n = 0; else if (tb_col == 1) s->vel = FM8_NONE;
         else { fm8_fx_t *f = &s->fx[(tb_col - 2) / 2]; f->cmd = FX_NONE; f->val = 0; }
         changed(); break; }
+    case V_SETTINGS: {
+        build_fields();
+        int *fc = field_cursor();
+        if (*fc < nfields) {
+            field_t *f = &fields[*fc];
+            if (f->p == &erase_go || f->p == &about_go) return;   /* (the tools' triggers: REC leaves them be) */
+            *f->p = (uint8_t)f->def;
+            settings_apply(f);
+        }
+        break; }
     default: {
         build_fields();
         int *fc = field_cursor();
         if (*fc < nfields) {
             field_t *f = &fields[*fc];
             if (f->kind == FK_NAME) memset(f->p, '-', FM8_NAME - 1);
-            else if (f->kind == FK_U16) *(uint16_t *)f->p = (uint16_t)f->def;
+            else if (f->kind == FK_U16 || f->kind == FK_HZ) *(uint16_t *)f->p = (uint16_t)f->def;
+            else if (f->kind == FK_CDB) *(int16_t *)f->p = (int16_t)f->def;
             else if (f->kind != FK_TYPE) *f->p = (uint8_t)f->def;
             changed();
         }
@@ -1533,6 +1798,13 @@ static void insert_value(void)
     case V_TABLE: { fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
         if ((tb_col == 1 && s->vel == FM8_NONE) || (tb_col >= 2 && !s->fx[(tb_col - 2) / 2].cmd)) edit_value(0, 0);
         break; }
+    case V_SETTINGS: {
+        build_fields();
+        int *fc = field_cursor();
+        if (*fc >= nfields) return;
+        if (fields[*fc].p == &erase_go) { erase_open = 1; about_open = 0; dirty = 1; return; }
+        if (fields[*fc].p == &about_go) { about_open = 1; erase_open = 0; dirty = 1; return; }
+        break; }   /* (the values: SEL inserts nothing here) */
     default:
         if (view == V_PROJECT) {
             build_fields();
@@ -1587,7 +1859,8 @@ static void sel_held_act(void)
     char msg[24];
     switch (view) {
     case V_CHAIN: {
-        int c = cur_chain(); if (c == FM8_NONE || chain_col != 0) { say("SEL HELD: ON A PHRASE, A COPY"); return; }
+        /* the M8's "selected phrase" is the row's, from any column of it (the old TSP-column dead-end is gone) */
+        int c = cur_chain(); if (c == FM8_NONE) { say("NO CHAIN TO CLONE"); return; }
         int p = prj.chains[c].phrase[chain_row]; if (p == FM8_NONE) { say("NO PHRASE TO COPY"); return; }
         int q = model_clone_phrase(p); if (q < 0) { say("NO FREE PHRASE"); return; }
         prj.chains[c].phrase[chain_row] = (uint8_t)q; last_phrase = q; changed();
@@ -1832,6 +2105,13 @@ static void go(int v)
         if (inst_num != inst_shown) { inst_field = 0; mods_field = 0; inst_shown = inst_num; }   /* another one: from TYPE */
     }
     if (v == V_TABLE) tb_num = inst_page(from) ? inst_num : -1;   /* (from an instrument page: that one's table) */
+    /* The field cursor is the page type's (one each for the PROJECT, MIDI, FX, SETTINGS, INST., MODS and MIXER
+     * pages; the rest share none): from a page of another type, the new one starts at its top -- an index left
+     * there on a visit would land on the wrong row, or past the end. Between pages of one type it stays. */
+    if (field_cursor_of(v) != field_cursor_of(from)) {
+        *field_cursor_of(v) = 0;
+        if (v == V_MIXER) mixer_col = 0;
+    }
     /* the FX help belongs to the cell it was opened on: leaving the view dismisses it, rather than letting it
      * sit over the new one and insert into a phrase that is no longer shown */
     fx_help = 0;
@@ -1871,20 +2151,23 @@ static void play_tap(int continue_song)
 static int key_note(int n) { return clampi(53 + n + (octave - 3) * 12, 0, 127); }
 
 /* ---- the pad: the M8's buttons on the keys (by position, the screen's names at OCT 3; OCT does not move them).
- * The M8's cluster itself: C-5 left, D-5 and E-5 down, D#-5 up, F-5 right -- the black key raised between the two
- * whites that go down, a white each side of that row. Above and right of them OPTION (G-5) and EDIT (A#5), under
+ * The M8's cluster itself: C-5 left, D-5 down, D#-5 up, E-5 right -- the four of a row, the black key raised
+ * between the whites (F-5 a note: one down, not two). Above and right of them OPTION (G-5) and EDIT (A#5), under
  * those SHIFT (G#5) and PLAY (A-5). (HOME is the FM-1's own button, not an M8 key: not on the pad.)
  *   arrows: move (as SELECT / ALGORITHM; held, they repeat)   SHIFT + arrows: the views (the M8's map)
  *   EDIT tap: as SEL (twice: as SEL twice)   EDIT + arrows: the value, left/right 1, up/down 16 (as K1 / K2)
  *   OPTION + up/down: the data's stack (a phrase to its chain, a chain to its song row; and back down)
- *   OPTION + EDIT: a copy (as EDIT held)   SHIFT + EDIT: delete (as REC held)   PLAY: as PLAY; SHIFT + PLAY: the
- *   song from the track's row (as SEL + PLAY)
+ *   OPTION + EDIT: a cut   SHIFT + OPTION + EDIT: a clone (or the pair, released, then a quick EDIT)   SHIFT +
+ *   OPTION: the selection mode (in it, OPTION
+ *   copies)   SHIFT + EDIT: a paste   PLAY: as PLAY; SHIFT + PLAY: the song from here, all tracks from the row
+ *   OPTION + SHIFT: mute the cursor's track   OPTION + PLAY: solo it   all three held: clear every mute and the
+ *   solo (the M8's, every view; the orders are the M8's -- the reverse of each is a different gesture)
  *   The pad is the pad in every view. It used to be remembered per view -- the menus on, the phrase view off -- so
  *   walking SHIFT + RIGHT into a phrase cost you the arrows, and OCT- + OCT+ pressed in a menu switched the menus'
  *   own pad off: which mode you were in depended on where you had been. One switch now, everywhere -- the last
  *   black key (KEY_MODE, always lit) or OCT- and OCT+ together. With the pad on, the keys that are not the pad
- *   still write notes and still light as notes, so the pad costs nine keys rather than the keyboard; switch it off
- *   to have those nine back as the top of the keyboard. The rest key works in both modes. ---- */
+ *   still write notes and still light as notes, so the pad costs eight keys rather than the keyboard; switch it off
+ *   to have those eight back as the top of the keyboard. The rest key works in both modes. ---- */
 enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_OPTION, PK_PLAY, PK_COUNT };   /* (EDIT: SEL; from it on, held keys) */
 static uint8_t pad_mode = 1;            /* the keys are the pad: one switch, every view */
 static int pad_on(void) { return pad_mode; }
@@ -1892,10 +2175,10 @@ static int pad_of(int n)
 {
     if (!pad_on()) return PK_NONE;
     switch (n) {
-    case 10: return PK_UP;              /* (D#-5: the black key raised between the two whites that go down) */
-    case 9: case 11: return PK_DOWN;    /* (D-5 and E-5, each side of it) */
+    case 10: return PK_UP;              /* (D#-5: the black key, raised between the row's whites) */
+    case 9: return PK_DOWN;             /* (D-5: the one down) */
+    case 11: return PK_RIGHT;           /* (E-5) */
     case 7: return PK_LEFT;             /* (C-5) */
-    case 12: return PK_RIGHT;           /* (F-5) */
     case 15: return PK_OPTION;          /* (G-5: above SHIFT, as the M8's OPTION over its SHIFT) */
     case 17: return PK_EDIT;
     case 16: return PK_SHIFT;
@@ -2212,25 +2495,50 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
             else if (pad_held[PK_SHIFT]) { grid_paste(); pad_edit_used = 1; }
             else if (pad_held[PK_UP] || pad_held[PK_DOWN]) { fx_help_open(); pad_edit_used = 1; }
         } else if (!pad_edit_used) {
-            if (plat_ms() - pad_sel_t >= 500) sel_held_act();
+            /* the M8's clone, the easy way: the way in, released, then a quick EDIT -- holding all three is a
+             * mouthful on the keybed. On its release, not its press: an EDIT that goes on to be the cut's does
+             * not end a tap. */
+            if (sel_mode && plat_ms() - sel_chord_t <= 800) { sel_mode = 0; sel_held_act(); pad_edit_used = 1; }
+            else if (plat_ms() - pad_sel_t >= 500) sel_held_act();
             else tap(B_SEL);            /* (a tap: as SEL, which takes the command when the help is up) */
         }
         break;
     case PK_SHIFT:
-        /* A modifier only. It used to insert at its release, which made the SHIFT + UP way in unusable: the popup
-         * closed the moment SHIFT came off, before an arrow could be pressed. Out goes SHIFT + LEFT, SEL, EDIT or
-         * OPTION -- the last is how it came in. */
+        /* A modifier for the arrows. It used to insert at its release, which made the SHIFT + UP way in unusable:
+         * the popup closed the moment SHIFT came off, before an arrow could be pressed. Out goes SHIFT + LEFT, SEL
+         * or EDIT. The M8's: OPTION held, then SHIFT mutes the cursor's track -- the reverse of the selection
+         * mode's way in, and its release is the latch the manual describes. */
+        if (down && pad_held[PK_OPTION]) {
+            pad_option_used = 1;      /* its release is not the FX chooser's way in */
+            player_mute(cur_track, !player_muted(cur_track));
+            say(player_muted(cur_track) ? "TRACK MUTED" : "TRACK ON");
+        } else if (!down && sel_chord_live && pad_held[PK_OPTION]) { sel_chord_t = plat_ms(); sel_chord_live = 0; }
         break;
     case PK_OPTION:
         if (down) {
             pad_option_used = 0;
-            if (pad_held[PK_SHIFT]) { sel_start(); pad_option_used = 1; }   /* SHIFT + OPTION: selection mode */
+            if (pad_held[PK_SHIFT]) { sel_start(); pad_option_used = 1; sel_chord_live = 1; }   /* SHIFT + OPTION:
+                                                                                                 * selection mode */
             else if (pad_held[PK_EDIT]) { grid_cut(); pad_option_used = 1; pad_edit_used = 1; }   /* EDIT + OPTION */
+            else sel_chord_live = 0;   /* (a lone press lets the old way-in's arm lapse) */
         }
-        else if (!pad_option_used) tap(B_OPTION);   /* (a tap: the FX chooser; in selection mode: copy) */
+        else {
+            if (sel_chord_live && pad_held[PK_SHIFT]) { sel_chord_t = plat_ms(); sel_chord_live = 0; }
+            if (!pad_option_used) tap(B_OPTION);   /* (a tap: the FX chooser; in selection mode: copy) */
+        }
         break;
     case PK_PLAY:
-        if (down) play_tap(pad_held[PK_SHIFT]);   /* (SHIFT + PLAY: the song from the track's row, as SEL + PLAY) */
+        if (down) {
+            if (pad_held[PK_OPTION] && pad_held[PK_SHIFT]) {   /* the M8's: clear every mute and the solo */
+                pad_option_used = 1;
+                player_all_on();
+                say("ALL TRACKS ON");
+            } else if (pad_held[PK_OPTION]) {                  /* the M8's: solo the cursor's track */
+                pad_option_used = 1;
+                player_solo(cur_track);
+                say(player_soloed(cur_track) ? "TRACK SOLO" : "SOLO OFF");
+            } else play_tap(pad_held[PK_SHIFT]);              /* (SHIFT + PLAY: the song from here, as SEL + PLAY) */
+        }
         break;
     }
     dirty = 1;
@@ -2431,7 +2739,8 @@ static void save_go(void)               /* SEL or SAVE */
     sv_busy = 1; draw();
     int rc = save_write(sv_cur);
     sv_busy = 0; sv_confirm = 0; dirty = 1;
-    if (rc == SAVE_OK) { unsaved = 0; say("SAVED"); save_close(); return; }
+    if (rc == SAVE_OK) { unsaved = 0; settings_write(); say("SAVED"); save_close(); return; }   /* (the settings' record
+                                                                                                  * rides along: ptfm's) */
     save_scan(sv_list);
     say(rc == SAVE_E_BIG ? "TOO BIG FOR A SLOT: NOT SAVED" : "SAVE FAILED: THE LAST SAVE STANDS");
 }
@@ -2709,6 +3018,17 @@ static void knob(int k, int steps, int coarse)
         dirty = 1;
         return;
     }
+    /* EQ: ALG walks the three bands (held at either end), as on the effects' page; SELECT and K1-K4 keep their
+     * meaning, the rows and the values. (This once read PK_UP / PK_DOWN -- the pad's enum, not the knobs': 1 and
+     * 2 are K_ALG and K_K1, so K1 changed the band instead of the value.) */
+    if (view == V_EQ && k == K_ALG) {
+        int n = (int)eq_band + (steps > 0 ? 1 : -1);
+        if (n < 0) n = 0;
+        if (n >= EQ_BANDS) n = EQ_BANDS - 1;
+        eq_band = (uint8_t)n;
+        dirty = 1;
+        return;
+    }
     /* INST., MODS and the pool: PRESETS is the instrument (SEL held: 16 at a time, as the M8's OPTION + UP/DOWN);
      * the footer's last row says so. Everywhere else it stays the track. */
     if (inst_page(view) && k == K_PRESETS) { inst_step(steps * (coarse ? 16 : 1)); return; }
@@ -2769,9 +3089,14 @@ static void tap(int b)
         if (view == V_INST) go(V_INST_POOL);   /* M8: Instrument Pool */
         else go(V_INST); break;
     case B_LFO: go(V_MODS); break;
-    case B_GLO: go(V_PROJECT); break;
+    case B_GLO:
+        if (view == V_PROJECT) go(V_SETTINGS);   /* a second GLO: the system's settings, one press deeper */
+        else if (view == V_SETTINGS) go(V_PROJECT);   /* GLO there: back to the project, the toggle's way out */
+        else go(V_PROJECT);
+        break;
     case B_HOME:
-        go(view == V_PHRASE ? V_CHAIN : view == V_CHAIN ? V_SONG : view == V_SONG ? V_PROJECT : V_PHRASE);
+        go(view == V_PHRASE ? V_CHAIN : view == V_CHAIN ? V_SONG : view == V_SONG ? V_PROJECT :
+           view == V_SETTINGS ? V_PROJECT : V_PHRASE);
         break;
     case B_OPTION:   /* M8: FX helper/chooser */
         if (fx_help) fx_help_insert();    /* a second OPTION, button or pad: take the selected command */
@@ -2842,7 +3167,9 @@ static void leds(void)
 
 void ui_init(void)
 {
-    g_theme(0);
+    g_theme(settings.theme);              /* the theme the flash holds (a first power-on: DEFAULT) */
+    player_preview_vol(settings.keys_vol);
+    octave = settings.keys_oct;
     memset(&in, 0, sizeof in);
     memset(&last, 0, sizeof last);
     plat_input(&last);
@@ -2857,8 +3184,21 @@ void ui_poll(void)
     memset(&in, 0, sizeof in);
     plat_input(&in);
     player_view(&pv);
+    if (erase_busy) erase_run();         /* (the ERASING page was out; the wipe runs here, and the page behind) */
+    settings_flush();                   /* (the settings' record, if a change is due: one write a moment) */
     if (sv_open) save_input(); else {
     int sel_held = (in.buttons >> B_SEL) & 1;
+    if (about_open || erase_open) {   /* the pages are modal: their confirms, and nothing else. A knob or key
+                                        * held under them does not count as the view's (last holds it: no tap) */
+        uint32_t pressed = in.buttons & ~last.buttons;
+        for (int b = 0; b < B_COUNT; b++) {
+            if (!(pressed & (1u << b))) continue;
+            btn_t[b] = now; btn_used[b] = 1;
+            if (b == B_HOME) { about_open = 0; erase_open = 0; dirty = 1; }
+            else if (erase_open && (b == B_SEL || b == B_REC)) { erase_busy = 1; dirty = 1; }   /* (SEL or REC: erase it) */
+        }
+        goto poll_tail;
+    }
     /* knobs */
     for (int k = 0; k < K_COUNT; k++)
         if (in.knob[k]) {
@@ -2924,6 +3264,7 @@ void ui_poll(void)
         else if ((int32_t)(now - arrow_next) >= 0) { pad_arrow(a, 1); arrow_next = now + 70; dirty = 1; }
     }
     }
+poll_tail:
     last = in;
     /* the screen: on a change, while something plays, and while the mixer's meters are still falling (they fall
      * on after the sound stops: the page shows that, then settles) */

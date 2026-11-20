@@ -6,7 +6,9 @@
 #include "../snd/voice.h"
 #include "../snd/tables.h"
 #include "../fx/fx.h"
+#include "../store/settings.h"
 #include "../plat.h"
+#include "../snd/eq.h"
 
 void (*player_out)(const int32_t *lr, int at, int n);
 void (*player_usb)(const int32_t *lr, const int16_t *click, int n);
@@ -127,6 +129,7 @@ static int32_t mix[PLAT_HALF * 2];
 enum { RQ_NONE, RQ_SONG, RQ_CHAIN, RQ_PHRASE, RQ_STOP, RQ_PAUSE, RQ_CONT };
 static volatile uint8_t rq, rq_a, rq_b;
 static volatile uint8_t prev_on, prev_inst, prev_note, prev_track, prev_seq;
+static volatile uint8_t prev_vel = FM8_VEL_DEFAULT;   /* a preview note's velocity (the settings') */
 static fm8_inst_t aud_buf[2];           /* player_audition's instrument: two, so a new one is copied while the last
                                          * may still be read */
 static volatile uint8_t aud_k, prev_aud;   /* the one to play; 1: the keys play it (not prj's) */
@@ -801,12 +804,12 @@ static void apply_requests(void)
         if (prev_on) {
             if (prev_track < FM8_TRACKS) {
                 track_t *s = &tr[prev_track];
-                if (!s->playing) { s->inst = prev_inst; trigger(prev_track, prev_note, s->vel); }
-                else snd_note_on(SND_KEYS, &prj.insts[prev_inst], prev_inst, prev_note, FM8_VEL_DEFAULT);
+                if (!s->playing) { s->inst = prev_inst; trigger(prev_track, prev_note, prev_vel); }
+                else snd_note_on(SND_KEYS, &prj.insts[prev_inst], prev_inst, prev_note, prev_vel);
             } else if (prev_aud)
-                snd_note_on(SND_KEYS, &aud_buf[aud_k], FM8_INSTS, prev_note, FM8_VEL_DEFAULT);
+                snd_note_on(SND_KEYS, &aud_buf[aud_k], FM8_INSTS, prev_note, prev_vel);
             else
-                snd_note_on(SND_KEYS, &prj.insts[prev_inst], prev_inst, prev_note, FM8_VEL_DEFAULT);
+                snd_note_on(SND_KEYS, &prj.insts[prev_inst], prev_inst, prev_note, prev_vel);
         } else {
             snd_note_off(SND_KEYS);
             if (prev_track < FM8_TRACKS && !tr[prev_track].playing) snd_note_off(prev_track);
@@ -824,16 +827,20 @@ void player_pause(void) { rq = RQ_PAUSE; }
 void player_continue(void) { rq = RQ_CONT; }
 void player_preview(int inst, int note, int on)
 {
+    if (on && !settings.keys_on) return;   /* (the settings': the keys make no sound; a release still ends the note) */
     prev_aud = 0;
     prev_inst = (uint8_t)inst; prev_note = (uint8_t)note; prev_on = (uint8_t)on; prev_track = FM8_NONE; prev_seq++;
 }
+void player_preview_vol(uint8_t v) { prev_vel = v ? v : FM8_VEL_DEFAULT; }
 void player_preview_on_track(int track, int inst, int note)
 {
+    if (!settings.keys_on) return;
     prev_aud = 0;
     prev_inst = (uint8_t)inst; prev_note = (uint8_t)note; prev_on = 1; prev_track = (uint8_t)track; prev_seq++;
 }
 void player_audition(const fm8_inst_t *in, int note, int on)
 {
+    if (!settings.keys_on) return;
     if (on && in) { uint8_t k = (uint8_t)(aud_k ^ 1); aud_buf[k] = *in; aud_k = k; }
     prev_aud = 1;
     prev_note = (uint8_t)note; prev_on = (uint8_t)on; prev_track = FM8_NONE; prev_seq++;
@@ -846,6 +853,12 @@ void player_solo(int track)
 }
 int player_muted(int track) { return tr[track].mute; }
 int player_soloed(int track) { return solo == track; }
+
+void player_all_on(void)
+{
+    for (int t = 0; t < FM8_TRACKS; t++) tr[t].mute = 0;
+    solo = FM8_NONE;
+}
 
 void player_view(player_view_t *v) { *v = view; }
 void player_peak_clear(void) { view.mix_peak = 0; view.clip = 0; memset(view.scope, 0, sizeof view.scope); view.scope_n = 0; }
@@ -908,6 +921,7 @@ void player_audio(int16_t *lr, int frames)
          * limiter (a soft knee: above its amount's level the mix is pressed down), then MIX and a soft ceiling; and
          * the meter's and the scope's reading of what came out */
         int32_t *b = mix + 2 * at;
+        eq_mix(b, SND_BLOCK);           /* (the main mix's EQ: before the limiter, so its boosts stay under the ceiling) */
         master_stage(b);                /* (the DJ filter and the limiter, in place) */
         int32_t g = (int32_t)(VOL_DB_Q16[prj.vol_main] >> 8);   /* (the fader's taper, Q8 now: 0 dB at FF) */
         int32_t ott = prj.ott;

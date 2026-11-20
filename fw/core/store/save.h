@@ -25,6 +25,7 @@ int save_write(int slot);               /* the project (prj) into slot: SAVE_OK,
                                          * save stands) */
 int save_load(int slot);                /* slot into prj: SAVE_OK, or an error and prj as it was */
 int save_delete(int slot);              /* slot emptied: SAVE_OK or SAVE_E_FLASH */
+void save_wipe(void);                   /* every slot's every copy erased (FACTORY RESET's half) */
 int save_boot(void);                    /* at start-up: the newest save loaded (its slot), or -1 (prj as it is) */
 int save_current(void);                 /* the slot last loaded or saved, or -1 */
 uint32_t save_size(void);               /* the bytes prj takes in a slot (its room: SAVE_ROOM) */
@@ -40,7 +41,8 @@ void inst_lib_scan(inst_slot_t out[INST_SLOTS]);
 int inst_lib_write(int slot, int inst);   /* instrument inst (and table inst) into slot: SAVE_OK or SAVE_E_FLASH (the
                                          * slot's last stands) */
 int inst_lib_peek(int slot, fm8_inst_t *out);   /* slot's instrument, as inst_lib_scan last found it: SAVE_OK or SAVE_E_NONE */
-int inst_lib_load(int slot, int inst);
-int inst_lib_delete(int slot);          /* slot emptied (power-cut safe as a save) */  /* slot into instrument inst and its table: SAVE_OK, SAVE_E_NONE, SAVE_E_BAD */
+int inst_lib_load(int slot, int inst);   /* slot into instrument inst and its table: SAVE_OK, SAVE_E_NONE, SAVE_E_BAD */
+int inst_lib_delete(int slot);          /* slot emptied (power-cut safe as a save) */
+void inst_lib_wipe(void);               /* every block erased (FACTORY RESET's half) */
 
 #endif

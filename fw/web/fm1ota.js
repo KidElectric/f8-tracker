@@ -242,9 +242,20 @@ export class Updater {
     }
   }
 
+  // The step callback is the page telling a person what is happening. It is not part of the install: a page that
+  // throws while describing a step (a wrong variable name, a missing element) must not abort a write that is going
+  // well, nor skip what follows it -- an install that had written everything was reported as failed because the
+  // line describing it read a name that did not exist. The fault is kept on the updater and logged instead.
+  reporter(onStep) {
+    return (k, a, b) => {
+      try { if (onStep) onStep(k, a, b); }
+      catch (e) { if (!this.reportFault) this.reportFault = e; console.error("the install page's step handler:", e); }
+    };
+  }
+
   // full install: running firmware -> loader -> new firmware
   async install(image, product, onStep) {
-    const step = onStep || (() => {});
+    const step = this.reporter(onStep);
     const dev = await this.find((id) => !IS_OTA(id));
     if (!dev) throw fail("notfound", `FM-1 not found (USB cable, and no other app using it?) -- MIDI in: ${this.portList()}`);
     const [model] = product.split("_");
@@ -277,8 +288,10 @@ export class Updater {
     await sleep(2000);
     const s2 = await this.serve(ota.link, image, 0xF0000000, 180000, (n, end) => step("write", n, end));
     ota.link.close();
-    step("blocks", s2.sent, s2.checked);               // (what crossed the wire, and how many blocks the loader read
-                                                       //  its own flash for and skipped)
+    step("blocks", { sent: s2.sent, checked: s2.checked });   // (what the install cost, as one object, not squeezed
+                                                       //  into the progress step's slots: the bytes that crossed
+                                                       //  the wire, and the 4 KB blocks the loader hashed against
+                                                       //  its own flash and skipped)
     if (s2.finished) {                                  // (all of it: the blocks found equal are never read, so the place
       step("write", 1179, image.length);                // the last read left can be short of the end; 1179: a whole install's)
       await sleep(500);
@@ -297,7 +310,7 @@ export class Updater {
       ota.link.close();
       throw fail("foreign", `the FM-1 is in the update mode of another firmware (${ota.id.text}): finish that update with its own updater`, ota.id.text);
     }
-    const step = onStep || (() => {});
+    const step = this.reporter(onStep);
     if (!(await this.write(ota, image, step)).finished) return false;
     if (opts.product) {
       step("reboot");

@@ -331,7 +331,8 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
       status(wrote ? `Writing PT/FM: ${kb(wrote)} of ${kb(image.length)} KB. Keep the FM-1 connected.` : "Writing PT/FM. Keep the FM-1 connected.");
       bar.value = Math.min(100, ((74 + a) / TOTAL) * 100);
     }
-    if (k === "blocks") { sent = a || 0; checked = b || 0; }
+    /* "blocks" carries one object, not the progress step's numbers: what the install cost */
+    if (k === "blocks") { const c = a || {}; sent = c.sent || 0; checked = c.checked || 0; }
     if (k === "reboot") status("Written. Waiting for the FM-1 to start PT/FM…");
     if (k === "done") {                              /* (with a conversion to follow, Done waits for its end) */
       bar.value = 100;

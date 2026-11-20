@@ -117,6 +117,12 @@ enum { FXP_TYPE,       /* MOD FX: the kind (MX_CHORUS / MX_FLANGER / MX_PHASER);
  * feedback, so its sweeps comb), a phaser (no delay line at all: all-pass stages). */
 enum { MX_CHORUS, MX_FLANGER, MX_PHASER, MX_COUNT };
 
+/* The main mix's EQ bands (prj.eq_*): the M8's three shapes, plus the manual's other four. */
+enum { EQT_LOWCUT, EQT_LOWSHELF, EQT_BELL, EQT_BANDPASS, EQT_HISHELF, EQT_HICUT, EQT_ALLPASS, EQT_COUNT };
+/* A band's mode (EQM_*): what of the stereo pair it acts on. */
+enum { EQM_STEREO, EQM_MID, EQM_SIDE, EQM_LEFT, EQM_RIGHT, EQM_COUNT };
+#define EQ_BANDS 3
+
 typedef struct {
     char name[FM8_NAME];
     uint16_t tempo;                     /* BPM */
@@ -127,6 +133,13 @@ typedef struct {
     /* the master's own stage (the M8's mixer: after the tracks, before MIX): LIM's amount (00 off), the DJ
      * filter's cutoff (80 off: below it a low-pass, above a high-pass), OTT's amount (above 80, MIX fades out) */
     uint8_t lim, djf, ott;
+    /* The main mix's 3-band parametric EQ (the M8's EQ Editor; slice A: the mix only, no banks yet). The
+     * bands are the screen's LOW, MID, HIGH. Gain is signed centi-dB (-1200..1200 = -12..+12 dB; a cut's
+     * is its passband's makeup), FREQ is hertz, Q is 1..127 (q = value/32), and TYPE / MODE are the EQT_ /
+     * EQM_ below (a new song: the M8's house defaults, flat). */
+    int16_t eq_gain[EQ_BANDS];
+    uint16_t eq_freq[EQ_BANDS];
+    uint8_t eq_q[EQ_BANDS], eq_type[EQ_BANDS], eq_mode[EQ_BANDS];
     /* MIDI IN (the M8's MIDI Settings are stored in the song, and so are these). Everything is off in a new
      * song: a song that has never been set up must not answer the first byte to arrive. */
     uint8_t midi_sync_in;               /* 0 off, else bits: 1 clock, 2 transport, 4 song position */

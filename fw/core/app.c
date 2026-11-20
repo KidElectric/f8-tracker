@@ -4,6 +4,7 @@
 #include <string.h>
 #include "app.h"
 #include "store/save.h"
+#include "store/settings.h"
 #include "plat.h"
 #include "seq/model.h"
 #include "seq/player.h"
@@ -37,6 +38,7 @@ void app_init(void)
 {
     model_new();
     save_boot();                        /* (the newest save, if any) */
+    settings_boot();                    /* (the system settings: a first power-on is the defaults) */
     snd_init();
     player_init();
     ui_init();

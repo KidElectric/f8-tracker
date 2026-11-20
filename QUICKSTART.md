@@ -51,16 +51,16 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | the last white key (G-6) | in the phrase view: a rest (the step cleared and skipped), lit **in both key modes** |
 
 **The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them). The four arrows are
-the M8's own shape: the black key **up** with a white each side of it **down**, and a white **left** and **right**:
+a row of four keys: **C left, D down, the black key up, E right** -- one down, not the M8's two; the key past it (F) is a note again:
 
 ```
  black:   C#5 D#5         PIT   GLO
            ·    ^          OPT   EDIT
  white: B-4 C-5 D-5 E-5 F-5  G-5   A-5
-           ·   <   v   v   >   SHF  PLAY
+           ·   <   v   >   ·   SHF  PLAY
 ```
 
-(`·`: still a note — the pad takes nine keys, not the keyboard.)
+(`·`: still a note — the pad takes eight keys, not the keyboard; F-5 is a note again.)
 
 | Pad | Does |
 |---|---|
@@ -71,15 +71,20 @@ the M8's own shape: the black key **up** with a white each side of it **down**, 
 | OPTION in selection mode | **copy** the selection |
 | EDIT + OPTION | **cut**: in selection mode the selection; else the value under the cursor (an empty note: a note-off) |
 | SHIFT + EDIT | **paste** at the cursor (in the columns it came from when the cursor's do not hold the same kind) |
-| SHIFT + OPTION, then EDIT | **clone**: in CHAIN / SONG, the row's phrase or the cell's chain copied to a new number |
+| SHIFT + OPTION, then EDIT | **clone**: in CHAIN / SONG, the row's phrase or the cell's chain copied to a new number — or the pair, released, then a quick EDIT (holding all three is a mouthful) |
 | OPTION | on an FX column: the command help — its arrows pick, OPTION again (or SEL, or EDIT, or SHIFT + LEFT) takes it |
 | OPTION + up / down | the data's stack: a phrase to its chain, a chain to its song row, and back down |
-| PLAY | as PLAY; SHIFT + PLAY: the song from this track's row (as SEL + PLAY) |
+| OPTION, then SHIFT | **mute / unmute** the cursor's track (release OPTION first to hold it) |
+| OPTION + PLAY | **solo** the cursor's track (release OPTION first to hold it) |
+| OPTION + SHIFT + PLAY | clear every mute and the solo |
+| PLAY | as PLAY; SHIFT + PLAY: the song from here, all tracks from the row (as SEL + PLAY) |
 
-With the pad on, the nine keys it does not own still write notes in the phrase view and still light as notes; switch
+(These last three are the M8's, in the M8's orders: the *other* order of OPTION and SHIFT enters selection mode.)
+
+With the pad on, the keys it does not own still write notes in the phrase view and still light as notes; switch
 to notes when you want them as the top of the keyboard. The rest key works in both modes. In the emulator the pad is
-**B** (left), **N** and **M** (down), **J** (up), **,** (right), **;** (OPTION), **/** (SHIFT), **'** (EDIT), **Q**
-(PLAY); the mode key is **6** and the rest key **Y**.
+**B** (left), **N** (down), **J** (up), **M** (right), **;** (OPTION), **/** (SHIFT), **'** (EDIT), **Q** (PLAY);
+the mode key is **6** and the rest key **Y**.
 
 **The phrase's I column: the keys are instruments.** On the I column the keys play and write a bank's instruments
 (a kit made with MAKE KIT on a DRUMSYN, or any 16 of your own) instead of notes; the bank is the row's, or the last

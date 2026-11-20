@@ -27,8 +27,8 @@ blocked-on-hardware items spelled out.
 - [x] EQ Editor View - 3-band parametric EQ
 - [x] Limiter & Mix Scope View - histogram display
 - [x] Effect Settings View - ModFX, Delay, Reverb settings
-- [x] System Settings View - backlight, theme, USB, etc.
-- [x] Theme View - color presets
+- [x] System Settings View - theme, keys note preview (on/off, volume, octave), ERASE DATA, ABOUT; reached with two GLOs (the second from PROJECT). No backlight control: its line is the keys' enable (on always)
+- [x] Theme View - the sixteen palettes, stepped in the settings' THEME
 - [x] MIDI Mapping View - CC assignments
 - [x] Live Mode - independent track control
 - [x] Track Mute/Solo - `[OPTION]+[SHIFT]` and `[OPTION]+[PLAY]`
