@@ -18,6 +18,9 @@ void drum_init(int voices);             /* every voice's engine (snd_init) */
 /* a hit on voice v: model 0..DRUM_MODES-1, the note, the velocity, then the four knobs (0-255, 128 designed) */
 void drum_strike(int v, int model, int note, int vel, int decay, int tone, int extra, int level);
 int drum_done(int v);                   /* the hit has rung out */
+/* its settings as modulated now, a block at a time: pitch (1/256 semitone over the note), DECAY TONE EXTRA LEVEL
+ * (0..255) -- the instrument's MODS and its table's commands reach the drum through here */
+void drum_mod(int v, int pit_q8, int decay, int tone, int extra, int level);
 /* n (64) samples of voice v, added into out */
 void drum_render(int v, int16_t *out, int n);
 const char *drum_model_name(int model);

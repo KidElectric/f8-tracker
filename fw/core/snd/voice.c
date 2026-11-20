@@ -616,6 +616,8 @@ static void voice_block(voice_t *v, int32_t *lr)
     } else if (in->type == IT_DRUMSYN) {
         if (!v->sdone) {
             int16_t db[SND_BLOCK];
+            /* the modulated pitch and DECAY TONE EXTRA LEVEL (ep: p[1..4], DP_DECAY..DP_LEVEL), into the hit */
+            drum_mod((int)(v - vc), pit_q8 + (v->pitch_q8 - v->note * 256), ep[0], ep[1], ep[2], ep[3]);
             drum_render((int)(v - vc), db, SND_BLOCK);
             for (int i = 0; i < SND_BLOCK; i++) buf[i] = db[i];
             if (drum_done((int)(v - vc))) { v->sdone = 1; v->killing = 1; v->sended = !v->soff; }

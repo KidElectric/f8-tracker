@@ -292,11 +292,12 @@ const char *fm8_mod_dest_name(int inst_type, int d)
     static const char *F[] = { "MOD1", "MOD2", "MOD3", "MOD4", "-", "-", "-", "-" };
     static const char *S[] = { "START", "LOOP ST", "LENGTH", "DEGRADE", "-", "-", "-", "-" };
     static const char *X[] = { "TIMBRE", "COLOR", "REDUX", "DEGRADE", "-", "-", "-", "-" };
+    static const char *D[] = { "DECAY", "TONE", "EXTRA", "LEVEL", "-", "-", "-", "-" };   /* (DP_DECAY..DP_LEVEL) */
     if (d < MD_ENGINE) return d >= 0 ? N[d] : "?";
     d -= MD_ENGINE;
     if (d >= 8) return "?";
     return inst_type == IT_WAVSYNTH ? W[d] : inst_type == IT_FMSYNTH ? F[d] : inst_type == IT_SAMPLER ? S[d] :
-           inst_type == IT_MACROSYN ? X[d] : "-";
+           inst_type == IT_MACROSYN ? X[d] : inst_type == IT_DRUMSYN ? D[d] : "-";
 }
 const char *fm8_shape_name(int s)
 {

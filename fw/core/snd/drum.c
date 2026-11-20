@@ -15,6 +15,11 @@ void drum_strike(int v, int model, int note, int vel, int decay, int tone, int e
 
 int drum_done(int v) { return drum_lane_done(v); }
 
+void drum_mod(int v, int pit_q8, int decay, int tone, int extra, int level)
+{
+    drum_lane_mod(v, pit_q8, decay, tone, extra, level);
+}
+
 void drum_render(int v, int16_t *out, int n) { drum_lane_render(v, out, n); }
 
 /* the models' names, in the order DR_* (drum_lane.h): Felucca's types */

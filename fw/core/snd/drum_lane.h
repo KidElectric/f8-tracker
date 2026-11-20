@@ -23,6 +23,9 @@ void drum_lane_init(void);              /* every voice's engine (snd_init) */
  * (the accent) and the four knobs, 0..255 each, 128 the type's designed sound (Felucca's 64) */
 void drum_lane_strike(int v, int type, int note, int vel, int decay, int tone, int extra, int level);
 int drum_lane_done(int v);              /* the hit has rung out */
+/* the hit's settings as modulated now (pit_q8: 1/256 semitone over the struck note; the four 0..255, as at the
+ * strike): the sound follows from the next block, the hit not struck again */
+void drum_lane_mod(int v, int pit_q8, int decay, int tone, int extra, int level);
 /* n samples of voice v into out (n <= SND_BLOCK), added in, as snd_render does */
 void drum_lane_render(int v, int16_t *out, int n);
 

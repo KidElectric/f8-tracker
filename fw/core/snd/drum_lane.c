@@ -25,6 +25,7 @@ typedef struct {
     dv_voice_t v;
     dv_metal_t mb;                      /* the metal source (the hats and the cymbal) */
     uint8_t live, type;
+    uint8_t note;                       /* the struck note: drum_lane_mod's pitch is from it */
 } lane_t;
 
 static lane_t ln[SND_VOICES] PLAT_POOL;
@@ -35,13 +36,16 @@ void drum_lane_init(void)
     memset(ln, 0, sizeof ln);
 }
 
-/* the note's pitch inside the type's range: MIDI 60 is the designed pitch, and the range's own span bounds it */
-static int pitch_in_range(uint32_t type, int note)
+/* the note's pitch inside the type's range: MIDI 60 is the designed pitch, and the range's own span bounds it.
+ * q8: the note and its modulation, 1/256 semitone (a note is 256); the engine's own unit is 1/16 */
+static int pitch_in_range(uint32_t type, int note_q8)
 {
-    int p16 = DV_DEF[type].p16 + (note - 60) * 16;
+    int p16 = DV_DEF[type].p16 + (note_q8 - 60 * 256) / 16;
     int lo = DV_DEF[type].lo, hi = DV_DEF[type].hi;
     return p16 < lo ? lo : p16 > hi ? hi : p16;
 }
+/* the knobs, FM-8's 0..255 to Felucca's 0..127 (128 the designed sound, Felucca's 64) */
+static uint8_t knob(int x) { return (uint8_t)((x < 0 ? 0 : x > 255 ? 255 : x) >> 1); }
 
 void drum_lane_strike(int v, int type, int note, int vel, int decay, int tone, int extra, int level)
 {
@@ -49,16 +53,16 @@ void drum_lane_strike(int v, int type, int note, int vel, int decay, int tone, i
     if (type < 0 || type >= DRUM_TYPE_COUNT) type = 0;
     memset(L, 0, sizeof *L);
     L->type = (uint8_t)type;
+    L->note = (uint8_t)(note < 0 ? 0 : note > 127 ? 127 : note);
     uint32_t t = TYPE_OF[type];
 
     dv_default(&L->p, t);
-    /* the knobs: 0..255 from FM-8, 0..127 from Felucca, 128 the designed sound (Felucca's 64) */
-    L->p.decay = (uint8_t)(decay >> 1);
-    L->p.tone = (uint8_t)(tone >> 1);
-    L->p.extra = (uint8_t)(extra >> 1);
-    L->p.level = (uint8_t)(level >> 1);
+    L->p.decay = knob(decay);
+    L->p.tone = knob(tone);
+    L->p.extra = knob(extra);
+    L->p.level = knob(level);
     L->p.accent = (uint8_t)(vel >= 0 ? (vel > 127 ? 127 : vel) : 0);
-    L->p.tune = (int16_t)(pitch_in_range(t, note) - DV_DEF[t].p16);
+    L->p.tune = (int16_t)(pitch_in_range(t, L->note * 256) - DV_DEF[t].p16);
     dv_setup(&L->c, &L->p);
     if (dv_uses_metal(t)) dv_metal_tune(&L->mb, &L->c);
     dv_init(&L->v, (uint32_t)t);
@@ -67,6 +71,29 @@ void drum_lane_strike(int v, int type, int note, int vel, int decay, int tone, i
 }
 
 int drum_lane_done(int v) { return !ln[v].live; }
+
+/* The hit's settings as modulated now (a block's): the coefficients are a function of the settings alone
+ * (dv_setup) and the run reads them every block, while the hit's own state -- phases, envelopes, filters --
+ * is the voice's, so a new set changes the sound from here on without striking it again. Worked out again only
+ * when a value moved: a drum nothing modulates costs nothing. */
+void drum_lane_mod(int v, int pit_q8, int decay, int tone, int extra, int level)
+{
+    lane_t *L = &ln[v];
+    if (!L->live) return;
+    const uint32_t t = TYPE_OF[L->type];
+    dv_param_t p = L->p;
+    p.decay = knob(decay);
+    p.tone = knob(tone);
+    p.extra = knob(extra);
+    p.level = knob(level);
+    p.tune = (int16_t)(pitch_in_range(t, L->note * 256 + pit_q8) - DV_DEF[t].p16);
+    if (p.decay == L->p.decay && p.tone == L->p.tone && p.extra == L->p.extra && p.level == L->p.level &&
+        p.tune == L->p.tune)
+        return;
+    L->p = p;
+    dv_setup(&L->c, &L->p);
+    if (dv_uses_metal(t)) dv_metal_tune(&L->mb, &L->c);
+}
 
 void drum_lane_render(int v, int16_t *out, int n)
 {
