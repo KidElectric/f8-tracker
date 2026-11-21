@@ -317,6 +317,19 @@ int main(int argc, char **argv)
         run(600);
         WANT(!snd_active(0), "the row's note did not end after its step");
         prj.vol_main = 0xFF;
+        /* the song playing: K1's change is not previewed over it */
+        player_play_song(0); run(100);
+        turn(K_K1, 1);                           /* 62 -> 63 */
+        WANT(prj.phrases[0].s[1].note == 63, "K1 did not change the note while playing (%d)", prj.phrases[0].s[1].note);
+        WANT(!snd_active(SND_KEYS), "K1's note was previewed over the playing song");
+        player_stop(); run(100);
+    }
+    /* HOME from PHRASE or CHAIN: straight to SONG (a level at a time is SHIFT + LEFT's) */
+    {
+        tap(B_EDIT); tap(B_HOME);
+        WANT(ui_view() == 0, "HOME from PHRASE went to view %d, not SONG", ui_view());
+        tap(B_ARP); tap(B_HOME);
+        WANT(ui_view() == 0, "HOME from CHAIN went to view %d, not SONG", ui_view());
     }
     if (fails) printf("ui: %d FAILED\n", fails);
     return fails || !cpu_ok ? 1 : 0;

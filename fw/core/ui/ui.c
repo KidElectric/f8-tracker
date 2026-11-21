@@ -8,7 +8,7 @@
  *   K3                   the previous / next item (phrase in the chain, chain in the song, instrument, table)
  *   K4                   the tempo
  *   SEQ ARP EDIT FX ENV LFO GLO   SONG, CHAIN, PHRASE, TABLE, INSTRUMENT, MODS, PROJECT
- *   HOME                 up a level (phrase > chain > song)
+ *   HOME                 to the song (from phrase or chain; SHIFT + LEFT is a level at a time)
  *   SEL                  insert the last value (the M8's EDIT); twice: a new unused chain / phrase / instrument
  *   REC                  clear the value (an empty note becomes OFF)
  *   PLAY                 play / stop what the view shows; SEL + PLAY: the song from the track's row
@@ -1644,13 +1644,15 @@ static int row_vel(int p, int row)
     for (int r = row; r >= 0; r--) if (prj.phrases[p].s[r].vel != FM8_NONE) return prj.phrases[p].s[r].vel & 0x7F;
     return FM8_VEL_DEFAULT;
 }
-/* a note changed by K1 / K2 (or the pad's EDIT + arrows, or SEL placing one): heard at once on the row's
- * instrument (the M8's), on the keys' voice, and released a moment after the last change (ui_poll) */
+/* a note changed by K1 / K2 (or the pad's EDIT + arrows, or SEL placing one), the song stopped: heard at once on
+ * the row's instrument (the M8's), on the keys' voice, and released a moment after the last change (ui_poll).
+ * While the song plays, silent: the change is heard when the row comes round, not on top of the song */
 #define KNOB_PREVIEW_MS 250u
 static uint8_t knob_prev_on;
 static uint32_t knob_prev_t;
 static void knob_preview(int p, int row, int note)
 {
+    if (pv.mode != PM_STOP) return;
     int i = row_inst(p, row);
     if (note >= FM8_NOTE_OFF || prj.insts[i].type == IT_NONE) return;
     player_preview(i, note, 1);
@@ -3147,7 +3149,9 @@ static void tap(int b)
         else go(V_PROJECT);
         break;
     case B_HOME:
-        go(view == V_PHRASE ? V_CHAIN : view == V_CHAIN ? V_SONG : view == V_SONG ? V_PROJECT :
+        /* PHRASE and CHAIN: straight to SONG (a level at a time is SHIFT + LEFT's, the M8's map); SONG and
+         * SETTINGS: PROJECT; the other pages: PHRASE */
+        go(view == V_PHRASE || view == V_CHAIN ? V_SONG : view == V_SONG ? V_PROJECT :
            view == V_SETTINGS ? V_PROJECT : V_PHRASE);
         break;
     case B_OPTION:   /* M8: FX helper/chooser */
