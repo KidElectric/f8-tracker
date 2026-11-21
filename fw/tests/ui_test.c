@@ -451,6 +451,26 @@ int main(int argc, char **argv)
              qv.mode, qv.playing[0], qv.playing[1]);
         player_stop(); run(100);
     }
+    /* a key in the phrase view, the song stopped, plays on the track's own voice: its release must end that voice
+     * (it ended only the keys' preview voice, so an ADSR's note held at its sustain for ever) -- the release runs,
+     * and the voice is done after it */
+    {
+        player_stop(); run(50);
+        model_new();
+        fm8_inst_t *in = &prj.insts[0];
+        model_inst_default(in, IT_MACROSYN);
+        in->mod[0].type = MT_ADSR; in->mod[0].dest = MD_VOL; in->mod[0].amt = 0xFF;
+        in->mod[0].a = 0; in->mod[0].b = 0x40; in->mod[0].c = 0xC0; in->mod[0].d = 0x40;
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0; prj.phrases[0].s[0].inst = 0;
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_EDIT);
+        next_in.notes |= 1u << 0; run(400);
+        WANT(snd_active(0), "the key's note did not sound on the track's voice");
+        next_in.notes &= ~1u; run(2000);
+        WANT(!snd_active(0), "the key's note held on after its release (level %d)", snd_level(0));
+        player_stop(); run(50);
+    }
     if (fails) printf("ui: %d FAILED\n", fails);
     return fails || !cpu_ok ? 1 : 0;
 }

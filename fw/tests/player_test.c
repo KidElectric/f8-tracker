@@ -433,7 +433,12 @@ int main(void)
         for (int i = 0; i < 300; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
         CHECK(!snd_active(1), "the sound module's note did not let go");
 
-        /* POLY: two tracks on one channel become a pool, one note each -- and each note off releases its own */
+        /* POLY: two tracks on one channel become a pool, one note each -- and each note off releases its own. (The
+         * instrument holds its notes, an ADSR at full sustain, so the one kept is still sounding when the other
+         * is let go: an AHD's own end would end it too -- a voice its envelopes end is done) */
+        prj.insts[2].mod[0].type = MT_ADSR; prj.insts[2].mod[0].dest = MD_VOL; prj.insts[2].mod[0].amt = 0xFF;
+        prj.insts[2].mod[0].a = 0; prj.insts[2].mod[0].b = 0; prj.insts[2].mod[0].c = 0xFF; prj.insts[2].mod[0].d = 0;
+        prj.midi_tinst[0] = 2;
         prj.midi_ch[0] = 5; prj.midi_ch[1] = 5;
         prj.midi_tmode[0] = prj.midi_tmode[1] = MM_POLY;
         mi_clear();
@@ -582,6 +587,42 @@ int main(void)
               "the queued chain did not take over: mode %d, track 1 %d chain %02X phrase %02X, track 2 %d", qv.mode,
               qv.playing[0], qv.chain[0], qv.phrase[0], qv.playing[1]);
         player_stop(); frames(PLAT_HALF * 4);
+    }
+
+    /* a voice whose volume envelopes end is done, on every engine (it waited for a sample's end, which only the
+     * sampler and the drum have): an ADSR released, an AHD decayed. RET and ET (the envelope again) bring it
+     * back; a voice with no volume envelope holds */
+    {
+        player_stop(); frames(PLAT_HALF * 4);
+        static const int T[] = { IT_MACROSYN, IT_WAVSYNTH, IT_FMSYNTH };
+        for (int k = 0; k < 3; k++) {
+            fm8_inst_t in;
+            model_inst_default(&in, T[k]);
+            in.mod[0].type = MT_ADSR; in.mod[0].dest = MD_VOL; in.mod[0].amt = 0xFF;
+            in.mod[0].a = 0; in.mod[0].b = 0x40; in.mod[0].c = 0xFF; in.mod[0].d = 0x40;
+            snd_note_on(3, &in, 0, 60, 100);
+            frames(PLAT_RATE / 2);
+            CHECK(snd_active(3), "%s: an ADSR at full sustain did not hold", fm8_inst_type_name(T[k]));
+            snd_note_off(3);
+            frames(PLAT_RATE);
+            CHECK(!snd_active(3), "%s: the ADSR's voice went on after its release", fm8_inst_type_name(T[k]));
+            in.mod[0].type = MT_AHD; in.mod[0].a = 0; in.mod[0].b = 0; in.mod[0].c = 0x40;
+            snd_note_on(3, &in, 0, 60, 100);
+            frames(PLAT_RATE);
+            CHECK(!snd_active(3), "%s: the AHD's voice went on after its decay", fm8_inst_type_name(T[k]));
+            snd_retrig(3, 100);
+            frames(PLAT_HALF * 2);
+            CHECK(snd_active(3), "%s: RET did not bring back a voice its envelope ended", fm8_inst_type_name(T[k]));
+            frames(PLAT_RATE);
+            snd_param(3, FX_MOD0 + FX_MOD_RETRIG, 1);   /* (ET1) */
+            frames(PLAT_HALF * 2);
+            CHECK(snd_active(3), "%s: ET1 did not bring back a voice its envelope ended", fm8_inst_type_name(T[k]));
+            in.mod[0].dest = MD_OFF;
+            snd_note_on(3, &in, 0, 60, 100);
+            frames(PLAT_RATE);
+            CHECK(snd_active(3), "%s: a voice with no volume envelope stopped", fm8_inst_type_name(T[k]));
+            snd_kill(3); frames(PLAT_HALF * 8);
+        }
     }
 
     prj.vol_cho = prj.vol_del = 0;

@@ -46,6 +46,7 @@ typedef struct {
     uint8_t sdone;                      /* a one-shot's end reached */
     uint8_t sended;                     /* the voice stopped there (RET and SLI start it again) */
     uint8_t soff;                       /* let go (a one-shot playing out): not started again at its end */
+    uint8_t eended;                     /* its volume envelopes ended it (RET starts it again) */
     /* MIDI OUT */
     uint8_t mheld, mnote, mch;          /* a note sent and not yet ended: its number and channel (0-15) */
     uint8_t scue;                       /* SLI's slice, or FM8_NONE */
@@ -793,12 +794,24 @@ static void voice_block(voice_t *v, int32_t *lr)
     v->levl = meter_map(peakl);
     v->levr = meter_map(peakr);
     if (v->killing && !gl && !gr && !dl && !dr) { v->on = 0; v->killing = 0; }
-    /* a voice whose volume envelopes have all ended is done */
+    /* a voice whose volume envelopes have all ended is done. A sample or a drum hit: when it has played out
+     * too (sended). Any other: when it has a volume envelope (AHD, ADSR, DRUM) and every one of them has ended --
+     * a short fade (killing), as its volume is already nothing; RET brings it back. (It used to wait for sended
+     * on every engine, which only the sampler and the drum set: a MACROSYN, WAVSYNTH or FMSYNTH note released to
+     * silence went on as a voice, lit on the keys and counted as playing, for ever.) */
     {
-        int vol_done = 1;
-        for (int i = 0; i < 4; i++)
-            if (in->mod[i].dest == MD_VOL && in->mod[i].type != MT_OFF && v->m[i].stage && v->m[i].stage != 6) { vol_done = 0; break; }
+        int vol_done = 1, env = 0, env_done = 1;
+        for (int i = 0; i < 4; i++) {
+            const fm8_mod_t *m = &in->mod[i];
+            if (m->dest != MD_VOL || m->type == MT_OFF) continue;
+            if (v->m[i].stage && v->m[i].stage != 6) vol_done = 0;
+            if (m->type == MT_AHD || m->type == MT_ADSR || m->type == MT_DRUM) {
+                env = 1;
+                if (v->m[i].stage != 6) env_done = 0;
+            }
+        }
         if (vol_done && v->sended) v->on = 0;
+        else if (env && env_done && !v->killing) { v->killing = 1; v->eended = 1; }
     }
 }
 
@@ -817,7 +830,7 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
     v->phase = 0; v->lp = v->bp = 0;
     memset(v->fph, 0, sizeof v->fph); memset(v->fprev, 0, sizeof v->fprev);
     v->wave_key[0] = 0xFF;              /* (rebuilt at the first block) */
-    v->sseek = 1; v->sdone = 0; v->sended = 0; v->soff = 0; v->scue = FM8_NONE; v->shold = 0;
+    v->sseek = 1; v->sdone = 0; v->sended = 0; v->soff = 0; v->scue = FM8_NONE; v->shold = 0; v->eended = 0;
     if (in->type == IT_MACROSYN) macro_strike(vi);
     /* DRUMSYN: MODEL picks the drum, the note its pitch, the velocity the accent, then DECAY TONE EXTRA LEVEL */
     if (in->type == IT_DRUMSYN)
@@ -846,7 +859,7 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
 void snd_note_off(int vi)
 {
     voice_t *v = &vc[vi];
-    v->sended = 0;
+    v->sended = 0; v->eended = 0;
     if (v->in.type == IT_MIDIOUT) { midi_release(v); v->on = 0; return; }
     if (!v->on) return;
     int any = 0;
@@ -866,7 +879,7 @@ void snd_note_off(int vi)
 void snd_kill(int vi)
 {
     voice_t *v = &vc[vi];
-    v->sended = 0;
+    v->sended = 0; v->eended = 0;
     if (v->in.type == IT_MIDIOUT) { midi_release(v); v->on = 0; return; }
     if (v->on) v->killing = 1;
 }
@@ -880,6 +893,7 @@ void snd_retrig(int vi, int vel)
 {
     voice_t *v = &vc[vi];
     smp_revive(v);
+    if (v->eended) { v->on = 1; v->killing = 0; v->eended = 0; }   /* (its envelopes ended it: again, as RET) */
     if (!v->on) return;
     v->vel = vel < 0 ? 0 : vel > 127 ? 127 : vel;
     if (v->in.type == IT_MIDIOUT) {     /* RET: the note again (its end, then a new one at vel) */
@@ -990,7 +1004,9 @@ int snd_param(int vi, int cmd, int val)
         case FX_MOD_HOLD: m->b = (uint8_t)val; break;
         case FX_MOD_DEC: m->c = (uint8_t)val; break;
         case FX_MOD_LFREQ: m->c = (uint8_t)val; break;
-        case FX_MOD_RETRIG: if (val) mod_start(v, slot); break;
+        case FX_MOD_RETRIG:             /* (a voice its envelopes ended: back, as RET brings it) */
+            if (val) { if (v->eended) { v->on = 1; v->killing = 0; v->eended = 0; } mod_start(v, slot); }
+            break;
         case FX_MOD_LTRIG: mod_start(v, slot); v->m[slot].ph = (uint32_t)val << 24; break;
         }
         return 1;

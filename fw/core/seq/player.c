@@ -310,7 +310,8 @@ static void trigger(int t, int note, int vel)
 {
     track_t *s = &tr[t];
     const fm8_inst_t *in = &prj.insts[s->inst];
-    if (s->psl && s->note != FM8_NONE && snd_active(t)) {
+    if (s->psl && s->note != FM8_NONE) {  /* (from the track's last note, sounding or not: a voice its envelope
+                                           * ended still glides the next one in) */
         s->glide_from_q8 = ((int32_t)s->note + s->tbl_tsp + s->pit) * 256 + s->fine_q8 + s->bend_q8;
         s->glide_left = s->psl;
     }
@@ -914,7 +915,11 @@ void player_preview(int inst, int note, int on)
 {
     if (on && !settings.keys_on) return;   /* (the settings': the keys make no sound; a release still ends the note) */
     prev_aud = 0;
-    prev_inst = (uint8_t)inst; prev_note = (uint8_t)note; prev_on = (uint8_t)on; prev_track = FM8_NONE; prev_seq++;
+    /* a release keeps the track the note was played on (player_preview_on_track's): its voice is the one to end.
+     * It used to be cleared here, so a key released in the phrase view, the song stopped, ended only the keys'
+     * voice -- the track's note held on at its sustain, and its release never ran */
+    if (on) prev_track = FM8_NONE;
+    prev_inst = (uint8_t)inst; prev_note = (uint8_t)note; prev_on = (uint8_t)on; prev_seq++;
 }
 void player_preview_vol(uint8_t v) { prev_vel = v ? v : FM8_VEL_DEFAULT; }
 void player_preview_on_track(int track, int inst, int note)
