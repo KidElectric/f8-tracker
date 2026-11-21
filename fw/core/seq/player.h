@@ -18,6 +18,9 @@ extern void (*player_usb)(const int32_t *lr, const int16_t *click, int n);
 void player_play_song(int row);                 /* every track from song row */
 void player_play_chain(int track, int chain);   /* the chain looping on the track */
 void player_play_phrase(int track, int phrase); /* the phrase looping on the track */
+void player_play_row(int track, int phrase, int row, int inst, int vel);   /* the transport stopped: that row
+                                                * alone on the track, for a step, then its note released (inst and
+                                                * vel: the ones the row inherits); ignored while playing */
 void player_stop(void);
 void player_pause(void);                        /* an outside transport's STOP: pause where it is (CONTINUE resumes) */
 void player_continue(void);                     /* an outside transport's CONTINUE: go on from the pause */

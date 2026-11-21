@@ -1632,6 +1632,41 @@ static void edit_fx(fm8_fx_t *f, int on_cmd, int delta, int type)
     changed();
 }
 
+/* ---- hearing a row: the instrument and velocity a phrase row plays with -- its own, else the nearest row above
+ * that names one (as the player carries them down the phrase); no instrument above, the track's ---- */
+static int row_inst(int p, int row)
+{
+    for (int r = row; r >= 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
+    return track_inst();
+}
+static int row_vel(int p, int row)
+{
+    for (int r = row; r >= 0; r--) if (prj.phrases[p].s[r].vel != FM8_NONE) return prj.phrases[p].s[r].vel & 0x7F;
+    return FM8_VEL_DEFAULT;
+}
+/* a note changed by K1 / K2 (or the pad's EDIT + arrows, or SEL placing one): heard at once on the row's
+ * instrument (the M8's), on the keys' voice, and released a moment after the last change (ui_poll) */
+#define KNOB_PREVIEW_MS 250u
+static uint8_t knob_prev_on;
+static uint32_t knob_prev_t;
+static void knob_preview(int p, int row, int note)
+{
+    int i = row_inst(p, row);
+    if (note >= FM8_NOTE_OFF || prj.insts[i].type == IT_NONE) return;
+    player_preview(i, note, 1);
+    knob_prev_on = 1; knob_prev_t = plat_ms();
+}
+/* SEL on a filled cell of the phrase (not the I column: SEL SEL there makes a new instrument), the song stopped:
+ * the cursor's row played in place -- its note, velocity, instrument and commands, for a step -- on the track */
+static void row_play(void)
+{
+    int p = cur_phrase();
+    if (p == FM8_NONE || ph_col == 2 || pv.mode != PM_STOP) return;
+    const fm8_step_t *s = &prj.phrases[p].s[ph_row];
+    int filled = ph_col == 0 ? s->note != FM8_NONE : ph_col == 1 ? s->vel != FM8_NONE : s->fx[(ph_col - 3) / 2].cmd != FX_NONE;
+    if (!filled) return;
+    player_play_row(cur_track, p, ph_row, row_inst(p, ph_row), row_vel(p, ph_row));
+}
 static void edit_value(int delta, int big)
 {
     int type = prj.insts[cmd_inst()].type;
@@ -1672,6 +1707,7 @@ static void edit_value(int delta, int big)
             if (s->note >= FM8_NOTE_OFF) s->note = (uint8_t)last_note;
             else s->note = (uint8_t)clampi(s->note + delta * (big ? 12 : 1), 0, 127);
             last_note = s->note;
+            knob_preview(p, ph_row, s->note);
             break;
         case 1:
             if (s->vel == FM8_NONE) s->vel = (uint8_t)last_vel;
@@ -1809,6 +1845,7 @@ static void insert_value(void)
         fm8_step_t *s = &prj.phrases[p].s[ph_row];
         if ((ph_col == 0 && s->note == FM8_NONE) || (ph_col == 1 && s->vel == FM8_NONE) || (ph_col == 2 && s->inst == FM8_NONE) ||
             (ph_col >= 3 && !s->fx[(ph_col - 3) / 2].cmd)) edit_value(0, 0);
+        else row_play();                /* (a filled cell: the row heard in place) */
         break; }
     case V_TABLE: { fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
         if ((tb_col == 1 && s->vel == FM8_NONE) || (tb_col >= 2 && !s->fx[(tb_col - 2) / 2].cmd)) edit_value(0, 0);
@@ -1858,7 +1895,7 @@ static void insert_value(void)
         } else if (ph_col >= 3 && (ph_col - 3) % 2 == 1 && prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].cmd == FX_TBL) {
             int t = model_free_table(); if (t < 0) { say("NO FREE TABLE"); return; }
             prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].val = (uint8_t)t; changed();
-        }
+        } else row_play();              /* (SEL SEL elsewhere: the row again, so every tap is heard) */
         break; }
     }
 }
@@ -3158,6 +3195,20 @@ static void leds(void)
         plat_led(b, (uint8_t)lv);
     }
     plat_led(LED_PLAY_G, pv.mode != PM_STOP ? 255 : 0);
+    /* the phrase view with the keys as notes: the cursor row's note lit on its key, so walking the rows with
+     * SELECT shows each one on the keybed (under the notes playing, which stay brightest). A note below the keys'
+     * octaves flashes the lowest key, one above them the highest (the phrase view's: KEY_MODE - 1, as the last
+     * two are the mode switch and the rest) */
+    int cur_note = -1, cur_flash = -1;
+    if (view == V_PHRASE && !pad_on() && !fx_help && cur_phrase() != FM8_NONE) {
+        int c = prj.phrases[cur_phrase()].s[ph_row].note;
+        if (c < FM8_NOTE_OFF) {
+            if (c < key_note(0)) cur_flash = 0;
+            else if (c > key_note(KEY_MODE - 1)) cur_flash = KEY_MODE - 1;
+            else cur_note = c;
+        }
+    }
+    const int flash_on = (plat_ms() / 250u) & 1u;   /* (2 Hz: a quarter second lit, a quarter dark) */
     for (int n = 0; n < 27; n++) {
         int note = key_note(n);
         int lit = 0;
@@ -3176,7 +3227,8 @@ static void leds(void)
             plat_led(LED_NOTE(n), d < 0 ? 0 : c == i ? 255 : prj.insts[i].type != IT_NONE ? 128 : 24);
             continue;
         }
-        plat_led(LED_NOTE(n), lit ? 255 : (note % 12 == 0 ? 48 : 0));
+        if (n == cur_flash && !lit) { plat_led(LED_NOTE(n), flash_on ? 160 : 0); continue; }
+        plat_led(LED_NOTE(n), lit ? 255 : note == cur_note ? 160 : (note % 12 == 0 ? 48 : 0));
     }
 }
 
@@ -3199,6 +3251,7 @@ void ui_poll(void)
     memset(&in, 0, sizeof in);
     plat_input(&in);
     player_view(&pv);
+    if (knob_prev_on && now - knob_prev_t >= KNOB_PREVIEW_MS) { knob_prev_on = 0; player_preview(0, 0, 0); }
     if (erase_busy) erase_run();         /* (the ERASING page was out; the wipe runs here, and the page behind) */
     settings_flush();                   /* (the settings' record, if a change is due: one write a moment) */
     if (sv_open) save_input(); else {

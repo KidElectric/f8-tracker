@@ -22,7 +22,8 @@ uint32_t plat_ms(void) { return now_ms; }
 uint32_t plat_us(void) { return now_ms * 1000u; }
 void plat_input(plat_input_t *in) { *in = next_in; memset(next_in.knob, 0, sizeof next_in.knob); }
 uint32_t plat_notes(void) { return next_in.notes; }
-void plat_led(int id, uint8_t level) { (void)id; (void)level; }
+static uint8_t led[64];
+void plat_led(int id, uint8_t level) { if (id >= 0 && id < 64) led[id] = level; }
 void plat_lcd_rows(int y, int h, const uint16_t *px) { memcpy(fb + y * 240, px, (size_t)h * 240 * 2); }
 int plat_screen_lost(void) { return 0; }
 void plat_cpu(plat_cpu_t *c, int reset) { memset(c, 0, sizeof *c); (void)reset; }
@@ -238,6 +239,85 @@ int main(int argc, char **argv)
         printf("fx help: %d rows at its tallest, of 20\n", worst);
         if (bad) return 1;
     }
+    const int cpu_ok = v.mode == PM_SONG && sounding == FM8_TRACKS && prj.insts[7].type == IT_MACROSYN;
+    /* the phrase view with the keys as notes (the pad off): the cursor row's note lit on its key as SELECT walks
+     * the rows (160: between a C's 48 and a playing note's 255); a row without a note lights none; the pad on,
+     * none either */
+    {
+        player_stop(); run(50);
+        model_new();
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        prj.phrases[0].s[0].note = 55; prj.phrases[0].s[1].note = 60;   /* (G-4 and C-5 at OCT 3: keys 2 and 7) */
+        prj.phrases[0].s[3].note = 20; prj.phrases[0].s[4].note = 110;  /* (below the keys at OCT 3, above them) */
+        tap(B_HOME); tap(B_SEQ);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_EDIT);
+        WANT(ui_view() == 2, "not in the phrase view for the cursor-note test (view %d)", ui_view());
+        turn(K_SELECT, -20);
+        key(25);                         /* (KEY_MODE: the keys as notes) */
+        run(60);
+        WANT(led[LED_NOTE(2)] == 160 && led[LED_NOTE(7)] == 48, "row 0's G-4 not lit: keys %d %d",
+             led[LED_NOTE(2)], led[LED_NOTE(7)]);
+        turn(K_SELECT, 1); run(60);
+        WANT(led[LED_NOTE(7)] == 160 && led[LED_NOTE(2)] == 0, "row 1's C-5 not lit: keys %d %d",
+             led[LED_NOTE(7)], led[LED_NOTE(2)]);
+        turn(K_SELECT, 1); run(60);
+        int any = 0;
+        for (int n = 0; n < 25; n++) any |= led[LED_NOTE(n)] == 160;
+        WANT(!any, "an empty row lit a key");
+        /* a note out of the keys' range: the lowest key (below) or the highest note key, 24 (above), flashing --
+         * lit and dark in turn over a second -- and no other key at the cursor's level */
+        for (int r = 3; r <= 4; r++) {
+            turn(K_SELECT, 1);
+            const int k = r == 3 ? 0 : 24;
+            int on = 0, off = 0, other = 0;
+            for (int i = 0; i < 40; i++) {
+                run(30);
+                if (led[LED_NOTE(k)] == 160) on++; else if (led[LED_NOTE(k)] == 0) off++;
+                for (int n = 0; n < 25; n++) if (n != k && led[LED_NOTE(n)] == 160) other++;
+            }
+            WANT(on && off && !other, "row %d's out-of-range note: key %d lit %d, dark %d; others lit %d", r, k, on,
+                 off, other);
+        }
+        turn(K_SELECT, -4);
+        key(25); run(60);                /* (the pad back on: no cursor note) */
+        WANT(led[LED_NOTE(2)] != 160, "the cursor note lit with the pad on");
+    }
+    /* hearing a row, the song stopped. K1 on a note: the new note on the row's instrument (inherited from row 0),
+     * on the keys' voice, released a moment after the last turn. SEL on a filled cell: the row in place on its
+     * track, its FX run, ended after its step; the transport never starts. */
+    {
+        player_stop(); run(50);
+        model_new();
+        model_inst_default(&prj.insts[4], IT_WAVSYNTH);
+        prj.insts[4].mod[0].dest = MD_OFF;      /* (no envelope: only a release ends a note) */
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        prj.phrases[0].s[0].note = 55; prj.phrases[0].s[0].inst = 4;
+        prj.phrases[0].s[1].note = 60;          /* (its instrument row 0's) */
+        prj.phrases[0].s[1].fx[0].cmd = FX_VMV; prj.phrases[0].s[1].fx[0].val = 0x44;
+        tap(B_HOME); tap(B_SEQ);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_EDIT);
+        turn(K_SELECT, -20); turn(K_ALG, -20);
+        turn(K_SELECT, 1);                       /* row 1, the note column */
+        run(400);
+        turn(K_K1, 2);                           /* 60 -> 62 */
+        WANT(prj.phrases[0].s[1].note == 62, "K1 did not change the note (%d)", prj.phrases[0].s[1].note);
+        WANT(snd_active(SND_KEYS) && snd_note(SND_KEYS) == 62, "the changed note was not heard (active %d, note %d)",
+             snd_active(SND_KEYS), snd_note(SND_KEYS));
+        run(600);
+        WANT(!snd_active(SND_KEYS), "the K1 preview did not end");
+        prj.vol_main = 0xFF;
+        press(B_SEL); release(B_SEL);           /* a filled cell: the row in place (looked at 30 ms in: a step is 125) */
+        player_view_t rv; player_view(&rv);
+        WANT(snd_active(0) && rv.note[0] == 62, "SEL did not play the row on its track (active %d, note %d)",
+             snd_active(0), rv.note[0]);
+        WANT(rv.mode == PM_STOP, "SEL on a row started the transport (mode %d)", rv.mode);
+        WANT(prj.vol_main == 0x44, "the row's VMV did not run (vol_main %02X)", prj.vol_main);
+        run(600);
+        WANT(!snd_active(0), "the row's note did not end after its step");
+        prj.vol_main = 0xFF;
+    }
     if (fails) printf("ui: %d FAILED\n", fails);
-    return fails || v.mode != PM_SONG || sounding != FM8_TRACKS || prj.insts[7].type != IT_MACROSYN ? 1 : 0;
+    return fails || !cpu_ok ? 1 : 0;
 }

@@ -50,10 +50,12 @@ typedef struct {
     uint8_t aux, aux_pos, aux_tic, aux_cnt, aux_now;
     int8_t aux_tsp;
     uint8_t mute;
+    uint8_t row_only;                   /* player_play_row's: this one row, then its note released */
 } track_t;
 
 static track_t tr[FM8_TRACKS];
 static uint8_t mode, solo = FM8_NONE;
+static uint8_t row_t = FM8_NONE;       /* the track player_play_row is sounding a row on (the transport stopped) */
 static uint32_t tick_frames_q8;         /* a tick's frames, Q8 */
 static int32_t tick_acc_q8;             /* frames until the next tick, Q8 */
 static uint32_t rng = 0x1234567u;
@@ -126,8 +128,9 @@ static int32_t ott_makeup(int32_t x)
 static int32_t mix[PLAT_HALF * 2];
 
 /* requests from the main loop */
-enum { RQ_NONE, RQ_SONG, RQ_CHAIN, RQ_PHRASE, RQ_STOP, RQ_PAUSE, RQ_CONT };
+enum { RQ_NONE, RQ_SONG, RQ_CHAIN, RQ_PHRASE, RQ_STOP, RQ_PAUSE, RQ_CONT, RQ_ROW };
 static volatile uint8_t rq, rq_a, rq_b;
+static volatile uint8_t rq_row, rq_inst, rq_vel;   /* RQ_ROW's: the row, and the instrument and velocity it inherits */
 static volatile uint8_t prev_on, prev_inst, prev_note, prev_track, prev_seq;
 static volatile uint8_t prev_vel = FM8_VEL_DEFAULT;   /* a preview note's velocity (the settings') */
 static fm8_inst_t aud_buf[2];           /* player_audition's instrument: two, so a new one is copied while the last
@@ -690,6 +693,12 @@ static void tick_track(int t)
     apply_pitch(t);
     /* the step clock */
     if (++s->tick_in_step >= s->step_ticks) {
+        if (s->row_only) {              /* player_play_row's row has had its step: its note ends, nothing follows */
+            s->row_only = 0; s->playing = 0; s->arp_on = 0; s->pend_on = 0;
+            snd_note_off(t);
+            row_t = FM8_NONE;
+            return;
+        }
         advance_step(t);
         if (s->playing) start_step(t);
     }
@@ -736,7 +745,8 @@ static void transport_start(void)
 }
 static void stop_all(void)
 {
-    for (int t = 0; t < FM8_TRACKS; t++) { tr[t].playing = 0; snd_note_off(t); tr[t].arp_on = 0; tr[t].pend_on = 0; }
+    for (int t = 0; t < FM8_TRACKS; t++) { tr[t].playing = 0; snd_note_off(t); tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].row_only = 0; }
+    row_t = FM8_NONE;
     mode = PM_STOP;
 }
 
@@ -762,6 +772,28 @@ static void apply_requests(void)
              * clears every track's `playing` -- the positions are what a CONTINUE resumes from. Nothing
              * advances anyway, because the tick loop gates on mode != PM_STOP. */
             if (mode != PM_STOP) { pm_back = mode; mode = PM_STOP; for (int t = 0; t < FM8_TRACKS; t++) snd_note_off(t); }
+        }
+        else if (r == RQ_ROW) {
+            /* one phrase row on its track, the transport stopped: its note, velocity, instrument and commands, as
+             * the row plays in the song (its instrument and velocity the ones it inherits, the UI's to say), for
+             * one step -- the commands that take ticks (the table, DEL, RET, ARP, slides) running through it --
+             * then its note released. No clock out and no mode: the song is not playing. Ignored while it is. */
+            if (mode == PM_STOP && rq_a < FM8_TRACKS && rq_b < FM8_PHRASES) {
+                int t = rq_a;
+                track_t *s = &tr[t];
+                if (row_t != FM8_NONE && row_t != t) { tr[row_t].playing = 0; tr[row_t].row_only = 0; snd_note_off(row_t); }
+                track_silence(t);
+                s->groove = 0; s->gpos = (uint8_t)(rq_row & 15); s->loops = 0; s->hop_on = 0;
+                memset(s->rep_on, 0, 3);
+                s->chain = FM8_NONE; s->chain_pos = 0; s->phrase = rq_b; s->tsp = 0; s->step = (uint8_t)(rq_row & 15);
+                s->inst = (uint8_t)(rq_inst & 0x7F); s->vel = (uint8_t)(rq_vel & 0x7F);
+                s->playing = 1; s->row_only = 1; row_t = (uint8_t)t;
+                s->tick_in_step = 0;
+                int n = step_ticks_of(s);
+                s->step_ticks = (uint8_t)(n ? n : 6);
+                tick_acc_q8 = 0;
+                play_step(t, &prj.phrases[s->phrase].s[s->step], 0);
+            }
         }
         else if (r == RQ_CONT) {
             if (mode == PM_STOP && pm_back) { mode = pm_back; tick_acc_q8 = 0; play_tick_n = 0; }
@@ -822,6 +854,11 @@ static void apply_requests(void)
 void player_play_song(int row) { rq_a = (uint8_t)row; rq = RQ_SONG; }
 void player_play_chain(int track, int chain) { rq_a = (uint8_t)track; rq_b = (uint8_t)chain; rq = RQ_CHAIN; }
 void player_play_phrase(int track, int phrase) { rq_a = (uint8_t)track; rq_b = (uint8_t)phrase; rq = RQ_PHRASE; }
+void player_play_row(int track, int phrase, int row, int inst, int vel)
+{
+    rq_a = (uint8_t)track; rq_b = (uint8_t)phrase; rq_row = (uint8_t)row; rq_inst = (uint8_t)inst; rq_vel = (uint8_t)vel;
+    rq = RQ_ROW;
+}
 void player_stop(void) { rq = RQ_STOP; }
 void player_pause(void) { rq = RQ_PAUSE; }
 void player_continue(void) { rq = RQ_CONT; }
@@ -915,6 +952,9 @@ void player_audio(int16_t *lr, int frames)
             int any = 0;
             for (int t = 0; t < FM8_TRACKS; t++) any |= tr[t].playing;
             if (!any) { mode = PM_STOP; clock_msg(0xFC); }
+        } else if (row_t != FM8_NONE) {  /* player_play_row's row: its track's ticks alone, at the tempo */
+            tick_acc_q8 -= SND_BLOCK << 8;
+            while (tick_acc_q8 <= 0 && row_t != FM8_NONE) { tick_track(row_t); tick_acc_q8 += (int32_t)tick_frames_q8; }
         }
         snd_render(mix + 2 * at, SND_BLOCK);
         /* the master's stage, then MIX: the DJ filter (a low-pass below its center, a high-pass above), the

@@ -475,6 +475,40 @@ int main(void)
         for (int t = 0; t < FM8_TRACKS; t++) prj.midi_ch[t] = 0;
     }
 
+    /* player_play_row: the transport stopped, one phrase row on its track -- its note on the instrument and velocity
+     * it was handed, its commands run (VMV here), for a step; then the note released and nothing more. The mode
+     * stays STOP and no clock goes out. While the song plays it is ignored. */
+    {
+        player_stop(); frames(PLAT_HALF * 4);
+        model_inst_default(&prj.insts[5], IT_WAVSYNTH);
+        prj.insts[5].mod[0].dest = MD_OFF;      /* (no envelope: only the row's end stops the note) */
+        fm8_phrase_t *ph = &prj.phrases[0x30];
+        memset(ph, FM8_NONE, sizeof *ph);
+        for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) ph->s[i].fx[k].cmd = FX_NONE, ph->s[i].fx[k].val = 0;
+        ph->s[3].note = 57; ph->s[3].fx[0].cmd = FX_VMV; ph->s[3].fx[0].val = 0x5A;
+        prj.vol_main = 0xFF;
+        mo_n = 0;
+        player_play_row(2, 0x30, 3, 5, 0x60);
+        frames(PLAT_HALF * 2);
+        player_view_t rv; player_view(&rv);
+        CHECK(snd_active(2) && rv.note[2] == 57, "the row's note did not sound on track 3 (active %d, note %d)",
+              snd_active(2), rv.note[2]);
+        CHECK(rv.mode == PM_STOP && !rv.playing[2], "a row played as the transport: mode %d", rv.mode);
+        CHECK(prj.vol_main == 0x5A, "the row's VMV did not run: vol_main %02X", prj.vol_main);
+        frames(PLAT_RATE / 2);                  /* a step at 120 BPM is 125 ms; the release's fade after it */
+        CHECK(!snd_active(2), "the row's note did not end after its step");
+        CHECK(!mo_count(0xFA) && !mo_count(0xF8) && !mo_count(0xFC), "a row sent the clock (%d FA, %d F8, %d FC)",
+              mo_count(0xFA), mo_count(0xF8), mo_count(0xFC));
+        /* while the song plays: nothing */
+        memset(prj.song, FM8_NONE, sizeof prj.song);
+        prj.song[0][0] = 0; memset(prj.chains[0].phrase, FM8_NONE, 16); prj.chains[0].phrase[0] = 0x30;
+        player_play_song(0); frames(PLAT_HALF * 4);
+        player_play_row(2, 0x30, 3, 5, 0x60); frames(PLAT_HALF * 2);
+        CHECK(!snd_active(2), "a row played on another track while the song played");
+        player_stop(); frames(PLAT_HALF * 4);
+        prj.vol_main = 0xFF;
+    }
+
     prj.vol_cho = prj.vol_del = 0;
     printf("player: %d + %d MIDI messages; %s\n", total, mo_n, fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
