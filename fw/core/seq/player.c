@@ -23,6 +23,7 @@ typedef struct {
     uint8_t note;                       /* the note triggered, FM8_NONE none */
     uint8_t tick_in_step, step_ticks;
     uint8_t groove, gpos;
+    uint8_t grow;                       /* the groove row the step in hand took its ticks from */
     uint16_t loops;                     /* phrase loops (NTH) */
     uint32_t seed;
     /* commands */
@@ -230,6 +231,7 @@ static int step_ticks_of(track_t *s)
         if (s->gpos >= FM8_STEPS || g->t[s->gpos] == FM8_NONE) s->gpos = 0;
         int v = g->t[s->gpos];
         if (v == FM8_NONE) return 6;
+        s->grow = s->gpos;
         s->gpos++;
         if (v) return v;
         if (++tries > 16) return 6;     /* (a groove of zeros) */
@@ -1085,6 +1087,7 @@ void player_audio(int16_t *lr, int frames)
             view.levr[t] = r > view.levr[t] ? r : (uint8_t)(view.levr[t] ? view.levr[t] - (view.levr[t] >> 5) - 1 : 0);
         }
         view.table_pos[t] = tr[t].tpos;
+        view.groove[t] = tr[t].groove; view.groove_row[t] = tr[t].grow;
         view.tick_in_step[t] = tr[t].tick_in_step; view.step_ticks[t] = tr[t].step_ticks;
     }
     view.cpu_us = plat_us() - t0;

@@ -65,7 +65,7 @@ a row of four keys: **C left, D down, the black key up, E right** -- one down, n
 | Pad | Does |
 |---|---|
 | arrows | move the cursor (held: repeat) |
-| SHIFT + arrows | the views: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG; MODS below INST. |
+| SHIFT + arrows | the views: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG; GROOVE above PHRASE; MODS below INST. |
 | EDIT | as SEL (twice: as SEL twice); EDIT + arrows: the value, left/right 1, up/down 16 |
 | SHIFT + OPTION | **selection mode** (SONG, CHAIN, PHRASE, TABLE): the arrows widen it; SHIFT + OPTION again: whole columns, then everything; HOME leaves it |
 | OPTION in selection mode | **copy** the selection |
@@ -141,6 +141,10 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   note), `PVB48` (vibrato), `TPO8C` (tempo 140).
 - **FX** opens the instrument's table: a 16-row mini sequencer that runs under every note, with a transpose
   column. Put `00 04 07` in N for an arpeggio, and set TABLE TIC in the instrument to its speed.
+- **GROOVE** (SHIFT + UP from a phrase, or EDIT again in the phrase view) sets the ticks each step takes: 06 06 is
+  straight, and the footer sums a phrase's ticks (96 straight). K1 on row 0 moves rows 0 and 1 together, so one
+  turn makes 07 05 (swing; 08 04 is heavier). `--` ends the groove (it loops), `00` skips a step; REC held makes it
+  06 06 again, K3 picks another groove, and a phrase's `GRVxx` puts its track on groove xx.
 
 ## Good to know
 

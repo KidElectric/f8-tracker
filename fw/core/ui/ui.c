@@ -41,8 +41,8 @@ static void draw_eqpage(void);
 #define PTFM_BUILD "--------"
 #endif
 
-enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_COUNT };
-static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS" };
+enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_COUNT };
+static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS", "GROOVE" };
 
 /* the mixer's cursor cells, in the page's order: the eight tracks' volumes, the three send returns, and the
  * master's block (MIX, LIM, DJF, OTT) */
@@ -55,6 +55,7 @@ static int song_row, song_scroll;
 static int chain_row, chain_col;
 static int ph_row, ph_col;
 static int tb_row, tb_col, tb_num = -1;
+static int gr_row, gr_num;            /* GROOVE: the cursor's row, and the groove shown (0-1F) */
 static int inst_num;                    /* the instrument INST., MODS and the pool edit: chosen on the way in (go),
                                          * then changed only on purpose (PRESETS, the pool) */
 static int inst_shown = -1;             /* the one their field cursors were last on (another: from TYPE) */
@@ -149,7 +150,7 @@ enum { NAV_U, NAV_D, NAV_L, NAV_R };    /* (a direction, as the mini-map and the
 static int nav_view(int v, int dir)
 {
     /* The map, which the mini-map draws (a move is a step in it):
-     *      PROJECT
+     *      PROJECT    GROOVE
      *      SONG CHAIN PHRASE INST TABLE
      *                MIXER  MODS
      * (V_INST_POOL has no place of its own: ENV reaches it from INST., and ENV again comes back; the mixer is entered
@@ -157,13 +158,13 @@ static int nav_view(int v, int dir)
      * SHIFT + UP from PROJECT, the second with FX from the mixer, as the pool is from INST. Nor the settings'
      * page: two GLOs from anywhere (the second one from PROJECT, where the first leads) or SHIFT + RIGHT from
      * PROJECT, and GLO or LEFT comes back, as the M8's System Settings is from its Project.) */
-    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, V_SETTINGS, V_FX, -1, V_EQ, -1, -1 };
-    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1, V_MIXER, V_FX, V_PROJECT };
-    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, -1, -1, -1, V_INST, -1, V_MIDI, V_PHRASE, -1, V_MIXER, V_FX, -1 };
-    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT, -1, -1, -1 };
-    _Static_assert(V_COUNT == 13, "a view added: give it its place in each of the four moves above");
+    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, V_SETTINGS, V_FX, -1, V_EQ, -1, -1, -1 };
+    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1, V_MIXER, V_FX, V_PROJECT, -1 };
+    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, V_GROOVE, -1, -1, V_INST, -1, V_MIDI, V_PHRASE, -1, V_MIXER, V_FX, -1, -1 };
+    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT, -1, -1, -1, V_PHRASE };
+    _Static_assert(V_COUNT == 14, "a view added: give it its place in each of the four moves above");
     /* (indexes: V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX,
-     * V_EQ, V_SETTINGS. RIGHT from the effects' page is the EQ's, and LEFT or SHIFT + UP comes back. UP from PROJECT is the MIDI page, RIGHT from the mixer its effects' settings, and RIGHT from
+     * V_EQ, V_SETTINGS, V_GROOVE. UP from PHRASE is its GROOVE (the M8's place), DOWN comes back. RIGHT from the effects' page is the EQ's, and LEFT or SHIFT + UP comes back. UP from PROJECT is the MIDI page, RIGHT from the mixer its effects' settings, and RIGHT from
      * PROJECT the system's own; each comes back the way it came -- UP twice from SONG used to say it did while
      * PROJECT's own UP was still -1, which left the MIDI page drawn but unreachable, and no arrow could ever
      * reach it) */
@@ -176,7 +177,7 @@ static int nav_view(int v, int dir)
  * where the arrows will go before they are pressed. A letter is a 6 x 12 cell of the pattern font, so the row
  * of five reads as the M8's "SCPIT" does. (The M8 also draws a marker chevron under the current view's column;
  * the brightness tiers already say as much here.)
- *      P            PROJECT
+ *      P   G        PROJECT  GROOVE (over PHRASE)
  *      S C P I T    SONG CHAIN PHRASE INST TABLE
  *          X M      MIXER (under PHRASE)  MODS (under INST)
  * V_INST_POOL has no place of its own: ENV reaches it from INST., and ENV again comes back. */
@@ -190,14 +191,14 @@ _Static_assert(MM_Y + 3 * MM_DY + 6 <= 18 * 12, "the mini-map runs into the foot
 _Static_assert(MM_Y >= 14 * 12, "the mini-map runs into the pages' own rows");
 /* A view's place in the map: its column and row. The layout IS nav_view's graph - a neighbour is one step away in
  * the map - and ui_minimap_ok (below, which ui_test runs) fails if the two ever drift apart. */
-static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1, -1, -1, -1 };
-static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1, -1, -1, -1 };
+static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1, -1, -1, -1, 2 };
+static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1, -1, -1, -1, 0 };
 /* (V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX,
- * V_EQ, V_SETTINGS: the last four have no place, as the map's) */
+ * V_EQ, V_SETTINGS: those four have no place, as the map's; V_GROOVE over PHRASE) */
 /* the letter a view is drawn as. The M8's own set, which is why the mixer is X and the mods M (PHRASE and
  * PROJECT both begin with P, as they do on the M8's map). 0 where the view has no place. */
-static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X', 0, 0, 0, 0 };
-_Static_assert(V_COUNT == 13, "a view added: give it its mini-map place (or -1) in MM_COL, MM_ROW and MM_LET");
+static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X', 0, 0, 0, 0, 'G' };
+_Static_assert(V_COUNT == 14, "a view added: give it its mini-map place (or -1) in MM_COL, MM_ROW and MM_LET");
 /* the mini-map's own check (ui_test): every move in the graph is one step in the map */
 int ui_minimap_ok(void)
 {
@@ -870,6 +871,7 @@ static void draw_header(void)
         if (p != FM8_NONE && model_phrase_used_elsewhere(p, cur_chain())) put(col + 2, 0, "*", C_LGREY);
         break; }
     case V_TABLE: put(col, 0, hex2(cur_table()), C_LCYAN); break;
+    case V_GROOVE: put(col, 0, hex2(gr_num), C_LCYAN); break;
     case V_INST: case V_MODS: put(col, 0, hex2(cur_inst()), C_LCYAN); break;
     }
     put(33, 0, pv.mode != PM_STOP ? ">" : " ", C_LGREEN);
@@ -1184,6 +1186,41 @@ static void draw_phrase(void)
         for (int k = 0; k < 3; k++)
             draw_fx(12 + k * 6, 2 + r, &s->fx[k], cmode(r, 3 + k * 2, r == ph_row && ph_col == 3 + k * 2),
                     cmode(r, 4 + k * 2, r == ph_row && ph_col == 4 + k * 2));
+    }
+}
+
+/* ---- GROOVE (the M8's, over PHRASE): a groove's sixteen rows, the ticks each phrase step takes in turn -- six a
+ * step at the default 24 a quarter note, so 06 06; "--" ends it (it loops from row 0 there), and 00 skips the
+ * step. Groove 00 is every track's until a GRV names another. ---- */
+static int groove_len(const fm8_groove_t *g) { int n = 0; while (n < FM8_STEPS && g->t[n] != FM8_NONE) n++; return n; }
+/* the ticks a 16-step phrase takes with it (the M8's sum, under the page: 96 is the straight count) */
+static int groove_total(const fm8_groove_t *g)
+{
+    int n = groove_len(g), sum = 0;
+    if (!n) return 6 * FM8_STEPS;
+    for (int i = 0; i < FM8_STEPS; i++) sum += g->t[i % n];
+    return sum;
+}
+static void draw_groove(void)
+{
+    const fm8_groove_t *g = &prj.grooves[gr_num];
+    put(2, 1, "TIC", C_LGREY); put(8, 1, "PPQ", C_LGREY); put(13, 1, "SWING", C_LGREY);
+    put(8, 2, "24", C_WHITE);
+    {   /* SWING: the first pair's share to its first step, as the M8 shows it (06 06: 50.0%) */
+        int a = g->t[0], b = g->t[1];
+        if (a != FM8_NONE && b != FM8_NONE && a + b) {
+            int pm = (a * 1000 + (a + b) / 2) / (a + b);   /* (per mille, rounded) */
+            char sw[8];
+            strcpy(sw, dec(pm / 10)); strcat(sw, "."); strcat(sw, dec(pm % 10)); strcat(sw, "%");
+            put(13, 2, sw, C_WHITE);
+        } else put(13, 2, "--", C_DGREY);
+    }
+    int playing_row = -1;               /* the row the cursor's track is on, when it plays this groove */
+    if (pv.mode != PM_STOP && pv.playing[cur_track] && pv.groove[cur_track] == gr_num) playing_row = pv.groove_row[cur_track];
+    for (int r = 0; r < FM8_STEPS; r++) {
+        int v = g->t[r];
+        put(0, 2 + r, hex1(r), r == playing_row ? C_LGREEN : C_DGREY);
+        cell(2, 2 + r, v == FM8_NONE ? "--" : hex2(v), v == FM8_NONE ? C_DGREY : v ? C_WHITE : C_LGREY, r == gr_row);
     }
 }
 
@@ -1530,6 +1567,13 @@ static void draw_footer(void)
         h = ib;
     }
     else if (view == V_TABLE && tb_col >= 2) h = cmd_help(prj.tables[cur_table()].s[tb_row].fx[(tb_col - 2) / 2].cmd);
+    else if (view == V_GROOVE) {        /* the ticks a phrase takes with it (96: straight), as the M8 sums them */
+        static char gb[44];
+        int tot = groove_total(&prj.grooves[gr_num]);
+        strcpy(gb, "TICKS "); strcat(gb, dec(tot)); strcat(gb, tot == 6 * FM8_STEPS ? " (STRAIGHT)" : " (96 STRAIGHT)");
+        strcat(gb, "  K3: GROOVE");
+        h = gb;
+    }
     else if (view == V_SONG) h = "SEL: NEW CHAIN  SEL SEL: LAST  REC: CLEAR";
     else if (view == V_CHAIN) h = "SEL: NEW PHRASE  SEL SEL: LAST  K3: NEXT";
     else if (view == V_MODS || view == V_INST || view == V_INST_POOL) {   /* (the knobs' settings: "K1:ATK K2:DEC K3:SUS K4:REL") */
@@ -1610,8 +1654,9 @@ static void draw(void)
         case V_FX: draw_fxpage(); break;
         case V_EQ: draw_eqpage(); break;
         case V_SETTINGS: draw_settings(); break;
+        case V_GROOVE: draw_groove(); break;
         }
-        if (view <= V_TABLE) draw_tracks_pane();
+        if (view <= V_TABLE || view == V_GROOVE) draw_tracks_pane();
         g_noclip();
         draw_footer();
         g_push();
@@ -1738,6 +1783,23 @@ static void edit_value(int delta, int big)
         } else { edit_fx(&s->fx[(tb_col - 2) / 2], !((tb_col - 2) & 1), delta * (big ? 16 : 1), type); return; }
         changed();
         break; }
+    case V_GROOVE: {                    /* the M8's: a row and the one after it move together, opposite ways, so
+                                         * the pair keeps its length -- 06 06 to 07 05 is the swing. The last row
+                                         * (the next one "--") moves alone; an empty row takes the one above's */
+        fm8_groove_t *g = &prj.grooves[gr_num];
+        uint8_t *a = &g->t[gr_row];
+        if (*a == FM8_NONE) { *a = gr_row > 0 && g->t[gr_row - 1] != FM8_NONE ? g->t[gr_row - 1] : 6; changed(); break; }
+        int d = delta * (big ? 16 : 1);
+        uint8_t *b = gr_row + 1 < FM8_STEPS && g->t[gr_row + 1] != FM8_NONE ? &g->t[gr_row + 1] : 0;
+        int na = clampi(*a + d, 0, 0xFE);
+        if (b) {                        /* (the pair's sum stays: as far as the partner can give) */
+            int sum = *a + *b;
+            na = clampi(na, sum > 0xFE ? sum - 0xFE : 0, sum < 0xFE ? sum : 0xFE);
+            *b = (uint8_t)(sum - na);
+        }
+        *a = (uint8_t)na;
+        changed();
+        break; }
     case V_INST_POOL:                   /* the highlighted instrument's TYPE (K1, K2, EDIT + L/R): an empty slot made
                                          * one, as on INST. (It had no value to edit, so K1 did nothing) */
         inst_retype(&prj.insts[inst_num], delta);
@@ -1785,6 +1847,7 @@ static void clear_value(void)
         else if (ph_col == 2) s->inst = FM8_NONE;
         else { fm8_fx_t *f = &s->fx[(ph_col - 3) / 2]; f->cmd = FX_NONE; f->val = 0; }
         changed(); break; }
+    case V_GROOVE: prj.grooves[gr_num].t[gr_row] = FM8_NONE; changed(); break;   /* ("--": the groove ends there) */
     case V_TABLE: { fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
         if (tb_col == 0) s->n = 0; else if (tb_col == 1) s->vel = FM8_NONE;
         else { fm8_fx_t *f = &s->fx[(tb_col - 2) / 2]; f->cmd = FX_NONE; f->val = 0; }
@@ -1854,6 +1917,7 @@ static void insert_value(void)
     case V_TABLE: { fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
         if ((tb_col == 1 && s->vel == FM8_NONE) || (tb_col >= 2 && !s->fx[(tb_col - 2) / 2].cmd)) edit_value(0, 0);
         break; }
+    case V_GROOVE: if (prj.grooves[gr_num].t[gr_row] == FM8_NONE) edit_value(0, 0); break;
     case V_SETTINGS: {
         build_fields();
         int *fc = field_cursor();
@@ -1936,6 +2000,10 @@ static void rec_held_act(void)
     switch (view) {
     case V_PHRASE: { int p = cur_phrase(); if (p == FM8_NONE) return; model_phrase_clear(p); changed(); say("PHRASE CLEARED"); return; }
     case V_TABLE: model_table_clear(cur_table()); changed(); say("TABLE CLEARED"); return;
+    case V_GROOVE: {                    /* back to straight: 06 06 */
+        fm8_groove_t *g = &prj.grooves[gr_num];
+        memset(g->t, FM8_NONE, sizeof g->t); g->t[0] = g->t[1] = 6;
+        changed(); say("GROOVE: STRAIGHT 06 06"); return; }
     case V_CHAIN: {
         int c = cur_chain(); if (c == FM8_NONE || prj.chains[c].phrase[chain_row] == FM8_NONE) return;
         say(model_delete_phrase_at(c, chain_row) ? "PHRASE DELETED: NUMBER FREE" : "OUT OF THE ROW (USED ELSEWHERE)");
@@ -2065,6 +2133,7 @@ static void move_row(int d)
     case V_CHAIN: chain_row = clampi(chain_row + d, 0, 15); break;
     case V_PHRASE: ph_row = clampi(ph_row + d, 0, 15); break;
     case V_TABLE: tb_row = clampi(tb_row + d, 0, 15); break;
+    case V_GROOVE: gr_row = clampi(gr_row + d, 0, FM8_STEPS - 1); break;
     case V_MIXER: mixer_move(d, 0); break;
     case V_INST_POOL: inst_num = clampi(inst_num + d, 0, FM8_INSTS - 1); break;   /* (the page follows: draw) */
     default: {
@@ -2129,6 +2198,7 @@ static void move_item(int d)
         break; }
     case V_PHRASE: chain_row = clampi(chain_row + d, 0, 15); break;
     case V_TABLE: tb_num = clampi((tb_num < 0 ? cur_inst() : tb_num) + d, 0, 255); break;
+    case V_GROOVE: gr_num = clampi(gr_num + d, 0, FM8_GROOVES - 1); break;
     /* (INST. and MODS: none. K3 stepped the instrument here, and on any field the knobs did not name it still
      * did -- a "parameter" knob that changed which instrument was edited. PRESETS does that now: inst_step) */
     }
@@ -2161,6 +2231,10 @@ static void go(int v)
         if (inst_num != inst_shown) { inst_field = 0; mods_field = 0; inst_shown = inst_num; }   /* another one: from TYPE */
     }
     if (v == V_TABLE) tb_num = inst_page(from) ? inst_num : -1;   /* (from an instrument page: that one's table) */
+    if (v == V_GROOVE) {                /* the groove the cursor's track plays (00 until a GRV names another) */
+        gr_num = pv.groove[cur_track] < FM8_GROOVES ? pv.groove[cur_track] : 0;
+        gr_row = 0;
+    }
     /* The field cursor is the page type's (one each for the PROJECT, MIDI, FX, SETTINGS, INST., MODS and MIXER
      * pages; the rest share none): from a page of another type, the new one starts at its top -- an index left
      * there on a visit would land on the wrong row, or past the end. Between pages of one type it stays. */
@@ -3215,6 +3289,7 @@ static void tap(int b)
     case B_EDIT:                        /* (from the pool: with its pick; from SONG / CHAIN: made on the way) */
         if (view == V_INST_POOL) pool_use();
         else if (view == V_SONG || view == V_CHAIN) edit_to_phrase();
+        else if (view == V_PHRASE) go(V_GROOVE);   /* (EDIT again: the phrase's GROOVE, as FX's TABLE / MIXER) */
         else go(V_PHRASE);
         break;
     case B_FX:
@@ -3268,7 +3343,7 @@ static void leds(void)
         switch (b) {
         case B_SEQ: lv = view == V_SONG ? 255 : 48; break;
         case B_ARP: lv = view == V_CHAIN ? 255 : 48; break;
-        case B_EDIT: lv = view == V_PHRASE ? 255 : 48; break;
+        case B_EDIT: lv = view == V_PHRASE || view == V_GROOVE ? 255 : 48; break;
         case B_FX: lv = view == V_TABLE || view == V_MIXER ? 255 : 48; break;
         case B_ENV: lv = view == V_INST ? 255 : 48; break;
         case B_LFO: lv = view == V_MODS ? 255 : 48; break;

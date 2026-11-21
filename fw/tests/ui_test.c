@@ -471,6 +471,53 @@ int main(int argc, char **argv)
         WANT(!snd_active(0), "the key's note held on after its release (level %d)", snd_level(0));
         player_stop(); run(50);
     }
+    /* GROOVE: over PHRASE (the pad's SHIFT + UP, SHIFT + DOWN back; the EDIT button toggles). K1 on row 0 moves rows 0
+     * and 1 together, the pair's sum kept (06 06 -> 07 05: the M8's swing); SEL fills an empty row, REC empties
+     * it, REC held makes it straight again. The player takes it: a step of 07 ticks, then 05 */
+    {
+        player_stop(); run(50);
+        model_new();
+        model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        for (int r = 0; r < 16; r++) prj.phrases[0].s[r].note = 48;
+        prj.phrases[0].s[0].inst = 0;
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_EDIT);
+        turn(K_ALG, -20);                        /* (the note column: SHIFT + UP on an FX column is the FX help) */
+        next_in.notes |= 1u << 16; run(60); key(10); next_in.notes &= ~(1u << 16); run(60);   /* SHIFT + UP */
+        WANT(ui_view() == 13, "SHIFT + UP from PHRASE: view %d, not GROOVE", ui_view());
+        next_in.notes |= 1u << 16; run(60); key(9); next_in.notes &= ~(1u << 16); run(60);    /* SHIFT + DOWN */
+        WANT(ui_view() == 2, "SHIFT + DOWN from GROOVE: view %d, not PHRASE", ui_view());
+        tap(B_EDIT);
+        WANT(ui_view() == 13, "EDIT in PHRASE: view %d, not GROOVE", ui_view());
+        turn(K_SELECT, -20);
+        turn(K_K1, 1);
+        const uint8_t *gt = prj.grooves[0].t;
+        WANT(gt[0] == 7 && gt[1] == 5 && gt[2] == FM8_NONE, "K1 on row 0: %02X %02X %02X, not 07 05 --", gt[0], gt[1], gt[2]);
+        tap(B_PLAY); run(60);
+        int ticks[3] = { 0 };
+        for (int k = 0; k < 3; k++) {            /* (the steps' lengths, as the player reports them) */
+            player_view_t gv; int st;
+            player_view(&gv); st = gv.step[0];
+            for (int i = 0; i < 200; i++) { run(6); player_view(&gv); if (gv.step[0] != st) break; }
+            ticks[k] = gv.step_ticks[0];
+        }
+        WANT((ticks[0] == 5 && ticks[1] == 7 && ticks[2] == 5) || (ticks[0] == 7 && ticks[1] == 5 && ticks[2] == 7),
+             "the player's steps: %d %d %d ticks, not 7 and 5 in turn", ticks[0], ticks[1], ticks[2]);
+        tap(B_PLAY); run(60);
+        turn(K_SELECT, 2);                       /* row 2: empty */
+        tap(B_SEL);
+        WANT(gt[2] == 5, "SEL on an empty row: %02X, not the row above's 05", gt[2]);
+        tap(B_REC);
+        WANT(gt[2] == FM8_NONE, "REC: row 2 %02X, not --", gt[2]);
+        press(B_REC); run(600); release(B_REC);
+        WANT(gt[0] == 6 && gt[1] == 6 && gt[2] == FM8_NONE, "REC held: %02X %02X %02X, not 06 06 --", gt[0], gt[1], gt[2]);
+        shot("groove");
+        tap(B_EDIT);
+        WANT(ui_view() == 2, "EDIT in GROOVE: view %d, not PHRASE", ui_view());
+        WANT(ui_minimap_ok(), "the mini-map and the moves disagree with GROOVE in them");
+    }
     if (fails) printf("ui: %d FAILED\n", fails);
     return fails || !cpu_ok ? 1 : 0;
 }
