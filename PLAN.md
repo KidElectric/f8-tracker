@@ -180,3 +180,5 @@ CPU TEST entry kept as a regression).
 
 - EXTERNAL INST (needs audio input; unclear on the FM-1).
 - `--debug` builds no longer compile (no store/crc); output files are still named `ptfm.*`.
+SELECTION cursor -> should light up corresponding note on keyboard when it is in keyboard mode
+
