@@ -1691,19 +1691,17 @@ static int row_vel(int p, int row)
     for (int r = row; r >= 0; r--) if (prj.phrases[p].s[r].vel != FM8_NONE) return prj.phrases[p].s[r].vel & 0x7F;
     return FM8_VEL_DEFAULT;
 }
-/* a note changed by K1 / K2 (or the pad's EDIT + arrows, or SEL placing one), the song stopped: heard at once on
- * the row's instrument (the M8's), on the keys' voice, and released a moment after the last change (ui_poll).
- * While the song plays, silent: the change is heard when the row comes round, not on top of the song */
-#define KNOB_PREVIEW_MS 250u
-static uint8_t knob_prev_on;
-static uint32_t knob_prev_t;
+/* a note changed by K1 / K2 (or the pad's EDIT + arrows, or SEL placing one), the song stopped: the row heard at
+ * once, exactly as SEL plays it (player_play_row) -- its velocity, its instrument, its commands, a step long, on
+ * the track's voice (its mixer volume and mute). (It was a preview of its own: the keys' velocity, no commands,
+ * held till a moment after the last turn -- so K1 and SEL sounded the same row two ways.) While the song plays,
+ * silent: the change is heard when the row comes round, not on top of the song */
 static void knob_preview(int p, int row, int note)
 {
-    if (pv.mode != PM_STOP) return;
+    if (pv.mode != PM_STOP || note >= FM8_NOTE_OFF) return;
     int i = row_inst(p, row);
-    if (note >= FM8_NOTE_OFF || prj.insts[i].type == IT_NONE) return;
-    player_preview(i, note, 1);
-    knob_prev_on = 1; knob_prev_t = plat_ms();
+    if (prj.insts[i].type == IT_NONE) return;
+    player_play_row(cur_track, p, row, i, row_vel(p, row));
 }
 /* SEL on a filled cell of the phrase (not the I column: SEL SEL there makes a new instrument), the song stopped:
  * the cursor's row played in place -- its note, velocity, instrument and commands, for a step -- on the track */
@@ -3412,7 +3410,6 @@ void ui_poll(void)
     memset(&in, 0, sizeof in);
     plat_input(&in);
     player_view(&pv);
-    if (knob_prev_on && now - knob_prev_t >= KNOB_PREVIEW_MS) { knob_prev_on = 0; player_preview(0, 0, 0); }
     if (erase_busy) erase_run();         /* (the ERASING page was out; the wipe runs here, and the page behind) */
     settings_flush();                   /* (the settings' record, if a change is due: one write a moment) */
     if (sv_open) save_input(); else {

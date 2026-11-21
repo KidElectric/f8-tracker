@@ -301,12 +301,23 @@ int main(int argc, char **argv)
         turn(K_SELECT, -20); turn(K_ALG, -20);
         turn(K_SELECT, 1);                       /* row 1, the note column */
         run(400);
-        turn(K_K1, 2);                           /* 60 -> 62 */
+        prj.vol_main = 0xFF;
+        turn(K_K1, 2);                           /* 60 -> 62: the row played, as SEL plays it */
         WANT(prj.phrases[0].s[1].note == 62, "K1 did not change the note (%d)", prj.phrases[0].s[1].note);
-        WANT(snd_active(SND_KEYS) && snd_note(SND_KEYS) == 62, "the changed note was not heard (active %d, note %d)",
-             snd_active(SND_KEYS), snd_note(SND_KEYS));
+        WANT(prj.vol_main == 0x44, "K1's note change did not play the row's commands, as SEL does (VMV: %02X)", prj.vol_main);
+        prj.vol_main = 0xFF;
+        WANT(snd_active(0) && snd_note(0) == 62, "the changed note was not heard on the track (active %d, note %d)",
+             snd_active(0), snd_note(0));
+        const int full = snd_level(0);
         run(600);
-        WANT(!snd_active(SND_KEYS), "the K1 preview did not end");
+        WANT(!snd_active(0), "the K1 preview did not end");
+        prj.vol_track[0] = 0xA0;                /* the track's fader down: the preview follows it */
+        turn(K_K1, 1); turn(K_K1, -1);
+        const int low = snd_level(0);
+        WANT(snd_note(0) == 62 && low > 0 && low * 4 < full * 3, "the K1 preview ignored the track's volume (%d at A0, %d at FF)",
+             low, full);
+        prj.vol_track[0] = 0xFF;
+        run(600);
         prj.vol_main = 0xFF;
         press(B_SEL); release(B_SEL);           /* a filled cell: the row in place (looked at 30 ms in: a step is 125) */
         player_view_t rv; player_view(&rv);
