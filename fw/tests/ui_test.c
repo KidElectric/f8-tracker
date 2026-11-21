@@ -330,6 +330,42 @@ int main(int argc, char **argv)
         WANT(ui_view() == 0, "HOME from PHRASE went to view %d, not SONG", ui_view());
         tap(B_ARP); tap(B_HOME);
         WANT(ui_view() == 0, "HOME from CHAIN went to view %d, not SONG", ui_view());
+        /* and from every other page: the mixer (FX twice from PHRASE), the effects (three), TABLE, INST, the pool,
+         * MODS, PROJECT. From SONG: PROJECT */
+        static const struct { int b, n; const char *name; } P[] = {
+            { B_FX, 1, "TABLE" }, { B_FX, 2, "MIXER" }, { B_FX, 3, "FX" }, { B_ENV, 1, "INST" },
+            { B_ENV, 2, "POOL" }, { B_LFO, 1, "MODS" }, { B_GLO, 1, "PROJECT" } };
+        for (unsigned i = 0; i < sizeof P / sizeof *P; i++) {
+            tap(B_EDIT);
+            for (int k = 0; k < P[i].n; k++) tap(P[i].b);
+            int from = ui_view();
+            tap(B_HOME);
+            WANT(ui_view() == 0, "HOME from %s (view %d) went to view %d, not SONG", P[i].name, from, ui_view());
+        }
+        tap(B_HOME);
+        WANT(ui_view() == 7, "HOME from SONG went to view %d, not PROJECT", ui_view());
+        tap(B_HOME);
+    }
+    /* PLAY in a phrase, HOME to SONG, SEL + PLAY: the song queued, the phrase playing on to its end; then the song */
+    {
+        player_stop(); run(50);
+        model_new();
+        model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        prj.phrases[0].s[0].note = 48; prj.phrases[0].s[0].inst = 0;
+        tap(B_HOME); tap(B_SEQ);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_EDIT);
+        tap(B_PLAY); run(200);
+        tap(B_HOME);                             /* (to SONG, the phrase playing on) */
+        press(B_SEL); tap(B_PLAY); release(B_SEL);
+        player_view_t qv; player_view(&qv);
+        WANT(ui_view() == 0 && qv.mode == PM_PHRASE && qv.song_q == 0,
+             "SEL + PLAY did not queue the song (view %d, mode %d, queued %d)", ui_view(), qv.mode, qv.song_q);
+        run(2500);
+        player_view(&qv);
+        WANT(qv.mode == PM_SONG && qv.song_q == FM8_NONE, "the queued song never started (mode %d)", qv.mode);
+        player_stop(); run(100);
     }
     if (fails) printf("ui: %d FAILED\n", fails);
     return fails || !cpu_ok ? 1 : 0;

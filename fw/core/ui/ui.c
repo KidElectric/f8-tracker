@@ -8,10 +8,11 @@
  *   K3                   the previous / next item (phrase in the chain, chain in the song, instrument, table)
  *   K4                   the tempo
  *   SEQ ARP EDIT FX ENV LFO GLO   SONG, CHAIN, PHRASE, TABLE, INSTRUMENT, MODS, PROJECT
- *   HOME                 to the song (from phrase or chain; SHIFT + LEFT is a level at a time)
+ *   HOME                 to the song, from any page (SONG: PROJECT; SHIFT + arrows step a level at a time)
  *   SEL                  insert the last value (the M8's EDIT); twice: a new unused chain / phrase / instrument
  *   REC                  clear the value (an empty note becomes OFF)
- *   PLAY                 play / stop what the view shows; SEL + PLAY: the song from the track's row
+ *   PLAY                 play / stop what the view shows; SEL + PLAY: the song from the track's row (playing:
+ *                        queued, it starts when the phrase playing ends)
  *   OCT- / OCT+          the keys' octave; the keys write notes in the PHRASE view and play the instrument */
 #include <string.h>
 #include "ui.h"
@@ -151,7 +152,7 @@ static int nav_view(int v, int dir)
      *      PROJECT
      *      SONG CHAIN PHRASE INST TABLE
      *                MIXER  MODS
-     * (V_INST_POOL has no place of its own: ENV reaches it from INST., and HOME comes back; the mixer is entered
+     * (V_INST_POOL has no place of its own: ENV reaches it from INST., and ENV again comes back; the mixer is entered
      * with FX, and SHIFT + UP leaves it. Nor has the MIDI page or the effects' own page: the first is reached with
      * SHIFT + UP from PROJECT, the second with FX from the mixer, as the pool is from INST. Nor the settings'
      * page: two GLOs from anywhere (the second one from PROJECT, where the first leads) or SHIFT + RIGHT from
@@ -178,7 +179,7 @@ static int nav_view(int v, int dir)
  *      P            PROJECT
  *      S C P I T    SONG CHAIN PHRASE INST TABLE
  *          X M      MIXER (under PHRASE)  MODS (under INST)
- * V_INST_POOL has no place of its own: ENV reaches it from INST., and HOME comes back. */
+ * V_INST_POOL has no place of its own: ENV reaches it from INST., and ENV again comes back. */
 enum { MM_DX = 6, MM_DY = 10 };         /* (a letter: the pattern font's cell is 6 x 12, so the rows sit 10
                                          * apart -- the glyphs' own ink is 9 tall, and a 12-px step would put the
                                          * map's top row over the pages' own text: MODS' last line reaches y 179) */
@@ -1130,7 +1131,8 @@ static void draw_song(void)
     for (int t = 0; t < FM8_TRACKS; t++) put(3 + t * 3, 1, dec(t + 1), t == cur_track ? C_WHITE : C_LGREY);
     for (int i = 0; i < 16; i++) {
         int row = song_scroll + i;
-        put(0, 2 + i, hex2(row), row == song_row ? C_WHITE : C_DGREY);
+        int queued = pv.song_q == row && (plat_ms() / 250u) & 1u;   /* (the queued row's number, flashing) */
+        put(0, 2 + i, hex2(row), queued ? C_YELLOW : row == song_row ? C_WHITE : C_DGREY);
         for (int t = 0; t < FM8_TRACKS; t++) {
             int c = prj.song[row][t];
             int sel = row == song_row && t == cur_track;
@@ -2191,7 +2193,15 @@ static void inst_step(int d)
 /* ---- playing ---- */
 static void play_tap(int continue_song)
 {
-    if (continue_song) { player_play_song(song_row); say("SONG FROM HERE"); return; }
+    if (continue_song) {                /* SEL + PLAY (the pad's SHIFT + PLAY): the song from the cursor's row --
+                                         * stopped, at once; playing, when the phrase playing ends, in time (the
+                                         * first of the M8's Live Mode: the row flashes in SONG till then) */
+        if (pv.mode == PM_STOP) { player_play_song(song_row); say("SONG FROM HERE"); return; }
+        char t[28];
+        strcpy(t, "SONG QUEUED: ROW "); strcat(t, hex2(song_row));
+        player_queue_song(song_row); say(t);
+        return;
+    }
     if (pv.mode != PM_STOP) { player_stop(); return; }
     switch (view) {
     case V_SONG: case V_PROJECT: player_play_song(view == V_SONG ? song_row : 0); break;
@@ -3149,10 +3159,9 @@ static void tap(int b)
         else go(V_PROJECT);
         break;
     case B_HOME:
-        /* PHRASE and CHAIN: straight to SONG (a level at a time is SHIFT + LEFT's, the M8's map); SONG and
-         * SETTINGS: PROJECT; the other pages: PHRASE */
-        go(view == V_PHRASE || view == V_CHAIN ? V_SONG : view == V_SONG ? V_PROJECT :
-           view == V_SETTINGS ? V_PROJECT : V_PHRASE);
+        /* home is the song: every page goes there (a level at a time is SHIFT + arrows', the M8's map); SONG
+         * and SETTINGS go on to PROJECT */
+        go(view == V_SONG || view == V_SETTINGS ? V_PROJECT : V_SONG);
         break;
     case B_OPTION:   /* M8: FX helper/chooser */
         if (fx_help) fx_help_insert();    /* a second OPTION, button or pad: take the selected command */

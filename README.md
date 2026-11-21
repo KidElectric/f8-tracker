@@ -27,10 +27,10 @@ Dirtywave M8, on the FM-1's keys, knobs and 240 x 240 screen.
 | K4 | the tempo |
 | PRESETS | the track, 1-8 |
 | SEQ ARP EDIT FX ENV LFO GLO | SONG, CHAIN, PHRASE, TABLE, INSTRUMENT, MODS, PROJECT |
-| HOME | to the song, from a phrase or chain (SHIFT + arrows step a level at a time) |
+| HOME | to the song, from any page (from the song: PROJECT; SHIFT + arrows step a level at a time) |
 | SEL | insert the last value (the M8's EDIT); twice: a new unused chain, phrase or instrument |
 | REC | clear the value (an empty note becomes OFF) |
-| PLAY | play / stop what the view shows; SEL + PLAY: the song from the track's row |
+| PLAY | play / stop what the view shows; SEL + PLAY: the song from the track's row (while playing: queued, it takes over when the phrase ends) |
 | SEL + REC / SEL + HOME | mute / solo the track |
 | OCT- / OCT+, the keys | the octave; the keys write notes in PHRASE and play the instrument |
 

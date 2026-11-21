@@ -35,13 +35,13 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | PRESETS | the track, 1 to 8; on INST., MODS and the pool, the instrument (OPTION + LEFT / RIGHT too) |
 | SEQ, ARP, EDIT | the SONG, CHAIN and PHRASE views (EDIT makes a missing chain / phrase on the way) |
 | FX, ENV, LFO, GLO | the TABLE, INSTRUMENT, MODS and PROJECT views |
-| HOME | to the song, from a phrase or chain (SHIFT + arrows step a level at a time) |
+| HOME | to the song, from any page (from the song: PROJECT; SHIFT + arrows step a level at a time) |
 | SEL | in an empty song or chain cell: a **new** chain or phrase (never one another track plays); elsewhere the last value. **SEL twice**: the last chain or phrase instead (to reuse it), a new instrument in the instrument column |
 | REC | clear the cell; on an empty note it writes OFF |
 | SEL held (½ s) | **copy**: in CHAIN, the row's phrase becomes a copy with a new number (edit it, the original stays); in SONG, the cell's chain becomes a copy, its phrases copied too |
 | REC held (½ s) in PHRASE | **recording on / off**: off, the keys only play (nothing written); the REC LED is lit while on |
 | REC held (½ s) elsewhere | in TABLE: **empty** it (a phrase: select all and cut, below); in CHAIN: **delete** the row's phrase (emptied, its number free again; if another row or chain plays it, only taken out of this row); in SONG: delete the cell's chain and its phrases no other chain plays (if another cell plays it, only taken out) |
-| PLAY | play / stop what the view shows; **SEL + PLAY**: the song from this row |
+| PLAY | play / stop what the view shows; **SEL + PLAY**: the song from this row — stopped, at once; while a phrase, chain or the song plays, queued: it takes over in time when the phrase playing ends (the row's number flashes in SONG until then) |
 | SEL + REC / SEL + HOME | mute / solo the track |
 | REC + PLAY | live recording on / off (on: keys write where the phrase plays) |
 | SAVE / SAVE held | the project list: save / load (see below) |

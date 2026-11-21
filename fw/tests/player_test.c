@@ -509,6 +509,56 @@ int main(void)
         prj.vol_main = 0xFF;
     }
 
+    /* player_queue_song: a phrase playing on track 1; the song from row 2 queued a quarter of the way in. The phrase
+     * plays on to its end (16 steps: 2 s at 120 BPM), then every track starts the song from row 2 on the tick its
+     * next step would have taken -- no second START, no STOP. Stopped, it starts at once; a stop forgets it. */
+    {
+        player_stop(); frames(PLAT_HALF * 4);
+        prj.tempo = 120;
+        model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+        for (int q = 0x40; q <= 0x42; q++) {
+            memset(&prj.phrases[q], FM8_NONE, sizeof prj.phrases[q]);
+            for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[q].s[i].fx[k].cmd = FX_NONE;
+            prj.phrases[q].s[0].note = (uint8_t)(48 + q - 0x40); prj.phrases[q].s[0].inst = 0;
+        }
+        memset(prj.song, FM8_NONE, sizeof prj.song);
+        for (int c = 0x40; c <= 0x41; c++) memset(prj.chains[c].phrase, FM8_NONE, 16);
+        prj.chains[0x40].phrase[0] = 0x41; prj.chains[0x41].phrase[0] = 0x42;
+        prj.song[2][0] = 0x40; prj.song[2][1] = 0x41;
+        prj.clock_out = 1; player_ext_sync(0); mo_full = 0;   /* (the clock ours, out: its START counted) */
+        mo_n = 0;
+        player_play_phrase(0, 0x40);
+        frames(PLAT_RATE / 2);                  /* a quarter of the phrase */
+        player_queue_song(2);
+        frames(PLAT_HALF * 2);
+        player_view_t qv; player_view(&qv);
+        CHECK(qv.mode == PM_PHRASE && qv.song_q == 2, "the queue changed what plays at once (mode %d, queued %d)",
+              qv.mode, qv.song_q);
+        frames(PLAT_RATE * 13 / 10);            /* to 1.8 s: still the phrase */
+        player_view(&qv);
+        CHECK(qv.mode == PM_PHRASE && qv.phrase[0] == 0x40 && qv.step[0] >= 13,
+              "before the phrase ended: mode %d phrase %02X step %d", qv.mode, qv.phrase[0], qv.step[0]);
+        frames(PLAT_RATE * 3 / 10);             /* to 2.1 s: past its end */
+        player_view(&qv);
+        CHECK(qv.mode == PM_SONG && qv.song_q == FM8_NONE, "the song did not start at the phrase's end (mode %d)", qv.mode);
+        CHECK(qv.song_row[0] == 2 && qv.phrase[0] == 0x41 && qv.step[0] <= 1 && qv.playing[1] && qv.phrase[1] == 0x42,
+              "the song not from row 2 on every track: row %d phrase %02X step %d; track 2 %d %02X", qv.song_row[0],
+              qv.phrase[0], qv.step[0], qv.playing[1], qv.phrase[1]);
+        CHECK(mo_count(0xFA) == 1 && mo_count(0xFC) == 0, "the switch restarted the clock (%d FA, %d FC)",
+              mo_count(0xFA), mo_count(0xFC));
+        /* a stop forgets it */
+        player_play_phrase(0, 0x40); frames(PLAT_HALF * 4);
+        player_queue_song(2); frames(PLAT_HALF * 2);
+        player_stop(); frames(PLAT_HALF * 2);
+        player_view(&qv);
+        CHECK(qv.song_q == FM8_NONE, "a stop kept the queue (%d)", qv.song_q);
+        /* stopped: at once */
+        player_queue_song(2); frames(PLAT_HALF * 2);
+        player_view(&qv);
+        CHECK(qv.mode == PM_SONG && qv.song_row[0] == 2, "queued while stopped: not the song at once (mode %d)", qv.mode);
+        player_stop(); frames(PLAT_HALF * 4);
+    }
+
     prj.vol_cho = prj.vol_del = 0;
     printf("player: %d + %d MIDI messages; %s\n", total, mo_n, fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

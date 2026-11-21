@@ -56,6 +56,9 @@ typedef struct {
 static track_t tr[FM8_TRACKS];
 static uint8_t mode, solo = FM8_NONE;
 static uint8_t row_t = FM8_NONE;       /* the track player_play_row is sounding a row on (the transport stopped) */
+/* player_queue_song (the first of the M8's Live Mode): the song row to start from when the next phrase ends, on
+ * whichever playing track ends one first; FM8_NONE none. song_q_fire: that track's phrase just ended this tick */
+static uint8_t song_q = FM8_NONE, song_q_fire;
 static uint32_t tick_frames_q8;         /* a tick's frames, Q8 */
 static int32_t tick_acc_q8;             /* frames until the next tick, Q8 */
 static uint32_t rng = 0x1234567u;
@@ -128,7 +131,7 @@ static int32_t ott_makeup(int32_t x)
 static int32_t mix[PLAT_HALF * 2];
 
 /* requests from the main loop */
-enum { RQ_NONE, RQ_SONG, RQ_CHAIN, RQ_PHRASE, RQ_STOP, RQ_PAUSE, RQ_CONT, RQ_ROW };
+enum { RQ_NONE, RQ_SONG, RQ_CHAIN, RQ_PHRASE, RQ_STOP, RQ_PAUSE, RQ_CONT, RQ_ROW, RQ_SONG_Q };
 static volatile uint8_t rq, rq_a, rq_b;
 static volatile uint8_t rq_row, rq_inst, rq_vel;   /* RQ_ROW's: the row, and the instrument and velocity it inherits */
 static volatile uint8_t prev_on, prev_inst, prev_note, prev_track, prev_seq;
@@ -599,6 +602,7 @@ static void advance_step(int t)
     int hop = s->hop_on;
     if (hop) { s->hop_on = 0; step = FM8_STEPS; }
     if (step >= FM8_STEPS) {
+        if (song_q != FM8_NONE) { song_q_fire = 1; return; }   /* a song is queued: it starts here (tick()) */
         s->step = hop ? s->hop_row : 0;
         if (!next_phrase_row(t)) return;
         s->loops++;
@@ -647,7 +651,7 @@ static void start_step(int t)
         n = step_ticks_of(s);
         if (n) break;
         advance_step(t);                /* a groove 0: the step is skipped */
-        if (!s->playing) return;
+        if (!s->playing || song_q_fire) return;
     }
     s->step_ticks = (uint8_t)n;
     if (s->phrase != FM8_NONE) play_step(t, &prj.phrases[s->phrase].s[s->step], 0);
@@ -700,13 +704,28 @@ static void tick_track(int t)
             return;
         }
         advance_step(t);
+        if (song_q_fire) return;        /* (the queued song takes over: tick()) */
         if (s->playing) start_step(t);
     }
 }
 
+static void track_start_song(int t, int row);
 static void tick(void)
 {
-    for (int t = 0; t < FM8_TRACKS; t++) tick_track(t);
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        tick_track(t);
+        if (song_q_fire) break;
+    }
+    if (song_q_fire) {                  /* a phrase ended with a song queued: every track starts the song from its
+                                         * row on this tick, the one the next step would have started on, so the
+                                         * time runs on unbroken (no clock START: the clock never stopped) */
+        int row = song_q;
+        song_q = FM8_NONE; song_q_fire = 0;
+        for (int k = 0; k < FM8_TRACKS; k++) { tr[k].playing = 0; tr[k].arp_on = 0; tr[k].pend_on = 0; tr[k].row_only = 0; }
+        row_t = FM8_NONE;
+        mode = PM_SONG;
+        for (int k = 0; k < FM8_TRACKS; k++) track_start_song(k, row);
+    }
 }
 
 /* ---- starting and stopping ---- */
@@ -747,6 +766,7 @@ static void stop_all(void)
 {
     for (int t = 0; t < FM8_TRACKS; t++) { tr[t].playing = 0; snd_note_off(t); tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].row_only = 0; }
     row_t = FM8_NONE;
+    song_q = FM8_NONE; song_q_fire = 0;
     mode = PM_STOP;
 }
 
@@ -772,6 +792,10 @@ static void apply_requests(void)
              * clears every track's `playing` -- the positions are what a CONTINUE resumes from. Nothing
              * advances anyway, because the tick loop gates on mode != PM_STOP. */
             if (mode != PM_STOP) { pm_back = mode; mode = PM_STOP; for (int t = 0; t < FM8_TRACKS; t++) snd_note_off(t); }
+            song_q = FM8_NONE;
+        }
+        else if (r == RQ_SONG_Q && mode != PM_STOP) {
+            song_q = rq_a < FM8_SONG_ROWS ? rq_a : 0;   /* (at the next phrase's end: tick()) */
         }
         else if (r == RQ_ROW) {
             /* one phrase row on its track, the transport stopped: its note, velocity, instrument and commands, as
@@ -798,7 +822,7 @@ static void apply_requests(void)
         else if (r == RQ_CONT) {
             if (mode == PM_STOP && pm_back) { mode = pm_back; tick_acc_q8 = 0; play_tick_n = 0; }
         }
-        else if (r == RQ_SONG) {
+        else if (r == RQ_SONG || r == RQ_SONG_Q) {
             stop_all();
             transport_start();
             mode = PM_SONG;
@@ -859,6 +883,7 @@ void player_play_row(int track, int phrase, int row, int inst, int vel)
     rq_a = (uint8_t)track; rq_b = (uint8_t)phrase; rq_row = (uint8_t)row; rq_inst = (uint8_t)inst; rq_vel = (uint8_t)vel;
     rq = RQ_ROW;
 }
+void player_queue_song(int row) { rq_a = (uint8_t)row; rq = RQ_SONG_Q; }
 void player_stop(void) { rq = RQ_STOP; }
 void player_pause(void) { rq = RQ_PAUSE; }
 void player_continue(void) { rq = RQ_CONT; }
@@ -1007,6 +1032,7 @@ void player_audio(int16_t *lr, int frames)
         for (int i = 0; i < frames * 2; i++) lr[i] = (int16_t)mix[i];
     /* the view */
     view.mode = mode;
+    view.song_q = song_q;
     view.tick_frames_q8 = tick_frames_q8;
     {   /* (tick_acc_q8: frames to the next tick; 32-bit: tick_frames_q8 < 2^24) */
         uint32_t tf = tick_frames_q8 ? tick_frames_q8 : 1, left = tick_acc_q8 < 0 ? 0 : (uint32_t)tick_acc_q8;
