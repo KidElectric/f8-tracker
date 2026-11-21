@@ -11,8 +11,8 @@
  *   HOME                 to the song, from any page (SONG: PROJECT; SHIFT + arrows step a level at a time)
  *   SEL                  insert the last value (the M8's EDIT); twice: a new unused chain / phrase / instrument
  *   REC                  clear the value (an empty note becomes OFF)
- *   PLAY                 play / stop what the view shows; SEL + PLAY: the song from the track's row (playing:
- *                        queued, it starts when the phrase playing ends)
+ *   PLAY                 play / stop what the view shows; SEL + PLAY: what the view shows queued (SONG: the song
+ *                        from the row; CHAIN: the chain; else the phrase), starting when the playing phrase ends
  *   OCT- / OCT+          the keys' octave; the keys write notes in the PHRASE view and play the instrument */
 #include <string.h>
 #include "ui.h"
@@ -2193,13 +2193,26 @@ static void inst_step(int d)
 /* ---- playing ---- */
 static void play_tap(int continue_song)
 {
-    if (continue_song) {                /* SEL + PLAY (the pad's SHIFT + PLAY): the song from the cursor's row --
-                                         * stopped, at once; playing, when the phrase playing ends, in time (the
-                                         * first of the M8's Live Mode: the row flashes in SONG till then) */
-        if (pv.mode == PM_STOP) { player_play_song(song_row); say("SONG FROM HERE"); return; }
-        char t[28];
-        strcpy(t, "SONG QUEUED: ROW "); strcat(t, hex2(song_row));
-        player_queue_song(song_row); say(t);
+    if (continue_song) {                /* SEL + PLAY (the pad's SHIFT, or EDIT, + PLAY): what the view shows --
+                                         * SONG / PROJECT the song from the song's cursor row, CHAIN the chain,
+                                         * any other view the phrase -- stopped, at once; playing, queued: it
+                                         * takes over when the phrase playing ends, in time (the first of the
+                                         * M8's Live Mode; a queued song's row flashes in SONG till then) */
+        int kind, id;
+        const char *what;
+        if (view == V_SONG || view == V_PROJECT) { kind = PM_SONG; id = song_row; what = "SONG FROM ROW "; }
+        else if (view == V_CHAIN) {
+            id = cur_chain(); if (id == FM8_NONE) { say("NO CHAIN"); return; }
+            kind = PM_CHAIN; what = "CHAIN ";
+        } else {
+            id = cur_phrase(); if (id == FM8_NONE) { say("NO PHRASE"); return; }
+            kind = PM_PHRASE; what = "PHRASE ";
+        }
+        char t[32];
+        strcpy(t, what); strcat(t, hex2(id));
+        if (pv.mode != PM_STOP) strcat(t, " QUEUED");
+        player_queue(kind, cur_track, id);
+        say(t);
         return;
     }
     if (pv.mode != PM_STOP) { player_stop(); return; }
@@ -2657,7 +2670,7 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
                 if (in.buttons >> B_OPTION & 1) btn_used[B_OPTION] = 1;
                 if (pad_held[PK_SHIFT]) chord_all_on();       /* the M8's: clear every mute and the solo */
                 else chord_solo(1);                           /* the M8's: solo the track */
-            } else {                    /* SHIFT + PLAY or EDIT + PLAY: the song from here, as SEL + PLAY (EDIT is
+            } else {                    /* SHIFT + PLAY or EDIT + PLAY: as SEL + PLAY, what the view shows (EDIT is
                                          * the pad's SEL: held, it is SEL held, and its release no tap) */
                 if (pad_held[PK_EDIT]) pad_edit_used = 1;
                 play_tap(pad_held[PK_SHIFT] || pad_held[PK_EDIT]);

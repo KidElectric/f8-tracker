@@ -30,7 +30,7 @@ Dirtywave M8, on the FM-1's keys, knobs and 240 x 240 screen.
 | HOME | to the song, from any page (from the song: PROJECT; SHIFT + arrows step a level at a time) |
 | SEL | insert the last value (the M8's EDIT); twice: a new unused chain, phrase or instrument |
 | REC | clear the value (an empty note becomes OFF) |
-| PLAY | play / stop what the view shows; SEL + PLAY: the song from the track's row (while playing: queued, it takes over when the phrase ends) |
+| PLAY | play / stop what the view shows; SEL + PLAY: queue what the view shows (SONG: the song from the row; CHAIN: the chain; else the phrase), taking over when the playing phrase ends |
 | SEL + REC / SEL + HOME | mute / solo the track |
 | OCT- / OCT+, the keys | the octave; the keys write notes in PHRASE and play the instrument |
 

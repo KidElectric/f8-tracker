@@ -21,8 +21,10 @@ void player_play_phrase(int track, int phrase); /* the phrase looping on the tra
 void player_play_row(int track, int phrase, int row, int inst, int vel);   /* the transport stopped: that row
                                                 * alone on the track, for a step, then its note released (inst and
                                                 * vel: the ones the row inherits); ignored while playing */
-void player_queue_song(int row);                /* the song from row when the playing phrase ends, in time (the
-                                                * first of the M8's Live Mode); stopped: at once, as play_song */
+void player_queue(int kind, int track, int id);   /* when the playing phrase ends, in time (the first of the M8's
+                                                * Live Mode): kind PM_SONG the song from row id, PM_CHAIN / PM_PHRASE
+                                                * chain / phrase id looping on track; stopped: at once */
+void player_queue_song(int row);                /* player_queue(PM_SONG, 0, row) */
 void player_stop(void);
 void player_pause(void);                        /* an outside transport's STOP: pause where it is (CONTINUE resumes) */
 void player_continue(void);                     /* an outside transport's CONTINUE: go on from the pause */
@@ -50,7 +52,9 @@ void player_all_on(void);                     /* every track on: all mutes off, 
 #define FM8_SCOPE 128                   /* the mix's scope: a point a block, 128 of them (about the last 186 ms) */
 typedef struct {
     uint8_t mode;
-    uint8_t song_q;                     /* player_queue_song's row, waiting for the phrase to end; FM8_NONE none */
+    uint8_t song_q;                     /* a queued song's row, waiting for the phrase to end; FM8_NONE none */
+    uint8_t q_kind, q_track, q_id;      /* what player_queue holds: PM_SONG / CHAIN / PHRASE (PM_STOP: none), its
+                                         * track and its row, chain or phrase */
     uint8_t playing[FM8_TRACKS];
     uint8_t song_row[FM8_TRACKS], chain_pos[FM8_TRACKS], step[FM8_TRACKS];
     uint8_t chain[FM8_TRACKS], phrase[FM8_TRACKS];

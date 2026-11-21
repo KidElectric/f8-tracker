@@ -558,6 +558,31 @@ int main(void)
         CHECK(qv.mode == PM_SONG && qv.song_row[0] == 2, "queued while stopped: not the song at once (mode %d)", qv.mode);
         player_stop(); frames(PLAT_HALF * 4);
     }
+    /* player_queue a phrase, then a chain: the song from row 2 playing on tracks 1 and 2; phrase 40 queued on track
+     * 2 takes over at the phrase's end, that track alone (the others ended, as PLAY in the phrase view); then chain
+     * 40 queued on track 1, the same from the phrase */
+    {
+        player_queue_song(2); frames(PLAT_HALF * 2);   /* (stopped: the song at once) */
+        frames(PLAT_RATE / 2);
+        player_queue(PM_PHRASE, 1, 0x40); frames(PLAT_HALF * 2);
+        player_view_t qv; player_view(&qv);
+        CHECK(qv.mode == PM_SONG && qv.q_kind == PM_PHRASE && qv.q_track == 1 && qv.q_id == 0x40 && qv.song_q == FM8_NONE,
+              "a phrase queued: mode %d, kind %d track %d id %02X", qv.mode, qv.q_kind, qv.q_track, qv.q_id);
+        frames(PLAT_RATE * 18 / 10);                    /* (past the song's phrases' end, at 2 s) */
+        player_view(&qv);
+        CHECK(qv.mode == PM_PHRASE && qv.playing[1] && qv.phrase[1] == 0x40 && !qv.playing[0] && qv.q_kind == PM_STOP,
+              "the queued phrase did not take over alone: mode %d, track 2 %d %02X, track 1 %d", qv.mode, qv.playing[1],
+              qv.phrase[1], qv.playing[0]);
+        player_queue(PM_CHAIN, 0, 0x41); frames(PLAT_HALF * 2);
+        player_view(&qv);
+        CHECK(qv.mode == PM_PHRASE && qv.q_kind == PM_CHAIN, "a chain queued changed what plays at once (mode %d)", qv.mode);
+        frames(PLAT_RATE * 21 / 10);
+        player_view(&qv);
+        CHECK(qv.mode == PM_CHAIN && qv.playing[0] && qv.chain[0] == 0x41 && qv.phrase[0] == 0x42 && !qv.playing[1],
+              "the queued chain did not take over: mode %d, track 1 %d chain %02X phrase %02X, track 2 %d", qv.mode,
+              qv.playing[0], qv.chain[0], qv.phrase[0], qv.playing[1]);
+        player_stop(); frames(PLAT_HALF * 4);
+    }
 
     prj.vol_cho = prj.vol_del = 0;
     printf("player: %d + %d MIDI messages; %s\n", total, mo_n, fails ? "FAILED" : "all passed");

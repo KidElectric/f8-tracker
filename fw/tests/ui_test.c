@@ -428,6 +428,29 @@ int main(int argc, char **argv)
 #undef PAD_DN
 #undef PAD_UP
     }
+    /* the song playing, SEL + PLAY in a phrase view: that phrase queued, alone at the song's phrase end */
+    {
+        player_stop(); run(50);
+        model_new();
+        model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+        for (int t = 0; t < 2; t++) {
+            prj.song[0][t] = (uint8_t)t; prj.chains[t].phrase[0] = (uint8_t)t;
+            prj.phrases[t].s[0].note = 48; prj.phrases[t].s[0].inst = 0;
+        }
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_PLAY); run(200);                   /* (the song) */
+        tap(B_EDIT);                             /* (track 1's phrase 00) */
+        press(B_SEL); tap(B_PLAY); release(B_SEL);
+        player_view_t qv; player_view(&qv);
+        WANT(qv.mode == PM_SONG && qv.q_kind == PM_PHRASE && qv.q_id == 0, "SEL + PLAY in PHRASE: not queued (mode %d, kind %d)",
+             qv.mode, qv.q_kind);
+        run(2500);
+        player_view(&qv);
+        WANT(qv.mode == PM_PHRASE && qv.playing[0] && !qv.playing[1], "the queued phrase did not take over alone (mode %d, %d %d)",
+             qv.mode, qv.playing[0], qv.playing[1]);
+        player_stop(); run(100);
+    }
     if (fails) printf("ui: %d FAILED\n", fails);
     return fails || !cpu_ok ? 1 : 0;
 }
