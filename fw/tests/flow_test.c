@@ -363,9 +363,9 @@ int main(void)
      * PLAY solos, all three held clears; the other order (SHIFT then OPTION) is the selection mode's way in */
     {
         tap(B_SEQ); turn(K_SELECT, -20); turn(K_ALG, -8);   /* the song, row 0, track 0 */
-        khold(P_OPTION); key(P_SHIFT); krel(P_OPTION);      /* (release OPTION first: the latch) */
+        khold(P_OPTION); khold(P_SHIFT); krel(P_OPTION); krel(P_SHIFT);   /* (release OPTION first: the latch) */
         WANT(player_muted(0), "OPTION then SHIFT did not mute track 0");
-        khold(P_OPTION); key(P_PLAY); krel(P_OPTION);
+        khold(P_OPTION); khold(P_PLAY); krel(P_OPTION); krel(P_PLAY);
         WANT(player_soloed(0), "OPTION + PLAY did not solo track 0");
         khold(P_OPTION); khold(P_SHIFT); key(P_PLAY); krel(P_SHIFT); krel(P_OPTION);
         WANT(!player_muted(0) && !player_soloed(0), "all three held cleared neither (mute %d, solo %d)",

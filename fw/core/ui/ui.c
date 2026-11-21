@@ -2531,6 +2531,60 @@ static void fx_help_draw(void)
     }
 }
 
+/* ---- mute and solo (the M8's): OPTION + SHIFT mutes the track, OPTION + PLAY solos it, OPTION + SHIFT + PLAY
+ * clears them all. OPTION is the button or the pad's key; SHIFT the pad's; PLAY the button or the pad's. Release
+ * OPTION first and it holds; release SHIFT (or PLAY) first and it was only while held -- undone. The track: the
+ * mixer's cursor on its track strip, else the cursor's track. (SEL + REC / SEL + HOME: the same, latched.) ---- */
+enum { MOM_NONE, MOM_MUTE, MOM_SOLO };
+static uint8_t mom_kind;                /* the chord held, waiting to see which key comes up first */
+static int8_t mom_track, mom_prev_solo; /* its track; the solo before it (-1: none) */
+static int opt_held(void) { return pad_held[PK_OPTION] || ((in.buttons >> B_OPTION) & 1); }
+static int chord_track(void)
+{
+    if (view == V_MIXER && mixer_field >= MIX_F_TRK && mixer_field < MIX_F_TRK + FM8_TRACKS) return mixer_field - MIX_F_TRK;
+    return cur_track;
+}
+static void say_track(const char *what, int t)
+{
+    char m[24];
+    strcpy(m, "TRACK "); strcat(m, dec(t + 1)); strcat(m, what);
+    say(m);
+}
+static void chord_mute(int held)
+{
+    int t = chord_track();
+    player_mute(t, !player_muted(t));
+    say_track(player_muted(t) ? " MUTED" : " ON", t);
+    mom_kind = held ? MOM_MUTE : MOM_NONE; mom_track = (int8_t)t;
+    dirty = 1;
+}
+static void chord_solo(int held)
+{
+    int t = chord_track(), prev = -1;
+    for (int k = 0; k < FM8_TRACKS; k++) if (player_soloed(k)) prev = k;
+    player_solo(t);
+    say_track(player_soloed(t) ? " SOLO" : " SOLO OFF", t);
+    mom_kind = held ? MOM_SOLO : MOM_NONE; mom_track = (int8_t)t; mom_prev_solo = (int8_t)prev;
+    dirty = 1;
+}
+static void chord_all_on(void) { player_all_on(); say("ALL TRACKS ON"); mom_kind = MOM_NONE; dirty = 1; }
+static void chord_key_up(int kind)      /* SHIFT (MOM_MUTE) or PLAY (MOM_SOLO) up: OPTION still held, undone */
+{
+    if (mom_kind != kind) return;
+    mom_kind = MOM_NONE;
+    if (!opt_held()) return;
+    int t = mom_track;
+    if (kind == MOM_MUTE) { player_mute(t, !player_muted(t)); say_track(player_muted(t) ? " MUTED" : " ON", t); }
+    else {                              /* the solo as it was */
+        int now = -1;
+        for (int k = 0; k < FM8_TRACKS; k++) if (player_soloed(k)) now = k;
+        if (mom_prev_solo >= 0) { if (now != mom_prev_solo) player_solo(mom_prev_solo); }
+        else if (now >= 0) player_solo(now);
+        say(mom_prev_solo >= 0 ? "SOLO BACK" : "SOLO OFF");
+    }
+    dirty = 1;
+}
+
 static void tap(int b);
 static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
 {
@@ -2572,11 +2626,14 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
          * the popup closed the moment SHIFT came off, before an arrow could be pressed. Out goes SHIFT + LEFT, SEL
          * or EDIT. The M8's: OPTION held, then SHIFT mutes the cursor's track -- the reverse of the selection
          * mode's way in, and its release is the latch the manual describes. */
-        if (down && pad_held[PK_OPTION]) {
+        if (down && opt_held()) {
             pad_option_used = 1;      /* its release is not the FX chooser's way in */
-            player_mute(cur_track, !player_muted(cur_track));
-            say(player_muted(cur_track) ? "TRACK MUTED" : "TRACK ON");
-        } else if (!down && sel_chord_live && pad_held[PK_OPTION]) { sel_chord_t = plat_ms(); sel_chord_live = 0; }
+            if (in.buttons >> B_OPTION & 1) btn_used[B_OPTION] = 1;
+            chord_mute(1);
+        } else if (!down) {
+            chord_key_up(MOM_MUTE);   /* (OPTION still held: the mute was only while held) */
+            if (sel_chord_live && pad_held[PK_OPTION]) { sel_chord_t = plat_ms(); sel_chord_live = 0; }
+        }
         break;
     case PK_OPTION:
         if (down) {
@@ -2587,21 +2644,24 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
             else sel_chord_live = 0;   /* (a lone press lets the old way-in's arm lapse) */
         }
         else {
+            if (!opt_held()) mom_kind = MOM_NONE;   /* (OPTION up first: the mute or solo holds) */
             if (sel_chord_live && pad_held[PK_SHIFT]) { sel_chord_t = plat_ms(); sel_chord_live = 0; }
             if (!pad_option_used) tap(B_OPTION);   /* (a tap: the FX chooser; in selection mode: copy) */
         }
         break;
     case PK_PLAY:
+        if (!down) { chord_key_up(MOM_SOLO); break; }   /* (OPTION still held: the solo was only while held) */
         if (down) {
-            if (pad_held[PK_OPTION] && pad_held[PK_SHIFT]) {   /* the M8's: clear every mute and the solo */
+            if (opt_held()) {
                 pad_option_used = 1;
-                player_all_on();
-                say("ALL TRACKS ON");
-            } else if (pad_held[PK_OPTION]) {                  /* the M8's: solo the cursor's track */
-                pad_option_used = 1;
-                player_solo(cur_track);
-                say(player_soloed(cur_track) ? "TRACK SOLO" : "SOLO OFF");
-            } else play_tap(pad_held[PK_SHIFT]);              /* (SHIFT + PLAY: the song from here, as SEL + PLAY) */
+                if (in.buttons >> B_OPTION & 1) btn_used[B_OPTION] = 1;
+                if (pad_held[PK_SHIFT]) chord_all_on();       /* the M8's: clear every mute and the solo */
+                else chord_solo(1);                           /* the M8's: solo the track */
+            } else {                    /* SHIFT + PLAY or EDIT + PLAY: the song from here, as SEL + PLAY (EDIT is
+                                         * the pad's SEL: held, it is SEL held, and its release no tap) */
+                if (pad_held[PK_EDIT]) pad_edit_used = 1;
+                play_tap(pad_held[PK_SHIFT] || pad_held[PK_EDIT]);
+            }
         }
         break;
     }
@@ -3303,19 +3363,31 @@ void ui_poll(void)
             } else if (b == B_SAVE) {       /* (acts at its release, or held: save_shift says which library) */
                 save_shift = (uint8_t)(sel_held || pad_held[PK_SHIFT]);
                 if (sel_held) btn_used[B_SEL] = 1;
+            } else if (b == B_PLAY && opt_held()) {   /* OPTION (the button or the pad's) + PLAY: solo; + SHIFT: all on */
+                btn_used[B_PLAY] = 1;
+                if (in.buttons >> B_OPTION & 1) btn_used[B_OPTION] = 1;
+                if (pad_held[PK_OPTION]) pad_option_used = 1;
+                if (pad_held[PK_SHIFT]) chord_all_on(); else chord_solo(1);
             } else if (b == B_PLAY) {
-                if (sel_held) { btn_used[B_SEL] = 1; play_tap(1); }
+                if (sel_held || pad_held[PK_EDIT] || pad_held[PK_SHIFT]) {   /* (SEL, or the pad's EDIT or SHIFT,
+                                                                              * held: the song from here) */
+                    if (sel_held) btn_used[B_SEL] = 1;
+                    if (pad_held[PK_EDIT]) pad_edit_used = 1;
+                    play_tap(1);
+                }
                 else play_tap(0);
                 dirty = 1;
             } else if (sel_held && b != B_SEL) {
                 btn_used[B_SEL] = 1;
                 btn_used[b] = 1;
-                if (b == B_REC) { player_mute(cur_track, !player_muted(cur_track)); say(player_muted(cur_track) ? "TRACK MUTED" : "TRACK ON"); }
-                else if (b == B_HOME) { player_solo(cur_track); say(player_soloed(cur_track) ? "TRACK SOLO" : "SOLO OFF"); }
+                if (b == B_REC) chord_mute(0);
+                else if (b == B_HOME) chord_solo(0);
                 else tap(b);
             }
         }
         if (released & (1u << b)) {
+            if (b == B_PLAY) chord_key_up(MOM_SOLO);           /* (OPTION still held: only while held) */
+            if (b == B_OPTION && !opt_held()) mom_kind = MOM_NONE;   /* (OPTION up first: it holds) */
             if (!btn_used[b] && b != B_PLAY) {   /* (SEL, REC held half a second: their held action) */
                 if ((b == B_SEL || b == B_REC) && now - btn_t[b] >= 500) {
                     if (b == B_SEL) sel_held_act();

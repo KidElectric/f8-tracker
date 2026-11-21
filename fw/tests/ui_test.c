@@ -366,6 +366,67 @@ int main(int argc, char **argv)
         player_view(&qv);
         WANT(qv.mode == PM_SONG && qv.song_q == FM8_NONE, "the queued song never started (mode %d)", qv.mode);
         player_stop(); run(100);
+        /* the pad's EDIT (its SEL) held + PLAY, the pad's key and the button: the same, and EDIT's release no tap
+         * (a SEL tap there, twice, swaps the cell's chain for the last one) */
+        for (int via = 0; via < 2; via++) {
+            const uint8_t cell = prj.song[0][0];
+            tap(B_EDIT); tap(B_PLAY); run(200); tap(B_HOME);
+            next_in.notes |= 1u << 17; run(60);          /* (the pad's EDIT: key 17) */
+            if (via == 0) key(18); else tap(B_PLAY);     /* (the pad's PLAY: key 18) */
+            next_in.notes &= ~(1u << 17); run(60);
+            player_view(&qv);
+            WANT(qv.mode == PM_PHRASE && qv.song_q == 0, "EDIT + PLAY (%s) did not queue the song (mode %d, queued %d)",
+                 via ? "the button" : "the pad's", qv.mode, qv.song_q);
+            WANT(prj.song[0][0] == cell, "EDIT's release changed the song cell (%02X, was %02X)", prj.song[0][0], cell);
+            run(2500);
+            player_view(&qv);
+            WANT(qv.mode == PM_SONG, "EDIT + PLAY (%s): the song never started (mode %d)", via ? "the button" : "the pad's",
+                 qv.mode);
+            player_stop(); run(100);
+        }
+    }
+    /* mute and solo on the mixer, the M8's chords, on the track under the mixer's cursor (track 3 here, the
+     * cursor's track still 1): OPTION + SHIFT mutes, OPTION + PLAY solos, OPTION + SHIFT + PLAY clears them;
+     * OPTION released first holds it, SHIFT or PLAY released first undoes it. OPTION the button or the pad's. */
+    {
+#define PAD_DN(k) do { next_in.notes |= 1u << (k); run(60); } while (0)
+#define PAD_UP(k) do { next_in.notes &= ~(1u << (k)); run(60); } while (0)
+        enum { PO = 15, PS = 16, PP = 18 };      /* (the pad's OPTION, SHIFT, PLAY) */
+        player_stop(); run(50); player_all_on();
+        tap(B_HOME); tap(B_EDIT); tap(B_FX); tap(B_FX);
+        WANT(ui_view() == 8, "not on the mixer (view %d)", ui_view());
+        turn(K_SELECT, -5); turn(K_ALG, -10); turn(K_ALG, 2);   /* (the track strips; track 3) */
+        PAD_DN(PO); PAD_DN(PS); PAD_UP(PO); PAD_UP(PS);
+        WANT(player_muted(2) && !player_muted(0), "OPTION + SHIFT, OPTION up first: track 3 %d, track 1 %d",
+             player_muted(2), player_muted(0));
+        PAD_DN(PO); PAD_DN(PS); PAD_DN(PP); PAD_UP(PP); PAD_UP(PS); PAD_UP(PO);
+        WANT(!player_muted(2), "OPTION + SHIFT + PLAY left track 3 muted");
+        PAD_DN(PO); PAD_DN(PS);
+        WANT(player_muted(2), "OPTION + SHIFT held: track 3 not muted");
+        PAD_UP(PS);
+        WANT(!player_muted(2), "SHIFT up first: the mute stayed");
+        PAD_UP(PO);
+        WANT(!player_muted(2), "and OPTION after: muted again");
+        /* the OPTION button + the PLAY button: solo, held by OPTION's release first; then a momentary one undone */
+        press(B_OPTION); press(B_PLAY); release(B_OPTION); release(B_PLAY);
+        player_view_t mv; player_view(&mv);
+        WANT(player_soloed(2) && mv.mode == PM_STOP && ui_view() == 8 && !ui_fx_help_open(),
+             "OPTION + PLAY (buttons): solo %d, mode %d, view %d, help %d", player_soloed(2), mv.mode, ui_view(),
+             ui_fx_help_open());
+        press(B_OPTION); press(B_PLAY);
+        WANT(!player_soloed(2), "OPTION + PLAY again, held: the solo still on");
+        release(B_PLAY);
+        WANT(player_soloed(2), "PLAY up first: the solo not back");
+        release(B_OPTION);
+        player_all_on();
+        /* SEL + REC: the mixer's track, latched */
+        press(B_SEL); tap(B_REC); release(B_SEL);
+        WANT(player_muted(2) && !player_muted(0), "SEL + REC on the mixer: track 3 %d, track 1 %d", player_muted(2),
+             player_muted(0));
+        player_all_on();
+        tap(B_HOME);
+#undef PAD_DN
+#undef PAD_UP
     }
     if (fails) printf("ui: %d FAILED\n", fails);
     return fails || !cpu_ok ? 1 : 0;

@@ -42,7 +42,7 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | REC held (½ s) in PHRASE | **recording on / off**: off, the keys only play (nothing written); the REC LED is lit while on |
 | REC held (½ s) elsewhere | in TABLE: **empty** it (a phrase: select all and cut, below); in CHAIN: **delete** the row's phrase (emptied, its number free again; if another row or chain plays it, only taken out of this row); in SONG: delete the cell's chain and its phrases no other chain plays (if another cell plays it, only taken out) |
 | PLAY | play / stop what the view shows; **SEL + PLAY**: the song from this row — stopped, at once; while a phrase, chain or the song plays, queued: it takes over in time when the phrase playing ends (the row's number flashes in SONG until then) |
-| SEL + REC / SEL + HOME | mute / solo the track |
+| SEL + REC / SEL + HOME | mute / solo the track (on the mixer: the strip under the cursor) |
 | REC + PLAY | live recording on / off (on: keys write where the phrase plays) |
 | SAVE / SAVE held | the project list: save / load (see below) |
 | SEL + SAVE / held | in INST. or MODS: the instrument library: save / load |
@@ -74,10 +74,10 @@ a row of four keys: **C left, D down, the black key up, E right** -- one down, n
 | SHIFT + OPTION, then EDIT | **clone**: in CHAIN / SONG, the row's phrase or the cell's chain copied to a new number — or the pair, released, then a quick EDIT (holding all three is a mouthful) |
 | OPTION | on an FX column: the command help — its arrows pick, OPTION again (or SEL, or EDIT, or SHIFT + LEFT) takes it |
 | OPTION + up / down | the data's stack: a phrase to its chain, a chain to its song row, and back down |
-| OPTION, then SHIFT | **mute / unmute** the cursor's track (release OPTION first to hold it) |
-| OPTION + PLAY | **solo** the cursor's track (release OPTION first to hold it) |
+| OPTION, then SHIFT | **mute / unmute** the cursor's track — on the mixer, the strip under the cursor (release OPTION first to hold it; SHIFT first: only while held). OPTION: the pad's key or the button |
+| OPTION + PLAY | **solo** the cursor's track, or the mixer's (release OPTION first to hold it; PLAY first: only while held). OPTION and PLAY: the pad's keys or the buttons |
 | OPTION + SHIFT + PLAY | clear every mute and the solo |
-| PLAY | as PLAY; SHIFT + PLAY: the song from here, all tracks from the row (as SEL + PLAY) |
+| PLAY | as PLAY; SHIFT + PLAY or EDIT + PLAY (EDIT is the pad's SEL): the song from here, all tracks from the row (as SEL + PLAY) |
 
 (These last three are the M8's, in the M8's orders: the *other* order of OPTION and SHIFT enters selection mode.)
 
