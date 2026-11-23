@@ -202,7 +202,7 @@ enum {
     FX_ARP, FX_CHA, FX_DEL, FX_GRV, FX_HOP, FX_KIL, FX_RND, FX_RNL, FX_RET, FX_REP, FX_NTH, FX_PSL, FX_PBN,
     FX_PVB, FX_PVX, FX_SNG, FX_SED, FX_TBL, FX_THO, FX_TIC, FX_TBX, FX_TPO, FX_TSP, FX_OFF,
     /* the sequencer's, the M8's own set (ours: nothing is claimed that the M8 does not have) */
-    FX_GGR, FX_RTO, FX_RMX, FX_ARC, FX_SCA, FX_SCG,
+    FX_GGR, FX_RTO, FX_RMX, FX_ARC,
     FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VCH, FX_VDE, FX_VRE,
     /* instrument, common */
     FX_VOL, FX_PIT, FX_FIN, FX_CUT, FX_RES, FX_AMP, FX_LIM, FX_PAN, FX_DRY, FX_CHO, FX_DEL_SEND, FX_REV, FX_FLT,
@@ -223,8 +223,19 @@ enum {
     /* DRUMSYN: its MODEL DECAY TONE EXTRA LEVEL (it once borrowed WAVSYNTH's SHP..MIR for these, which a phrase
      * saved then still holds: snd_param reads those on a drum as these) */
     FX_DMD, FX_DDC, FX_DTN, FX_DEX, FX_DLV,
+    /* the scales' (at the enum's tail, not in the M8 set's block: the phrase's and the tables' steps store a
+     * command as its plain number, and every song and instrument saved before the scales holds the numbers of
+     * what is above -- nothing before this may be renumbered, as FORMAT 4's renumbering was, and the help's list
+     * reads its order from SEQ_CMDS, so SCA and SCG are still listed with the sequencer's there) */
+    FX_SCA, FX_SCG,
     FX_COUNT,                           /* the number of commands (the name tables' length; keep it last) */
 };
+/* the numbers the commands went out with before the scales: the phrase's and the tables' steps store them as
+ * plain bytes (the format-7-and-under saves, and the IFORMAT 7 instrument library's), so they must never move
+ * -- an old song's VOL read as a different command is the incident FORMAT 4's note in save.c records. The pin
+ * is on the boundaries a middle insertion would move (the mixer's block, the instruments' common, the slots'). */
+_Static_assert(FX_VMV == 29 && FX_VOL == 41 && FX_PIT == 42 && FX_MOD0 == 54,
+               "a renumbered command: an old song's or instrument's steps would read it as a different command");
 const char *fm8_cmd_name(int cmd);      /* "ARP"; "---" for none */
 /* the help's list one instrument's commands are read into: fm8_cmd_for offers each command at most once, so
  * every command is the most it can ever hold. (It was 64, which silently dropped a synth's last 22.) */

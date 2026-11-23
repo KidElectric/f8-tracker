@@ -209,12 +209,20 @@ int main(void)
     ff_reset(0xFF);
     some_project(11);
     prj.key = 9; prj.scale = 5; prj.scales[5].en[1] = 1; prj.scales[0].det[7] = -1234;   /* (a format-8 save would keep these) */
+    prj.phrases[1].s[3].fx[0].cmd = FX_VOL; prj.phrases[1].s[3].fx[0].val = 0x40;   /* (a command a step holds as a
+                                                                                    * plain number: the load must not
+                                                                                    * translate it) */
+    prj.tables[0x81].s[5].fx[0].cmd = FX_PIT; prj.tables[0x81].s[5].fx[0].val = 0x02;
     CHECK(save_write_test7(7) == SAVE_OK, "the format-7 save");
     fm8_project_t saved; memcpy(&saved, &prj, sizeof saved);
     model_new();
     CHECK(save_load(7) == SAVE_OK, "the format-7 load");
     CHECK(!memcmp(prj.song, saved.song, sizeof saved.song) && prj.tempo == saved.tempo && !strcmp(prj.name, saved.name),
           "format 7: the song or the settings not intact");
+    CHECK(prj.phrases[1].s[3].fx[0].cmd == FX_VOL && prj.phrases[1].s[3].fx[0].val == 0x40,
+          "format 7: the phrase's VOL came back as %d", prj.phrases[1].s[3].fx[0].cmd);
+    CHECK(prj.tables[0x81].s[5].fx[0].cmd == FX_PIT && prj.tables[0x81].s[5].fx[0].val == 0x02,
+          "format 7: the table's PIT came back as %d", prj.tables[0x81].s[5].fx[0].cmd);
     CHECK(prj.key == 0 && prj.scale == 0, "format 7: the key/scale not the defaults (got %d/%d)", prj.key, prj.scale);
     CHECK(!prj.scales[5].en[1] && prj.scales[0].det[7] == 0, "format 7: the scales not the factory's");
     save_scan(L);

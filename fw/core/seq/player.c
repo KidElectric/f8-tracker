@@ -802,7 +802,8 @@ static int track_start_one(int t, int m, int id)
 {
     track_t *s = &tr[t];
     track_silence(t);
-    s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sca_on = 0;   /* (the phrase's own SCA will set it) */
+    s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sca_on = 0;   /* (the SCA: the start's own commands
+                                                                               * set it; across the start's phrases it carries, as the other state does) */
     memset(s->rep_on, 0, 3);
     if (m == PM_CHAIN) {
         s->chain = (uint8_t)id; s->chain_pos = 0;
@@ -847,7 +848,7 @@ static void track_start_song(int t, int row)
 {
     track_t *s = &tr[t];
     track_silence(t);
-    s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sng_on = 0; s->sca_on = 0;   /* (the row's SCA will set it) */
+    s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sng_on = 0; s->sca_on = 0;   /* (the SCA: the start's own commands set it) */
     s->song_row = (uint8_t)row;
     int top = row;
     while (top > 0 && prj.song[top - 1][t] != FM8_NONE) top--;
@@ -877,11 +878,12 @@ static void transport_start(void)
 }
 static void stop_all(void)
 {
-    for (int t = 0; t < FM8_TRACKS; t++) { tr[t].playing = 0; snd_note_off(t); tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].row_only = 0; }
+    for (int t = 0; t < FM8_TRACKS; t++) { tr[t].playing = 0; snd_note_off(t); tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].row_only = 0; tr[t].sca_on = 0; }
     row_t = FM8_NONE;
     q_kind = PM_STOP; q_fire = 0;
     mode = PM_STOP;
-    scg_on = 0;   /* (the song's scale: the commands that set it run again from the song's own phrases) */
+    scg_on = 0;   /* (the scales' state, as a track's SCA: a note entered stopped takes the project's scale, not
+                   * the last phrase's; the commands that set them run again from their own phrases) */
 }
 
 static void apply_requests(void)
