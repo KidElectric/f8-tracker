@@ -472,7 +472,7 @@ void model_scales(void)
     for (int i = 0; i < 16; i++) model_scale_at(i);
 }
 
-static int floormod(int a, int b) { int r = a % b; if (r < 0) r += b; return r; }
+int floormod(int a, int b) { int r = a % b; if (r < 0) r += b; return r; }
 
 int scale_nearest(int r, const fm8_scale_t *s)
 {

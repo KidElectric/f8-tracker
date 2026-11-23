@@ -271,11 +271,12 @@ static void sc_active(int t, uint8_t *key, uint8_t *scale)
 
 /* The track's pitch (the M8's scales, the plan's choice A): the written note plus the offsets the scale
  * governs -- the chain's transpose and the project's (the TRANSP gate's own), the table's, the aux table's,
- * ARP's and PIT's -- summed to o. With o 0 the result is the note exactly as written (a scale never touches a
- * note nothing was added to); otherwise, with the instrument's TRANSP on, the sum snaps to the track's active
- * scale and the matched interval's detune comes out with it (in centi-semitones). `trigger` takes the whole
- * note (MIDI OUT sends whole notes, and the keys' LEDs and the view read it); `apply_pitch` the full value,
- * the detune in. Bend, fine, vibrato and glide stay continuous, added on in apply_pitch. */
+ * ARP's and PIT's -- summed to o. With o 0 and TRANSP on, the note is unchanged but its interval's detune
+ * still applies (the M8's behaviour: the scale quantizes what is written, not just what is added). With o != 0
+ * and TRANSP on, the sum snaps to the active scale and the matched interval's detune comes out with it (in
+ * centi-semitones). TRANSP off: no scale, no detune, no transpose. `trigger` takes the whole note (MIDI OUT
+ * sends whole notes, and the keys' LEDs and the view read it); `apply_pitch` the full value, the detune in.
+ * Bend, fine, vibrato and glide stay continuous, added on in apply_pitch. */
 static int track_pitch(int t, int *det)
 {
     track_t *s = &tr[t];
@@ -290,6 +291,16 @@ static int track_pitch(int t, int *det)
         scale_note((int)s->note + o, key, &prj.scales[scale], &n, &d);
         *det = d;
         return n;
+    } else if (in->transp && o == 0) {
+        /* written notes (no offsets added): the note stays as written, but its own interval's detune
+         * applies (the M8 quantizes written notes to the scale, not only the offsets). CHROMATIC's
+         * detunes are all 0: a default song is untouched. */
+        uint8_t key, scale;
+        sc_active(t, &key, &scale);
+        int r = floormod((int)s->note - key, 12);
+        if (r < 0) r += 12;
+        *det = prj.scales[scale].en[r] ? prj.scales[scale].det[r] : 0;
+        return (int)s->note;
     }
     return (int)s->note + o;
 }

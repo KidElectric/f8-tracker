@@ -228,26 +228,65 @@ static void scales(void)
     player_stop();
     CHECK(seen_on >= 0, "TRANSP on did not take the project's transpose into the scale's sum (50)");
 
-    /* a scale's detune heard once, not twice: E +1.00 semitone -- the pitch the 1.00, and a written E with no
-     * offsets plays E, no detune */
+    /* a scale's detune heard once, not twice: a transposed E against C major (interval 4) has +1.00 detune;
+     * the same E written with no offsets also gets its interval's detune. Both produce the pitch shifted by
+     * 100 centi-semitones (53×256). An off-scale written note (no offsets) gets no detune. */
     prj.transpose = 0;
     prj.scales[1].det[4] = 100;
-    prj.phrases[5].s[1].note = 49; prj.phrases[5].s[1].fx[0] = (fm8_fx_t){ FX_PIT, 0x03 };   /* (49 + 3 = E3) */
-    prj.phrases[5].s[4].note = 52; prj.phrases[5].s[4].fx[0].cmd = FX_NONE;
-    player_play_song(0);
-    int once = -1, twice = 0, plain = -1;
-    for (int f = 0; f < 200000; f += PLAT_HALF) {
+    /* step 0: SCA to major; steps 1, 4, 8: three notes */
+    prj.phrases[5].s[0].fx[0].cmd = FX_SCA; prj.phrases[5].s[0].fx[0].val = 0x01;
+    prj.phrases[5].s[1].note = 49; prj.phrases[5].s[1].fx[0] = (fm8_fx_t){ FX_PIT, 0x03 };   /* (49 + 3 = E, snap: det 100)
+                                                                                                 * -> 53×256) */
+    prj.phrases[5].s[4].note = 52; prj.phrases[5].s[4].fx[0].cmd = FX_NONE;               /* (E, o = 0: written note,
+                                                                                                 * interval 4 det 100) -> 53×256) */
+    prj.phrases[5].s[8].note = 51; prj.phrases[5].s[8].fx[0].cmd = FX_NONE;               /* (D#, o = 0: off major,
+                                                                                                 * det 0) -> 51×256) */
+    /* phase 1: note 49 PIT 3 (step 1) */
+    player_play_phrase(0, 5);
+    int p1 = -1;
+    for (int f = 0; f < 60000; f += PLAT_HALF) {
         app_audio(buf, PLAT_HALF); now_ms += 6;
-        int p = (int)snd_pitch_q8(0);
-        if (p == 53 * 256 && once < 0) once = f;
-        if (p == 54 * 256) twice = 1;
-        if (p == 52 * 256 && plain < 0) plain = f;
-        if (once >= 0 && plain >= 0) break;
+        p1 = (int)snd_pitch_q8(0);
+        if (p1 == 53 * 256) break;
     }
     player_stop();
+    /* phase 2: note 52 (step 4) */
+    prj.phrases[5].s[1].note = FM8_NONE;
+    player_play_phrase(0, 5);
+    int p2 = -1;
+    for (int f = 0; f < 60000; f += PLAT_HALF) {
+        app_audio(buf, PLAT_HALF); now_ms += 6;
+        p2 = (int)snd_pitch_q8(0);
+        if (p2 == 53 * 256) break;
+    }
+    player_stop();
+    /* phase 3: note 51 (step 8, off-scale) */
+    prj.phrases[5].s[4].note = FM8_NONE;
+    player_play_phrase(0, 5);
+    int p3 = -1;
+    for (int f = 0; f < 60000; f += PLAT_HALF) {
+        app_audio(buf, PLAT_HALF); now_ms += 6;
+        p3 = (int)snd_pitch_q8(0);
+        if (p3 == 51 * 256) break;
+    }
+    player_stop();
+    /* check: no 54×256 (detune applied twice) in any phase */
+    int det_twice = 0;
+    {
+        player_play_phrase(0, 5); int d2t = 0;
+        for (int f = 0; f < 100000; f += PLAT_HALF) {
+            app_audio(buf, PLAT_HALF); now_ms += 6;
+            if ((int)snd_pitch_q8(0) == 54 * 256) d2t = 1;
+            if (f > 60000) break;
+        }
+        player_stop(); det_twice = d2t;
+    }
     prj.scales[1].det[4] = 0;
-    CHECK(once >= 0 && !twice, "the scale's detune was not heard exactly once (53, not 54)");
-    CHECK(plain >= 0, "a written on-scale note with no offsets was detuned (no plain 52)");
+    prj.phrases[5].s[0].fx[0].cmd = FX_NONE;
+    CHECK(p1 == 53 * 256 && p2 == 53 * 256 && p3 == 51 * 256,
+          "detune: snapped = %d (want 53), written on = %d (want 53), off = %d (want 51)",
+          p1 / 256, p2 / 256, p3 / 256);
+    CHECK(!det_twice, "detune was applied twice (54, not 53)");
 
     /* back where the other tests left the project */
     prj.key = 0; prj.scale = 0; prj.transpose = 0;

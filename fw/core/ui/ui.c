@@ -287,7 +287,8 @@ static int note_entry(int p, int row, int note, int *inst_out)
         if (prj.phrases[p].s[r].inst != FM8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
     if (inst < 0) inst = track_inst();
     if (inst_out) *inst_out = inst;
-    if (prj.insts[inst].type == IT_NONE || !prj.insts[inst].transp) return note;
+    if (prj.insts[inst].type == IT_NONE || !prj.insts[inst].transp)
+        return note;
     int d;
     scale_note(note, pv.sc_key[cur_track], &prj.scales[pv.sc_scale[cur_track]], &note, &d);
     return note < 0 ? 0 : note > 127 ? 127 : note;

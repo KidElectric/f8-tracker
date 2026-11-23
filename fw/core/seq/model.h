@@ -286,6 +286,7 @@ int scale_nearest(int r, const fm8_scale_t *s);   /* the enabled interval neares
 void scale_note(int n, int key, const fm8_scale_t *s, int *out_note, int *out_det);   /* n against key, snapped to
                                                  * the scale; out_det the matched interval's detune (0 if none) */
 int scale_off(int off, const fm8_scale_t *s);   /* a semitone offset snapped to the scale's intervals, its octave kept */
+int floormod(int a, int b);                 /* floor-modulo: non-negative result even for negative a */
 int model_free_chain(void);             /* the first unused number, or -1 */
 int model_free_phrase(void);
 int model_free_inst(void);
