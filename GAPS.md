@@ -246,11 +246,11 @@ Each of these is contained; none is blocked.
 - **Snapshots, bundles, templates, Live Mode's per-track cueing.** **Undo and redo are done (2026-11-23):**
   OPTION + REC / OPTION + SEL, `fw/core/ui/undo.c` — each input's changes to what its view shows (a phrase, a
   table, an instrument, the song grid with the cursor's chain and phrases, a groove, the project's settings),
-  kept as byte ranges in an 8 KB history; a run of K1 turns on one cell is one step; a load or a new song clears
+  kept as byte ranges in a 6 KB history (3 KB of redo; RAM allows no more: the device's spare zone keeps its 8 KB with 2 KB over); a run of K1 turns on one cell is one step; a load or a new song clears
   it. Copy-paste exists (selection mode). **SEL + PLAY queues** the song, a chain or a phrase to take over in time
   (2026-11-21, LIVE QUANTIZE says where), the first of Live Mode; per-track start/stop and cueing several tracks
   are not. The M8's **snapshot** (a temporary copy of the whole song, saved and recalled from the mixer) is
-  open: the song is 92 KB and RAM has about 28 KB spare, so it would live in the flash.
+  open: the song is 92 KB and RAM has about 2 KB to spare after undo, so it would live in the flash.
 
 ## Dead code: values the UI writes and nothing reads
 

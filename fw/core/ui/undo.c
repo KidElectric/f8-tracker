@@ -7,7 +7,9 @@
 #include "undo.h"
 #include "seq/model.h"
 
-enum { UNDO_ROOM = 8192, REDO_ROOM = 6144, WATCH_ROOM = 5120, WATCH_MAX = 24 };
+/* (RAM is what limits these: the device's spare zone must keep 8 KB, and at 8 + 6 + 5 KB it was 5 KB short. A
+ * phrase step is 144 B, a song cell's delete with its chain and phrases about 2.5 KB) */
+enum { UNDO_ROOM = 6144, REDO_ROOM = 3072, WATCH_ROOM = 3072, WATCH_MAX = 24 };
 typedef struct { uint32_t off; uint16_t len; uint16_t step; } part_t;   /* (the bytes follow it) */
 
 static struct { uint8_t b[UNDO_ROOM]; uint32_t used; } und;

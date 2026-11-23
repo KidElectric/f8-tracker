@@ -29,9 +29,9 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | Control | Does |
 |---|---|
 | SELECT / ALGORITHM | the cursor: rows / columns |
-| K1 / K2 | the value under the cursor: small / big steps (hold SEL for bigger) |
-| K3 | the previous / next item: phrase in the chain, chain in the song, table |
-| K4 | the tempo |
+| K1-K4 | on a page of settings (INST., MODS, PROJECT, MIDI, FX, EQ, SETTINGS, the mixer): **K1 is the setting at the cursor, K2-K4 the next three down** — move the cursor one row and all four move with it. Their labels turn green and the footer names them. Hold SEL for bigger steps |
+| K1 / K2 | in SONG, CHAIN, PHRASE, TABLE and GROOVE: the value under the cursor, small / big steps (hold SEL for bigger) |
+| K3 / K4 | there: the previous / next item (phrase in the chain, chain in the song, table, groove) / the tempo |
 | PRESETS | the track, 1 to 8; on INST., MODS and the pool, the instrument (OPTION + LEFT / RIGHT too) |
 | SEQ, ARP, EDIT | the SONG, CHAIN and PHRASE views (EDIT makes a missing chain / phrase on the way) |
 | FX, ENV, LFO, GLO | the TABLE, INSTRUMENT, MODS and PROJECT views |
@@ -141,14 +141,10 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   channel share the notes (MONO, LEGATO, or POLY: a note each).
 - **CLOCK OUT** (PROJECT, ON at first): MIDI clock (24 a quarter), START and STOP over USB-MIDI while FM-8 plays, so
   other gear can follow its tempo.
-- **LFO** opens its four modulation slots. With the cursor in a slot's settings below AMT, **K1-K4 turn that slot's
-  settings** in order (ADSR: ATK DEC SUS REL; AHD: ATK HOLD DEC; LFO: OSC TRIG FREQ; ...; a knob left over turns
-  AMT): those labels turn green and the footer says which knob. On a slot's MOD, DEST or AMT row, K1 edits that
-  field.
-- **ENV, knob groups:** with the cursor on one of a group, K1-K4 turn the group: WAVSYNTH SIZE MULT WARP MIRROR;
-  MACROSYN TIMBRE COLOR REDUX DEGRADE; FMSYNTH MOD1-MOD4, and on an operator (A-D) its SHAPE RAT LEV FB (SELECT
-  picks the operator); any type FILTER CUTOFF RES (K1-K3). Green labels and the footer show it. MOD1 is an envelope on VOLUME: raise DEC for longer notes, or set the
-  slot to ADSR ENV for notes that hold until OFF. Point an LFO at CUTOFF for movement.
+- **LFO** opens its four modulation slots. Put the cursor on a slot's ATK and K1-K4 are ATK DEC SUS REL (an
+  ADSR), or on SHAPE and they are the synth's four on INST. -- the same rule everywhere: K1 the cursor's setting,
+  K2-K4 the next three down. MOD1 is an envelope on VOLUME: raise DEC for longer notes, or set the slot to ADSR ENV
+  for notes that hold until OFF. Point an LFO at CUTOFF for movement.
 - **FX columns** in a phrase: move the cursor onto `---`, turn K1 to pick a command, move right and turn K1 for
   its value. The footer explains the command. Try `ARP37` (a chord arpeggio), `RET83` (a roll), `OFF04` (a short
   note), `PVB48` (vibrato), `TPO8C` (tempo 140).

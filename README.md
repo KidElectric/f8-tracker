@@ -22,9 +22,9 @@ Dirtywave M8, on the FM-1's keys, knobs and 240 x 240 screen.
 | Control | Does |
 |---|---|
 | SELECT / ALGORITHM | the cursor: rows / columns |
-| K1 / K2 | the value at the cursor: small / big steps (SEL held: bigger) |
-| K3 | the previous / next item: phrase in the chain, chain in the song, instrument, table |
-| K4 | the tempo |
+| K1-K4 | on the pages of settings (INST., MODS, PROJECT, MIDI, FX, EQ, SETTINGS, the mixer): K1 the setting at the cursor, K2-K4 the next three down; SEL held: bigger steps. The footer names them |
+| K1 / K2 | in SONG, CHAIN, PHRASE, TABLE, GROOVE: the value at the cursor, small / big steps |
+| K3 / K4 | there: the previous / next item (phrase in the chain, chain in the song, table, groove) / the tempo |
 | PRESETS | the track, 1-8 |
 | SEQ ARP EDIT FX ENV LFO GLO | SONG, CHAIN, PHRASE, TABLE, INSTRUMENT, MODS, PROJECT |
 | HOME | to the song, from any page (from the song: PROJECT; SHIFT + arrows step a level at a time) |

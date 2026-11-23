@@ -591,6 +591,37 @@ int main(int argc, char **argv)
 #undef UNDO
 #undef REDO
     }
+    /* K1-K4 on the pages of fields: K1 the cursor's field, K2-K4 the next three SELECT reaches going down; SELECT
+     * one row on, and the four move with it. The mixer: the cursor's cell and the next three */
+    {
+        player_stop(); run(50);
+        model_new(); undo_clear();
+        model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0; prj.phrases[0].s[0].note = 48; prj.phrases[0].s[0].inst = 0;
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_EDIT); tap(B_ENV);
+        fm8_inst_t *ki = &prj.insts[0];
+        turn(K_SELECT, 30); turn(K_SELECT, -1);   /* (the left column's foot is RES: one up, CUTOFF) */
+        const uint8_t c0 = ki->cutoff, r0 = ki->res;
+        turn(K_K1, -2); turn(K_K2, 3);
+        WANT(ki->cutoff == (uint8_t)(c0 - 2) && ki->res == (uint8_t)(r0 + 3),
+             "on CUTOFF: K1 cutoff %02X (want %02X), K2 res %02X (want %02X)", ki->cutoff, (uint8_t)(c0 - 2), ki->res,
+             (uint8_t)(r0 + 3));
+        turn(K_SELECT, 1);                       /* RES: K1 is RES now */
+        turn(K_K1, 1);
+        WANT(ki->res == (uint8_t)(r0 + 4) && ki->cutoff == (uint8_t)(c0 - 2), "SELECT one on: K1 res %02X, cutoff %02X",
+             ki->res, ki->cutoff);
+        /* the mixer: on track 1, K1 its volume, K2 track 2's */
+        tap(B_FX); tap(B_FX);
+        WANT(ui_view() == 8, "not on the mixer (view %d)", ui_view());
+        turn(K_SELECT, -5); turn(K_ALG, -10);
+        prj.vol_track[0] = prj.vol_track[1] = 0x80;
+        turn(K_K1, 1); turn(K_K2, -1);
+        WANT(prj.vol_track[0] == 0x81 && prj.vol_track[1] == 0x7F, "mixer: K1 track 1 %02X, K2 track 2 %02X",
+             prj.vol_track[0], prj.vol_track[1]);
+        tap(B_HOME);
+    }
     if (fails) printf("ui: %d FAILED\n", fails);
     return fails || !cpu_ok ? 1 : 0;
 }

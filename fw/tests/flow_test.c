@@ -632,8 +632,8 @@ int main(void)
         /* a short SEL press is still SEL (no copy) */
         tap(B_SEQ);
     }
-    /* MODS: K1-K4 turn the cursor's slot's settings (ADSR: ATK DEC SUS REL; AHD: ATK HOLD DEC, then AMT); on the
-     * MOD row K1 edits the type */
+    /* MODS: K1 the cursor's field, K2-K4 the next three down (on ATK of an ADSR: ATK DEC SUS REL; on HOLD of an
+     * AHD: HOLD DEC, then the next slot's rows); on the MOD row K1 edits the type */
     {
         static fm8_inst_t snap[FM8_INSTS];
         tap(B_EDIT); tap(B_LFO);
@@ -654,9 +654,10 @@ int main(void)
             turn(K_SELECT, -3); turn(K_K1, -1);         /* MOD1 back to AHD */
             turn(K_SELECT, 4);                          /* HOLD */
             m0 = *m;
-            turn(K_K4, -5); turn(K_K2, 1);
-            WANT(m->type == MT_AHD && m->amt == (uint8_t)(m0.amt - 5) && m->b == (uint8_t)(m0.b + 1),
-                 "AHD knobs: type %d amt %02X (want %02X) hold %02X", m->type, m->amt, (uint8_t)(m0.amt - 5), m->b);
+            turn(K_K1, 1); turn(K_K2, -5);
+            WANT(m->type == MT_AHD && m->b == (uint8_t)(m0.b + 1) && m->c == (uint8_t)(m0.c - 5) && m->amt == m0.amt,
+                 "AHD knobs: type %d hold %02X (want %02X) dec %02X (want %02X) amt %02X", m->type, m->b,
+                 (uint8_t)(m0.b + 1), m->c, (uint8_t)(m0.c - 5), m->amt);
             turn(K_SELECT, -2); m0 = *m; turn(K_K1, -1); /* AMT row: K1 edits AMT */
             WANT(m->amt == (uint8_t)(m0.amt - 1) && m->a == m0.a, "on AMT, K1 did not edit AMT");
             turn(K_SELECT, -1); m0 = *m; turn(K_K1, 1);  /* DEST row: K1 edits DEST */
@@ -714,7 +715,8 @@ int main(void)
             WANT(x->type == IT_DRUMSYN && x->p[0] == (uint8_t)(w.p[0] + 1) && x->p[1] == (uint8_t)(w.p[1] + 2) &&
                  x->p[2] == (uint8_t)(w.p[2] + 3) && x->p[3] == (uint8_t)(w.p[3] + 4) && x->p[4] == w.p[4],
                  "DRUMSYN knobs: %02X %02X %02X %02X %02X", x->p[0], x->p[1], x->p[2], x->p[3], x->p[4]);
-            /* FMSYNTH: the grid: on operator B, K1-K4 its SHAPE RAT LEV FB (A's untouched) */
+            /* FMSYNTH: the grid, on operator B's SHAPE: K1-K3 the SHAPEs of B, C, D (down the column), K4 the next
+             * row's, MOD1 (A untouched) */
             turn(K_SELECT, -3);                          /* TYPE */
             turn(K_K1, -10); turn(K_K1, IT_FMSYNTH);
             {   /* a new FMSYNTH: no operator's feedback on (D's was MOD1's FF, A-C's the next one's SHAPE) */
@@ -723,11 +725,16 @@ int main(void)
             }
             turn(K_SELECT, 5); turn(K_ALG, -5);          /* NAME TRANSP. ALGO A B */
             w = *x;
-            turn(K_K1, 1); turn(K_K2, 2); turn(K_K3, -3); turn(K_K4, 4);
-            const uint8_t *ob = &x->p[FP_OP + FP_OP_SIZE], *wb = &w.p[FP_OP + FP_OP_SIZE];
-            WANT(x->type == IT_FMSYNTH && ob[FP_OP_SHAPE] == (uint8_t)(wb[FP_OP_SHAPE] + 1) && ob[FP_OP_RATIO] == (uint8_t)(wb[FP_OP_RATIO] + 2) &&
-                 ob[FP_OP_LEVEL] == (uint8_t)(wb[FP_OP_LEVEL] - 3) && ob[FP_OP_FB] == (uint8_t)(wb[FP_OP_FB] + 4) &&
-                 !memcmp(&x->p[FP_OP], &w.p[FP_OP], FP_OP_SIZE) && !memcmp(&x->p[FP_OP + 2 * FP_OP_SIZE], &w.p[FP_OP + 2 * FP_OP_SIZE], 2 * FP_OP_SIZE + 4), "FM operator B knobs: %02X %02X %02X %02X", ob[0], ob[1], ob[2], ob[3]);
+            turn(K_K1, 1); turn(K_K2, 1); turn(K_K3, 1); turn(K_K4, -3);
+            #define OPS(o) x->p[FP_OP + (o) * FP_OP_SIZE + FP_OP_SHAPE]
+            #define WOPS(o) w.p[FP_OP + (o) * FP_OP_SIZE + FP_OP_SHAPE]
+            WANT(x->type == IT_FMSYNTH && OPS(1) == (uint8_t)(WOPS(1) + 1) && OPS(2) == (uint8_t)(WOPS(2) + 1) &&
+                 OPS(3) == (uint8_t)(WOPS(3) + 1) && OPS(0) == WOPS(0) && x->p[FP_MOD] == (uint8_t)(w.p[FP_MOD] - 3) &&
+                 x->p[FP_OP + FP_OP_SIZE + FP_OP_RATIO] == w.p[FP_OP + FP_OP_SIZE + FP_OP_RATIO],
+                 "FM knobs down the SHAPE column: A %02X B %02X C %02X D %02X MOD1 %02X", OPS(0), OPS(1), OPS(2), OPS(3),
+                 x->p[FP_MOD]);
+            #undef OPS
+            #undef WOPS
             turn(K_SELECT, 30); turn(K_SELECT, -2);      /* RES (the last row), up to FILTER */
             w = *x;
             turn(K_K2, -3); turn(K_K3, 2);
@@ -1212,8 +1219,8 @@ int main(void)
         settings.theme = 0; settings_dirty();
         turn(K_K1, 4);
         WANT(settings.theme == 4 && ui_theme() == 4, "K1: theme %d, palette %d, want 4/4", settings.theme, ui_theme());
-        turn(K_K2, 12);
-        WANT(settings.theme == SET_THEMES - 1, "K2 to the ceiling: %d, want %d", settings.theme, SET_THEMES - 1);
+        turn(K_K1, 30);
+        WANT(settings.theme == SET_THEMES - 1, "K1 to the ceiling: %d, want %d", settings.theme, SET_THEMES - 1);
         turn(K_K1, -20);
         WANT(settings.theme == 0, "held at the floor: %d, want 0", settings.theme);
         shot("settings-theme");

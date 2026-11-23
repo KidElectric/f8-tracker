@@ -4,9 +4,9 @@
  *
  * The FM-1's controls on the M8's grammar:
  *   SELECT / ALGORITHM   the cursor, rows and columns          PRESETS   the track (1-8)
- *   K1 / K2              the value at the cursor, small / big steps (SEL held: bigger)
- *   K3                   the previous / next item (phrase in the chain, chain in the song, instrument, table)
- *   K4                   the tempo
+ *   K1-K4                on a page of settings (knob_page): K1 the cursor's setting, K2-K4 the next three down
+ *   K1 / K2              in SONG, CHAIN, PHRASE, TABLE, GROOVE: the value at the cursor, small / big steps
+ *   K3 / K4              there: the previous / next item (phrase in the chain, chain in the song, table) / tempo
  *   SEQ ARP EDIT FX ENV LFO GLO   SONG, CHAIN, PHRASE, TABLE, INSTRUMENT, MODS, PROJECT
  *   HOME                 to the song, from any page (SONG: PROJECT; SHIFT + arrows step a level at a time)
  *   SEL                  insert the last value (the M8's EDIT); twice: a new unused chain / phrase / instrument
@@ -1251,26 +1251,8 @@ static void draw_table(void)
 /* MODS: with the cursor in a slot's settings below AMT, K1-K4 turn its settings after AMT in order (ATK DEC SUS
  * REL; ATK HOLD DEC; OSC TRIG FREQ; ...), and a knob left over turns AMT; the footer says which. On the slot's MOD,
  * DEST or AMT row: none (K1 edits the cursor's field). The field knob ki (0-3) turns, or -1. (build_fields first.) */
-static int field_named(const char *l) { for (int i = 0; i < nfields; i++) if (!strcmp(fields[i].label, l)) return i; return -1; }
-/* INST.: groups of fields the knobs take while the cursor is on one of them (K1 the first, ...) */
-static const char *const KNOB_GROUPS[][4] = {
-    { "FILTER", "CUTOFF", "RES", 0 },            /* (every type) */
-    { "MOD1", "MOD2", "MOD3", "MOD4" },          /* FMSYNTH's modulation amounts */
-};
-/* ... and the pages whose main four the knobs turn (the M8: the synth's own four on the knobs, as its MACROSYN
- * FX MSH/TIM/COL/RDX): the instrument type. They are the knobs' while the cursor is ON one of the four, so all
- * four stay live while it moves among them; on any other field the knobs fall back to the cursor (K1/K2 edit it,
- * as everywhere), which is what keeps the page's other rows -- MIRROR, AMP/LIM/PAN/DRY, the sends -- reachable.
- * A group above still wins where it is. */
-/* (row >= 5 used to stand for "the synth's rows", which is also every one of those other rows: on them the page's
- * four held the knobs and the cursor's own field could not be changed at all.) */
-static const char *const KNOB_PAGES[IT_COUNT][4] = {
-    [IT_WAVSYNTH] = { "SHAPE", "SIZE", "MULT", "WARP" },
-    [IT_MACROSYN] = { "SHAPE", "TIMBRE", "COLOR", "REDUX" },
-    [IT_DRUMSYN] = { "MODEL", "DECAY", "TONE", "EXTRA" },
-};
-/* FMSYNTH's operator grid (rows 7-10: A-D; columns 0 SHAPE, 9 RAT, 13 LEV, 17 FB): the cursor in it, K1-K4 turn
- * the cursor's operator's SHAPE RAT LEV FB (SELECT picks the operator) */
+/* FMSYNTH's operator grid (rows 7-10: A-D; columns 0 SHAPE, 9 RAT, 13 LEV, 17 FB): its fields have no labels of
+ * their own (the page draws the headers), so the footer names them by these */
 static const uint8_t FM_COL[4] = { 0, 9, 13, 17 };
 static const char *const FM_COLN[4] = { "SHP", "RAT", "LEV", "FB" };
 static int fm_grid_col(int f)           /* field f's column in the grid (0-3), or -1 */
@@ -1280,43 +1262,67 @@ static int fm_grid_col(int f)           /* field f's column in the grid (0-3), o
     for (int c = 0; c < 4; c++) if (fields[f].col == FM_COL[c]) return c;
     return -1;
 }
-static int knob_field(int ki)           /* the field knob ki (0-3) turns in this view, or -1 (build_fields first) */
+/* The field SELECT reaches from field `from`, d rows on (+1 down, -1 up): the nearest row that way, and on it the
+ * field nearest the column (no column is remembered: down then up comes back only when the rows line up). -1:
+ * none that way. (build_fields first.) */
+static int field_step(int from, int d)
 {
-    if (view == V_INST) {
-        if (inst_field >= nfields) inst_field = nfields ? nfields - 1 : 0;   /* (the page just rebuilt shorter) */
-        if (!nfields) return -1;
-        if (fm_grid_col(inst_field) >= 0) {
-            for (int i = 0; i < nfields; i++) if (fields[i].row == fields[inst_field].row && fields[i].col == FM_COL[ki]) return i;
-            return -1;
-        }
-        int type = prj.insts[cur_inst()].type;
-        for (unsigned g = 0; g < sizeof KNOB_GROUPS / sizeof KNOB_GROUPS[0]; g++) {
-            int in = 0;
-            if (field_named(KNOB_GROUPS[g][0]) < 0) continue;   /* (the group's page: its first field there; a
-                                                                 * SAMPLER's SIZE is not WAVSYNTH's) */
-            for (int k = 0; k < 4; k++) if (KNOB_GROUPS[g][k] && !strcmp(fields[inst_field].label, KNOB_GROUPS[g][k])) in = 1;
-            if (in) return KNOB_GROUPS[g][ki] ? field_named(KNOB_GROUPS[g][ki]) : -1;
-        }
-        /* the page's own four, while the cursor is ON one of them (so all four stay live while the cursor
-         * moves among them). On any other field the knobs fall back, or the page's knobs would hold the
-         * cursor's own field out of reach: row >= 5 is not "the synth's params", it is also MIRROR, the
-         * AMP/LIM/PAN/DRY column and the sends, which this page's four cannot name. */
-        if (KNOB_PAGES[type][0]) {
-            int here = 0;
-            for (int k = 0; k < 4; k++)
-                if (KNOB_PAGES[type][k] && !strcmp(fields[inst_field].label, KNOB_PAGES[type][k])) here = 1;
-            if (here) return field_named(KNOB_PAGES[type][ki]);
-        }
-        return -1;
+    if (from < 0 || from >= nfields) return -1;
+    const field_t *c = &fields[from];
+    int row = -1, bd = 1000;
+    for (int i = 0; i < nfields; i++) {
+        int dr = (fields[i].row - c->row) * d;
+        if (dr > 0 && dr < bd) { bd = dr; row = fields[i].row; }
     }
-    if (view == V_MIXER) return -1;     /* (no knob groups: K1 and K2 edit the value at the cursor, as everywhere) */
-    if (view != V_MODS || mods_field >= nfields) return -1;
-    int start = mods_field;
-    while (start > 0 && strncmp(fields[start].label, "MOD", 3)) start--;
-    if (mods_field - start < 3) return -1;   /* (MOD, DEST, AMT: K1 edits the field) */
-    int n = 0;                          /* the slot's settings after AMT */
-    while (start + 3 + n < nfields && strncmp(fields[start + 3 + n].label, "MOD", 3)) n++;
-    return ki < n ? start + 3 + ki : ki == n ? start + 2 : -1;
+    if (row < 0) return -1;
+    int best = -1, bx = 1000;
+    for (int i = 0; i < nfields; i++) {
+        if (fields[i].row != row) continue;
+        int dx = fields[i].col - c->col; if (dx < 0) dx = -dx;
+        if (dx < bx) { bx = dx; best = i; }
+    }
+    return best;
+}
+/* the pages whose K1-K4 are their fields: every page made of fields (and the mixer, a field a cell) */
+static int knob_page(int v)
+{
+    return v == V_INST || v == V_MODS || v == V_PROJECT || v == V_MIDI || v == V_FX || v == V_EQ ||
+           v == V_SETTINGS || v == V_MIXER;
+}
+/* The field knob ki (0-3) turns, or -1 (build_fields first). One rule on every page of fields: K1 the cursor's
+ * field, K2-K4 the next three SELECT would reach going down -- so SELECT one row, and all four move one on. The
+ * mixer: the cursor's cell and the next three in its order (tracks 1-8, CHO DEL REV, MIX LIM DJF OTT).
+ * (Each page had its own knob rules once -- groups that held the knobs while the cursor was in them, the
+ * engine's own four, the operator grid, the MODS slot's settings after AMT, K1 / K2 the cursor's at two step
+ * sizes -- and no two agreed.) */
+static int knob_field(int ki)
+{
+    if (!knob_page(view) || ki < 0 || ki > 3) return -1;
+    if (view == V_MIXER) { int f = mixer_field + ki; return f < MIX_F_COUNT ? f : -1; }
+    int f = *field_cursor();
+    if (f >= nfields) return -1;
+    for (int k = 0; k < ki && f >= 0; k++)
+        do f = field_step(f, 1);        /* (a trigger -- KIT, NEW, ERASE, ABOUT -- is SEL's, not a knob's: past it) */
+        while (f >= 0 && (fields[f].p == &kit_go || fields[f].p == &new_go || fields[f].p == &erase_go ||
+                          fields[f].p == &about_go));
+    return f;
+}
+/* a knob's field's name, for the footer: its label, or what the page draws for it where it has none */
+static const char *knob_label(int f)
+{
+    static char kl[8];
+    if (view == V_MIXER) {
+        static const char *const N[MIX_F_COUNT - FM8_TRACKS] = { "CHO", "DEL", "REV", "MIX", "LIM", "DJF", "OTT" };
+        if (f < FM8_TRACKS) { strcpy(kl, "TRK"); strcat(kl, dec(f + 1)); return kl; }
+        return N[f - FM8_TRACKS];
+    }
+    int gc = fm_grid_col(f);
+    if (gc >= 0) {
+        kl[0] = (char)('A' + fields[f].row - 7); kl[1] = 0; strcat(kl, FM_COLN[gc]);
+        return kl;
+    }
+    if (fields[f].label && fields[f].label[0]) return fields[f].label;
+    return "--";
 }
 static void mixer_fields(void)
 {
@@ -1584,22 +1590,23 @@ static void draw_footer(void)
     }
     else if (view == V_SONG) h = "SEL: NEW CHAIN  SEL SEL: LAST  REC: CLEAR";
     else if (view == V_CHAIN) h = "SEL: NEW PHRASE  SEL SEL: LAST  K3: NEXT";
-    else if (view == V_MODS || view == V_INST || view == V_INST_POOL) {   /* (the knobs' settings: "K1:ATK K2:DEC K3:SUS K4:REL") */
-        static char kb[44];
-        build_fields();
+    else if (view == V_MODS || view == V_INST || view == V_INST_POOL) {   /* (the knobs' names replace this below) */
         /* (40 columns: the M8's OPTION + L/R said beside PRESETS, both of which step the instrument) */
         h = view == V_INST ? "PRESETS/OPT+L/R: INST  REC: DEFAULT" : "PRESETS/OPTION+L/R: INSTRUMENT";
         if (view == V_INST_POOL) h = "K1: TYPE  SEL: OPEN  EDIT: FOR NEW NOTES";
+    }
+    if (knob_page(view) && !(sel_mode && grid_view(view))) {   /* K1-K4: what each turns, 6 letters a name */
+        static char kb[44];
+        build_fields();
         if (knob_field(0) >= 0) {
             kb[0] = 0;
             for (int k = 0; k < 4; k++) {
                 int f = knob_field(k);
                 if (f < 0) continue;
                 if (kb[0]) strcat(kb, " ");
-                int gc = fm_grid_col(f);
-                strcat(kb, "K"); strcat(kb, dec(k + 1)); strcat(kb, ":");
-                if (gc >= 0) { strcat(kb, fields[f].row == 7 ? "A " : fields[f].row == 8 ? "B " : fields[f].row == 9 ? "C " : "D "); strcat(kb, FM_COLN[gc]); }
-                else strcat(kb, fields[f].label);
+                char nm[8];
+                strncpy(nm, knob_label(f), 6); nm[6] = 0;
+                strcat(kb, "K"); strcat(kb, dec(k + 1)); strcat(kb, ":"); strcat(kb, nm);
             }
             h = kb;
         }
@@ -1611,7 +1618,7 @@ static void draw_footer(void)
     else if (view == V_MIXER) {     /* 40 columns: the mini-map sits at rows 15-17, columns 35-39, so the footer's
                                      * own row is the whole width again -- and FX from here is where the returns'
                                      * settings are, which is worth saying rather than leaving to be found */
-        h = "SEL+REC: MUTE  SEL+HOME: SOLO  FX: SETUP"; put(0, 18, h, C_DGREY); h = 0; }
+        h = "SEL+REC: MUTE  SEL+HOME: SOLO  FX: SETUP"; }
     if (h) put(0, 18, h, C_DGREY);
     if (plat_ms() - toast_t < 2000 && toast[0]) put(0, 19, toast, C_YELLOW);
     else {
@@ -2146,22 +2153,8 @@ static void move_row(int d)
         build_fields();
         int *fc = field_cursor();
         if (!nfields) return;
-        /* a row/column cursor: the nearest row up or down, and on it the field nearest the cursor's column (up
-         * then down, or down then up, comes back only when the rows line up: no column is remembered) */
-        field_t *c = &fields[*fc];
-        int row = -1, bd = 1000;
-        for (int i = 0; i < nfields; i++) {
-            int dr = (fields[i].row - c->row) * d;
-            if (dr > 0 && dr < bd) { bd = dr; row = fields[i].row; }
-        }
-        if (row < 0) break;
-        int best = -1, bx = 1000;
-        for (int i = 0; i < nfields; i++) {
-            if (fields[i].row != row) continue;
-            int dx = fields[i].col - c->col; if (dx < 0) dx = -dx;
-            if (dx < bx) { bx = dx; best = i; }
-        }
-        if (best >= 0) *fc = best;
+        int t = field_step(*fc, d);
+        if (t >= 0) *fc = t;
     }
     }
     dirty = 1;
@@ -3210,19 +3203,24 @@ static void knob(int k, int steps, int coarse)
      * tracks wherever the cursor was, and they moved the cursor onto one: the seven cells below the tracks
      * could not be changed at all, and any click pulled the cursor back up.) K3 restarts the meters' peak, K4 is
      * the tempo, PRESETS the track; the arrows and SELECT walk the grid. */
-    if (view == V_MIXER) {
-        if (k == K_K1 || k == K_K2) {
-            uint8_t *v = mixer_cell(mixer_field);
-            if (v) {
-                int mult = coarse || k == K_K2 ? 16 : 1;   /* (K2, or SEL held: a bigger step) */
-                *v = (uint8_t)clampi(*v + steps * mult, 0, 0xFF);
-                changed();
-            }
+    if (knob_page(view) && k >= K_K1 && k <= K_K4) {   /* K1 the cursor's field, K2-K4 the next three (knob_field) */
+        build_fields();
+        int f = knob_field(k - K_K1);
+        if (f >= 0) {
+            field_t *fl = &fields[f];
+            if (fl->p == &new_go || fl->p == &kit_go || fl->p == &erase_go || fl->p == &about_go) return;   /* (triggers:
+                                                                 * SEL's, never a knob's) */
+            int d = steps;              /* SEL held: the bigger step, by the field's kind */
+            if (coarse) d *= fl->kind == FK_HEX || fl->kind == FK_SHEX ? 16 : fl->kind == FK_U16 || fl->kind == FK_CDB ? 10
+                           : fl->kind == FK_HZ ? 8 : 1;
+            if (view == V_SETTINGS) settings_edit(fl, d); else field_edit(fl, d);
         }
-        else if (k == K_ALG) { for (int i = 0; i < (steps < 0 ? -steps : steps); i++) mixer_move(steps > 0 ? 1 : -1, 1); }
+        dirty = 1;
+        return;
+    }
+    if (view == V_MIXER) {
+        if (k == K_ALG) { for (int i = 0; i < (steps < 0 ? -steps : steps); i++) mixer_move(steps > 0 ? 1 : -1, 1); }
         else if (k == K_SELECT) { for (int i = 0; i < (steps < 0 ? -steps : steps); i++) mixer_move(steps > 0 ? 1 : -1, 0); }
-        else if (k == K_K3) player_peak_clear();            /* (the meters' peak: started again) */
-        else if (k == K_K4) prj.tempo = (uint16_t)clampi(prj.tempo + steps * (coarse ? 10 : 1), 20, 400);
         else if (k == K_PRESETS) cur_track = clampi(cur_track + (steps > 0 ? 1 : -1), 0, 7);
         dirty = 1;
         return;
@@ -3250,22 +3248,6 @@ static void knob(int k, int steps, int coarse)
     /* INST., MODS and the pool: PRESETS is the instrument (SEL held: 16 at a time, as the M8's OPTION + UP/DOWN);
      * the footer's last row says so. Everywhere else it stays the track. */
     if (inst_page(view) && k == K_PRESETS) { inst_step(steps * (coarse ? 16 : 1)); return; }
-    if ((view == V_MODS || view == V_INST) && k >= K_K1 && k <= K_K4) {   /* (knob_field's settings) */
-        build_fields();
-        int f = knob_field(k - K_K1);
-        if (f >= 0) {
-            int d = steps;
-            if (coarse && (fields[f].kind == FK_HEX || fields[f].kind == FK_SHEX)) d *= 16;
-            field_edit(&fields[f], d);
-            dirty = 1;
-            return;
-        }
-        /* A knob the page does not name: K1 / K2 edit the cursor's field (below, as everywhere); K3 and K4 do
-         * nothing. They fell through to the general meanings -- K3 the next instrument, K4 the tempo -- so on
-         * TYPE, NAME, MIRROR, the mixer rows or FILTER's empty fourth, a knob that looked like a setting changed
-         * which instrument was being edited, or the song's tempo. */
-        if (k == K_K3 || k == K_K4) return;
-    }
     switch (k) {
     case K_SELECT: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_row(steps > 0 ? 1 : -1); break;
     case K_ALG: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_col(steps > 0 ? 1 : -1); break;
@@ -3418,8 +3400,10 @@ void ui_init(void)
 static void undo_watch_view(void)
 {
     switch (view) {
-    case V_SONG: {
-        undo_watch(prj.song, sizeof prj.song);
+    case V_SONG: {                      /* (the rows around the cursor: what an edit, a cut or a paste reaches from
+                                         * there; the whole grid is 2 KB the device cannot spare) */
+        int r0 = song_row > 15 ? song_row - 15 : 0, r1 = song_row + 16 < FM8_SONG_ROWS ? song_row + 16 : FM8_SONG_ROWS;
+        undo_watch(prj.song[r0], (uint32_t)(r1 - r0) * FM8_TRACKS);
         int c = prj.song[song_row][cur_track];
         if (c != FM8_NONE && c < FM8_CHAINS) {
             undo_watch(&prj.chains[c], sizeof prj.chains[c]);
