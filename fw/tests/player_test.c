@@ -68,6 +68,193 @@ static void mi_clear(void) { mi_n = mi_r = 0; }
 static int16_t buf[PLAT_HALF * 2];
 static void frames(int n) { for (int f = 0; f < n; f += PLAT_HALF) { app_audio(buf, PLAT_HALF); now_ms += 6; } }
 
+int32_t snd_pitch_q8(int vi);   /* (voice.c: the pitch a voice was last set, Q8) */
+
+/* ---- the M8's scales (the plan's choice A): a written note plays as written; what is added to it snaps ---- */
+static void scales(void)
+{
+    player_stop();
+    /* the two MIDI OUT tracks (whole notes out, no sound to confuse the render): channels 6 and 7, TRANSP on */
+    model_inst_default(&prj.insts[2], IT_MIDIOUT); prj.insts[2].p[MP_CHAN] = 7;
+    model_inst_default(&prj.insts[3], IT_MIDIOUT); prj.insts[3].p[MP_CHAN] = 8;
+    for (int ph = 5; ph < 7; ph++) {
+        memset(&prj.phrases[ph], FM8_NONE, sizeof prj.phrases[ph]);
+        for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[ph].s[i].fx[k].cmd = FX_NONE;
+    }
+    prj.key = 0; prj.scale = 0; prj.transpose = 0;
+
+    /* a written off-scale note with no offsets plays as written (the scale never touches a note nothing was
+     * added to) -- MAJOR active, C#4 with no transpose: it stays C# */
+    prj.phrases[5].s[0].fx[0].cmd = FX_SCA; prj.phrases[5].s[0].fx[0].val = 0x01;   /* (key C, MAJOR) */
+    prj.phrases[5].s[1].note = 61; prj.phrases[5].s[1].inst = 2;
+    mo_n = 0;
+    player_play_phrase(0, 5);
+    frames(40000);
+    player_stop();
+    CHECK(mo_find(0, 0x96, 61, -1) >= 0, "a written off-scale note with no offsets did not play as written");
+    CHECK(mo_find(0, 0x96, 62, -1) < 0, "an untransposed note was snapped (62): choice A");
+
+    /* the same note under a chain transpose comes out on the scale: C#4 + 2 = D#4, off major: E4 */
+    memset(prj.chains[0].phrase, FM8_NONE, 16); prj.chains[0].phrase[0] = 5;
+    memset(prj.chains[0].tsp, 0, 16); prj.chains[0].tsp[0] = 2;
+    mo_n = 0;
+    player_play_chain(0, 0);
+    frames(40000);
+    player_stop();
+    CHECK(mo_find(0, 0x96, 64, -1) >= 0, "the chain-transposed note did not come out on the scale (no 64)");
+    CHECK(mo_find(0, 0x96, 63, -1) < 0, "the transposed note was not snapped (63)");
+
+    /* ARP's notes on the scale: D4 (on major) with +4 and +2 -- +4 lands on F# (off): G; +2 on E: E.
+     * (The ARP moves the pitch under the one note-on, so the pitch is what is read) */
+    prj.phrases[5].s[1].note = 62;
+    prj.phrases[5].s[1].fx[0].cmd = FX_ARP; prj.phrases[5].s[1].fx[0].val = 0x42;
+    prj.phrases[5].s[1].fx[1].cmd = FX_ARC; prj.phrases[5].s[1].fx[1].val = 0x00;   /* (up, a note a tick: the mode and rate the stale ones out) */
+    mo_n = 0;
+    player_play_phrase(0, 5);
+    int r67 = -1, r64 = -1, saw_off = 0;
+    for (int f = 0; f < 100000; f += PLAT_HALF) {
+        app_audio(buf, PLAT_HALF); now_ms += 6;
+        if (mo_find(0, 0x96, 62, -1) < 0) continue;   /* (before the note, the pitch is the previous test's) */
+        int p = (int)snd_pitch_q8(0);
+        if (p == 67 * 256 && r67 < 0) r67 = f;
+        if (p == 64 * 256 && r64 < 0) r64 = f;
+        if (p == 66 * 256) saw_off = 1;
+        if (r67 >= 0 && r64 >= 0) break;
+    }
+    player_stop();
+    CHECK(mo_find(0, 0x96, 62, -1) >= 0, "ARP's base note (as written) was not sent");
+    CHECK(r67 >= 0 && r64 >= 0, "ARP's notes did not come out on the scale (%d %d)", r67, r64);
+    CHECK(!saw_off, "ARP's +4 was not snapped (66)");
+    prj.phrases[5].s[1].fx[0].cmd = FX_NONE;
+
+    /* SCA 01 for a track, the project's default for the other: D#4 + 1 = E4, on major and off min pent */
+    prj.transpose = 1; prj.scale = 6;   /* (the project: C MIN PENT) */
+    prj.phrases[5].s[1].note = 63;
+    prj.phrases[6].s[1].note = 63; prj.phrases[6].s[1].inst = 3;
+    memset(prj.chains[0].tsp, 0, 16); memset(prj.chains[1].phrase, FM8_NONE, 16); prj.chains[1].phrase[0] = 6;
+    memset(prj.chains[1].tsp, 0, 16);
+    for (int t = 0; t < 8; t++) prj.song[0][t] = t == 0 ? 0 : t == 1 ? 1 : FM8_NONE;
+    for (int t = 0; t < 8; t++) prj.song[1][t] = FM8_NONE;
+    mo_n = 0;
+    player_play_song(0);
+    frames(40000);
+    player_stop();
+    CHECK(mo_find(0, 0x96, 64, -1) >= 0, "SCA 01 did not give the track major (no 64)");
+    CHECK(mo_find(0, 0x97, 65, -1) >= 0, "the track without an SCA did not take the project's scale (no 65)");
+
+    /* SCG for the song, not over a track's own SCA: F#4 + 1 = G#4 -- major A4, blues G# */
+    prj.phrases[5].s[1].note = 65; prj.phrases[6].s[1].note = 65;
+    prj.phrases[6].s[0].fx[0].cmd = FX_SCG;
+    prj.phrases[6].s[0].fx[0].val = 0x07;   /* (key C, BLUES) */
+    mo_n = 0;
+    player_play_song(0);
+    frames(40000);
+    player_stop();
+    CHECK(mo_find(0, 0x96, 67, -1) >= 0, "SCG overrode a track's own SCA");
+    CHECK(mo_find(0, 0x96, 66, -1) < 0, "the track's own SCA did not stand over the song's SCG");
+    CHECK(mo_find(0, 0x97, 66, -1) >= 0, "SCG did not reach the track without its own SCA");
+
+    /* FF clears, to what is under: SCA FF to the song's SCG, SCG FF to the project's.
+     * C4 + 1 = C#: major D, min pent and blues C. F#4 + 1 = G#: major and min pent A, blues G# */
+    prj.phrases[5].s[0].fx[0] = (fm8_fx_t){ FX_SCA, 0x01 };
+    prj.phrases[5].s[1].note = 60; prj.phrases[5].s[2].fx[0] = (fm8_fx_t){ FX_SCA, 0xFF };
+    prj.phrases[5].s[4].note = 65;
+    prj.phrases[6].s[0].fx[0] = (fm8_fx_t){ FX_SCG, 0x07 };
+    prj.phrases[6].s[1].note = 60;
+    prj.phrases[6].s[6].fx[0] = (fm8_fx_t){ FX_SCG, 0xFF };
+    prj.phrases[6].s[8].note = 65;               /* (after the song's FF: the project's scale) */
+    mo_n = 0;
+    player_play_song(0);
+    frames(60000);
+    player_stop();
+    int c1 = mo_find(0, 0x96, 62, -1);
+    int c2 = c1 >= 0 ? mo_find(c1, 0x96, 66, -1) : -1;   /* SCA on: D, then SCA FF: the song's G# */
+    CHECK(c1 >= 0 && c2 > c1, "SCA FF did not clear to the song's SCG (%d %d)", c1, c2);
+    int d1 = mo_find(0, 0x97, 60, -1);
+    int d2 = d1 >= 0 ? mo_find(d1, 0x97, 67, -1) : -1;   /* SCG on: C, then SCG FF: the project's A */
+    CHECK(d1 >= 0 && d2 > d1, "SCG FF did not clear to the project's scale (%d %d)", d1, d2);
+
+    /* a key nibble C-F (not a pitch class) leaves the key as it was: the project's 9 (A), only the scale taken */
+    prj.key = 9; prj.transpose = 0;
+    prj.phrases[6].s[0].fx[0].cmd = FX_NONE; prj.phrases[6].s[1].note = FM8_NONE; prj.phrases[6].s[4].note = FM8_NONE;
+    prj.phrases[6].s[6].fx[0].cmd = FX_NONE; prj.phrases[6].s[8].note = FM8_NONE;
+    prj.phrases[5].s[0].fx[0] = (fm8_fx_t){ FX_SCA, 0xC1 };   /* (key nibble C: keep A, scale MAJOR) */
+    prj.phrases[5].s[1].note = 47; prj.phrases[5].s[1].fx[0] = (fm8_fx_t){ FX_PIT, 0x01 };
+    prj.phrases[5].s[2].fx[0].cmd = FX_NONE;
+    prj.phrases[5].s[3].fx[0] = (fm8_fx_t){ FX_SCA, 0x01 };   /* (key nibble 0: C) */
+    prj.phrases[5].s[4].note = 47; prj.phrases[5].s[4].fx[0] = (fm8_fx_t){ FX_PIT, 0x01 };
+    player_play_song(0);
+    int seen_a = -1, seen_b = -1;
+    for (int f = 0; f < 200000; f += PLAT_HALF) {
+        app_audio(buf, PLAT_HALF); now_ms += 6;
+        int p = (int)snd_pitch_q8(0);
+        if (p == 49 * 256 && seen_a < 0) seen_a = f;   /* (C3 against A major: D3, the key kept) */
+        if (p == 48 * 256 && seen_b < 0) seen_b = f;   /* (C3 against C major: C3, the key taken) */
+        if (seen_a >= 0 && seen_b >= 0) break;
+    }
+    player_stop();
+    CHECK(seen_a >= 0, "SCA C1 did not keep the key as it was (A: 48 -> 49)");
+    CHECK(seen_b >= 0 && seen_b > seen_a, "SCA 01 did not take key C (48 stays)");
+
+    /* TRANSP off: no scale, and no transpose either (PIT still moves the pitch) */
+    prj.key = 0; prj.scale = 0; prj.transpose = 1;
+    prj.phrases[5].s[0].fx[0] = (fm8_fx_t){ FX_SCA, 0x01 };
+    prj.phrases[5].s[1].note = 47; prj.phrases[5].s[1].fx[0] = (fm8_fx_t){ FX_PIT, 0x01 };
+    prj.phrases[5].s[3].fx[0].cmd = FX_NONE; prj.phrases[5].s[4].note = FM8_NONE;
+    prj.phrases[5].s[4].fx[0].cmd = FX_NONE;
+    prj.insts[2].transp = 0;
+    mo_n = 0;
+    player_play_song(0);
+    int seen = -1, wrong = 0;
+    for (int f = 0; f < 100000; f += PLAT_HALF) {
+        app_audio(buf, PLAT_HALF); now_ms += 6;
+        if (mo_find(0, 0x96, 47, -1) < 0) continue;   /* (before the note, the pitch is the previous test's) */
+        int p = (int)snd_pitch_q8(0);
+        if (p == 48 * 256 && seen < 0) seen = f;
+        if (p == 50 * 256) wrong = 1;
+        if (seen >= 0) break;
+    }
+    player_stop();
+    CHECK(seen >= 0 && !wrong, "TRANSP off did not bypass the scale (48; not 50)");
+    prj.insts[2].transp = 1;
+    player_play_song(0);
+    int seen_on = -1;
+    for (int f = 0; f < 100000; f += PLAT_HALF) {
+        app_audio(buf, PLAT_HALF); now_ms += 6;
+        int p = (int)snd_pitch_q8(0);
+        if (p == 50 * 256 && seen_on < 0) seen_on = f;   /* (47 + 1 + 1 = 49, off major: E4 -- the gate's two in) */
+        if (seen_on >= 0) break;
+    }
+    player_stop();
+    CHECK(seen_on >= 0, "TRANSP on did not take the project's transpose into the scale's sum (50)");
+
+    /* a scale's detune heard once, not twice: E +1.00 semitone -- the pitch the 1.00, and a written E with no
+     * offsets plays E, no detune */
+    prj.transpose = 0;
+    prj.scales[1].det[4] = 100;
+    prj.phrases[5].s[1].note = 49; prj.phrases[5].s[1].fx[0] = (fm8_fx_t){ FX_PIT, 0x03 };   /* (49 + 3 = E3) */
+    prj.phrases[5].s[4].note = 52; prj.phrases[5].s[4].fx[0].cmd = FX_NONE;
+    player_play_song(0);
+    int once = -1, twice = 0, plain = -1;
+    for (int f = 0; f < 200000; f += PLAT_HALF) {
+        app_audio(buf, PLAT_HALF); now_ms += 6;
+        int p = (int)snd_pitch_q8(0);
+        if (p == 53 * 256 && once < 0) once = f;
+        if (p == 54 * 256) twice = 1;
+        if (p == 52 * 256 && plain < 0) plain = f;
+        if (once >= 0 && plain >= 0) break;
+    }
+    player_stop();
+    prj.scales[1].det[4] = 0;
+    CHECK(once >= 0 && !twice, "the scale's detune was not heard exactly once (53, not 54)");
+    CHECK(plain >= 0, "a written on-scale note with no offsets was detuned (no plain 52)");
+
+    /* back where the other tests left the project */
+    prj.key = 0; prj.scale = 0; prj.transpose = 0;
+    for (int t = 0; t < 8; t++) prj.song[0][t] = prj.song[1][t] = FM8_NONE;
+    memset(prj.chains[0].phrase, FM8_NONE, 16); memset(prj.chains[1].phrase, FM8_NONE, 16);
+}
+
 int main(void)
 {
     app_init();
@@ -738,6 +925,8 @@ int main(void)
 #undef MEAS
         prj.vol_cho = prj.vol_del = prj.vol_rev = 0xFF;
     }
+
+    scales();
 
     prj.vol_cho = prj.vol_del = 0;
     printf("player: %d + %d MIDI messages; %s\n", total, mo_n, fails ? "FAILED" : "all passed");

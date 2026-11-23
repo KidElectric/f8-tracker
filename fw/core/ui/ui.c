@@ -276,6 +276,22 @@ static int track_inst(void)
     int f = model_free_inst();
     return f >= 0 ? f : last_inst;
 }
+/* The note a key or a recorded MIDI note will write (the M8's note entry, one of the events a scale quantizes):
+ * snapped against the cursor's track's active scale -- its SCA, else the song's SCG, else the project's, the
+ * player's resolution, published -- and only with the instrument the note takes on TRANSP (TRANSP off takes the
+ * scale with it, as no transpose). What is stored is on the scale; nothing later rewrites it. */
+static int note_entry(int p, int row, int note, int *inst_out)
+{
+    int inst = -1;
+    for (int r = row; r >= 0 && inst < 0; r--)
+        if (prj.phrases[p].s[r].inst != FM8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
+    if (inst < 0) inst = track_inst();
+    if (inst_out) *inst_out = inst;
+    if (prj.insts[inst].type == IT_NONE || !prj.insts[inst].transp) return note;
+    int d;
+    scale_note(note, pv.sc_key[cur_track], &prj.scales[pv.sc_scale[cur_track]], &note, &d);
+    return note < 0 ? 0 : note > 127 ? 127 : note;
+}
 static int inst_at_cursor(void)
 {
     int p = cur_phrase();
@@ -3091,8 +3107,9 @@ static void key(int n, int down)
                                                                                    * -- nothing written) */
     if (view == V_PHRASE && p != FM8_NONE && !pad_here(n)) {   /* (the pad's own keys never write: they navigate) */
         fm8_step_t *s = &prj.phrases[p].s[row];
-        s->note = (uint8_t)note;
-        last_note = note;
+        int nn = note_entry(p, row, note, NULL);   /* (the scale the note will take, as it is written) */
+        s->note = (uint8_t)nn;
+        last_note = nn;
         int inst = -1;
         for (int r = row; r >= 0 && inst < 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
         if (inst < 0) {                 /* the track's own instrument; a new track's own new one */
@@ -3103,8 +3120,8 @@ static void key(int n, int down)
             inst = i;
         }
         changed();
-        if (pv.mode == PM_STOP) player_preview_on_track(cur_track, inst, note);
-        else if (!ahead) player_preview(inst, note, 1);
+        if (pv.mode == PM_STOP) player_preview_on_track(cur_track, inst, nn);
+        else if (!ahead) player_preview(inst, nn, 1);
         preview_note = ahead ? -1 : note;
         ph_row = live >= 0 ? row : (ph_row + 1) & 15;   /* (live: the cursor where it went) */
         return;
@@ -3152,7 +3169,7 @@ static void midi_record_note(int chan, int note, int vel, int on)
         row = live_row(&ahead);
         if (row < 0) return;
         fm8_step_t *s = &prj.phrases[p].s[row];
-        s->note = (uint8_t)note;
+        s->note = (uint8_t)note_entry(p, row, note, NULL);   /* (the scale the note will take, as it is written) */
         if (prj.midi_rec_vel) s->vel = (uint8_t)(vel & 0x7F);   /* (LIVE REC never writes velocity: a recorded
                                                                  * note would otherwise be accent-less) */
         if (s->inst == FM8_NONE) {
@@ -3166,8 +3183,8 @@ static void midi_record_note(int chan, int note, int vel, int on)
             }
             s->inst = (uint8_t)inst;
         }
-        last_note = note;
-        rec_row = row; rec_ms = (int)plat_ms(); rec_note = note;
+        last_note = s->note;
+        rec_row = row; rec_ms = (int)plat_ms(); rec_note = note;   /* (rec_note the MIDI's: its release matches it) */
         changed();
         return;
     }

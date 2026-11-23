@@ -100,6 +100,10 @@ static void song(int type, int cmd, int val, int on)
     }
     prj.grooves[1].t[0] = 3; prj.grooves[1].t[1] = 9;        /* a swing to tell groove 1 by */
     prj.chains[0].phrase[0] = 0; prj.chains[1].phrase[0] = 1; prj.chains[2].phrase[0] = 2;
+    prj.chains[0].tsp[0] = 2;                                /* a chain transpose: something added to track 0's
+                                                              * notes (a scale only moves what is added to a note) */
+    prj.scale = 6;                                           /* a non-chromatic project scale: SCA and SCG's
+                                                              * difference from it, the instruments TRANSP on */
     const int ct = cmd == FX_RMX ? 1 : 0;                     /* the command's track */
     for (int t = 0; t < FM8_TRACKS; t++) { prj.song[0][t] = t == ct ? 0 : 1; prj.song[1][t] = 2; }
     prj.tempo = 120;

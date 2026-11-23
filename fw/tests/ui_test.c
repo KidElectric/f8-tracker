@@ -622,6 +622,44 @@ int main(int argc, char **argv)
              prj.vol_track[0], prj.vol_track[1]);
         tap(B_HOME);
     }
+    /* a key written in the phrase lands on the scale (p.29: the keys are quantized to the scale): the project's
+     * C major, TRANSP on. C#-4 is off major and is written as the D-4; the same key with TRANSP off is written as
+     * written; F#-4 is off major and is written as the G-4. The offsets added at play time are snapped there too,
+     * as the player does (the player's test). */
+    {
+        player_stop(); run(50);
+        model_new();
+        model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+        prj.key = 0; prj.scale = 1; prj.transpose = 0;
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_EDIT);
+        run(200);                                 /* (the player publishes the track's scale to the view) */
+        next_in.notes |= 1u << 8; run(400);       /* (key 8 at OCT 3: C#-4, off major: written as the D-4) */
+        next_in.notes &= ~(1u << 8); run(60);
+        int r1 = -1;
+        for (int r = 0; r < 16; r++) if (prj.phrases[0].s[r].note != FM8_NONE) { r1 = r; break; }
+        WANT(r1 >= 0 && prj.phrases[0].s[r1].note == 62, "C#-4 written as %d, not 62 (quantized to the D)",
+             r1 >= 0 ? prj.phrases[0].s[r1].note : -1);
+        prj.insts[0].transp = 0;
+        next_in.notes |= 1u << 8; run(400);       /* (the same key, TRANSP off: not quantized) */
+        next_in.notes &= ~(1u << 8); run(60);
+        int r2 = -1;
+        for (int r = 0; r < 16; r++) if (prj.phrases[0].s[r].note != FM8_NONE && r != r1) { r2 = r; break; }
+        WANT(r2 >= 0 && prj.phrases[0].s[r2].note == 61, "TRANSP off: C#-4 written as %d, not 61 (as written)",
+             r2 >= 0 ? prj.phrases[0].s[r2].note : -1);
+        prj.insts[0].transp = 1;
+        next_in.notes |= 1u << 13; run(400);      /* (key 13: F#-4, off major: written as the G-4) */
+        next_in.notes &= ~(1u << 13); run(60);
+        int r3 = -1;
+        for (int r = 0; r < 16; r++) if (prj.phrases[0].s[r].note != FM8_NONE && r != r1 && r != r2) { r3 = r; break; }
+        WANT(r3 >= 0 && prj.phrases[0].s[r3].note == 67, "F#-4 written as %d, not 67 (quantized to the G)",
+             r3 >= 0 ? prj.phrases[0].s[r3].note : -1);
+        prj.key = 0; prj.scale = 0; prj.transpose = 0;
+        player_stop(); run(50);
+        tap(B_HOME);
+    }
     if (fails) printf("ui: %d FAILED\n", fails);
     return fails || !cpu_ok ? 1 : 0;
 }

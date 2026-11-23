@@ -65,6 +65,8 @@ typedef struct {
     uint8_t levl[FM8_TRACKS], levr[FM8_TRACKS];   /* the channels' meters, 0-255 (full scale 0x80) */
     uint8_t table_pos[FM8_TRACKS];
     uint8_t groove[FM8_TRACKS], groove_row[FM8_TRACKS];   /* the groove a track plays (GRV) and its row now */
+    uint8_t sc_key[FM8_TRACKS], sc_scale[FM8_TRACKS];   /* a track's active scale: its SCA, else the song's SCG,
+                                                        * else the project's (the note entry snaps against it) */
     uint8_t tick_in_step[FM8_TRACKS], step_ticks[FM8_TRACKS];   /* where in the step (LIVE REC rounds by it) */
     uint8_t tick_frac;                  /* how far into the tick (0-255) */
     uint32_t tick_frames_q8;            /* frames a tick, Q8 */

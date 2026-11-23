@@ -937,6 +937,7 @@ void snd_note_set(int vi, int note) { vc[vi].note = (uint8_t)note; }
 void snd_vol(int vi, int vel, int tvel) { vc[vi].vel = vel; vc[vi].tvel = tvel == 0xFF ? 255 : tvel; }
 int snd_active(int vi) { return vc[vi].on; }
 int snd_note(int vi) { return vc[vi].on ? vc[vi].note : -1; }
+int32_t snd_pitch_q8(int vi) { return vc[vi].pitch_q8; }   /* (for player_test: the pitch a voice was set, Q8) */
 uint8_t snd_level(int vi) { return vc[vi].on ? vc[vi].level : 0; }
 void snd_meter(int vi, uint8_t *l, uint8_t *r) { *l = vc[vi].levl; *r = vc[vi].levr; }
 

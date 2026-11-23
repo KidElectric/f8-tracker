@@ -43,6 +43,8 @@ typedef struct {
     uint8_t rto_on[3], rto_val[3];      /* RTO: the value the column's REP stops at (0: none set) */
     uint8_t rmx_on, rmx_row;            /* RMX: a playhead move this track was told to make (at its next step) */
     uint8_t arc_mode, arc_ticks, arc_tick;   /* ARC: the ARP's mode (direction and octaves) and its rate */
+    uint8_t sca_on, sca_key, sca_scale;      /* SCA: the track's scale and key (else the song's SCG, else the
+                                              * project's: sc_active) -- runtime, like GRV */
     /* the table */
     uint8_t table, tpos, ttic, tcount, thop_left, tbl_vel;
     uint8_t tbl_now;                    /* a phrase's TBL: the new table's first row at the end of the step */
@@ -56,6 +58,8 @@ typedef struct {
 
 static track_t tr[FM8_TRACKS];
 static uint8_t mode, solo = FM8_NONE;
+static uint8_t scg_on, scg_key, scg_scale;   /* SCG: the song's scale and key (SCA per track sits over it;
+                                              * stop_all clears it) */
 static uint8_t row_t = FM8_NONE;       /* the track player_play_row is sounding a row on (the transport stopped) */
 /* player_queue (the first of the M8's Live Mode): what starts when the next phrase ends, on whichever playing
  * track ends one first -- q_kind PM_SONG (q_id: the row), PM_CHAIN or PM_PHRASE (q_id: it, on track q_t); PM_STOP:
@@ -255,12 +259,48 @@ static int32_t arp_offset(const track_t *s)
     return o + (int32_t)oct * 12;
 }
 
+/* a track's active scale and key: its SCA, else the song's SCG, else the project's (p. 28: the key is global,
+ * overridable per track by SCA; 00 the chromatic is the project's default scale) */
+static void sc_active(int t, uint8_t *key, uint8_t *scale)
+{
+    track_t *s = &tr[t];
+    if (s->sca_on) { *key = s->sca_key; *scale = s->sca_scale; }
+    else if (scg_on) { *key = scg_key; *scale = scg_scale; }
+    else { *key = prj.key; *scale = prj.scale; }
+}
+
+/* The track's pitch (the M8's scales, the plan's choice A): the written note plus the offsets the scale
+ * governs -- the chain's transpose and the project's (the TRANSP gate's own), the table's, the aux table's,
+ * ARP's and PIT's -- summed to o. With o 0 the result is the note exactly as written (a scale never touches a
+ * note nothing was added to); otherwise, with the instrument's TRANSP on, the sum snaps to the track's active
+ * scale and the matched interval's detune comes out with it (in centi-semitones). `trigger` takes the whole
+ * note (MIDI OUT sends whole notes, and the keys' LEDs and the view read it); `apply_pitch` the full value,
+ * the detune in. Bend, fine, vibrato and glide stay continuous, added on in apply_pitch. */
+static int track_pitch(int t, int *det)
+{
+    track_t *s = &tr[t];
+    const fm8_inst_t *in = &prj.insts[s->inst];
+    *det = 0;
+    int o = (int)s->tbl_tsp + (int)s->aux_tsp + (int)arp_offset(s) + (int)s->pit
+          + (in->transp ? (int)s->tsp + prj.transpose : 0);
+    if (in->transp && o != 0) {
+        uint8_t key, scale;
+        int n, d;
+        sc_active(t, &key, &scale);
+        scale_note((int)s->note + o, key, &prj.scales[scale], &n, &d);
+        *det = d;
+        return n;
+    }
+    return (int)s->note + o;
+}
+
 static void apply_pitch(int t)
 {
     track_t *s = &tr[t];
     if (s->note == FM8_NONE) return;
-    int32_t arp = arp_offset(s);
-    int32_t p = ((int32_t)s->note + s->tbl_tsp + s->aux_tsp + arp + s->pit) * 256 + s->fine_q8 + s->bend_q8;
+    int det;
+    int32_t p = (int32_t)track_pitch(t, &det) * 256 + s->fine_q8 + s->bend_q8;
+    p += (int32_t)det * 256 / 100;   /* the interval's detune (centi-semitones), the fraction */
     if (s->vib_depth) {
         int32_t sv = (int32_t)(s->vib_ph >> 22);       /* 0..1023 */
         p += (snd_sin_tab()[sv] * s->vib_depth * 8) >> 15;   /* depth F: ~ +-0.5 semitone */
@@ -312,17 +352,25 @@ static void trigger(int t, int note, int vel)
 {
     track_t *s = &tr[t];
     const fm8_inst_t *in = &prj.insts[s->inst];
-    if (s->psl && s->note != FM8_NONE) {  /* (from the track's last note, sounding or not: a voice its envelope
-                                           * ended still glides the next one in) */
-        s->glide_from_q8 = ((int32_t)s->note + s->tbl_tsp + s->pit) * 256 + s->fine_q8 + s->bend_q8;
+    if (s->psl && s->note != FM8_NONE) {  /* (from the track's last note, as it was sounding: the scale's word
+                                           * on it, or as written -- a voice its envelope ended still glides
+                                           * the next one in) */
+        int det;
+        s->glide_from_q8 = (int32_t)track_pitch(t, &det) * 256 + s->fine_q8 + s->bend_q8
+                         + (int32_t)det * 256 / 100;
         s->glide_left = s->psl;
     }
     s->note = (uint8_t)note;
     s->bend_q8 = 0; s->fine_q8 = 0; s->pit = 0; s->tbl_tsp = 0; s->aux_tsp = 0; s->tbl_vel = 0xFF;
     s->arp_i = 0; s->arc_tick = 0;
     s->kill_on = s->off_on = 0;
+    int det;
+    int n = track_pitch(t, &det);        /* (the whole note: MIDI OUT, the keys' LEDs and the view read it;
+                                          * the detune itself, the fraction, apply_pitch sets) */
+    if (n < 0) n = 0;
+    if (n > 127) n = 127;
     if (!(s->mute || (solo != FM8_NONE && solo != t)))
-        snd_note_on(t, in, s->inst, note, vel);
+        snd_note_on(t, in, s->inst, n, vel);
     /* the instrument's own table starts */
     s->table = s->inst; s->tpos = 0; s->ttic = in->tic; s->tcount = 0; s->thop_left = 0;
     table_row(t);
@@ -479,8 +527,8 @@ static void play_step(int t, const fm8_step_t *st, int from_pending)
     if (do_note) {
         if (eff.note == FM8_NOTE_OFF) { snd_note_off(t); s->arp_on = 0; }
         else if (eff.note != FM8_NONE) {
-            int n = eff.note;
-            if (prj.insts[s->inst].transp) n += s->tsp + prj.transpose;
+            int n = eff.note;   /* (the chain's and the project's transpose are the scale's to add: track_pitch)
+                                 *  if (prj.insts[s->inst].transp) n += s->tsp + prj.transpose; */
             if (n < 0) n = 0;
             if (n > 127) n = 127;
             trigger(t, n, s->vel);
@@ -578,6 +626,26 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
         break;
     case FX_ARC:                        /* how the ARP arpeggiates: X its mode, Y a note every Y ticks */
         s->arc_mode = val >> 4; s->arc_ticks = (uint8_t)(val & 15);
+        break;
+    case FX_SCA:   /* key signature (X) and scale number (Y) for the track; FF clears it (the M8's p. 78). A key
+                    * nibble C-F is not a pitch class: it leaves the key as it was (the track's, else the song's,
+                    * else the project's) and takes only the scale */
+        if (val == 0xFF) s->sca_on = 0;
+        else {
+            uint8_t key, scale;
+            sc_active(t, &key, &scale);
+            if (val >> 4 <= 11) key = (uint8_t)(val >> 4);
+            s->sca_key = key; s->sca_scale = (uint8_t)(val & 15); s->sca_on = 1;
+        }
+        break;
+    case FX_SCG:   /* the same for the song: every track without its own SCA plays it; FF clears it. The key
+                    * nibble C-F leaves the song's key as it was (its own, else the project's) */
+        if (val == 0xFF) scg_on = 0;
+        else {
+            uint8_t key = scg_on ? scg_key : prj.key;
+            if (val >> 4 <= 11) key = (uint8_t)(val >> 4);
+            scg_key = key; scg_scale = (uint8_t)(val & 15); scg_on = 1;
+        }
         break;
     case FX_VT1: case FX_VT2: case FX_VT3: case FX_VT4: case FX_VT5: case FX_VT6: case FX_VT7: case FX_VT8:
         prj.vol_track[cmd - FX_VT1] = (uint8_t)val; break;
@@ -734,7 +802,7 @@ static int track_start_one(int t, int m, int id)
 {
     track_t *s = &tr[t];
     track_silence(t);
-    s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0;
+    s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sca_on = 0;   /* (the phrase's own SCA will set it) */
     memset(s->rep_on, 0, 3);
     if (m == PM_CHAIN) {
         s->chain = (uint8_t)id; s->chain_pos = 0;
@@ -779,9 +847,7 @@ static void track_start_song(int t, int row)
 {
     track_t *s = &tr[t];
     track_silence(t);
-    s->groove = 0; s->gpos = 0; s->loops = 0;
-    s->hop_on = 0; s->sng_on = 0;
-    memset(s->rep_on, 0, 3);
+    s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sng_on = 0; s->sca_on = 0;   /* (the row's SCA will set it) */
     s->song_row = (uint8_t)row;
     int top = row;
     while (top > 0 && prj.song[top - 1][t] != FM8_NONE) top--;
@@ -815,6 +881,7 @@ static void stop_all(void)
     row_t = FM8_NONE;
     q_kind = PM_STOP; q_fire = 0;
     mode = PM_STOP;
+    scg_on = 0;   /* (the song's scale: the commands that set it run again from the song's own phrases) */
 }
 
 static void apply_requests(void)
@@ -858,7 +925,7 @@ static void apply_requests(void)
                 track_t *s = &tr[t];
                 if (row_t != FM8_NONE && row_t != t) { tr[row_t].playing = 0; tr[row_t].row_only = 0; snd_note_off(row_t); }
                 track_silence(t);
-                s->groove = 0; s->gpos = (uint8_t)(rq_row & 15); s->loops = 0; s->hop_on = 0;
+                s->groove = 0; s->gpos = (uint8_t)(rq_row & 15); s->loops = 0; s->hop_on = 0; s->sca_on = 0;
                 memset(s->rep_on, 0, 3);
                 s->chain = FM8_NONE; s->chain_pos = 0; s->phrase = rq_b; s->tsp = 0; s->step = (uint8_t)(rq_row & 15);
                 s->inst = (uint8_t)(rq_inst & 0x7F); s->vel = (uint8_t)(rq_vel & 0x7F);
@@ -1115,6 +1182,11 @@ void player_audio(int16_t *lr, int frames)
         }
         view.table_pos[t] = tr[t].tpos;
         view.groove[t] = tr[t].groove; view.groove_row[t] = tr[t].grow;
+        {
+            uint8_t key, scale;
+            sc_active(t, &key, &scale);
+            view.sc_key[t] = key; view.sc_scale[t] = scale;
+        }
         view.tick_in_step[t] = tr[t].tick_in_step; view.step_ticks[t] = tr[t].step_ticks;
     }
     view.cpu_us = plat_us() - t0;
