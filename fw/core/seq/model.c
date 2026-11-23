@@ -425,6 +425,81 @@ void model_inst_default(fm8_inst_t *in, int type)
 /* mod wheel, breath, volume, pan, expression, sustain, resonance, cutoff, attack, release */
 const uint8_t MIDI_CC_DEFAULT[MIDI_CCS] = { 1, 2, 7, 10, 11, 64, 71, 74, 73, 72 };
 
+/* ---- scales (the M8's Scale view, manual p. 28): the project's sixteen, and their quantizer ----
+ *
+ * The M8 preloads 92 factory scales from /Scales/Factory on its SD card (p. 28). The FM-1 has no card, so a set
+ * of sixteen is compiled in: slot 00 is the chromatic, the M8's default scale -- snapping against it moves
+ * nothing, so a song with no SCA/SCG and no transpose is untouched by scales. */
+static const char SCALE_NAMES[16][FM8_NAME] = {
+    "CHROMATIC", "MAJOR", "MINOR", "HARM MIN", "MELOD MIN", "MAJ PENT", "MIN PENT", "BLUES",
+    "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYD", "LOCRIAN", "WHOLE TONE", "HALFWH DIM", "HARM MAJ"
+};
+/* each scale's enabled intervals (the pitch classes from the root; -1 ends the list) */
+static const int SCALE_IV[16][13] = {
+    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, -1},   /* CHROMATIC */
+    {0, 2, 4, 5, 7, 9, 11, -1},                   /* MAJOR */
+    {0, 2, 3, 5, 7, 8, 10, -1},                   /* MINOR (natural) */
+    {0, 2, 3, 5, 7, 8, 11, -1},                   /* HARM MIN */
+    {0, 2, 3, 5, 7, 9, 11, -1},                   /* MELOD MIN */
+    {0, 2, 4, 7, 9, -1},                          /* MAJ PENT */
+    {0, 3, 5, 7, 10, -1},                         /* MIN PENT */
+    {0, 3, 5, 6, 7, 10, -1},                      /* BLUES */
+    {0, 2, 3, 5, 7, 9, 10, -1},                   /* DORIAN */
+    {0, 1, 3, 5, 7, 8, 10, -1},                   /* PHRYGIAN */
+    {0, 2, 6, 7, 9, 10, 11, -1},                  /* LYDIAN */
+    {0, 2, 4, 5, 7, 9, 10, -1},                   /* MIXOLYD */
+    {0, 1, 3, 5, 6, 8, 10, -1},                   /* LOCRIAN */
+    {0, 2, 4, 6, 8, 10, -1},                      /* WHOLE TONE */
+    {0, 1, 3, 4, 6, 7, 9, 11, -1},                /* HALFWH DIM (minor) */
+    {0, 3, 5, 6, 9, 11, -1},                      /* HARM MAJ */
+};
+static void factory_at(int i, fm8_scale_t *out)
+{
+    memset(out, 0, sizeof *out);
+    memcpy(out->name, SCALE_NAMES[i], FM8_NAME);
+    for (int k = 0; SCALE_IV[i][k] >= 0; k++) out->en[SCALE_IV[i][k]] = 1;
+}
+void model_scale_at(int i)
+{
+    if (i >= 0 && i < 16) factory_at(i, &prj.scales[i]);
+}
+void model_scales(void)
+{
+    prj.key = 0; prj.scale = 0;                       /* C, the default scale */
+    for (int i = 0; i < 16; i++) model_scale_at(i);
+}
+
+static int floordiv(int a, int b) { int q = a / b; if (a % b && (a ^ b) < 0) q--; return q; }
+static int floormod(int a, int b) { int r = a % b; if (r < 0) r += b; return r; }
+
+int scale_nearest(int r, const fm8_scale_t *s)
+{
+    int best = -1, score = 99;
+    r = floormod(r, 12);
+    for (int i = 0; i < 12; i++) {
+        if (!s->en[i]) continue;
+        int up = (i - r + 12) % 12, dn = (r - i + 12) % 12;
+        int sc = (up < dn ? up : dn) * 2 + (up > dn ? 1 : 0);   /* a halfway tie goes up */
+        if (sc < score) { best = i; score = sc; }
+    }
+    return best;
+}
+
+void scale_note(int n, int key, const fm8_scale_t *s, int *out_note, int *out_det)
+{
+    int i = scale_nearest(n - key, s);
+    if (i < 0) { *out_note = n; *out_det = 0; return; }   /* (a scale with no intervals: as written) */
+    *out_note = key + 12 * floordiv(n - key, 12) + i;
+    *out_det = s->det[i];
+}
+
+int scale_off(int off, const fm8_scale_t *s)
+{
+    int i = scale_nearest(off, s);
+    if (i < 0) return off;
+    return 12 * floordiv(off, 12) + i;
+}
+
 void model_new(void)
 {
     memset(&prj, 0, sizeof prj);
@@ -456,6 +531,7 @@ void model_new(void)
     prj.fx_p[FXE_REV][FXP_SIZE] = 0x60; prj.fx_p[FXE_REV][FXP_DECAY] = 0x70;
     prj.fx_p[FXE_REV][FXP_DEPTH] = 0x20; prj.fx_p[FXE_REV][FXP_FREQ] = 0x10;
     prj.fx_p[FXE_REV][FXP_WIDTH] = 0x80;
+    model_scales();                      /* the sixteen factory scales (slot 00: the chromatic, a no-op) */
     for (int t = 0; t < FM8_TRACKS; t++) prj.vol_track[t] = 0xFF;
     memset(prj.song, FM8_NONE, sizeof prj.song);
     for (int c = 0; c < FM8_CHAINS; c++) memset(prj.chains[c].phrase, FM8_NONE, FM8_STEPS);

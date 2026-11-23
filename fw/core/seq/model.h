@@ -36,6 +36,12 @@ typedef struct { uint8_t n, vel; fm8_fx_t fx[3]; } fm8_tstep_t;     /* n: transp
 typedef struct { fm8_tstep_t s[FM8_STEPS]; } fm8_table_t;
 typedef struct { uint8_t t[FM8_STEPS]; } fm8_groove_t;
 
+/* a scale (the M8's Scale view, manual p. 28): each of the 12 intervals either on (en) or off, and its detune
+ * from the interval, in centi-semitones (-2400..2400). A scale is what note-related events are quantized
+ * against (player.c: track_pitch); the sixteen a project has are prj.scales (00 the default: a new song's
+ * factory set, which model_scales fills). */
+typedef struct { char name[FM8_NAME]; uint8_t en[12]; int16_t det[12]; } fm8_scale_t;   /* 48 B */
+
 /* instrument types */
 enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN, IT_MIDIOUT, IT_COUNT };
 
@@ -165,6 +171,13 @@ typedef struct {
      * fx_p, whose meaning is FXP_* below: the same byte means a different thing to each effect, as the M8's
      * screen has it. A send's return volume is the mixer's vol_cho / vol_del / vol_rev. */
     uint8_t fx_p[FXE_COUNT][FXP_COUNT];
+    /* the scales (the M8's Scale view): the project's KEY (the root of the default scale, edited on the scale
+     * page) and its default SCALE (the PROJECT page's field), then the project's sixteen scales (a new song's:
+     * the factory set, model_scales). SCA/SCG override per track and per song at play (player.c). The block is
+     * the last of the part before song: a pre-scale (format 7) save holds none of it, and loading one leaves it
+     * as model_new's (save.c). */
+    uint8_t key, scale;
+    fm8_scale_t scales[16];
     uint8_t song[FM8_SONG_ROWS][FM8_TRACKS];
     fm8_chain_t chains[FM8_CHAINS];
     fm8_phrase_t phrases[FM8_PHRASES];
@@ -252,6 +265,16 @@ const char *fm8_midi_chan_name(int c);  /* "OFF", "1" .. "16" */
 void model_new(void);                   /* an empty project: the defaults */
 void model_inst_default(fm8_inst_t *in, int type);   /* an instrument of type as the M8 makes one */
 extern const uint8_t MIDI_CC_DEFAULT[];   /* MIDI OUT's ten CC slots' numbers, new */
+
+/* ---- scales (the M8's Scale view) ---- */
+void model_scales(void);                   /* the sixteen factory scales + the key/scale defaults (model_new's part) */
+void model_scale_at(int i);                /* slot i to its factory scale (the scale page's reset, EDIT+OPTION) */
+int scale_nearest(int r, const fm8_scale_t *s);   /* the enabled interval nearest the pitch class r (0-11), -1 if
+                                                 * none are enabled (a scale with no intervals passes its notes
+                                                 * through); a halfway tie goes up */
+void scale_note(int n, int key, const fm8_scale_t *s, int *out_note, int *out_det);   /* n against key, snapped to
+                                                 * the scale; out_det the matched interval's detune (0 if none) */
+int scale_off(int off, const fm8_scale_t *s);   /* a semitone offset snapped to the scale's intervals, its octave kept */
 int model_free_chain(void);             /* the first unused number, or -1 */
 int model_free_phrase(void);
 int model_free_inst(void);

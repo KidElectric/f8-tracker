@@ -12,6 +12,7 @@
 #include "fake_flash.h"
 
 int save_fresh_ok(void);
+int save_write_test7(int slot);   /* (save.c: a save as the pre-scale firmware wrote one: format 7, no scales) */
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
@@ -33,6 +34,8 @@ static void some_project(int seed)      /* a few of everything changed */
     for (int i = 0; i < 8; i++) { model_inst_default(&prj.insts[i], 1 + i % 5); prj.insts[i].cutoff = (uint8_t)rnd(); }
     prj.tables[0x83].s[2].fx[0].cmd = 3; prj.grooves[1].t[0] = 4;
     prj.insts[0].type = IT_NONE;        /* (instrument 0 made other than model_new's) */
+    prj.key = (uint8_t)(seed % 12); prj.scale = (uint8_t)(seed % 16);
+    prj.scales[seed % 16].en[2] = 1; prj.scales[seed % 16].det[5] = (int16_t)(seed % 100);   /* (a scale moved) */
 }
 
 int main(void)
@@ -200,6 +203,24 @@ int main(void)
         CHECK(save_load(2) == SAVE_OK, "loading a damaged slot should make a new project, not fail");
         CHECK(memcmp(prj.name, saved_name, FM8_NAME) != 0, "a damaged save's project was loaded as data");
     }
+
+    /* a pre-scale save (format 7: its part before the song holds no scales): it loads with the song and the
+     * settings intact, and the scale block as model_new's -- whatever prj had when it was written */
+    ff_reset(0xFF);
+    some_project(11);
+    prj.key = 9; prj.scale = 5; prj.scales[5].en[1] = 1; prj.scales[0].det[7] = -1234;   /* (a format-8 save would keep these) */
+    CHECK(save_write_test7(7) == SAVE_OK, "the format-7 save");
+    fm8_project_t saved; memcpy(&saved, &prj, sizeof saved);
+    model_new();
+    CHECK(save_load(7) == SAVE_OK, "the format-7 load");
+    CHECK(!memcmp(prj.song, saved.song, sizeof saved.song) && prj.tempo == saved.tempo && !strcmp(prj.name, saved.name),
+          "format 7: the song or the settings not intact");
+    CHECK(prj.key == 0 && prj.scale == 0, "format 7: the key/scale not the defaults (got %d/%d)", prj.key, prj.scale);
+    CHECK(!prj.scales[5].en[1] && prj.scales[0].det[7] == 0, "format 7: the scales not the factory's");
+    save_scan(L);
+    CHECK(L[7].used && L[7].ok, "a format-7 save not listed loadable");
+    model_new();
+    CHECK(save_boot() == 7, "boot: the format-7 save not the newest (got %d)", save_boot());
 
     /* a typical project's size */
     some_project(4);
