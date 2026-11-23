@@ -58,6 +58,7 @@ typedef struct {
     mod_state_t m[4];
     /* the output */
     int32_t gl, gr;                     /* the gains in use, Q15, slewed a block */
+    int32_t sgl, sgr;                   /* the sends' (before DRY), the same */
     int32_t fade;                       /* a kill's fade, Q15 */
     uint8_t level;
     uint8_t levl, levr;                 /* the channels' meters, 0-255: the loudest sample of the last block (the
@@ -738,19 +739,26 @@ static void voice_block(voice_t *v, int32_t *lr)
         }
     }
 
-    /* the gains: velocity, the table's, DRY, the modulated volume, pan, the track's; slewed over the block */
-    int32_t gain = (int32_t)((uint32_t)v->vel * (uint32_t)v->tvel * in->dry * (uint32_t)vol / (127u * 255u * 255u));
-                                        /* 0..255 (255^4 < 2^32: a 32-bit divide) */
+    /* the gains: velocity, the table's, the modulated volume, pan, the track's; slewed over the block. DRY takes
+     * the dry's share of it only: the sends are taken before DRY (as the M8's: DRY 00 and a send is the effect
+     * alone -- they were taken after it, so DRY 00 silenced every send and C0, the default, cut them a quarter) */
+    int32_t gain = (int32_t)((uint32_t)v->vel * (uint32_t)v->tvel * (uint32_t)vol / (127u * 255u));
+                                        /* 0..255 */
     int vi = (int)(v - vc);             /* the voice's track (a track or the keys) */
     /* the mixer's track volume: its value through the fader's taper (tables.h: 0 dB at FF, a quarter dB a step),
      * not a linear share of the gain (that put half the range in the first tenth of the travel); and kept at Q16
      * until the pan, since a Q8 gain of the low end of the taper is a couple of units, or none */
     int32_t tv = vi < FM8_TRACKS ? (int32_t)VOL_DB_Q16[prj.vol_track[vi]] : 65536;
-    int32_t tg16 = (int32_t)(((int64_t)gain * tv) >> 8);   /* the gain with the track volume, Q16 */
-    if (v->killing) tg16 = 0;
-    /* pan: a channel's share, Q8 (128 a side at the middle: the gains' own scale) */
-    int32_t pl = pan <= 128 ? 128 : 256 - pan * 2, prr = pan >= 128 ? 128 : pan * 2;
+    int32_t sg16 = (int32_t)(((int64_t)gain * tv) >> 8);   /* the gain with the track volume, Q16: the sends' */
+    if (v->killing) sg16 = 0;
+    int32_t tg16 = (int32_t)(((int64_t)sg16 * in->dry) / 255);   /* ... and DRY's share of it: the dry's */
+    /* pan: a channel's share, Q8 -- 128 each at the middle (the gains' own scale), the far side falling to 0 at
+     * either end: 00 is all left, FF all right. (It was 256 - 2 pan on the left past the middle, which went
+     * negative -- FF put the left out of phase and louder than the middle -- and 2 pan on the right below it,
+     * which reached twice the middle's: PAN moved nothing the way it said.) */
+    int32_t pl = pan <= 128 ? 128 : (255 - pan) * 128 / 127, prr = pan >= 128 ? 128 : pan;
     int32_t gl = (int32_t)(((int64_t)tg16 * pl) >> 8), gr = (int32_t)(((int64_t)tg16 * prr) >> 8);   /* Q16 */
+    int32_t sl = (int32_t)(((int64_t)sg16 * pl) >> 8), sr = (int32_t)(((int64_t)sg16 * prr) >> 8);   /* the sends' */
     /* the sends (fx/fx.c): what the instrument sends to MOD FX, DELAY and REVERB, taken after the pan and after
      * the track's volume -- as the M8's are, so a fader takes its sends with it. The instruments' own bytes were
      * written by MFX/DEL/REV and read by nothing until here. A voice that sends nothing, which is nearly all of
@@ -762,6 +770,7 @@ static void voice_block(voice_t *v, int32_t *lr)
      * the gain by a unit or two, would have stood still) */
     int32_t dl = gl - v->gl, dr = gr - v->gr;
     int32_t cl = v->gl, cr = v->gr;
+    const int32_t dsl = sl - v->sgl, dsr = sr - v->sgr;
     uint32_t peakl = 0, peakr = 0, peak = 0;
     for (int i = 0; i < SND_BLOCK; i++) {
         cl = v->gl + dl * (i + 1) / SND_BLOCK;   /* (SND_BLOCK a power of two: a shift) */
@@ -770,13 +779,15 @@ static void voice_block(voice_t *v, int32_t *lr)
         int32_t l = (int32_t)(((int64_t)s * cl) >> 15), r = (int32_t)(((int64_t)s * cr) >> 15);
         lr[2 * i] += l;
         lr[2 * i + 1] += r;
-        if (sends) {
-            fx_send[FXE_MOD][2 * i] += (l * s_mo) >> 8;
-            fx_send[FXE_DEL][2 * i] += (l * s_de) >> 8;
-            fx_send[FXE_REV][2 * i] += (l * s_re) >> 8;
-            fx_send[FXE_MOD][2 * i + 1] += (r * s_mo) >> 8;
-            fx_send[FXE_DEL][2 * i + 1] += (r * s_de) >> 8;
-            fx_send[FXE_REV][2 * i + 1] += (r * s_re) >> 8;
+        if (sends) {                    /* (before DRY: its own gains, slewed as the dry's) */
+            int32_t ql = v->sgl + dsl * (i + 1) / SND_BLOCK, qr = v->sgr + dsr * (i + 1) / SND_BLOCK;
+            int32_t xl = (int32_t)(((int64_t)s * ql) >> 15), xr = (int32_t)(((int64_t)s * qr) >> 15);
+            fx_send[FXE_MOD][2 * i] += (xl * s_mo) >> 8;
+            fx_send[FXE_DEL][2 * i] += (xl * s_de) >> 8;
+            fx_send[FXE_REV][2 * i] += (xl * s_re) >> 8;
+            fx_send[FXE_MOD][2 * i + 1] += (xr * s_mo) >> 8;
+            fx_send[FXE_DEL][2 * i + 1] += (xr * s_de) >> 8;
+            fx_send[FXE_REV][2 * i + 1] += (xr * s_re) >> 8;
         }
         uint32_t a = (uint32_t)(s < 0 ? -s : s);
         if (a > peak) peak = a;
@@ -784,7 +795,7 @@ static void voice_block(voice_t *v, int32_t *lr)
         if (al > peakl) peakl = al;
         if (ar > peakr) peakr = ar;
     }
-    v->gl = gl; v->gr = gr;
+    v->gl = gl; v->gr = gr; v->sgl = sl; v->sgr = sr;
     {   /* the meter's level: the block's loudest, at the post-gain scale */
         int32_t lv = (int32_t)(((int64_t)(peak >> 8) * tg16) >> 16);
         v->level = (uint8_t)(lv > 255 ? 255 : lv);
@@ -816,6 +827,17 @@ static void voice_block(voice_t *v, int32_t *lr)
 }
 
 /* ---- the API ---- */
+void snd_inst_refresh(int inst, const fm8_inst_t *in)
+{
+    for (int k = 0; k < SND_VOICES; k++) {
+        voice_t *v = &vc[k];
+        if (!v->on || v->inst_num != inst) continue;
+        if (v->in.type != in->type) { snd_note_off(k); continue; }   /* (retyped: its engine's state is the old one) */
+        for (int i = 0; i < 4; i++)     /* a slot made another kind, or pointed elsewhere: from its start */
+            if (v->in.mod[i].type != in->mod[i].type) { v->in.mod[i] = in->mod[i]; mod_start(v, i); }
+        v->in = *in;
+    }
+}
 void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
 {
     voice_t *v = &vc[vi];

@@ -42,6 +42,8 @@ void player_preview(int inst, int note, int on);    /* the keys: inst at note on
 void player_preview_vol(uint8_t vel);               /* a preview note's velocity (the settings'; 0: the default) */
 void player_audition(const fm8_inst_t *in, int note, int on);   /* the keys: an instrument not in the project (copied) */
 void player_preview_on_track(int track, int inst, int note);   /* a key in the phrase view: on the track's voice */
+void player_inst_changed(int inst);             /* an instrument edited: the notes it is sounding take the edit
+                                                * at the next block (snd_inst_refresh, in the audio context) */
 void player_mute(int track, int on);
 void player_solo(int track);                    /* solo it (or nothing if it is the solo already) */
 int player_muted(int track);

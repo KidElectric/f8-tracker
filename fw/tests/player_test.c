@@ -3,6 +3,7 @@
 /* The player on the host: what a step's commands do and when.   sh fw/tests/run_player.sh */
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 #include "plat.h"
 #include "app.h"
@@ -623,6 +624,92 @@ int main(void)
             CHECK(snd_active(3), "%s: a voice with no volume envelope stopped", fm8_inst_type_name(T[k]));
             snd_kill(3); frames(PLAT_HALF * 8);
         }
+    }
+
+    /* The instrument's mixer: PAN, DRY and the sends, and edits reaching a note as it sounds. A steady WAVSYNTH
+     * note (no envelope) on track 1, quiet enough that nothing reaches the ceiling */
+    {
+        player_stop(); frames(PLAT_HALF * 8);
+        prj.vol_main = 0xFF; prj.vol_cho = prj.vol_del = prj.vol_rev = 0xFF; prj.vol_track[0] = 0xFF;
+        double ml, mr, md; int32_t mpk;
+#define MEAS(ms) do { double l2 = 0, r2 = 0; long n = 0; int32_t p1 = 0, p2 = 0; md = 0; mpk = 0;            \
+            for (int f_ = 0; f_ < PLAT_RATE * (ms) / 1000; f_ += PLAT_HALF) {                                  \
+                app_audio(buf, PLAT_HALF); now_ms += 6;                                                        \
+                for (int i_ = 0; i_ < PLAT_HALF; i_++) { int32_t l_ = buf[2*i_], r_ = buf[2*i_+1];             \
+                    l2 += (double)l_ * l_; r2 += (double)r_ * r_; n++;                                         \
+                    int32_t d2 = l_ - 2 * p1 + p2; p2 = p1; p1 = l_; if (abs(d2) > md) md = abs(d2);           \
+                    if (abs(l_) > mpk) mpk = abs(l_); } }                                                      \
+            ml = sqrt(l2 / n); mr = sqrt(r2 / n); } while (0)
+        model_inst_default(&prj.insts[5], IT_WAVSYNTH);
+        fm8_inst_t *mi = &prj.insts[5];
+        mi->mod[0].dest = MD_OFF;
+        /* PAN: 00 all left, 80 even, FF all right, 40 the right at half (it went negative past the middle) */
+        static const uint8_t PANS[4] = { 0x00, 0x40, 0x80, 0xFF };
+        double pl_[4], pr_[4];
+        for (int k = 0; k < 4; k++) {
+            mi->pan = PANS[k];
+            snd_note_on(0, mi, 5, 57, 30); MEAS(60); MEAS(200);
+            pl_[k] = ml; pr_[k] = mr;
+            snd_kill(0); MEAS(60);
+        }
+        CHECK(pl_[0] > 1000 && pr_[0] < 10, "PAN 00: L %.0f R %.0f, not all left", pl_[0], pr_[0]);
+        CHECK(pl_[3] < 10 && pr_[3] > 1000, "PAN FF: L %.0f R %.0f, not all right", pl_[3], pr_[3]);
+        CHECK(fabs(pl_[2] - pr_[2]) < pl_[2] * 0.02, "PAN 80: L %.0f R %.0f, not even", pl_[2], pr_[2]);
+        CHECK(fabs(pr_[1] * 2 - pl_[1]) < pl_[1] * 0.05, "PAN 40: L %.0f R %.0f, the right not at half", pl_[1], pr_[1]);
+        mi->pan = 0x80;
+        /* the sends are taken before DRY: DRY 00 and a send is the effect alone (it was silent) */
+        snd_note_on(0, mi, 5, 57, 30); MEAS(60); MEAS(300);
+        const double dry_d2 = md;
+        snd_kill(0); MEAS(1500);
+        for (int e = 0; e < 3; e++) {
+            mi->dry = 0; mi->cho = e == 0 ? 0xFF : 0; mi->del = e == 1 ? 0xFF : 0; mi->rev = e == 2 ? 0xFF : 0;
+            snd_note_on(0, mi, 5, 57, 30); MEAS(400);
+            if (e != 1)                 /* (the delay answers a beat later: its echo is checked after the note) */
+                CHECK(ml > 500 && mr > 500, "DRY 00, send %d at FF: silent (L %.0f R %.0f)", e, ml, mr);
+            if (e == 0) CHECK(md < dry_d2 * 1.3, "the chorus clicks: its sharpest change %.0f, the note's own %.0f", md, dry_d2);
+            snd_kill(0); MEAS(40);
+            if (e == 1) { MEAS(700); CHECK(ml > 500, "the delay left no echo after the note (%.0f)", ml); }
+            MEAS(3000);
+        }
+        /* the reverb: as loud on both sides for a held note, whatever its pitch (its sides had their own modes,
+         * and a note leaned the tail up to 12 dB one way) */
+        {
+            double worst = 0;
+            mi->dry = 0; mi->cho = mi->del = 0; mi->rev = 0xFF;
+            for (int note = 48; note < 72; note += 2) {
+                snd_note_on(0, mi, 5, note, 30); MEAS(300); MEAS(800);
+                double db = 20 * log10(ml / mr);
+                if (fabs(db) > worst) worst = fabs(db);
+                snd_kill(0); MEAS(2500);
+            }
+            CHECK(worst < 1.0, "the reverb leans: %.2f dB at worst over two octaves", worst);
+        }
+        mi->dry = 0xC0; mi->rev = 0;
+        /* an edit reaches the note sounding (player_inst_changed: the INST. page's): PAN, then LIM WRAP with AMP,
+         * then a send turned up under a held note */
+        snd_note_on(0, mi, 5, 57, 30); MEAS(200);
+        const double r0 = mr;
+        mi->pan = 0x00; player_inst_changed(5); MEAS(60); MEAS(100);
+        CHECK(r0 > 1000 && mr < r0 * 0.01, "PAN turned under a held note: R %.0f, was %.0f", mr, r0);
+        mi->pan = 0x80; player_inst_changed(5); MEAS(60); MEAS(100);
+        /* (a sine, and the loudness: a pulse at full scale comes out of CLIP, WRAP and FOLD the same square) */
+        mi->p[WP_SHAPE] = WS_SINE; player_inst_changed(5); MEAS(60); MEAS(100);
+        const double rm0 = ml, sh0 = md;
+        mi->lim = LIM_WRAP; mi->amp = 0xC0; player_inst_changed(5); MEAS(60); MEAS(100);
+        const double rm1 = ml, sh1 = md;
+        mi->lim = LIM_FOLD; player_inst_changed(5); MEAS(60); MEAS(100);
+        const double sh2 = md;
+        /* AMP + WRAP: louder or quieter than the plain sine, and wrapping jumps; FOLD bends where WRAP jumped */
+        CHECK(fabs(rm1 - rm0) > rm0 * 0.05 && sh1 > sh0 * 2 && sh2 < sh1 / 2,
+              "LIM / AMP under a held note did nothing (loudness %.0f -> WRAP %.0f; sharpest change %.0f, WRAP %.0f, "
+              "FOLD %.0f)", rm0, rm1, sh0, sh1, sh2);
+        mi->lim = LIM_CLIP; mi->p[WP_SHAPE] = WS_PULSE50;
+        mi->amp = 0; mi->del = 0xFF; player_inst_changed(5); MEAS(300);
+        snd_kill(0); MEAS(40); MEAS(700);
+        CHECK(ml > 300, "DEL turned up under a held note: no echo (%.0f)", ml);
+        mi->del = 0; MEAS(3000);
+#undef MEAS
+        prj.vol_cho = prj.vol_del = prj.vol_rev = 0xFF;
     }
 
     prj.vol_cho = prj.vol_del = 0;

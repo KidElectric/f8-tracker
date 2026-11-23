@@ -16,6 +16,10 @@ void snd_init(void);
 void snd_tick_frames(uint32_t frames_q8);       /* a tick's length now (Q8 frames): the modulators' time base */
 /* a note on voice v: the instrument copied (commands then change the copy until the next trigger), note MIDI, vel
  * 0-7F. Fires the TRIG envelopes listening to inst or track v. */
+/* an instrument edited while its notes sound (the audio context: player_inst_changed's): every voice playing
+ * instrument inst takes its new settings at once -- the M8's: a knob turned on INST. is heard on the note held. A
+ * voice of another type than the new one (TYPE changed) is let go. */
+void snd_inst_refresh(int inst, const fm8_inst_t *in);
 void snd_note_on(int v, const fm8_inst_t *in, int inst, int note, int vel);
 void snd_note_off(int v);               /* the ADSR envelopes release; a voice without one stops (a short fade), but
                                          * a SAMPLER one-shot plays to its end; snd_kill cuts anything */

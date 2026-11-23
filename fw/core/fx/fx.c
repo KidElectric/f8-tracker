@@ -60,6 +60,11 @@ static int16_t dly_r[FXD_LN] PLAT_POOL;
 static int16_t mod_l[FXM_LN] PLAT_POOL;                 /* MOD FX's line (chorus, flanger); the phaser uses none */
 static int16_t mod_r[FXM_LN] PLAT_POOL;
 static int16_t rv_mem[FXR_LN] PLAT_POOL;                /* the reverb's eight lines, end to end */
+#define RV_AP0 113                                       /* the reverb's right-side all-passes (run_rev) */
+#define RV_AP1 211
+#define RV_AP2 347
+static int16_t rv_ap0[RV_AP0], rv_ap1[RV_AP1], rv_ap2[RV_AP2];
+static uint16_t rv_api[3];
 static int16_t shim[2][FXS_LN] PLAT_POOL;               /* the shimmer's two lines */
 
 int32_t fx_send[FXE_COUNT][2 * SND_BLOCK];              /* a block's sends (fx.h) */
@@ -192,7 +197,9 @@ void fx_init(void)
     memset(rv_mem, 0, sizeof rv_mem); memset(shim, 0, sizeof shim);
     memset(m_ap, 0, sizeof m_ap); memset(rv_lp, 0, sizeof rv_lp);
     memset(rv_wp, 0, sizeof rv_wp); memset(sh_wp, 0, sizeof sh_wp); memset(sh_rp, 0, sizeof sh_rp);
-    sh_rp[1] = FXS_LN / 4;                              /* the sides a quarter of a cycle apart: not one grain */
+    memset(rv_ap0, 0, sizeof rv_ap0); memset(rv_ap1, 0, sizeof rv_ap1); memset(rv_ap2, 0, sizeof rv_ap2);
+    memset(rv_api, 0, sizeof rv_api);
+    sh_rp[1] = FXS_LN / 4;                             /* the sides a quarter of a cycle apart: not one grain */
     d_wp = m_wp = 0; d_dmp[0] = d_dmp[1] = 0; m_prev[0] = m_prev[1] = 0;
     lfo_ph[0] = lfo_ph[1] = 0; peak[0] = peak[1] = peak[2] = 0; active = 0;
     fx_derive();
@@ -290,8 +297,11 @@ static void run_mod(int chain_n)
             int d = (int)(off >> 8);
             if (d < 1) d = 1; if (d > FXM_LN - 2) d = FXM_LN - 2;
             int p = m_wp - d; if (p < 0) p += FXM_LN;
-            int pv = p + 1; if (pv >= FXM_LN) pv = 0;    /* the neighbour further back, as in rvl_read: p-1 is the
-                                                            newest sample, which at p == 0 leaked the frame before */
+            int pv = p - 1; if (pv < 0) pv += FXM_LN;    /* the neighbour a frame further back (older): the line is
+                                                            written upward, so that is p - 1. (It was p + 1, the
+                                                            NEWER one: each time the swing crossed a whole frame the
+                                                            read jumped two, a click many times a second -- the
+                                                            chorus sounded like distortion) */
             int f = (int)(off & 255);
             int16_t *buf = c ? mod_r : mod_l;
             int32_t a = buf[p], b = buf[pv];
@@ -316,6 +326,8 @@ static void run_mod(int chain_n)
  * the way round. A line's read swings a little (MOD DEPTH, MOD FREQ), which is what keeps the tail from ringing:
  * lines of fixed length ring, moving ones do not. A side's output is its four lines summed. SHIMMER takes the
  * circulating signal and puts it back an octave up. */
+enum { RV_SWING_ROOM = 8 };              /* frames short of a line's length its read sits: the swing (6 at most) and
+                                         * the older neighbour stay inside the line */
 static inline int32_t rvl_read(int i, int32_t off_q8)     /* Q8 frames back from the line's write head */
 {
     int len = rv_len[i];
@@ -324,13 +336,32 @@ static inline int32_t rvl_read(int i, int32_t off_q8)     /* Q8 frames back from
     while (p >= len) p -= len;
     int32_t f = off_q8 & 255;
     int b = RV_BASE[i];
-    /* The neighbour is the one FURTHER back (older), not p-1. p-1 is the sample written last frame -- and at
-     * p == 0 it wraps to len-1, the newest thing in the line. That read as a leak: the impulse written at frame 0
-     * came back at frame 1 at whatever fraction the modulation had put on `f`, which is why a click into a room
-     * that should have answered at frame 743 answered at frame 1 as well. */
-    int q = p + 1; if (q >= len) q = 0;
+    /* The neighbour is the one a frame further back (older): the line is written upward, so p - 1. The caller
+     * keeps off under the line's length (run_rev: the swing rides below len - 1), so p - 1 never wraps round to
+     * the newest frame. (It read len + the swing once, past the line's start, which wrapped to the frames just
+     * written -- the modulated lines answered in 1-6 frames, not hundreds -- and p + 1, the newer neighbour,
+     * which hid that and made the swing jump two frames at each whole one: a click a crossing in the tail.) */
+    int q = p - 1; if (q < 0) q += len;
     int32_t a = rv_mem[b + p], o = rv_mem[b + q];
     return a + (int32_t)(((o - a) * f) >> 8);
+}
+
+/* the right side's all-passes: y = -g x + x[n-D] + g y[n-D], g = 1/2; lengths mutually prime and short (2-8 ms),
+ * so they smear phase without being heard as echoes */
+static inline int32_t ap_step(int16_t *line, int n, uint16_t *ix, int32_t x)
+{
+    int32_t d = line[*ix];                       /* x[n-D] + g y[n-D], stored as w[n-D] (the one-delay form) */
+    int32_t w = x + (d >> 1);                    /* w = x + g w[n-D] */
+    int32_t y = d - (w >> 1);                    /* y = w[n-D] - g w */
+    line[*ix] = (int16_t)clamp16(w);
+    if (++*ix >= n) *ix = 0;
+    return y;
+}
+static int32_t rv_allpass(int32_t x)
+{
+    x = ap_step(rv_ap0, RV_AP0, &rv_api[0], x);
+    x = ap_step(rv_ap1, RV_AP1, &rv_api[1], x);
+    return ap_step(rv_ap2, RV_AP2, &rv_api[2], x);
 }
 
 static void run_rev(void)
@@ -346,7 +377,7 @@ static void run_rev(void)
             /* two lines a side take the swing, the other two keep their length: enough to move the modes apart
              * without wobbling the whole network (which is a chorus, not a room) */
             int32_t mod = (n & 3) == 1 ? swing(dep, 6, v) : ((n & 3) == 3 ? swing(dep, 4, -v) : 0);
-            int32_t d = rvl_read(n, ((int32_t)rv_len[n] << 8) + mod);
+            int32_t d = rvl_read(n, ((int32_t)(rv_len[n] - RV_SWING_ROOM) << 8) + mod);   /* (inside the line) */
             /* the damping: a one-pole of about 3.5 kHz, so the top of the tail goes first, as a room's does */
             rv_lp[n] += ((d - rv_lp[n]) * 112) >> 8;
             lp[n] = mx[n] = rv_lp[n];
@@ -387,14 +418,28 @@ static void run_rev(void)
             }
         }
         int32_t il = fx_send[FXE_REV][2 * i], ir = fx_send[FXE_REV][2 * i + 1];
+        /* which of the butterfly's outputs goes back into which line: each side two of its sums and two of its
+         * differences. In order, the last stage put the left lines' plus the right's into lines 0-3 and their
+         * minus into 4-7 -- and for a sound in the middle, where the two sides carry much the same, the left fed
+         * itself twice over and the right next to nothing: the tail leaned left by 2 dB. (A permutation of an
+         * orthogonal mix is still orthogonal: nothing gained or lost.) */
+        static const uint8_t RV_FEED[8] = { 0, 4, 1, 5, 2, 6, 3, 7 };
         for (int n = 0; n < 8; n++) {
             int32_t in = n < 4 ? il : ir;
-            int32_t fed = mx[n] + sh[n < 4 ? 0 : 1] * 2;  /* (times two, not << 1: a shimmer read is negative) */
+            int32_t fed = mx[RV_FEED[n]] + sh[n < 4 ? 0 : 1] * 2;  /* (times two, not << 1: a shimmer read is negative) */
             if (fed > 32767) fed = 32767; else if (fed < -32768) fed = -32768;   /* (before the gain: no overflow) */
             rv_mem[RV_BASE[n] + rv_wp[n]] = (int16_t)clamp16(in + q16(fed, rv_fb));
             if (++rv_wp[n] >= rv_len[n]) rv_wp[n] = 0;
         }
-        int32_t l = (lp[0] + lp[1] + lp[2] + lp[3]) >> 2, r = (lp[4] + lp[5] + lp[6] + lp[7]) >> 2;
+        /* The two sides: all eight lines summed for the left, and the same through three all-passes for the
+         * right. An all-pass moves phase and never level, so a held note is as loud on both sides whatever its
+         * pitch, while the phase keeps them apart enough to be wide (WIDTH, below, then sets how wide). Four
+         * lines a side, as it was, gave each side its own lines' modes: a held note on one side's mode and
+         * between the other's leaned the tail as far as 12 dB one way or the other, as its pitch fell. */
+        int32_t l = (lp[0] + lp[1] + lp[2] + lp[3] + lp[4] + lp[5] + lp[6] + lp[7]) >> 3;
+        l = l * 181 >> 7;                                /* (x sqrt 2: eight uncorrelated lines /8 are a sqrt 2 under
+                                                         * four /4, so the room keeps its level) */
+        int32_t r = rv_allpass(l);
         int32_t ol, or_;
         widen(l, r, w, &ol, &or_);
         wet[2 * i] = ol; wet[2 * i + 1] = or_;

@@ -108,7 +108,10 @@ uint32_t ui_unsaved(void) { return unsaved; }
 int ui_view(void) { return view; }
 int ui_theme(void) { return g_theme_now(); }
 int ui_octave(void) { return octave; }
-static void changed(void) { unsaved++; dirty = 1; }
+static int inst_page(int v);
+static int cur_inst(void);
+/* a change to the song. On an instrument's pages it is that instrument's: the notes it is sounding take it now */
+static void changed(void) { unsaved++; dirty = 1; if (inst_page(view)) player_inst_changed(cur_inst()); }
 static void say(const char *s) { strncpy(toast, s, sizeof toast - 1); toast[sizeof toast - 1] = 0; toast_t = plat_ms(); dirty = 1; }
 void ui_say(const char *s) { say(s); }   /* (app.c's MIDI poll: CLOCK LOST, and the like) */
 

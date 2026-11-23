@@ -781,6 +781,7 @@ static void track_start_song(int t, int row)
 }
 
 static volatile uint8_t cut_req;        /* tracks whose notes mute or solo end (in the audio context) */
+static volatile uint32_t inst_edits[(FM8_INSTS + 31) / 32];   /* instruments edited since the last block: a bit each */
 static void clock_msg(int st)
 {
     /* F8 clock, FA start, FC stop. Never while the song follows an outside clock: echoing a clock back at the
@@ -871,6 +872,13 @@ static void apply_requests(void)
             if (!track_start_one(rq_a, mode, rq_b)) { mode = PM_STOP; clock_msg(0xFC); }
         }
     }
+    for (int w = 0; w < (FM8_INSTS + 31) / 32; w++) {   /* instruments edited: their sounding notes take the edit */
+        uint32_t b = inst_edits[w];
+        if (!b) continue;
+        inst_edits[w] = 0;
+        for (int i = 0; i < 32; i++)
+            if (b & (1u << i) && w * 32 + i < FM8_INSTS) snd_inst_refresh(w * 32 + i, &prj.insts[w * 32 + i]);
+    }
     if (cut_req) {                      /* mute, solo: the tracks left out end their notes (MIDI OUT's too) */
         uint8_t c = cut_req;
         cut_req = 0;
@@ -936,6 +944,10 @@ void player_audition(const fm8_inst_t *in, int note, int on)
     if (on && in) { uint8_t k = (uint8_t)(aud_k ^ 1); aud_buf[k] = *in; aud_k = k; }
     prev_aud = 1;
     prev_note = (uint8_t)note; prev_on = (uint8_t)on; prev_track = FM8_NONE; prev_seq++;
+}
+void player_inst_changed(int inst)
+{
+    if (inst >= 0 && inst < FM8_INSTS) inst_edits[inst >> 5] |= 1u << (inst & 31);
 }
 void player_mute(int track, int on) { tr[track].mute = (uint8_t)on; if (on) cut_req |= (uint8_t)(1u << track); }
 void player_solo(int track)
