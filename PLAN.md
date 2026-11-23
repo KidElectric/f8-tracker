@@ -199,8 +199,10 @@ off it, and choosing a scale does not change a song that has no transposes. What
    it.
 2. **At playback, one pitch function** (`player.c`, new `track_pitch(t)`): the written note `n` plus the offsets
    the scale governs -- chain TSP, project TRANSPOSE, table transpose, aux table, ARP, PIT -- summed to `o`.
-   **If `o` is 0 the result is `n`, exactly as written** (A, by construction: no scale touches an untransposed
-   note); **otherwise it is `snap(n + o)`** against the track's active scale, so a transposed or arpeggiated
+   **If `o` is 0 the result is `n`, exactly as written** (A, by construction: no scale moves an untransposed
+   note) -- **but it takes its interval's detune** when that interval is enabled (step 2.5: the detune is how a
+   microtonal scale is made, so it must reach an ordinary written phrase; an off-scale written note has no
+   interval and plays with no detune); **otherwise it is `snap(n + o)`** against the track's active scale, so a transposed or arpeggiated
    note lands on the scale. (Snapping `n + o` rather than adding a snapped `o` to `n` is what keeps a
    transposed melody in the key: a step that falls between scale notes is moved, not carried.) Bend, fine, vibrato and glide stay continuous, added after. The draft snapped in both
    `trigger()` and `apply_pitch()`, which would add an interval's detune twice; here both call
@@ -239,8 +241,11 @@ key, EN on/off, and DET (+SS.CC) -- and a hint row.
   TRANSP help line gains the scale's half of its job. (Optional, not in the first pass: the phrase page's
   footer showing the cursor's track's active key/scale.)
 
-**The commands**: `FX_SCA` and `FX_SCG`, into the sequencer's M8-set block beside GGR/RTO/RMX/ARC, with their
-names and one-line descriptions (the asserts on the tables catch a missing one). `cmds_test` sweeps every
+**The commands**: `FX_SCA` and `FX_SCG`, **appended at the end of the command ids (just before `FX_COUNT`)**,
+with their names and one-line descriptions at the end of the engine tables (the asserts on the tables catch a
+missing one); `SEQ_CMDS` still lists them with the sequencer's, so the help shows them there. (Step 2 put them in
+the sequencer block beside GGR/RTO/RMX/ARC, which moved every later id by 2: ids are stored raw in phrases and
+tables, so format-7 songs and the library's instruments would load with the wrong commands. Step 2.5 undoes it.) `cmds_test` sweeps every
 offered command, so its song gets a TRANSP-on instrument, a non-chromatic scale and a **chain transpose** (under
 A a scale only moves what is added to a note, so the test needs something added), and SCA/SCG must move the
 render.
@@ -260,6 +265,25 @@ CHD/ADD, FMSynth's PIT modifier (above). Flash cost is small (~1 KB: the factory
    the scale; ARP's notes on the scale; SCA 01 for a track, SCG for the song, FF clears, key nibble C-F keeps the
    key; TRANSP OFF bypasses; a scale's detune heard once, not twice. `cmds_test` extended. `ui_test`: a key
    written in the phrase lands on the scale.
+2.5. **Fixes to step 2** (from its review; one commit, before step 3):
+   - **Command ids back where they were (blocker).** Move `FX_SCA`/`FX_SCG` to just before `FX_COUNT`, their
+     names/full names/descriptions to the end of the engine tables; keep them in `SEQ_CMDS`. Every id from
+     `FX_VMV` on returns to its step-1 value. A comment above the enum: ids are stored in saves, new commands
+     go at the end only. `save_test`: a format-7 save (`save_write_test7`) with a VOL in a phrase step and a
+     PIT in a table step loads as `FX_VOL`/`FX_PIT` with their values; an instrument with a table command
+     written to the library reads back as the same command. `flow_test`'s name sweep still passes.
+   - **The detune reaches written notes (the M8's behaviour).** In `track_pitch`'s TRANSP-on, `o` 0 branch:
+     r = (note - key) mod 12 against the active scale; enabled -> the note unchanged, `det = scale.det[r]`;
+     not enabled -> unchanged, det 0. TRANSP off: still no scale, no detune. (CHROMATIC's detunes are all 0,
+     so a default song is untouched.) `player_test`: flip "a written on-scale note with no offsets undetuned"
+     to detuned by its interval; add an off-scale written note (no detune, no snap), a transposed note's
+     detune heard once, TRANSP off no detune. `track_pitch`'s comment says the same.
+   - **A track's SCA cleared on stop.** `stop_all` clears every track's `sca_on` as it does SCG (entry while
+     stopped would otherwise snap against a stale SCA). SCA resets when a track starts and carries across the
+     phrases of a chain (step 2's commit said "at phrase start": the code is right, the words were not).
+     `ui_test`: after a phrase with an SCA plays and stops, an entered note snaps to the project's scale.
+   - **Recorded, not changed:** since step 2 the transposes are applied continuously, not at note start, so
+     a TSP or a new chain row's transpose retunes a note still ringing. Into GAPS, to check on an M8.
 3. **The page**: V_SCALE, PROJECT's SCALE field (SEL opens), PRESETS / OPTION stepping, the knobs, the reset,
    undo of an EN/DET edit. `ui_test` and `flow_test` (the user's pass); `ui_minimap_ok` unchanged (no map place).
 4. **The docs**: QUICKSTART (the page, PRESETS / the pad's shortcuts, SCA/SCG, *what a scale snaps and what it
