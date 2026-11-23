@@ -120,6 +120,111 @@ free flash. Plan:
   check that no soft-float or soft-double helper is linked.
 - Order: after (or with) the CPU measurement; the drums are light.
 
+## SCALES (the M8's Scale view): planned (2026-11-23), GAPS.md gap 4
+
+What the M8's is (operation manual v20260421, read from the PDF this time, not from memory):
+
+- **p. 28** — "Scales allow defining and quantizing note related events": **project transpose, chain
+  transpose, note entry, the ARP command, the PIT FX command, the PIT modulation modifier in FMSynth**, and
+  MIDIOUT's CHD/ADD (the last two are not in FM-8's MIDIOUT: N/A). Up to **16 user scales per project**; scale
+  "00" is the default for all 8 tracks; each track can use a different one; **SCA** assigns a scale + key
+  signature to a track, **SCG** globally; **the instrument's TRANSP option enables/disables the scale**
+  (FM-8's `inst.transp`, which today only gates transposition). **The Key is a global setting** (the root of
+  the default scale), overridable per track by SCA. Each of the **12 intervals** of a scale is enabled ("EN")
+  with an optional **detune of -24.00 to +24.00 semitones**. Scales can be named and loaded/saved per project
+  (SD card: out of reach here), and on power-up the M8 preloads 92 factory scales from `/Scales/Factory`.
+- **p. 29** — the view's shortcuts: DIRECTION moves the cursor, **OPTION+LEFT/RIGHT the previous/next scale,
+  OPTION+UP/DOWN the first/last**.
+- **p. 78** — **SCA XY: key signature (X) and scale number (Y) for the track; SCG XY the same for the song.**
+- **p. 38** — the Project view has a **SCALE** field ("default scale to be used on song playback").
+- **p. 60** — Hypersynth's SCALE parameter consumes the song's scales (the dependent consumer; gap 5's "SCALE
+  waits for scales" is this).
+
+**The data** (`fw/core/seq/model.h`, before `song` so the layout hash moves and `FORMAT` 7 -> 8 retires the old
+saves on its own, as 5, 6 and 7 did):
+
+```c
+typedef struct { char name[FM8_NAME]; uint8_t en[12]; int16_t det[12]; } fm8_scale_t;   /* 48 B */
+/* fm8_project_t gains: uint8_t key, scale;  fm8_scale_t scales[16];      (770 B, in the RAM-resident project) */
+```
+
+`det` is in **centi-semitones** (-2400..2400), shown signed hex. `model_new` fills the 16 slots from a
+compiled-in factory set (the M8's SD preload, the FM-1's way), and ERASE DATA resets them with everything else:
+**00 CHROMATIC** (all twelve on, detune 00: quantizing against it moves nothing, so the M8's default scale is a
+no-op here too), MAJOR, MINOR, HARM MIN, MELODIC MIN, MAJ PENT, MIN PENT, BLUES, DORIAN, PHRYGIAN, LYDIAN,
+MIXOLYDIAN, LOCRIAN, WHOLE TONE, HALFWHOLE DIM.
+
+**The core** (a small unit in `fw/core/seq/`, integer only): for a scale and an offset, the **nearest enabled
+interval** (ties: up, said and tested); `scale_note` (a MIDI note against a key -> the snapped note plus the
+matched interval's detune as a fraction) and `scale_off` (a semitone offset -> the snapped offset, its octave
+kept). Two conventions the manual does not state, both chosen for the safe side and both to be pinned in the
+tests: a scale with **no interval enabled passes its notes through**, and **SCA/SCG `FF` clears** the track's
+or the song's override (falls back to the project's default), since X and Y are 4 bits each and no other value
+is free.
+
+**Where the quantizing happens** -- the M8 lists the events; FM-8 gives them one or two hooks, not seven:
+
+1. **The track's trigger path** (`player.c:483`, inside the existing `inst.transp` gate): the final note
+   (the written note plus chain and project transpose, the way they are added today) is snapped against the
+   track's active scale, and the matched interval's detune rides the pitch as a fraction (it cannot go into the
+   stored MIDI note, which is whole). The active (key, scale) is per track: the track's SCA, else the song's
+   SCG, else the project's `key` + `scale` -- resolved at trigger time from state that is audio-context-only,
+   the way `groove` and the external clock are, so SCA/SCG are runtime exactly like GRV: the commands sit in
+   phrase cells and re-fire every loop.
+2. **`apply_pitch`** (`player.c:258`): the semitone sum (note + table + aux table + ARP + PIT) is snapped once,
+   *before* bend and fine are added -- so PBN and PVB stay continuous (the M8 does not list them), while ARP
+   and PIT come out on the scale for free. FMSynth's PIT modifier is the exception: it is applied per sample
+   inside the voice (`voice.c:408`), where the track's scale context is not. The voice carries the resolved
+   (key, scale, on) from note-on (the player resolves it, as it hands over the volume) and `voice.c` snaps the
+   modifier's semitones there -- a stepped modifier is the expected result of quantizing a mod.
+3. **The values the user turns, snapped where they are edited** (`ui.c`): the project's TRANSPOSE, a chain
+   row's transpose, ARP's X and Y, and PIT's value step in the scale's intervals while the cursor edits them,
+   so the screen says what the scale says. (The manual lists these as quantized events but not *when*; snapping
+   at edit time is the visible reading -- to be checked on an M8, and the playback hooks are the load-bearing
+   part either way.) Note entry is the same idea: a key written in the phrase view lands on the nearest scale
+   note, using the cursor's track's active scale.
+
+**The view** (`ui.c`, `V_SCALE`, the fifteenth): LEFT from PROJECT (its LEFT is free today), letter **K** on
+the mini-map's project row -- the mini-map, the four nav arrays, `VIEW_NAMES` and the `V_COUNT` assert all
+follow, as V_GROOVE did. The page is one scale a screen: its number and name up top with **KEY** (the global,
+its home per p. 28), then the twelve intervals a row -- the note name against the current key, EN on/off, and
+DET signed hex -- and a hint row. OPTION+LEFT/RIGHT steps the scale (16, wrapping), OPTION+UP/DOWN goes to the
+first/last, exactly p. 29; EDIT+OPTION resets the slot to its factory scale (the factory set is `model.c`'s to
+expose). The PROJECT view gains the M8's SCALE field (the default scale number; KEY lives on the scale page).
+The instrument's TRANSP help line gains the scale's half of its job. The page's inputs watch the project's
+scale block for undo, as the other pages watch theirs. (Optional, not in the first pass: the phrase page's
+footer showing the cursor's track's active key/scale from the player.)
+
+**The commands**: `FX_SCA` and `FX_SCG`, into the sequencer's M8-set block beside GGR/RTO/RMX/ARC, with their
+names and one-line descriptions (the asserts on the tables catch a missing one, and `cmds_test` sweeps every
+offered command, so the test song gets a transp-enabled instrument, a non-chromatic scale and notes off the
+scale, and SCA/SCG must move the render).
+
+**Not in this:** loading/saving scales between projects (no card slot: the storage tier, gap 2), the 92-card
+factory set (the 16 compiled in take its place), Hypersynth's SCALE parameter (gap 5, the consumer), anything
+about MIDIOUT. Flash cost is small (the factory table and the view's rows, ~1 KB); RAM is 770 B in a project
+that is already resident, against ~28 KB of spare zone.
+
+**Order:**
+
+1. Model + factory set + save (FORMAT 8) + `scale_test.c` / `run_scale.sh` (the sixteenth runner): the factory
+   scales' identities, the chromatic's no-op, the quantizer's fixed points and nearest-neighbour (ties, octave
+   wrap, centi-range, the all-off pass-through). Pure data, no behaviour.
+2. The quantizer's hooks + SCA/SCG + the edit-time snapping + the commands: `player_test` (an off-scale phrase
+   comes out on-scale with SCA 01; SCG is the song's; FF clears; the TRANSP gate off; ARP on-scale) and
+   `cmds_test` extended. Behaviour before interface.
+3. The V_SCALE page + the PROJECT's SCALE field + nav/mini-map + undo: `ui_test` (walking the sixteen with
+   OPTION, an EN/DET edit, the reset, a key written in the phrase landing on the scale) and `flow_test` (the
+   user's pass), `ui_minimap_ok` with the new cell.
+4. The docs: QUICKSTART (the page, the shortcuts, SCA/SCG in the command list), M8_FEATURES (the four ticks
+   that are true at last: SCA, SCG, the Scale View, and the Project view's SCALE field), GAPS (gap 4 closed,
+   gap 5's SCALE unblocked), and MEMD.
+
+**Open, to be settled when each is in front of me:** the tie direction (chosen: up); whether the M8 snaps the
+editable values at all (step 3 says yes, visibly); FMSynth's PIT modifier stepped per sample (the literal
+reading) against stepped per octave; and where the M8 shows the track's active key/scale, if anywhere the
+phrase page does.
+
 ## HYPERSYNTH (the M8's chord synth): planned (2026-11-17), after `INSTRUMENT_PLAN.md`
 
 An M8 track is one note at a time; Hypersynth is how one track plays a chord: one note in, up to six out. It fits
