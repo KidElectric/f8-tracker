@@ -595,6 +595,18 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
 
 /* the next row to play on the track: into its phrase, chain, song */
 static int next_phrase_row(int t);
+/* LIVE QUANTIZE (prj.quantize, the M8's): where a queued song, chain or phrase takes over -- 00 the end of the
+ * chain playing (a phrase played alone: its end), else the next multiple of that many steps in the phrase (and
+ * its end, which is one too). q_due_at_end: at a phrase's end, is it time? */
+static int q_due_at_end(int t)
+{
+    if (prj.quantize) return 1;
+    const track_t *s = &tr[t];
+    if (mode == PM_PHRASE || s->chain == FM8_NONE) return 1;
+    int pos = s->chain_pos + 1;         /* (the chain's last phrase: no next row, or an empty one) */
+    return pos >= FM8_STEPS || prj.chains[s->chain].phrase[pos] == FM8_NONE;
+}
+
 static void advance_step(int t)
 {
     track_t *s = &tr[t];
@@ -606,7 +618,7 @@ static void advance_step(int t)
     int hop = s->hop_on;
     if (hop) { s->hop_on = 0; step = FM8_STEPS; }
     if (step >= FM8_STEPS) {
-        if (q_kind != PM_STOP) { q_fire = 1; return; }   /* something is queued: it starts here (tick()) */
+        if (q_kind != PM_STOP && q_due_at_end(t)) { q_fire = 1; return; }   /* queued: it starts here (tick()) */
         s->step = hop ? s->hop_row : 0;
         if (!next_phrase_row(t)) return;
         s->loops++;
@@ -706,6 +718,9 @@ static void tick_track(int t)
             snd_note_off(t);
             row_t = FM8_NONE;
             return;
+        }
+        if (q_kind != PM_STOP && prj.quantize && s->step + 1 < FM8_STEPS && (s->step + 1) % prj.quantize == 0) {
+            q_fire = 1; return;         /* (LIVE QUANTIZE's step: what was queued takes over, tick()) */
         }
         advance_step(t);
         if (q_fire) return;             /* (what was queued takes over: tick()) */

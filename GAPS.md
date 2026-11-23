@@ -191,7 +191,12 @@ together.
 
 Hypersynth's SCALE is blocked on gap 4; the rest is not blocked.
 
-### 6. No EQ anywhere
+**Flagged, unconfirmed (2026-11-23): "SYNCUSSION".** Seen in a video as an M8 drum instrument; not yet found
+in the manual (v6.0.0 could not be read as text here), and it may have been a third-party or user setup
+rather than an M8 engine. If it is real, compare it with DRUMSYN (twelve designed voices: MODEL / DECAY /
+TONE / EXTRA / LEVEL) before building anything.
+
+### 6. EQ — the main mix's done (`V_EQ`); per instrument and per send still to come
 
 The M8 has a 3-band parametric EQ — LOW/MID/HIGH with gain, freq, Q and type (including allpass), and
 STEREO/MID/SIDE/L/R modes — **per instrument, on the main mix, and on each of the three effect returns**,
@@ -238,10 +243,14 @@ Each of these is contained; none is blocked.
   cannot give: backlight dimming or off (the backlight's line is the key matrix's enable — PA2, driven low
   once at boot and never toggled, `fw/hal/fm1_lcd_hw.h` — so "on always" is hardware, not a choice), and
   no metronome / count-in / key-delay / real-time clock to offer.
-- **Snapshots, undo, copy-paste, bundles, templates, live-mode cueing**: all absent — no `undo`,
-  `snapshot` or `paste` anywhere in `fw/core`. FM-8 has LIVE REC (keys written to the row being heard)
-  and per-track mute/solo, which is not the M8's Live Mode (independent per-track start/stop with cueing).
-  Snapshots and undo are the two that need no new subsystem.
+- **Snapshots, bundles, templates, Live Mode's per-track cueing.** **Undo and redo are done (2026-11-23):**
+  OPTION + REC / OPTION + SEL, `fw/core/ui/undo.c` — each input's changes to what its view shows (a phrase, a
+  table, an instrument, the song grid with the cursor's chain and phrases, a groove, the project's settings),
+  kept as byte ranges in an 8 KB history; a run of K1 turns on one cell is one step; a load or a new song clears
+  it. Copy-paste exists (selection mode). **SEL + PLAY queues** the song, a chain or a phrase to take over in time
+  (2026-11-21, LIVE QUANTIZE says where), the first of Live Mode; per-track start/stop and cueing several tracks
+  are not. The M8's **snapshot** (a temporary copy of the whole song, saved and recalled from the mixer) is
+  open: the song is 92 KB and RAM has about 28 KB spare, so it would live in the flash.
 
 ## Dead code: values the UI writes and nothing reads
 
@@ -255,8 +264,8 @@ against HEAD on 2026-11-16:
   rest of this shape on the MODS page: DRUMSYN's PITCH/FINETUNE and its engine four, MOD AMT and MOD RATE on
   every engine, and WAVSYNTH MIRROR from 80 up. **`fw/tests/run_mods.sh` is the guard against this shape for
   modulation now** — every destination the page offers, on every engine, must change the sound.)
-- **`prj.quantize` ("LIVE QUANTIZE") is set and never read.** Written by the project view
-  (`fw/core/ui/ui.c:498`), declared at `fw/core/seq/model.h:104`, and the player has no quantise logic.
+- (**`prj.quantize`** is no longer dead, 2026-11-23: it is the M8's LIVE QUANTIZE, where a queued SEL + PLAY
+  takes over — `00` the playing chain's end, else every that many steps; `player_test` checks both.)
 (The third — the sixteen themes — is no longer dead: the **System Settings View**'s THEME field steps
   all sixteen, `g_theme` applied at once and the choice kept in the settings' record. Closed 2026-11-18.)
 
@@ -278,8 +287,13 @@ re-lit from scratch:
 | 2026-11-15 | **Stereo metering and the fader taper** — per-channel held-and-falling meters, and the M8's −0.24 dB/click taper in place of a linear gain that spent 58% of the travel inaudibly | `vol_test` pins every step between −0.40 and −0.10 dB and no silent value |
 | 2026-11-15 | **The mixer page** — the M8's layout with the scope, bars, sends and master block, and a cursor that actually moves (its old `mixer_move` was not invertible: 21 of 45 moves did not return) | `ui_test`; all 15 cells × 4 directions verified |
 | 2026-11-15 | **The mini-map, the pad's button cluster, the FX help screen** — the map is generated from the navigation graph, the pad is OPTION/EDIT/SHIFT/PLAY, the help is the M8's full-screen list | `ui_minimap_ok` asserts every graph move is one map step |
+| 2026-11-23 | **Undo / redo** (OPTION + REC / SEL), **LIVE QUANTIZE** wired to the queue, the drum tests made real and run, DRUMSYN and MIDI IN documented | `ui_test` (K1 runs, key notes, an instrument field, a song cell's delete, a new song), `player_test` (QUANTIZE 04 and 00), `run_drum_models.sh` (12 voices, none at full scale) |
+| 2026-11-23 | **The instrument's mixer and the sends**: PAN's law (it went negative past the middle), sends taken before DRY, the chorus's and the reverb's reads toward the older frame, the reverb's two sides balanced (within 0.2 dB over two octaves), and edits reaching a sounding note | `player_test`: PAN 00/40/80/FF, every send at DRY 00, the chorus's smoothness, the reverb's balance, PAN / AMP+LIM / DEL under a held note |
+| 2026-11-21 | **Groove view** (over PHRASE; PPQ fixed at 24 for now), **SEL + PLAY queues** the song, a chain or a phrase, envelopes end their voices, a phrase-view key releases its note | `ui_test`, `player_test` |
 | 2026-11-18 | **System Settings View** — the M8's page as the FM-1 can give it: THEME (all sixteen palettes, stepped, the screen's at once), the keys' note preview (KEYS on/off, KEYS VEL, KEYS OCT — applied at once, the preview silent or loud accordingly), ERASE DATA (the M8's factory reset: every project slot and library block wiped, the settings to factory), and ABOUT. Two GLOs from anywhere reach it (the second from PROJECT, where the first leads; GLO or HOME comes back). The record lives at 0xFD000 in two 4 KB blocks, power-cut safe across every write and firmware update (it is outside the image's range), out of the projects' files: `settings_test` (28 checks: defaults, cycle, a cut at each of the four writes, three corruptions, the clamp of a wider record, the flush's 300 ms / 2 s cadence) + `flow_test`'s settings section (theme/keys through the knobs, a power-on keeping them, the wipe, a factory power-on after) |
 | 2026-11-16 | **The three send effects' DSP** — ping-pong delay with TIME in beats, an eight-line FDN reverb with a shimmer that measures an octave up, and ModFX; the send bus in the render path. Six defects came out of running it for the first time: a Hadamard scale that overflowed int32, the reverb's feedback table read as Q15 where it was built as Q16 (loop gain 1.13, so a tail that slammed its own clamp), fractional reads interpolating toward the *newest* sample (a leak: a click answered at frame 1 as well as at 743), the shimmer walking backwards through the tail instead of at twice the rate, a `beat_q8` multiplied by 24 twice (every TIME clamped to 650 ms), and a `_Static_assert` the device compiler refused, which is why none of it had ever been built | `fx_test`, 55 checks under ASan+UBSan: echo timing and channel, FB bounded, tail monotonic in DECAY and SIZE, DEPTH does something, WIDTH 00 mono, 2f appears only with SHIMMER, and a note's send heard after its voice is gone |
+
+**Closed 2026-11-23:** `drum_models_test` covers all twelve voices and fails any whose own engine output reaches full scale (knobs at 80 and both ends, a low and a high note); it and `drum_key_test` have runners (`run_drum_models.sh`, `run_drum_key.sh`). The findings, as they were:
 
 **Housekeeping, not a gap — the drum tests are weaker than they look.** Three findings, all verified
 2026-11-16:
@@ -296,7 +310,7 @@ re-lit from scratch:
 All nine existing runners pass as of 2026-11-16 against HEAD: flow, player, ui, save, vol, render, sampler,
 drum, fx.
 
-## Docs drift: the user-facing pages are behind the firmware
+## Docs drift: the user-facing pages are behind the firmware — **closed 2026-11-23** (DRUMSYN and MIDI IN in README / QUICKSTART)
 
 Not gaps in the product, but the same kind of lie: the printed help does not mention things that work.
 Checked 2026-11-16, all three verified by grep:
@@ -365,7 +379,7 @@ so the DSP no longer only ever runs on its defaults.
 2. ~~**The send effects (DSP).**~~ **Done 2026-11-16** — see gap 1. It was written fresh rather than ported,
    and the delay is 650 ms rather than "several seconds" because the pool has 241 KB of its 392 KB spoken
    for. ~~The Effect Settings screen~~ **done the same day** — `V_FX`, reached with FX from the mixer.
-3. **The last dead read.** `prj.quantize` — small, it takes a lie out of the box. (`FP_MOD` went
+3. ~~**The last dead read.**~~ **Done 2026-11-23** (LIVE QUANTIZE). `prj.quantize` — small, it takes a lie out of the box. (`FP_MOD` went
    2026-11-19: FMSYNTH's operator MOD slots.)
    (The third, the themes, went with the **System Settings View**, closed 2026-11-18.)
 4. **Scales**, which also unblocks Hypersynth's SCALE.
@@ -373,7 +387,7 @@ so the DSP no longer only ever runs on its defaults.
    table, a view).
 6. Then the contained wins: DJ filter type/resonance, limiter ATK/REL/soft clip, OTT bands, filter types,
    the missing FX commands, snapshots and undo.
-7. **Housekeeping, whenever convenient:** the drum tests (a `m < 12` bound, a no-clipping assertion, two
+7. ~~**Housekeeping, whenever convenient:**~~ **Done 2026-11-23.** the drum tests (a `m < 12` bound, a no-clipping assertion, two
    runner scripts — see *Closed since the survey started*), and bringing `README.md` / `QUICKSTART.md` up to
    date (DRUMSYN and MIDI IN are both missing from them — see *Docs drift*).
 8. **Deferred, not queued:** the filesystem/sampling tier (no card slot — see gap 2), and with it

@@ -137,7 +137,8 @@ typedef struct {
     char name[FM8_NAME];
     uint16_t tempo;                     /* BPM */
     int8_t transpose;
-    uint8_t quantize;                   /* LIVE QUANTIZE: 0 chain length, else steps */
+    uint8_t quantize;                   /* LIVE QUANTIZE: where a queued play takes over -- 0 the chain's end, else
+                                         * every that many steps (player.c, q_due_at_end) */
     uint8_t clock_out;                  /* 1: MIDI clock, START and STOP out while playing */
     uint8_t vol_main, vol_track[FM8_TRACKS], vol_cho, vol_del, vol_rev;
     /* the master's own stage (the M8's mixer: after the tracks, before MIX): LIM's amount (00 off), the DJ

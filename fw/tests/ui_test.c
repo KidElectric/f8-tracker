@@ -11,6 +11,7 @@
 #include "seq/player.h"
 #include "snd/voice.h"
 #include "ui/ui.h"
+#include "ui/undo.h"
 
 static uint32_t now_ms;
 static uint16_t fb[240 * 240];
@@ -528,6 +529,67 @@ int main(int argc, char **argv)
         tap(B_EDIT);
         WANT(ui_view() == 2, "EDIT in GROOVE: view %d, not PHRASE", ui_view());
         WANT(ui_minimap_ok(), "the mini-map and the moves disagree with GROOVE in them");
+    }
+    /* UNDO (OPTION + REC) and REDO (OPTION + SEL): a run of K1 turns on one cell is one step; a key's note is a
+     * step of its own; an instrument's field; a song cell's delete (its chain and phrase with it); a new song
+     * forgets it all */
+    {
+#define UNDO() do { press(B_OPTION); tap(B_REC); release(B_OPTION); } while (0)
+#define REDO() do { press(B_OPTION); tap(B_SEL); release(B_OPTION); } while (0)
+        player_stop(); run(50);
+        tap(B_GLO); turn(K_SELECT, -20);          /* (PROJECT's NEW, so the history starts empty) */
+        model_new(); undo_clear();
+        model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        prj.phrases[0].s[0].note = 48; prj.phrases[0].s[0].inst = 0;
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_EDIT);
+        turn(K_SELECT, -20); turn(K_ALG, -20);
+        for (int i = 0; i < 4; i++) turn(K_K1, 1);   /* 48 -> 52, four turns */
+        WANT(prj.phrases[0].s[0].note == 52 && undo_depth() == 1, "four K1 turns: note %d, %d steps (want 52, 1)",
+             prj.phrases[0].s[0].note, undo_depth());
+        UNDO();
+        WANT(prj.phrases[0].s[0].note == 48, "UNDO: note %d, not 48", prj.phrases[0].s[0].note);
+        REDO();
+        WANT(prj.phrases[0].s[0].note == 52, "REDO: note %d, not 52", prj.phrases[0].s[0].note);
+        UNDO();
+        turn(K_SELECT, 1);                       /* row 1: two notes by key, rows 1 and 2 */
+        key(0); key(2);
+        WANT(prj.phrases[0].s[1].note != FM8_NONE && prj.phrases[0].s[2].note != FM8_NONE, "the keys wrote no notes");
+        UNDO();
+        WANT(prj.phrases[0].s[1].note != FM8_NONE && prj.phrases[0].s[2].note == FM8_NONE,
+             "UNDO after two keys: rows 1 %02X, 2 %02X (want the second gone only)", prj.phrases[0].s[1].note,
+             prj.phrases[0].s[2].note);
+        UNDO();
+        WANT(prj.phrases[0].s[1].note == FM8_NONE, "UNDO again: row 1 %02X, not gone", prj.phrases[0].s[1].note);
+        /* an instrument's PAN, and the note it sounds told */
+        tap(B_ENV);
+        turn(K_SELECT, -20);
+        for (int k = 0; k < 4; k++) turn(K_SELECT, 1);
+        turn(K_ALG, 5);                          /* (the right column: AMP) */
+        turn(K_SELECT, 2);                       /* (PAN, two under it) */
+        const uint8_t pan0 = prj.insts[0].pan;
+        turn(K_K1, 0x10);
+        WANT(prj.insts[0].pan != pan0, "the instrument's PAN did not change (%02X)", prj.insts[0].pan);
+        UNDO();
+        WANT(prj.insts[0].pan == pan0, "UNDO on INST.: PAN %02X, not %02X", prj.insts[0].pan, pan0);
+        /* the song cell's delete: the chain and its phrase come back */
+        tap(B_SEQ); turn(K_SELECT, -200); turn(K_ALG, -20);
+        prj.phrases[0].s[5].note = 60;
+        press(B_REC); run(600); release(B_REC);
+        WANT(prj.song[0][0] == FM8_NONE, "REC held on the song cell did not delete it");
+        UNDO();
+        WANT(prj.song[0][0] == 0 && prj.chains[0].phrase[0] == 0 && prj.phrases[0].s[5].note == 60,
+             "UNDO of the delete: cell %02X, chain row %02X, phrase row 5 %02X", prj.song[0][0], prj.chains[0].phrase[0],
+             prj.phrases[0].s[5].note);
+        /* a new song: nothing to undo */
+        tap(B_GLO); turn(K_SELECT, -20);
+        model_new(); undo_clear();
+        WANT(undo_depth() == 0, "a new song kept %d steps", undo_depth());
+        tap(B_HOME);
+#undef UNDO
+#undef REDO
     }
     if (fails) printf("ui: %d FAILED\n", fails);
     return fails || !cpu_ok ? 1 : 0;

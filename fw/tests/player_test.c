@@ -564,6 +564,33 @@ int main(void)
         CHECK(qv.mode == PM_SONG && qv.song_row[0] == 2, "queued while stopped: not the song at once (mode %d)", qv.mode);
         player_stop(); frames(PLAT_HALF * 4);
     }
+    /* LIVE QUANTIZE: where the queue takes over. 04: the next multiple of four steps; 00: the chain's end -- a
+     * chain of two phrases plays both before the song comes in, not the first alone */
+    {
+        player_view_t qv;
+        prj.quantize = 4;
+        player_play_phrase(0, 0x40); frames(PLAT_RATE * 3 / 10);   /* (into step 2 or so) */
+        player_view(&qv);
+        const int st0 = qv.step[0];
+        player_queue_song(2); frames(PLAT_HALF * 2);
+        int took = -1;
+        for (int i = 0; i < 400 && took < 0; i++) { frames(PLAT_HALF); player_view(&qv); if (qv.mode == PM_SONG) took = i; }
+        CHECK(st0 < 4 && took >= 0 && took * PLAT_HALF < PLAT_RATE * 6 / 10,
+              "LIVE QUANTIZE 04: from step %d the song took %d halves (more than four steps)", st0, took);
+        player_stop(); frames(PLAT_HALF * 4);
+        prj.quantize = 0;
+        prj.chains[0x40].phrase[1] = 0x40;     /* (chain 40: phrases 41, 40 -- 4 s) */
+        player_play_chain(0, 0x40); frames(PLAT_RATE / 2);
+        player_queue_song(2); frames(PLAT_RATE * 2);           /* (2.5 s: past the first phrase's end) */
+        player_view(&qv);
+        CHECK(qv.mode == PM_CHAIN && qv.chain_pos[0] == 1, "LIVE QUANTIZE 00: the song came in before the chain's end (mode %d, row %d)",
+              qv.mode, qv.chain_pos[0]);
+        frames(PLAT_RATE * 18 / 10);                            /* (4.3 s: past the chain's end) */
+        player_view(&qv);
+        CHECK(qv.mode == PM_SONG, "LIVE QUANTIZE 00: the song did not come in at the chain's end (mode %d)", qv.mode);
+        prj.chains[0x40].phrase[1] = FM8_NONE;
+        player_stop(); frames(PLAT_HALF * 4);
+    }
     /* player_queue a phrase, then a chain: the song from row 2 playing on tracks 1 and 2; phrase 40 queued on track
      * 2 takes over at the phrase's end, that track alone (the others ended, as PLAY in the phrase view); then chain
      * 40 queued on track 1, the same from the phrase */

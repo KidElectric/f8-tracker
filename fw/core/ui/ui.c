@@ -17,6 +17,7 @@
 #include <string.h>
 #include "ui.h"
 #include "gfx.h"
+#include "undo.h"
 #include "../plat.h"
 #include "../seq/model.h"
 #include "../seq/player.h"
@@ -562,6 +563,7 @@ static void cpu_test_load(int which)
     static const uint8_t HEAVY[8] = { 24, 10, 3, 35, 40, 28, 23, 14 };
     player_stop();
     model_new();
+    undo_clear();
     memcpy(prj.name, "CPU TEST", 8);
     prj.tempo = 140;
     for (int t = 0; t < FM8_TRACKS; t++) {
@@ -593,13 +595,15 @@ static void cpu_test_load(int which)
 
 static uint8_t new_go;                  /* (the PROJECT page's NEW row: nothing reads it) */
 static const char *new_name(int v) { (void)v; return "SEL: NEW SONG"; }   /* (as CPU TEST's "SEL: RESET MAX") */
+/* LIVE QUANTIZE: where SEL + PLAY's queue takes over (player.c: q_due_at_end) */
+static const char *live_quant_name(int v) { return v ? "STEPS" : "CHAIN END"; }
 static void proj_fields(void)
 {
     nfields = 0;
     field("NAME", 2, 0, FK_NAME, prj.name, 0, 0, 0, 0);
     field("TEMPO", 3, 0, FK_U16, &prj.tempo, 20, 400, 0, 120);
     field("TRANSPOSE", 4, 0, FK_SHEX, &prj.transpose, -128, 127, 0, 0);
-    field("QUANTIZE", 5, 0, FK_HEX, &prj.quantize, 0, 16, 0, 0);
+    field("LIVE QUANT", 5, 0, FK_HEX, &prj.quantize, 0, 16, live_quant_name, 0);
     field("SWING A", 6, 0, FK_HEX, &prj.grooves[0].t[0], 1, 24, 0, 6);
     field("SWING B", 7, 0, FK_HEX, &prj.grooves[0].t[1], 1, 24, 0, 6);
     field("CLOCK OUT", 6, 14, FK_ONOFF, &prj.clock_out, 0, 1, onoff_name, 1);
@@ -1515,6 +1519,7 @@ static void erase_run(void)
     settings_default();
     settings_dirty();
     model_new();
+    undo_clear();
     g_theme(settings.theme);
     player_preview_vol(settings.keys_vol);
     octave = settings.keys_oct;
@@ -1931,7 +1936,7 @@ static void insert_value(void)
             build_fields();
             int *fc = field_cursor();
             if (*fc >= nfields) return;
-            if (fields[*fc].p == &new_go) { model_new(); unsaved = 0; say("NEW SONG CREATED"); return; }
+            if (fields[*fc].p == &new_go) { model_new(); undo_clear(); unsaved = 0; say("NEW SONG CREATED"); return; }
             if (fields[*fc].p == &cpu_test) {
                 if (cpu_test) cpu_test_load(cpu_test);
                 else { plat_cpu_t c; plat_cpu(&c, 1); say("CPU MAX RESET"); }
@@ -2905,6 +2910,7 @@ static void load_now(void)              /* the player stopped: the project in */
     cur_track = 0; tb_num = -1; inst_num = 0; inst_shown = -1;
     last_chain = last_phrase = last_inst = 0; inst_picked = 0;
     unsaved = 0;
+    undo_clear();                       /* (another project: this one's history does not apply) */
     save_close();
     say("LOADED");
 }
@@ -3405,6 +3411,63 @@ void ui_init(void)
     draw();
 }
 
+/* ---- undo (ui/undo.c): before an input, what the view shows that it may change; after it, what did ----
+ * The phrase view its phrase, a table its table, the instrument pages the instrument and its table, SONG the
+ * grid with the cursor's chain and its phrases (REC held deletes them), CHAIN the chain and the row's phrase, the
+ * project's pages its settings (and groove 00, PROJECT's SWING). */
+static void undo_watch_view(void)
+{
+    switch (view) {
+    case V_SONG: {
+        undo_watch(prj.song, sizeof prj.song);
+        int c = prj.song[song_row][cur_track];
+        if (c != FM8_NONE && c < FM8_CHAINS) {
+            undo_watch(&prj.chains[c], sizeof prj.chains[c]);
+            for (int r = 0; r < FM8_STEPS; r++) {
+                int p = prj.chains[c].phrase[r];
+                if (p != FM8_NONE && p < FM8_PHRASES) undo_watch(&prj.phrases[p], sizeof prj.phrases[p]);
+            }
+        }
+        break; }
+    case V_CHAIN: {
+        int c = cur_chain();
+        if (c == FM8_NONE) break;
+        undo_watch(&prj.chains[c], sizeof prj.chains[c]);
+        int p = prj.chains[c].phrase[chain_row];
+        if (p != FM8_NONE && p < FM8_PHRASES) undo_watch(&prj.phrases[p], sizeof prj.phrases[p]);
+        break; }
+    case V_PHRASE: { int p = cur_phrase(); if (p != FM8_NONE) undo_watch(&prj.phrases[p], sizeof prj.phrases[p]); break; }
+    case V_TABLE: undo_watch(&prj.tables[cur_table()], sizeof prj.tables[0]); break;
+    case V_GROOVE: undo_watch(&prj.grooves[gr_num], sizeof prj.grooves[0]); break;
+    case V_INST: case V_MODS: case V_INST_POOL: {
+        int i = cur_inst();
+        undo_watch(&prj.insts[i], sizeof prj.insts[i]);
+        undo_watch(&prj.tables[i], sizeof prj.tables[i]);
+        break; }
+    case V_SETTINGS: break;             /* (the system's settings, not the song's) */
+    default:                            /* PROJECT, MIXER, MIDI, FX, EQ: the song's settings, before its data */
+        undo_watch(&prj, (uint32_t)((const uint8_t *)prj.song - (const uint8_t *)&prj));
+        undo_watch(&prj.grooves[0], sizeof prj.grooves[0]);
+    }
+}
+/* OPTION + REC: undo; OPTION + SEL: redo. What came back is the song's again: saved changes, and the notes its
+ * instruments are sounding told */
+static void undo_do(int redo)
+{
+    uint32_t lo = 0, hi = 0;
+    int n = redo ? undo_redo(&lo, &hi) : undo_undo(&lo, &hi);
+    if (!n) { say(redo ? "NOTHING TO REDO" : "NOTHING TO UNDO"); return; }
+    const uint32_t i0 = (uint32_t)((const uint8_t *)prj.insts - (const uint8_t *)&prj);
+    for (int i = 0; i < FM8_INSTS; i++) {
+        uint32_t a = i0 + (uint32_t)i * sizeof prj.insts[0], b = a + sizeof prj.insts[0];
+        if (a < hi && b > lo) player_inst_changed(i);
+    }
+    unsaved++; dirty = 1;
+    char t[24];
+    strcpy(t, redo ? "REDO" : "UNDO"); strcat(t, "  ("); strcat(t, dec(undo_depth())); strcat(t, " LEFT)");
+    say(t);
+}
+
 void ui_poll(void)
 {
     uint32_t now = plat_ms();
@@ -3415,6 +3478,11 @@ void ui_poll(void)
     player_view(&pv);
     if (erase_busy) erase_run();         /* (the ERASING page was out; the wipe runs here, and the page behind) */
     settings_flush();                   /* (the settings' record, if a change is due: one write a moment) */
+    {   /* an input this pass: what it may change, watched for the undo (undo_end at poll_tail) */
+        int any = in.buttons != last.buttons || in.notes != last.notes || arrow_key >= 0;
+        for (int k = 0; k < K_COUNT; k++) any |= in.knob[k] != 0;
+        if (any && !sv_open && !about_open && !erase_open) { undo_begin(); undo_watch_view(); }
+    }
     if (sv_open) save_input(); else {
     int sel_held = (in.buttons >> B_SEL) & 1;
     if (about_open || erase_open) {   /* the pages are modal: their confirms, and nothing else. A knob or key
@@ -3451,6 +3519,11 @@ void ui_poll(void)
             } else if (b == B_SAVE) {       /* (acts at its release, or held: save_shift says which library) */
                 save_shift = (uint8_t)(sel_held || pad_held[PK_SHIFT]);
                 if (sel_held) btn_used[B_SEL] = 1;
+            } else if ((b == B_REC || b == B_SEL) && opt_held()) {   /* OPTION + REC: undo; OPTION + SEL: redo */
+                btn_used[b] = 1;
+                if (in.buttons >> B_OPTION & 1) btn_used[B_OPTION] = 1;
+                if (pad_held[PK_OPTION]) pad_option_used = 1;
+                undo_do(b == B_SEL);
             } else if (b == B_PLAY && opt_held()) {   /* OPTION (the button or the pad's) + PLAY: solo; + SHIFT: all on */
                 btn_used[B_PLAY] = 1;
                 if (in.buttons >> B_OPTION & 1) btn_used[B_OPTION] = 1;
@@ -3506,6 +3579,26 @@ void ui_poll(void)
     }
     }
 poll_tail:
+    {   /* what the input changed: a step to undo (nothing watched, nothing). Knob turns alone are keyed by the cell
+         * they turned, so a run of them on it is one step */
+        int knobs = 0;
+        for (int k = 0; k < K_COUNT; k++) knobs |= in.knob[k] != 0;
+        uint32_t key = 0;
+        if (knobs && in.buttons == last.buttons && in.notes == last.notes) {
+            int r = 0, c = 0;
+            switch (view) {
+            case V_SONG: r = song_row; c = cur_track; break;
+            case V_CHAIN: r = chain_row; c = chain_col; break;
+            case V_PHRASE: r = ph_row; c = ph_col; break;
+            case V_TABLE: r = tb_row; c = tb_col; break;
+            case V_GROOVE: r = gr_row; break;
+            case V_MIXER: r = mixer_field; break;
+            default: r = *field_cursor(); c = cur_inst();
+            }
+            key = 1u + ((uint32_t)view << 24 | (uint32_t)(r & 0xFFF) << 12 | (uint32_t)(c & 0xFFF));
+        }
+        undo_end(now, key);
+    }
     last = in;
     /* the screen: on a change, while something plays, and while the mixer's meters are still falling (they fall
      * on after the sound stops: the page shows that, then settles) */

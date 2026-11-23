@@ -41,8 +41,9 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | SEL held (½ s) | **copy**: in CHAIN, the row's phrase becomes a copy with a new number (edit it, the original stays); in SONG, the cell's chain becomes a copy, its phrases copied too |
 | REC held (½ s) in PHRASE | **recording on / off**: off, the keys only play (nothing written); the REC LED is lit while on |
 | REC held (½ s) elsewhere | in TABLE: **empty** it (a phrase: select all and cut, below); in CHAIN: **delete** the row's phrase (emptied, its number free again; if another row or chain plays it, only taken out of this row); in SONG: delete the cell's chain and its phrases no other chain plays (if another cell plays it, only taken out) |
-| PLAY | play / stop what the view shows; **SEL + PLAY**: queue what the view shows — in SONG the song from this row, in CHAIN this chain, elsewhere this phrase (a chain or phrase alone on its track). Stopped: at once; playing: it takes over in time when the phrase playing ends (a queued song's row flashes in SONG until then) |
+| PLAY | play / stop what the view shows; **SEL + PLAY**: queue what the view shows — in SONG the song from this row, in CHAIN this chain, elsewhere this phrase (a chain or phrase alone on its track). Stopped: at once; playing: it takes over in time, where PROJECT's LIVE QUANT says — `00` at the end of the chain playing, else every that many steps (a queued song's row flashes in SONG until then) |
 | SEL + REC / SEL + HOME | mute / solo the track (on the mixer: the strip under the cursor) |
+| OPTION + REC / OPTION + SEL | **undo** / **redo** the last change (a run of K1 turns on one value is one step; loading a project or NEW forgets the history) |
 | REC + PLAY | live recording on / off (on: keys write where the phrase plays) |
 | SAVE / SAVE held | the project list: save / load (see below) |
 | SEL + SAVE / held | in INST. or MODS: the instrument library: save / load |
@@ -103,7 +104,7 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 
 ## Shaping the sound
 
-- **ENV** opens the instrument. K1 on TYPE picks WAVSYNTH, FMSYNTH, SAMPLER, MIDI OUT or MACROSYN; SHAPE, FILTER, CUTOFF and RES are
+- **ENV** opens the instrument. K1 on TYPE picks WAVSYNTH, FMSYNTH, SAMPLER, MIDI OUT, MACROSYN or DRUMSYN; SHAPE, FILTER, CUTOFF and RES are
   the quick wins. Values are hex: `00` to `FF`.
 - **SAMPLER** plays the built-in sounds: thirteen drum hits, `KIT` (all of them, a slice each) and `BREAK` (a bar
   at 120 BPM, a slice a step). A new SAMPLER starts as `KIT` with SLICE ON, so the keys play the drums: the lowest key (F-4 at the default OCT 3) is the kick, then a hit a key
@@ -116,6 +117,12 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 - **MACROSYN** is Mutable Instruments' Braids (47 models: CSAW to QPSK, as on the M8): SHAPE picks the model,
   TIMBRE and COLOR are its two knobs, REDUX lowers the sample rate and DEGRADE the bits. The modulation slots reach
   TIMBRE, COLOR, REDUX and DEGRADE. Commands: `MSH` shape, `TIM`, `COL`, `RDX`, `DEG`.
+- **DRUMSYN** is a synthesised drum, twelve designed voices (Felucca's): KICK, KICK SOFT, SNARE, CLAP, HAT CL,
+  HAT OP, TOM, CONGA, RIM, CLAVE, BELL and CYMBAL. MODEL picks the voice, the note its pitch and the velocity its
+  accent; DECAY, TONE, EXTRA (the voice's own fourth control: the kick's drive, the snare's snap, the hats'
+  sizzle ...) and LEVEL shape it, `80` each being the designed sound. A hit plays out after `OFF` (`KIL` stops it).
+  KIT on its page (SEL) makes a whole bank of them, one voice each, for the I column's keys. Commands: `MDL`
+  model, `DEC`, `TON`, `EXT`, `LEV`.
 - **MIDI OUT** plays other gear over USB-MIDI: CHANNEL, BANK and PROGRAM (sent when they change), and ten CC slots
   (A-J: a controller number and a value; a value of OFF, one past `7F`, is not sent). A note ends at the track's next
   note, `OFF`, `KIL` or STOP. Commands: `CCA`-`CCJ` send a slot's value now, `PGM` a program change. ARP, PIT and
@@ -126,6 +133,12 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   the step you hear (the nearest; the output's delay allowed for), not at the cursor, and the cursor jumps there. Play
   along and the phrase fills in where you played; the rest key clears the step you hear. **REC + PLAY** turns it off (keys at the cursor while playing) and
   on again.
+- **MIDI IN** (PROJECT, then SHIFT + UP: the MIDI page), all off in a new song. SYNC IN follows another
+  device's CLOCK, its TRANSPORT (START / STOP / CONTINUE) and its song position (SPP), in any combination. REC NOTE
+  CH records the notes arriving on that channel into the phrase playing, on the step they land on (REC VELOCITY
+  keeps their velocity). Each track can also answer notes on its own channel as a sound module: TRKn sets the
+  channel, IN the instrument it plays, PG lets a program change pick the instrument, and MD how tracks sharing a
+  channel share the notes (MONO, LEGATO, or POLY: a note each).
 - **CLOCK OUT** (PROJECT, ON at first): MIDI clock (24 a quarter), START and STOP over USB-MIDI while FM-8 plays, so
   other gear can follow its tempo.
 - **LFO** opens its four modulation slots. With the cursor in a slot's settings below AMT, **K1-K4 turn that slot's
