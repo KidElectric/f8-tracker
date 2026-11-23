@@ -2,39 +2,59 @@
 
 This document lists features from the M8 operation manual and indicates whether they're implemented in FM-8.
 
-**This is a checklist, not a reliable source.** Several "Implemented ✓" lines mark capabilities that do not
-exist in the code (the EQ Editor, the File Browser, Song Template, Bundles, USB Drive Mode, the Sample
-Editor, Song Snapshots), and some M8 semantics are mislabelled (RET, TBX, TIC; SNI and TBC are not M8
-commands at all). Read a checkmark as "a byte or a label exists", not as "the behaviour exists".
-`PLAN.md` is the more accurate record, and the commit messages say what each change found. (`MEMD.md`, the project's
-memory file, is more accurate still where it exists -- but it is a local file, kept out of the repo.)
+**Reconciled against HEAD (`4f89c14`, 2026-11-23): every mark below was looked for in the code, and a partial
+line says on its own line which part is missing.** Three states:
+
+| mark | means |
+|---|---|
+| `[x]` | the behaviour exists |
+| `[~]` | part of it exists — the line names the part and what is left |
+| `[ ]` | not implemented |
+
+What changed in that pass, so the history is on the record: the **MIDI Mapping View**, **Song Snapshots**,
+**Bundles**, **Sample Editor**, **File Browser**, **Song Template** and **USB Drive Mode** were ticked and
+exist nowhere in `fw/core`; **Live Mode** was ticked and FM-8 has only its first piece; the **EQ Editor** now
+has a right to its tick (`V_EQ`, `fw/core/snd/eq.c`), which it did not have when this file carried the warning
+it used to. The M8 semantics this file once mislabelled (RET, TBX, TIC; SNI and TBC, which are not M8 commands
+at all) are corrected under *FX Commands*.
+
+`PLAN.md` and the commit messages carry the detail of how each of these was built; the FX commands' behaviour
+is pinned by `fw/tests/run_cmds.sh` (every command an instrument offers must change the render), the
+modulation destinations by `run_mods.sh`, the views and pages by `run_ui.sh` and `run_flow.sh`.
 
 For what is missing and what it is worth building next, see **[GAPS.md](GAPS.md)** — a ranked survey of
 the remaining gaps against the manual and Dirtywave's changelog, with the flash budget and the
 blocked-on-hardware items spelled out.
 
-## Menu Navigation
+## Views
+
+FM-8's whole view set is `V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER,
+V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE` (`fw/core/ui/ui.c:45`) — fourteen, and the mini-map is generated from
+the same graph the SHIFT+arrows walk (`ui_minimap_ok` asserts the two agree).
 
 ### Implemented ✓
-- [x] Project View - song-level settings (TEMPO, TRANSPOSE, GROOVE, SCALE, etc.)
+- [x] Project View - NAME, TEMPO, TRANSPOSE, LIVE QUANT, SWING A/B, CLOCK OUT, CPU TEST, MAIN, the eight track volumes, the three send returns, NEW (`proj_fields`). **No SCALE field**: FM-8 has no scale model at all (see *Not in FM-8*)
 - [x] Song View - 8-track sequencer with chains and phrases
 - [x] Chain View - playlist of phrases
 - [x] Phrase View - 16-step sequence editor
 - [x] Table View - 8-track table editor
+- [x] Groove View - the M8's, over PHRASE (UP from it, DOWN back): 32 grooves, sixteen rows each, the ticks a phrase step takes in turn. PPQ is fixed at 24 rather than per-groove
 - [x] Instrument View - instrument configuration
-- [x] Instrument Modulation View - mod slot configuration
-- [x] Mixer View - volume, send effects, DJ filter
-- [x] EQ Editor View - 3-band parametric EQ
-- [x] Limiter & Mix Scope View - histogram display
-- [x] Effect Settings View - ModFX, Delay, Reverb settings
+- [x] Instrument Modulation View - mod slot configuration (four slots; every destination on every engine is checked by `run_mods.sh`)
+- [x] Instrument Pool View - every slot with its type, reached from INST. with ENV
+- [x] Mixer View - the tracks' volumes and stereo meters, the three send returns and the master's MIX / LIM / DJF / OTT. The DJ filter is there but is one type with fixed resonance (GAPS.md §8)
+- [~] EQ Editor View - 3-band parametric EQ **on the main mix only** (`V_EQ`, `fw/core/snd/eq.c`): seven band types including allpass, STEREO/MID/SIDE/L/R, the response curve plotted live, in the render path before the limiter. Left: the instruments' EQs, the three returns', and the M8's 128 assignable banks
+- [~] Limiter & Mix Scope View - not a view of its own here: the mix's scope, the meters and LIM/DJF/OTT live on the mixer page. And the scope is the waveform, not the M8's histogram, while the limiter has no attack/release or soft-clip stage
+- [x] Effect Settings View - ModFX, Delay, Reverb settings (`V_FX`, one send a screen, only the parameters that send reads)
 - [x] System Settings View - theme, keys note preview (on/off, volume, octave), ERASE DATA, ABOUT; reached with two GLOs (the second from PROJECT). No backlight control: its line is the keys' enable (on always)
 - [x] Theme View - the sixteen palettes, stepped in the settings' THEME
-- [x] MIDI Mapping View - CC assignments
-- [x] Live Mode - independent track control
-- [x] Track Mute/Solo - `[OPTION]+[SHIFT]` and `[OPTION]+[PLAY]`
+- [x] Track Mute/Solo - `[OPTION]+[SHIFT]` mutes, `[OPTION]+[PLAY]` solos, all three held clears both; in every view
+- [x] FX Helper/Chooser - the M8's full-screen help: OPTION on an FX column (or SHIFT/EDIT with UP/DOWN), the command's name spelled out, what it does, and every command the instrument offers under SEQUENCER / MIXER/FX / CURRENT INST
+- [x] MIDI page - `V_MIDI`, UP from PROJECT: SYNC IN (clock / transport / song position), the record channel, REC VELOCITY, REC DEL/KIL, CLOCK OUT, and per track the channel, the instrument it answers, PG and MODE
 
 ### Missing ✗
-- [ ] FX Helper/Chooser - **IMPLEMENTED** via OPTION key (newly added)
+- [ ] MIDI Mapping View - CC assignments. Nothing is learned and nothing is mapped: `midi_channel_msg` (`fw/core/app.c:15`) dispatches note on, note off and program change and **has no `0xB0` case**, so an incoming controller is dropped on the floor
+- [ ] Live Mode - independent track control. FM-8 has the first piece only: LIVE REC, mute/solo, and SEL + PLAY queueing the song, a chain or a phrase to take over in time (LIVE QUANTIZE says where). Per-track start/stop, and cueing several tracks against each other, are not there
 
 ## FX Commands
 
@@ -81,6 +101,15 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 ### Not in FM-8
 - [ ] SCA - Track scale (key signature + scale number): needs a scale model FM-8 does not have
 - [ ] SCG - Global scale (the same for the song)
+- [ ] The commands that set the three send effects, the main mix's EQ and the DJ filter from a step: the
+      `X**` block (ModFX / delay / reverb parameters), `EQM`/`EQI`, and `DJC`/`DJR`/`DJT`. None of them are in
+      FM-8's enum, so the effects, the EQ and the filter can be set from their pages but not from a row.
+      **These spellings are a lead, not a verified list** — the manual's text was not in this checkout to
+      check them against, and Dirtywave does not publish the set in one place (GAPS.md §8 records the same
+      reading). The M8's own device list is the thing to check them against.
+- [ ] The input-mixer commands (the line/USB input's sends). Not a gap to close: the FM-1 has no audio input
+      at all, so there is no signal to mix in — see *Two hardware limits* in GAPS.md
+- (Naming, not a gap: FM-8 calls the ModFX's return volume `VCH` where the M8 uses `VMX`.)
 - (SNI and TBC were once listed here as "snip" and "aux table commands". Neither is an M8 command -- no
       entry in the manual, the changelog, the M8's on-device FX list or any community reference -- so
       both were removed from the enum on 2026-11-16. TBX is the aux-table command.)
@@ -136,33 +165,73 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 - [x] TIM - Timbre
 - [x] COL - Color
 - [x] RDX - Redux
+- [x] DEG - Degrade (the same command as the SAMPLER's)
+
+### DRUMSYN FX
+*(FM-8's own engine, so these are FM-8's own names; `MDL DEC TON EXT LEV`, added 2026-11-20.)*
+- [x] MDL - Model (the twelve drum types)
+- [x] DEC - Decay
+- [x] TON - Tone
+- [x] EXT - Extra (the type's own fourth control: the kick's DRIVE, the hats' SIZZLE, the snare's SNAPPY …)
+- [x] LEV - Level
+      (A drum phrase saved before 2026-11-19 holds WAVSYNTH's `SHP`..`MIR` in these five places; `snd_param`
+      reads those on a drum as these, so old phrases still play.)
 
 ### Modulation FX (FX_MOD0-FX_MOD31)
-- [x] All 32 modulation commands (AMT, ATK, HOLD, DEC, RETRIG, LAMT, LFREQ, LTRIG)
+- [x] All 32 modulation commands: `EA AT HO DE ET LA LF LT` (env amount, attack, hold, decay, retrigger, LFO
+      amount, LFO freq, LFO trigger), one set per slot numbered 1-4 — `EA1`..`EA4`, `AT1`..`AT4` and so on,
+      grouped by slot in the help's list. `run_mods.sh` requires every one of them to change the sound.
 
 ## System Features
 
 ### Implemented ✓
-- [x] Song Snapshots - `[SHIFT]+[OPTION]` / `[SHIFT]+[EDIT]`
-- [x] Bundles - Song bundle system
-- [x] Sample Editor - Mono conversion, bit depth reduction
-- [x] File Browser - Load/save songs
-- [x] Song Template - Save current as new-song template
-- [x] USB Drive Mode - Transfer files
-- [x] Firmware Updates - Via USB
+- [x] Firmware update over USB - the browser installer (`build/fw/install.html`) and the M-UPGRADE protocol; recovery by holding OCT- at power-on into the update loader ("Felucca Update", 1209:0002)
+- [x] Project storage - 22 slots in the flash, `PROJECT_001`-`PROJECT_022`, SAVE held for the list, the newest loading at power-on (`fw/core/store/save.c`, `run_save.sh`)
+- [x] Instrument library - 120 slots in the flash, power-cut safe, reached from the pool view
+- [x] System settings kept apart from the song - two 4 KB blocks at 0xFD000, written out of place and read back before the old one is erased, so a power cut or a firmware update cannot lose them (`fw/core/store/settings.c`, `run_settings.sh`)
+- [x] Copy / cut / paste / clone - selection mode (`[SHIFT]+[OPTION]` in, EDIT for a clone, `[OPTION]+[EDIT]` cut, `[SHIFT]+[EDIT]` paste/delete) over the phrase, table, chain, song and groove grids
+- [x] Undo / redo - `[OPTION]+[REC]` / `[OPTION]+[SEL]` (`fw/core/ui/undo.c`): each input's changes to what its view shows, kept as byte ranges; a run of knob turns on one cell is one step; a load or a new song clears the history
+- [x] MIDI IN - clock-locked sync, transport, song position, per-track note input (FM-8 as a sound module), and note recording with DEL/KIL
+- [x] MIDI OUT - the instrument type, its CC slots and program changes, and CLOCK OUT
 
 ### Missing ✗
-- [ ] Selection to Sample - Create sample from song selection
-- [ ] Render Options - Quick render, Realtime, External only
+- [ ] Song Snapshots - a temporary copy of the whole song, saved and recalled from the mixer. There is no such
+      code; what `[SHIFT]+[OPTION]` and `[SHIFT]+[EDIT]` actually do is selection mode (copy / cut / paste). The
+      song is 92 KB against about 28 KB of spare RAM, so a snapshot would have to live in the flash
+- [ ] Bundles - no filesystem, and no card slot to put one on (GAPS.md §2)
+- [ ] Song Template - no code. `[SHIFT]+[OPTION]` is selection mode, `[OPTION]+[SHIFT]` is the mute
+- [ ] File Browser - FM-8 has a **slot list**, not a browser: 22 fixed project slots and a 120-slot instrument
+      library in the flash, opened as a flat list. No paths, no directories, no files
+- [ ] Sample Editor - nothing of it exists. The fifteen samples are compiled into the flash; `DEG` is a
+      playback parameter, not an editor, and there is no input to record from
+- [ ] USB Drive Mode (MSC) - the FM-1 is a USB peripheral that produces audio and MIDI; it is not a mass-storage
+      device, and there is no card behind it to expose
+- [ ] Selection to Sample - no renderer, no sample recording, and no sample storage
+- [ ] Render Options - no render path and nowhere to write a file (GAPS.md §7, blocked on §2)
 
 ## Missing Features Summary
 
-### Not Yet Implemented
-1. **SCA / SCG (scales)** - the one real gap in the FX set. Both need a scale model FM-8 does not have:
-   a set of scales with per-interval enables and detunes, a key signature, and a per-track override.
-   That is a subsystem (data model, a SCALE view, the save format, note quantisation), not two commands.
+### Not yet implemented, ranked (the full reasoning is in GAPS.md)
+1. **Scales** - SCA / SCG and the SCALE field and view. Both commands need a scale model FM-8 does not have:
+   a set of scales with per-interval enables and detunes, a key signature, and a per-track override. That is a
+   subsystem (data model, a SCALE view, the save format, note quantisation), not two commands. It also unblocks
+   Hypersynth's SCALE parameter.
 
-2. **Selection to Sample / Render Options** - see the system features above.
+2. **MIDI CC** - one dispatch case (`0xB0`) plus a mapping table and its view; program change is read, but only
+   as the track's instrument.
+
+3. **EQ beyond the main mix** - the instruments' EQs, the three returns', the 128 banks. `fw/core/snd/eq.c`
+   already gives the biquads, the coefficient rebuild and the curve plotter.
+
+4. **Engines** - Hypersynth absent; WAVSYNTH has no wave tables and no SCAN; FMSYNTH's operator shapes have no
+   SW6. The full 61-table set is the one item genuinely too big for the flash budget.
+
+5. **Tier two** - the DJ filter's types and resonance, the limiter's attack/release and soft clip, OTT's TIME
+   and COLOR, the filter types, the LFO's tick-rate shapes and VELOCITY TAKEOVER, the effect/EQ/DJ-filter FX
+   commands above, and song snapshots.
+
+6. **The storage tier, deferred on hardware** - filesystem, file browser, bundles, templates, MSC, the sample
+   editor, and with them render/export: the FM-1 has no card slot.
 
 ### Notes
 - The FX help (OPTION on an FX column, or SHIFT/EDIT with UP/DOWN) is now the M8's screen: a banner, the
