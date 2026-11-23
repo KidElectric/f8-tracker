@@ -44,13 +44,21 @@
                                          * and the sixteen scales), so the layout hash moves. Unlike the others,
                                          * format 7 is not retired: there are songs on the device, and its scale
                                          * block is filled from model_new's when loaded (loadable, save_load).) */
+/* the last format before the scales' block joined the part before song: a save in it loads, its scale block
+ * filled from model_new's (loadable, save_load). Named, not FORMAT - 1: the next project format must not
+ * start loading against the wrong layout. */
+#define FORMAT_PRESCALES 7
 /* the instrument library's own format number (it used to check the project's FORMAT, so every project change
  * retired every saved instrument although instruments did not change): it moves only when fm8_inst_t or
  * fm8_table_t does. 7 is today's value, so a library written before this change loads as it is. */
 #define IFORMAT 7
-/* the scales' part of the pre-song fields (key, scale, the sixteen scales): what a format-7 save holds less. */
+/* the scales' part of the pre-song fields (key, scale, the sixteen scales): what a format-7 save holds less.
+ * It is the last of the part before song -- if a field ever joins ahead of key, the span below stops being the
+ * old layout's tail, and format-7 loading sizes wrong. */
 #define SCALES_PRE ((uint32_t)(2 + 16 * sizeof(fm8_scale_t)))
 _Static_assert(sizeof(fm8_scale_t) == 48, "a scale is 48 B (name, 12 en, 12 det)");
+_Static_assert(offsetof(fm8_project_t, song) - offsetof(fm8_project_t, key) == SCALES_PRE,
+               "the scales' block is the last of the part before song (format-7 loading sizes it)");
 
 static uint32_t copy_at(int c) { return c < 17 ? 0x93000u + (uint32_t)c * COPY_BYTES : 0xE5000u + (uint32_t)(c - 17) * COPY_BYTES; }
 
@@ -255,7 +263,7 @@ static int newest(int slot)             /* the copy that counts for slot, or -1 
 static int loadable(void)
 {
     if (hdr.format == FORMAT) return hdr.layout == layout(PRE_SONG);
-    if (hdr.format == FORMAT - 1) return hdr.layout == layout(PRE7);   /* (before the scales: loads, converted) */
+    if (hdr.format == FORMAT_PRESCALES) return hdr.layout == layout(PRE7);   /* (before the scales: loads, converted) */
     return 0;
 }
 
@@ -277,7 +285,7 @@ static int save_write_as(int slot, uint8_t format, uint32_t pre_song);
 int save_write(int slot) { return save_write_as(slot, FORMAT, PRE_SONG); }
 /* (for save_test: a save as the pre-scale firmware wrote one -- format 7, its part before the song without the
  * scales' 770 B -- so the load's conversion is tested against a real old layout, not a patched header) */
-int save_write_test7(int slot) { return save_write_as(slot, FORMAT - 1, PRE7); }
+int save_write_test7(int slot) { return save_write_as(slot, FORMAT_PRESCALES, PRE7); }
 static int save_write_as(int slot, uint8_t format, uint32_t pre_song)
 {
     if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_FLASH;
@@ -351,7 +359,7 @@ int save_load(int slot)
         return SAVE_OK;
     }
     if (!loadable()) return SAVE_E_FORMAT;
-    uint32_t pre = hdr.format == FORMAT ? PRE_SONG : PRE7;   /* (format 7: no scales in it; model_new's stand) */
+    uint32_t pre = hdr.format == FORMAT_PRESCALES ? PRE7 : PRE_SONG;   /* (format 7: no scales in it; model_new's stand) */
     uint32_t base = copy_at(c) + 256u, len = hdr.len, crc = 0;
     for (uint32_t at = 0; at < len; at += 256u) {
         uint32_t k = len - at < 256u ? len - at : 256u;

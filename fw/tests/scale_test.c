@@ -31,41 +31,74 @@ void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2);
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
-/* the factory set, as the test expects it (independent of model.c's table: a change to either is a finding) */
+/* the factory set, checked against the test's own derivation (not a copy of model.c's table, which a shared
+ * typo would pass): MAJOR is the anchor, MINOR lowers its third, the modes rotate it to their degree, the rest
+ * take steps from or to it. The pitch-class sets, bit k = interval k. */
+static uint16_t set_of(const int *iv, int n)
+{
+    uint16_t m = 0;
+    for (int k = 0; k < n; k++) m |= (uint16_t)(1u << iv[k]);
+    return m;
+}
+static uint16_t rot(uint16_t m, int by)   /* the same set with its root `by` semitones up (each class moves down) */
+{
+    uint16_t r = 0;
+    for (int k = 0; k < 12; k++) if (m >> k & 1) r |= (uint16_t)(1u << ((k - by + 12) % 12));
+    return r;
+}
+static uint16_t swap(uint16_t m, int out, int in) { return (uint16_t)((m & ~(1u << out)) | (1u << in)); }
+static uint16_t del(uint16_t m, int cls) { return (uint16_t)(m & ~(1u << cls)); }
 static const char *NAMES[16] = { "CHROMATIC", "MAJOR", "MINOR", "HARM MIN", "MELOD MIN", "MAJ PENT",
                                  "MIN PENT", "BLUES", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYD",
                                  "LOCRIAN", "WHOLE TONE", "HALFWH DIM", "HARM MAJ" };
-static const int IV[16][13] = {   /* (-1 ends a list; the rest of the row is not read) */
-    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, -1},   /* CHROMATIC */
-    {0, 2, 4, 5, 7, 9, 11, -1},                   /* MAJOR */
-    {0, 2, 3, 5, 7, 8, 10, -1},                   /* MINOR (natural) */
-    {0, 2, 3, 5, 7, 8, 11, -1},                   /* HARM MIN */
-    {0, 2, 3, 5, 7, 9, 11, -1},                   /* MELOD MIN */
-    {0, 2, 4, 7, 9, -1},                          /* MAJ PENT */
-    {0, 3, 5, 7, 10, -1},                         /* MIN PENT */
-    {0, 3, 5, 6, 7, 10, -1},                      /* BLUES */
-    {0, 2, 3, 5, 7, 9, 10, -1},                   /* DORIAN */
-    {0, 1, 3, 5, 7, 8, 10, -1},                   /* PHRYGIAN */
-    {0, 2, 6, 7, 9, 10, 11, -1},                  /* LYDIAN */
-    {0, 2, 4, 5, 7, 9, 10, -1},                   /* MIXOLYD */
-    {0, 1, 3, 5, 6, 8, 10, -1},                   /* LOCRIAN */
-    {0, 2, 4, 6, 8, 10, -1},                      /* WHOLE TONE */
-    {0, 1, 3, 4, 6, 7, 9, 11, -1},                /* HALFWH DIM (minor) */
-    {0, 3, 5, 6, 9, 11, -1},                      /* HARM MAJ */
-};
-static int has(int i, int k) { for (int j = 0; IV[i][j] >= 0; j++) if (IV[i][j] == k) return 1; return 0; }
 
 int main(void)
 {
+    /* the expected sets: MAJOR the anchor, the rest derived (a shared typo in model.c's table would pass a copy) */
+    static const int MJ[] = {0, 2, 4, 5, 7, 9, 11};
+    uint16_t majset = set_of(MJ, 7);
+    uint16_t minoset = swap(swap(swap(majset, 4, 3), 9, 8), 11, 10);   /* natural minor: the third, sixth, seventh lowered */
+    static const int DIM[] = {0, 1, 3, 4, 6, 7, 9, 10};
+    uint16_t dimset = set_of(DIM, 8);
+    static const int WT[] = {0, 2, 4, 6, 8, 10};
+    uint16_t wtset = set_of(WT, 6);
+    uint16_t EXP[16] = {
+        0xFFF,                       /* CHROMATIC */
+        majset,                      /* MAJOR (the anchor) */
+        minoset,                     /* MINOR */
+        swap(minoset, 10, 11),       /* HARM MIN: the seventh raised */
+        swap(majset, 4, 3),          /* MELOD MIN: MAJOR's third lowered */
+        del(del(majset, 5), 11),     /* MAJ PENT: the fourth and seventh out */
+        del(del(minoset, 2), 8),     /* MIN PENT: the second and sixth out */
+        (uint16_t)(del(del(minoset, 2), 8) | (1u << 6)),   /* BLUES: MIN PENT plus the blue note */
+        rot(majset, 2),              /* DORIAN: MAJOR on its second degree */
+        rot(majset, 4),              /* PHRYGIAN: its third */
+        rot(majset, 5),              /* LYDIAN: its fourth */
+        rot(majset, 7),              /* MIXOLYD: its fifth */
+        rot(majset, 11),             /* LOCRIAN: its seventh */
+        wtset,                       /* WHOLE TONE */
+        dimset,                      /* HALFWH DIM (minor) */
+        swap(majset, 9, 8),          /* HARM MAJ: MAJOR's sixth lowered */
+    };
+    /* the checks on the derivation itself, so a bug here is not taken for the model's: the modes' shapes (their
+     * intervals spelled out, as the manual has them), and the diminished set's symmetry (a rotation by its third
+     * degree lands on itself) */
+    static const int DOR[] = {0, 2, 3, 5, 7, 9, 10};
+    static const int LYD[] = {0, 2, 4, 6, 7, 9, 11};
+    CHECK(rot(majset, 2) == set_of(DOR, 7) && rot(majset, 5) == set_of(LYD, 7), "the derivation's own DORIAN/LYDIAN shapes");
+    CHECK(rot(dimset, 3) == dimset, "HALFWH DIM rotated by its third degree maps onto itself");
+
     model_new();
 
     /* the factory sixteen: names, intervals, no detune; the project's key and default scale */
     for (int i = 0; i < 16; i++) {
         CHECK(!strcmp(prj.scales[i].name, NAMES[i]), "factory %d's name (%s, want %s)", i, prj.scales[i].name, NAMES[i]);
+        uint16_t got = 0;
         for (int k = 0; k < 12; k++) {
-            CHECK(prj.scales[i].en[k] == (has(i, k) ? 1 : 0), "factory %d (%s) interval %d", i, NAMES[i], k);
+            got |= (uint16_t)(prj.scales[i].en[k] << k);
             CHECK(prj.scales[i].det[k] == 0, "factory %d's detune %d", i, k);
         }
+        CHECK(got == EXP[i], "factory %d (%s) intervals %04X, want %04X", i, NAMES[i], got, EXP[i]);
     }
     CHECK(prj.key == 0 && prj.scale == 0, "the project's key/scale defaults (got %d/%d)", prj.key, prj.scale);
 
@@ -120,14 +153,29 @@ int main(void)
     /* the other factory scales, a few each */
     const fm8_scale_t *minpent = &prj.scales[6];
     CHECK(scale_off(1, minpent) == 0 && scale_off(2, minpent) == 3 && scale_off(4, minpent) == 5 &&
-          scale_off(6, minpent) == 7 && scale_off(8, minpent) == 7 && scale_off(9, minpent) == 10 &&
-          scale_off(11, minpent) == 0, "minor pentatonic's nearest (11 ties to 0, up)");
+          scale_off(6, minpent) == 7 && scale_off(8, minpent) == 7 && scale_off(9, minpent) == 10,
+          "minor pentatonic's nearest");
     const fm8_scale_t *blues = &prj.scales[7];
     CHECK(scale_off(1, blues) == 0 && scale_off(2, blues) == 3 && scale_off(4, blues) == 5 &&
-          scale_off(8, blues) == 7 && scale_off(9, blues) == 10 && scale_off(11, blues) == 0, "blues's nearest");
-    const fm8_scale_t *wt = &prj.scales[13];
-    CHECK(scale_off(1, wt) == 2 && scale_off(3, wt) == 4 && scale_off(5, wt) == 6 && scale_off(7, wt) == 8 &&
-          scale_off(9, wt) == 10 && scale_off(11, wt) == 0, "whole tone's nearest");
+          scale_off(8, blues) == 7 && scale_off(9, blues) == 10, "blues's nearest");
+    const fm8_scale_t *wto = &prj.scales[13];
+    CHECK(scale_off(1, wto) == 2 && scale_off(3, wto) == 4 && scale_off(5, wto) == 6 && scale_off(7, wto) == 8 &&
+          scale_off(9, wto) == 10, "whole tone's nearest");
+
+    /* the octave boundary: the tie across the root moves the short way up, not a step down the other side. B
+     * against C min pent ties to A# (11 down) and C (1 up): the C is the next octave up. (Rebuilding the note
+     * from its old octave put it 11 semitones low.) */
+    scale_note(71, 0, minpent, &o, &d); CHECK(o == 72 && d == 0, "min pent B4 -> C5 (got %d)", o);
+    CHECK(scale_off(11, minpent) == 12, "min pent off 11 -> 12 (got %d)", scale_off(11, minpent));
+    CHECK(scale_off(11, blues) == 12, "blues off 11 -> 12 (got %d)", scale_off(11, blues));
+    CHECK(scale_off(11, wto) == 12, "whole tone off 11 -> 12 (got %d)", scale_off(11, wto));
+
+    /* a root the scale does not have: the note goes the short way, whichever side that is (only interval 11:
+     * C# falls 2 to the B below; only interval 10: C falls 2 to the A below, not 10 up to the A above) */
+    fm8_scale_t b_only = prj.scales[1]; memset(b_only.en, 0, sizeof b_only.en); b_only.en[11] = 1;
+    fm8_scale_t a_only = prj.scales[1]; memset(a_only.en, 0, sizeof a_only.en); a_only.en[10] = 1;
+    scale_note(61, 0, &b_only, &o, &d); CHECK(o == 59, "B-only: C#4 -> B3 (got %d)", o);
+    scale_note(60, 0, &a_only, &o, &d); CHECK(o == 58, "A-only: C4 -> A3, the short way (got %d)", o);
 
     /* a scale with no interval enabled: the notes pass through (the M8 does not say; FM-8's choice) */
     fm8_scale_t off_scale = prj.scales[1];

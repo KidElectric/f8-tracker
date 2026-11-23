@@ -446,12 +446,12 @@ static const int SCALE_IV[16][13] = {
     {0, 3, 5, 6, 7, 10, -1},                      /* BLUES */
     {0, 2, 3, 5, 7, 9, 10, -1},                   /* DORIAN */
     {0, 1, 3, 5, 7, 8, 10, -1},                   /* PHRYGIAN */
-    {0, 2, 6, 7, 9, 10, 11, -1},                  /* LYDIAN */
+    {0, 2, 4, 6, 7, 9, 11, -1},                   /* LYDIAN */
     {0, 2, 4, 5, 7, 9, 10, -1},                   /* MIXOLYD */
     {0, 1, 3, 5, 6, 8, 10, -1},                   /* LOCRIAN */
     {0, 2, 4, 6, 8, 10, -1},                      /* WHOLE TONE */
-    {0, 1, 3, 4, 6, 7, 9, 11, -1},                /* HALFWH DIM (minor) */
-    {0, 3, 5, 6, 9, 11, -1},                      /* HARM MAJ */
+    {0, 1, 3, 4, 6, 7, 9, 10, -1},                /* HALFWH DIM (minor) */
+    {0, 2, 4, 5, 7, 8, 11, -1},                   /* HARM MAJ */
 };
 static void factory_at(int i, fm8_scale_t *out)
 {
@@ -469,7 +469,6 @@ void model_scales(void)
     for (int i = 0; i < 16; i++) model_scale_at(i);
 }
 
-static int floordiv(int a, int b) { int q = a / b; if (a % b && (a ^ b) < 0) q--; return q; }
 static int floormod(int a, int b) { int r = a % b; if (r < 0) r += b; return r; }
 
 int scale_nearest(int r, const fm8_scale_t *s)
@@ -485,19 +484,30 @@ int scale_nearest(int r, const fm8_scale_t *s)
     return best;
 }
 
+/* The move from the pitch class r to the interval i (the distances scale_nearest weighed, the up side on a tie):
+ * a signed semitone count, so the note keeps its own octave -- rebuilding it as key + 12 * octave + i would send
+ * a note that snaps across the root an octave the wrong way (B against C min pent up to C, 11 semitones down). */
+static int scale_move(int r, int i)
+{
+    int up = (i - r + 12) % 12, dn = (r - i + 12) % 12;
+    return up <= dn ? up : -dn;
+}
+
 void scale_note(int n, int key, const fm8_scale_t *s, int *out_note, int *out_det)
 {
-    int i = scale_nearest(n - key, s);
+    int r = floormod(n - key, 12);
+    int i = scale_nearest(r, s);
     if (i < 0) { *out_note = n; *out_det = 0; return; }   /* (a scale with no intervals: as written) */
-    *out_note = key + 12 * floordiv(n - key, 12) + i;
+    *out_note = n + scale_move(r, i);
     *out_det = s->det[i];
 }
 
 int scale_off(int off, const fm8_scale_t *s)
 {
-    int i = scale_nearest(off, s);
+    int r = floormod(off, 12);
+    int i = scale_nearest(r, s);
     if (i < 0) return off;
-    return 12 * floordiv(off, 12) + i;
+    return off + scale_move(r, i);
 }
 
 void model_new(void)
