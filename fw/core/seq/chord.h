@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* The chord layer (the M8's CHD/ADD, and the keys' and Hypersynth's chords): a root plus offsets counted in
+ * the steps of the active scale. No state: the caller gives the root, the offsets, the key and the scale,
+ * and gets the tones back. CHD's two digits are upward nibbles; ADD's is a signed byte (00-7F up, 80-FF
+ * down, FF = -1); the keys' and the banks' offsets are the same signed scale steps. */
+#ifndef FM8_CHORD_H
+#define FM8_CHORD_H
+#include <stdint.h>
+#include "model.h"
+
+/* The root as written (a written note is not moved), each offset counted in the scale's enabled intervals
+ * from the root's place (an off-scale root counts from the nearest enabled interval below it; a scale with
+ * no enabled intervals counts semitones), each tone carrying its interval's detune (the root's, when the
+ * root is on the scale; none otherwise), clamped to notes 0-127. steps[0] is 0 (the root); the rest are
+ * signed scale steps (negative: below the root), each an int8. Returns the number of tones written (n). */
+int chord_tones(int root, const int8_t *steps, int n, int key, const fm8_scale_t *sc,
+                uint8_t *note, int16_t *det);
+
+#endif
