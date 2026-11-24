@@ -40,6 +40,29 @@ static int det_is_enabled(const fm8_scale_t *sc, int d)
     return 0;
 }
 
+/* the sweep's reference, an independent count of chord_tones' walk: the scale's pitches 0-127 in order
+ * (l, with idx the note-to-place map), and the tone for offset off is the one off scale-steps from the home
+ * (the enabled interval at or below the root), clamped to 0-127. Indexing a pre-built list instead of walking
+ * interval by interval is what catches a walk that mis-measures a step (a one-note scale's step as 0, not 12).
+ * -1 when the home falls below 0, out of this list. */
+static int ref_tone(int root, int off, int key, const fm8_scale_t *sc, const int *l, int len, const int *idx)
+{
+    if (off == 0) return root;
+    if (len == 0) { int t = root + off; return t < 0 ? 0 : (t > 127 ? 127 : t); }
+    int r_root = floormod(root - key, 12);
+    int home = -1;
+    for (int d = 0; d < 12; d++) {
+        int i = floormod(r_root - d, 12);
+        if (sc->en[i]) { home = i; break; }
+    }
+    int home_pitch = root - floormod(root - floormod(key + home, 12), 12);
+    if (home_pitch < 0) return -1;
+    int i = idx[home_pitch] + off;
+    if (i < 0) return 0;
+    if (i >= len) return 127;
+    return l[i];
+}
+
 int main(void)
 {
     model_new();
@@ -123,41 +146,80 @@ int main(void)
             CHECK(note[i] >= 60 && note[i] <= 127 && det_is_enabled(maj, det[i]),
                   "seven-tone %d: note %d detune %d", i, note[i], det[i]);
     }
+    /* a one-note scale: the next interval is itself, an octave away (the old (list[nxt]-list[cur]+12)%12
+     * measured that step as 0 and stacked the whole chord on the root) */
+    {
+        fm8_scale_t one;
+        memset(&one, 0, sizeof one);
+        one.en[11] = 1;   /* B only, key C */
+        uint8_t note[2]; int16_t det[2];
+        int8_t a1[2] = {0, 1}, a2[2] = {0, 2};
+        chord_tones(71, a1, 2, 0, &one, note, det);   /* B5 */
+        CHECK(note[0] == 71 && note[1] == 83, "one-note ADD 01 on B5: %d %d, want 71 83 (an octave up)", note[0], note[1]);
+        chord_tones(71, a2, 2, 0, &one, note, det);
+        CHECK(note[0] == 71 && note[1] == 95, "one-note ADD 02 on B5: %d %d, want 71 95 (two octaves up)", note[0], note[1]);
+        int8_t d1[2] = {0, (int8_t)0xFF}, d2[2] = {0, (int8_t)0xFE};
+        chord_tones(83, d1, 2, 0, &one, note, det);   /* B6 */
+        CHECK(note[1] == 71, "one-note ADD FF (-1) on B6: %d, want 71 (an octave down)", note[1]);
+        chord_tones(83, d2, 2, 0, &one, note, det);
+        CHECK(note[1] == 59, "one-note ADD FE (-2) on B6: %d, want 59 (two octaves down)", note[1]);
+    }
+    /* a two-note scale (C and F): the steps alternate a fourth up and a fifth up (the tritone split unevenly) */
+    {
+        fm8_scale_t two;
+        memset(&two, 0, sizeof two);
+        two.en[0] = 1; two.en[5] = 1;
+        uint8_t note[2]; int16_t det[2];
+        int8_t st[2];
+        for (int off = 1; off <= 5; off++) {
+            int want;
+            switch (off) {
+                case 1: want = 53; break;   /* F3, a fourth up */
+                case 2: want = 60; break;   /* C4, the octave */
+                case 3: want = 65; break;   /* F4 */
+                case 4: want = 72; break;   /* C5 */
+                default: want = 77; break;  /* F5 */
+            }
+            st[0] = 0; st[1] = (int8_t)off;
+            chord_tones(48, st, 2, 0, &two, note, det);   /* C3 */
+            CHECK(note[0] == 48 && note[1] == (uint8_t)want, "two-note C/F ADD %d on C3: %d, want %d", off, note[1], want);
+        }
+    }
 
-    /* exhaustive: every factory scale x every key x every offset. Chromatic == semitones exactly (every root);
-     * the rest by invariants (the root as written, the range, an enabled interval's detune, the octave
-     * transpose). */
+    /* exhaustive: every factory scale x every key x every offset -15..15 x every root. The chromatic is
+     * checked exactly against root+offset; the other fifteen against the reference (a tone that is not a scale
+     * note, or a step mis-measured, fails). The root's as-written and the detune's range hold throughout. */
     for (int s = 0; s < 16; s++) {
         const fm8_scale_t *sc = &prj.scales[s];
         for (int key = 0; key < 12; key++) {
+            int l[128], idx[128];
+            int len = 0;
+            for (int n = 0; n <= 127; n++) {
+                idx[n] = -1;
+                if (sc->en[floormod(n - key, 12)]) { idx[n] = len; l[len++] = n; }
+            }
             for (int off = -15; off <= 15; off++) {
                 int8_t st[2] = {0, (int8_t)off};
-                int rmax = s == 0 ? 127 : 23;
-                for (int root = 0; root <= rmax; root++) {
+                for (int root = 0; root <= 127; root++) {
                     uint8_t note[2]; int16_t det[2];
                     chord_tones(root, st, 2, key, sc, note, det);
+                    CHECK(note[0] == (uint8_t)root, "scale %d key %d off %d moved the root (%d to %d)",
+                          s, key, off, root, note[0]);
+                    CHECK(det_is_enabled(sc, det[0]) && det_is_enabled(sc, det[1]),
+                          "scale %d key %d off %d root %d: a detune that is no enabled interval's (%d %d)",
+                          s, key, off, root, det[0], det[1]);
                     if (s == 0) {
                         int want = root + off;
                         if (want < 0) want = 0;
                         if (want > 127) want = 127;
                         CHECK(note[1] == (uint8_t)want && det[1] == 0,
                               "chromatic key %d off %d root %d: %d det %d, want %d", key, off, root, note[1], det[1], want);
-                    }
-                    CHECK(note[0] == (uint8_t)root, "scale %d key %d off %d moved the root (%d to %d)",
-                          s, key, off, root, note[0]);
-                    CHECK(note[1] <= 127, "scale %d key %d off %d root %d out of range (%d)", s, key, off, root, note[1]);
-                    CHECK(det_is_enabled(sc, det[0]) && det_is_enabled(sc, det[1]),
-                          "scale %d key %d off %d root %d: a detune that is no enabled interval's (%d %d)",
-                          s, key, off, root, det[0], det[1]);
-                    if (root + 12 <= 127) {   /* the chord from an octave up is an octave up (checked only when
-                                               * neither tone sits at a clamp boundary, where a flat 0 or 127 is
-                                               * the clamp's, not the transpose's) */
-                        uint8_t n2[2]; int16_t d2[2];
-                        chord_tones(root + 12, st, 2, key, sc, n2, d2);
-                        if (note[1] > 0 && n2[1] < 127)
-                            CHECK(n2[1] == (uint8_t)(note[1] + 12) && d2[1] == det[1],
-                                  "scale %d key %d off %d root %d: the octave transpose broke (%d vs %d)",
-                                  s, key, off, root, n2[1], note[1]);
+                    } else {
+                        int ref = ref_tone(root, off, key, sc, l, len, idx);
+                        if (ref >= 0)
+                            CHECK(note[1] == (uint8_t)ref,
+                                  "scale %d key %d off %d root %d: note %d, the reference has %d",
+                                  s, key, off, root, note[1], ref);
                     }
                 }
             }

@@ -55,11 +55,15 @@ int chord_tones(int root, const int8_t *steps, int n, int key, const fm8_scale_t
             for (int k = 0; k < a; k++) {
                 if (off > 0) {
                     int nxt = (cur + 1) % count;
-                    tone += (list[nxt] - list[cur] + 12) % 12;
+                    int d = list[nxt] - list[cur];
+                    if (d <= 0) d += 12;   /* (a one-note scale: the next interval is itself, an octave up) */
+                    tone += d;
                     cur = nxt;
                 } else {
                     int nxt = (cur - 1 + count) % count;
-                    tone -= (list[cur] - list[nxt] + 12) % 12;
+                    int d = list[cur] - list[nxt];
+                    if (d <= 0) d += 12;
+                    tone -= d;
                     cur = nxt;
                 }
             }
