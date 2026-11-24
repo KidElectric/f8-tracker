@@ -427,7 +427,7 @@ html then we can have fewer save slots").
    (as the update's request waits). Main loop only; the flash's own erase/program silence the audio as now.
    Tests: host `xfer_test` (a round trip of a project, a refused write, a torn write leaving the old copy), the
    emulator's `plat_web` through the same path.
-2. **Fewer slots, a sample bank** (`save.c`, `settings.c`'s map comment). Proposed (to confirm): **8 project
+2. **Fewer slots, a sample bank** (`save.c`, `settings.c`'s map comment). Decided: **8 project
    slots** in 9 copies (the 6 at `0xE5000-0xFD000` and 3 at `0xCB000-0xD7000`), freeing **`0x93000-0xCB000`,
    224 KB, contiguous**, for the bank. In **4-bit IMA ADPCM** (LOOM-8's, its checkpoints for random access): ~20 s
    at 22 kHz, ~28 s at 16 kHz; 2-bit (fm1-lofi's) would double that, rougher. The bank: a header (`"FM8S"`, a
@@ -465,8 +465,8 @@ html then we can have fewer save slots").
    later steps are not mixed with renames.
 
 **Order:** 6 (rename) -> 1 (transfer) -> 3 (projects on the page: worth having by itself) -> 2 (slots and bank) -> 4 (samples) -> 5 (the one page) ->
-docs. Each: tests, `fw/build.sh`, commit. **To confirm:** 8 slots (or another number), 4-bit or 2-bit,
-and whether the 15 built-in samples stay beside the bank (they cost image room only, not the bank's).
+docs. Each: tests, `fw/build.sh`, commit. **Decided (the user, 2026-11-23):** 8 project slots; 4-bit IMA ADPCM;
+the 15 built-in drum samples stay beside the bank for now.
 
 ## Later
 
