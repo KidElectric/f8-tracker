@@ -3546,8 +3546,11 @@ static void undo_watch_view(void)
         break;
     default:                            /* PROJECT, MIXER, MIDI, FX, EQ: the song's settings, before the scales
                                          * (their 770 B are V_SCALE's to watch: a mixer or project edit must not
-                                         * copy them into every step) */
+                                         * copy them into every step); the two bytes after key's, not watched by
+                                         * the span above it: PROJECT's SCALE field edits prj.scale (and KEY's, on
+                                         * any page that gets one) */
         undo_watch(&prj, (uint32_t)((const uint8_t *)&prj.key - (const uint8_t *)&prj));
+        undo_watch(&prj.key, 2);
         undo_watch(&prj.grooves[0], sizeof prj.grooves[0]);
     }
 }

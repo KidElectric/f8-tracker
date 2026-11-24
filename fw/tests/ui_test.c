@@ -675,6 +675,11 @@ int main(int argc, char **argv)
         turn(K_SELECT, 15); turn(K_ALG, 1);          /* (SCALE, REVERB's row, the right column) */
         turn(K_K1, 1);
         WANT(prj.scale == 2, "K1 on PROJECT's SCALE: %d, not 2 (the cursor was not on it)", prj.scale);
+        /* a SCALE edit on PROJECT, undone and redone (the watch must reach past key to scale) */
+        UUNDO();
+        WANT(prj.scale == 1, "UNDO: a SCALE edit on PROJECT did not come back (%d, not 1)", prj.scale);
+        UREDO();
+        WANT(prj.scale == 2, "REDO: a SCALE edit on PROJECT was lost (%d, not 2)", prj.scale);
         turn(K_K1, -1);
         run(400); tap(B_SEL);
         WANT(ui_view() == 14, "SEL on the SCALE field: view %d, not the scale page (14)", ui_view());
