@@ -126,13 +126,13 @@ static char fbuf[8][16];
 static int fn;
 static const char *hex2(int v) { char *b = fbuf[fn++ & 7]; b[0] = HEX[(v >> 4) & 15]; b[1] = HEX[v & 15]; b[2] = 0; return b; }
 static const char *hex1(int v) { char *b = fbuf[fn++ & 7]; b[0] = HEX[v & 15]; b[1] = 0; return b; }
-/* the cents' figure, for FK_CENTS and its test: +SS.CC / -SS.CC (a sign and two semitone digits always;
- * 0.00 at zero, as dB's 0.0) */
+/* the cents' figure, for FK_CENTS and its test: +SS.CC / -SS.CC, a sign and two semitone digits always
+ * (a space in the sign's place at zero, so the decimals line up with the signed figures) */
 static const char *cents_str(int c)
 {
     static char b[8];
     int a = c < 0 ? -c : c, i = 0;
-    if (c) b[i++] = c > 0 ? '+' : '-';
+    b[i++] = c > 0 ? '+' : (c < 0 ? '-' : ' ');
     b[i++] = (char)('0' + a / 1000); b[i++] = (char)('0' + a / 100 % 10);   /* the semitones, two digits */
     b[i++] = '.'; b[i++] = (char)('0' + a / 10 % 10); b[i++] = (char)('0' + a % 10);   /* the cents */
     b[i] = 0;
@@ -444,7 +444,7 @@ static void inst_fields(fm8_inst_t *in)
     nfields = 0;
     field("TYPE", 2, 0, FK_TYPE, &in->type, 0, IT_COUNT - 1, fm8_inst_type_name, IT_NONE);
     field("NAME", 3, 0, FK_NAME, in->name, 0, 0, 0, 0);
-    field("TRANSP.", 4, 0, FK_ONOFF, &in->transp, 0, 1, onoff_name, 1);
+    field("SCALE+TRP", 4, 0, FK_ONOFF, &in->transp, 0, 1, onoff_name, 1);   /* (the M8's TRANSP: the scale's own on/off, and the transpose's) */
     field("TABLE TIC", 4, 18, FK_HEX, &in->tic, 0, 255, 0, 1);
     if (in->type == IT_NONE) return;
     if (in->type == IT_WAVSYNTH) {
@@ -902,7 +902,7 @@ static void field_draw(field_t *f, int sel)
         b[i++] = (char)('0' + t / 10 % 10); b[i++] = '.'; b[i++] = (char)('0' + t % 10); b[i] = 0;
         vs = b;
         break; }
-    case FK_CENTS: vs = cents_str(*(int16_t *)f->p); break;   /* +01.50, -24.00, 0.00 */
+    case FK_CENTS: vs = cents_str(*(int16_t *)f->p); break;   /* +01.50, -24.00, 00.00 (a space at zero) */
     case FK_SHEX: vs = shex(*f->p); break;
     case FK_DEC: vs = dec(*f->p); break;
     default: vs = hex2(*f->p);
@@ -1495,7 +1495,7 @@ static void scale_fields(void)
 {
     nfields = 0;
     field("SCALE", 1, 0, FK_HEX, &prj.scale, 0, 15, scale_slot_name, 0);
-    field("KEY", 1, 21, FK_ENUM, &prj.key, 0, 11, scale_key_name, 0);
+    field("KEY", 1, 23, FK_ENUM, &prj.key, 0, 11, scale_key_name, 0);   /* (23: WHOLE TONE / HALFWH DIM reach 20) */
     static char nn[12][3];
     for (int i = 0; i < 12; i++) {
         /* the row's name against the key: interval i is the note key + i (KEY D: D, D#, ...) */
