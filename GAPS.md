@@ -181,7 +181,8 @@ OPTION the factory reset).
 **Open questions, to check on an M8:** since step 2 the transposes apply continuously, not at note start, so a TSP
 or a new chain row's transpose retunes a note still ringing; and whether the M8's ARP steps the scale by *degrees*
 or by *semitones snapped* (chosen for now: by semitones, each to its nearest scale note). The instrument's TRANSP
-field does not yet say it gates the scale (minor). This unblocks **Hypersynth's SCALE parameter** (gap 5).
+field is named SCALE+TRP (f9e159e): the M8's option gates the scale and the transpose together. This unblocks
+**Hypersynth's SCALE parameter** (gap 5).
 
 **Size:** a subsystem — data model, view, save format, note quantisation.
 
