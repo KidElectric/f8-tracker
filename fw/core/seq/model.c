@@ -12,7 +12,7 @@ static const char CMD_NAMES[][4] = {
     "ARP", "CHA", "DEL", "GRV", "HOP", "KIL", "RND", "RNL", "RET", "REP", "NTH", "PSL", "PBN",
     "PVB", "PVX", "SNG", "SED", "TBL", "THO", "TIC", "TBX", "TPO", "TSP", "OFF",
     "GGR", "RTO", "RMX", "ARC",
-    "SCA", "SCG", "CHD", "ADD",
+    "SCA", "SCG", "CHD", "ADD", "CRD",
     "VMV", "VT1", "VT2", "VT3", "VT4", "VT5", "VT6", "VT7", "VT8", "VCH", "VDE", "VRE",
     "VOL", "PIT", "FIN", "CUT", "RES", "AMP", "LIM", "PAN", "DRY", "CHO", "DEL", "REV", "FLT",
 };
@@ -61,7 +61,7 @@ static const char *const CMD_FULL[] = {
     "VIBRATO", "EXTREME VIBRATO", "SONG HOP", "RANDOM SEED", "TABLE", "TABLE HOP", "TABLE TIC", "AUX TABLE",
     "TEMPO", "TRANSPOSE", "NOTE OFF",
     "GLOBAL GROOVE", "REPEAT TO", "REMIX", "ARP CONFIG",
-    "TRACK SCALE", "SONG SCALE", "CHORD", "ADDED NOTE",
+    "TRACK SCALE", "SONG SCALE", "CHORD", "ADDED NOTE", "BANK CHORD",
     "MAIN VOLUME", "TRACK 1 VOL", "TRACK 2 VOL", "TRACK 3 VOL", "TRACK 4 VOL",
     "TRACK 5 VOL", "TRACK 6 VOL", "TRACK 7 VOL", "TRACK 8 VOL", "CHORUS VOL", "DELAY VOL", "REVERB VOL",
     "VOLUME", "PITCH", "FINE TUNE", "CUTOFF", "RESONANCE", "AMP", "LIMITER", "PAN", "DRY LEVEL",
@@ -123,6 +123,7 @@ static const char *const CMD_DESC[] = {
     "ARP MODE X, A NOTE EVERY Y TICKS",
     "KEY X, SCALE Y FOR THE TRACK; FF CLEARS", "KEY X, SCALE Y FOR THE SONG; FF CLEARS",
     "THE NOTE PLUS X AND Y SCALE STEPS", "ONE MORE NOTE, XX STEPS UP OR DOWN",
+    "BANK CHORD X ON THE NOTES; FF OFF",
     "THE MAIN MIX'S VOLUME", "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT",
     "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT",
     "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT",
@@ -234,7 +235,7 @@ const char *fm8_midi_chan_name(int c)
 static const uint8_t SEQ_CMDS[] = {
     FX_ARP, FX_CHA, FX_DEL, FX_GRV, FX_HOP, FX_KIL, FX_RND, FX_RNL, FX_RET, FX_REP, FX_NTH, FX_PSL, FX_PBN,
     FX_PVB, FX_PVX, FX_SNG, FX_SED, FX_TBL, FX_THO, FX_TIC, FX_TBX, FX_TPO, FX_TSP, FX_OFF,
-    FX_GGR, FX_RTO, FX_RMX, FX_ARC, FX_SCA, FX_SCG, FX_CHD, FX_ADD,
+    FX_GGR, FX_RTO, FX_RMX, FX_ARC, FX_SCA, FX_SCG, FX_CHD, FX_ADD, FX_CRD,
 };
 static const uint8_t MIX_CMDS[] = {
     FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VCH, FX_VDE, FX_VRE,
@@ -473,6 +474,36 @@ void model_scales(void)
     for (int i = 0; i < 16; i++) model_scale_at(i);
 }
 
+/* the factory bank chords, in scale steps (so under a seven-note scale they are the key's own chords: a triad on
+ * D in C major is D F A; under the chromatic scale they count semitones, and CHD 47 is the major triad there).
+ * At most FM8_CHORD_N each; 99 ends the list. */
+static const int8_t CHORD_FACTORY[FM8_CHORDS][FM8_CHORD_N + 1] = {
+    { 2, 4, 99 },                       /* 00 triad */
+    { 2, 4, 6, 99 },                    /* 01 seventh */
+    { 1, 4, 99 },                       /* 02 sus2 */
+    { 3, 4, 99 },                       /* 03 sus4 */
+    { 2, 4, 8, 99 },                    /* 04 add9 */
+    { 2, 4, 5, 99 },                    /* 05 sixth */
+    { 2, 4, 6, 8, 99 },                 /* 06 ninth */
+    { 2, 4, 6, 8, 10, 99 },             /* 07 eleventh */
+    { 2, 4, 6, 8, 10, 12 },             /* 08 thirteenth */
+    { 4, 7, 99 },                       /* 09 power: the fifth and the octave */
+    { 7, 14, 99 },                      /* 0A octaves */
+    { 2, 4, 7, 99 },                    /* 0B triad and the octave */
+    { 4, 9, 99 },                       /* 0C open: the fifth and the tenth */
+    { 3, 6, 99 },                       /* 0D quartal: fourths */
+    { -3, -5, 99 },                     /* 0E triad below: the root on top */
+    { -7, 2, 4, 99 },                   /* 0F triad over the octave below */
+};
+void model_chord_at(int i)
+{
+    if (i < 0 || i >= FM8_CHORDS) return;
+    int k = 0;
+    for (; k < FM8_CHORD_N && CHORD_FACTORY[i][k] != 99; k++) prj.chords[i][k] = CHORD_FACTORY[i][k];
+    for (; k < FM8_CHORD_N; k++) prj.chords[i][k] = FM8_CHORD_OFF;
+}
+void model_chords(void) { for (int i = 0; i < FM8_CHORDS; i++) model_chord_at(i); }
+
 int floormod(int a, int b) { int r = a % b; if (r < 0) r += b; return r; }
 
 int scale_nearest(int r, const fm8_scale_t *s)
@@ -546,6 +577,7 @@ void model_new(void)
     prj.fx_p[FXE_REV][FXP_DEPTH] = 0x20; prj.fx_p[FXE_REV][FXP_FREQ] = 0x10;
     prj.fx_p[FXE_REV][FXP_WIDTH] = 0x80;
     model_scales();                      /* the sixteen factory scales (slot 00: the chromatic, a no-op) */
+    model_chords();                      /* the sixteen factory bank chords */
     for (int t = 0; t < FM8_TRACKS; t++) prj.vol_track[t] = 0xFF;
     memset(prj.song, FM8_NONE, sizeof prj.song);
     for (int c = 0; c < FM8_CHAINS; c++) memset(prj.chains[c].phrase, FM8_NONE, FM8_STEPS);

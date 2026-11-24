@@ -52,9 +52,11 @@ typedef struct {
     uint8_t sca_on, sca_key, sca_scale;      /* SCA: the track's scale and key (else the song's SCG, else the
                                               * project's: sc_active) -- runtime, like GRV */
     chord_out_t co;                     /* the chord sounding (empty: not a MIDI OUT track sounding a chord) */
-    fm8_fx_t last_chd[3];               /* the CHD / ADD columns of the last row that played a chord (compacted;
-                                         * kept past plain notes and stops): the keys' chord when the cursor's
-                                         * row has none */
+    fm8_fx_t last_chd[3];               /* the CHD / ADD / CRD columns of the last row that played a chord
+                                         * (compacted, the track's CRD among them; kept past plain notes and
+                                         * stops): the keys' chord when the cursor's row has none */
+    uint8_t crd;                        /* CRD: the bank chord on the track's notes (FM8_NONE none) -- runtime,
+                                         * like SCA, until the next CRD or the track's start */
     /* the table */
     uint8_t table, tpos, ttic, tcount, thop_left, tbl_vel;
     uint8_t tbl_now;                    /* a phrase's TBL: the new table's first row at the end of the step */
@@ -230,7 +232,10 @@ static void set_tempo(int bpm)
 void player_init(void)
 {
     memset(tr, 0, sizeof tr);
-    for (int t = 0; t < FM8_TRACKS; t++) { tr[t].note = FM8_NONE; tr[t].vel = FM8_VEL_DEFAULT; tr[t].inst = 0; }
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        tr[t].note = FM8_NONE; tr[t].vel = FM8_VEL_DEFAULT; tr[t].inst = 0;
+        tr[t].crd = FM8_NONE;           /* (0 is a chord: bank chord 00) */
+    }
     /* MIDI IN's bookkeeping: FM8_NONE is "no note", and a plain zero would read as a held note 0 -- the first
      * LEGATO note would then not retrigger, and a note off for 0 would release a track that never played */
     memset(midi_hold, FM8_NONE, sizeof midi_hold);
@@ -648,15 +653,21 @@ static void play_step(int t, const fm8_step_t *st, int from_pending)
     if (eff.vel != FM8_NONE) s->vel = eff.vel & 0x7F;
     if (do_note) {
         /* the row's chord, read before the note it belongs to: CHD's two digits count upward, ADD's one signed
-         * byte goes either way, and they are taken in column order (the first CHD's X, its Y, then the first
-         * ADD). A row with no note starts no chord -- what is sounding keeps ringing -- but the keys still read
-         * the row (ui.c), which is how a chord is chosen without writing a note. */
+         * byte goes either way, CRD's bank chord its offsets, taken in column order (the first CHD's X, its Y,
+         * then the first ADD ...). A row with no CRD of its own takes the track's (the last CRD's, until the
+         * track starts again), after its own columns. A row with no note starts no chord -- what is sounding
+         * keeps ringing -- but the keys still read the row (ui.c), which is how a chord is chosen without
+         * writing a note. */
         int8_t chd[CHORD_MAX] = { 0 };
         int chd_n = 0;
         if (eff.note != FM8_NONE && eff.note != FM8_NOTE_OFF) {
-            chd_n = chord_steps(eff.fx, chd);
-            if (chd_n > 1) chord_cmds(eff.fx, s->last_chd);   /* (what the keys play when the cursor's row has
-                                                                * no chord of its own) */
+            fm8_fx_t cmds[3];
+            int nc = chord_cmds(eff.fx, cmds), own_crd = 0;
+            for (int k = 0; k < nc; k++) own_crd |= cmds[k].cmd == FX_CRD;
+            if (!own_crd && s->crd < FM8_CHORDS && nc < 3) { cmds[nc].cmd = FX_CRD; cmds[nc].val = s->crd; nc++; }
+            chd_n = chord_steps(cmds, chd);
+            if (chd_n > 1) memcpy(s->last_chd, cmds, sizeof cmds);   /* (what the keys play when the cursor's row
+                                                                      * has no chord of its own) */
         }
         if (eff.note == FM8_NOTE_OFF) { track_note_off(t); s->arp_on = 0; }
         else if (eff.note != FM8_NONE) {
@@ -762,6 +773,10 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
         break;
     case FX_ARC:                        /* how the ARP arpeggiates: X its mode, Y a note every Y ticks */
         s->arc_mode = val >> 4; s->arc_ticks = (uint8_t)(val & 15);
+        break;
+    case FX_CRD:   /* a bank chord on the track's notes from here on (a row's own CRD is its note's already: the
+                    * step read it before the note); 00-0F the chord, any other value none */
+        s->crd = (uint8_t)(val < FM8_CHORDS ? val : FM8_NONE);
         break;
     case FX_SCA:   /* key signature (X) and scale number (Y) for the track; FF clears it (the M8's p. 78). A key
                     * nibble C-F is not a pitch class: it leaves the key as it was (the track's, else the song's,
@@ -939,7 +954,7 @@ static int track_start_one(int t, int m, int id)
 {
     track_t *s = &tr[t];
     track_silence(t);
-    s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sca_on = 0;   /* (the SCA: the start's own commands
+    s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sca_on = 0; s->crd = FM8_NONE;   /* (the SCA: the start's own commands
                                                                                * set it; across the start's phrases it carries, as the other state does) */
     memset(s->rep_on, 0, 3);
     if (m == PM_CHAIN) {
@@ -985,7 +1000,7 @@ static void track_start_song(int t, int row)
 {
     track_t *s = &tr[t];
     track_silence(t);
-    s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sng_on = 0; s->sca_on = 0;   /* (the SCA: the start's own commands set it) */
+    s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sng_on = 0; s->sca_on = 0; s->crd = FM8_NONE;   /* (the SCA: the start's own commands set it) */
     memset(s->rep_on, 0, 3);            /* (a REP live at the stop: the new song's steps set it) */
     s->song_row = (uint8_t)row;
     int top = row;
@@ -1016,7 +1031,7 @@ static void transport_start(void)
 }
 static void stop_all(void)
 {
-    for (int t = 0; t < FM8_TRACKS; t++) { tr[t].playing = 0; track_note_off(t); tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].row_only = 0; tr[t].sca_on = 0; }
+    for (int t = 0; t < FM8_TRACKS; t++) { tr[t].playing = 0; track_note_off(t); tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].row_only = 0; tr[t].sca_on = 0; tr[t].crd = FM8_NONE; }
     row_t = FM8_NONE;
     q_kind = PM_STOP; q_fire = 0;
     mode = PM_STOP;
@@ -1065,7 +1080,7 @@ static void apply_requests(void)
                 track_t *s = &tr[t];
                 if (row_t != FM8_NONE && row_t != t) { tr[row_t].playing = 0; tr[row_t].row_only = 0; track_note_off(row_t); }
                 track_silence(t);
-                s->groove = 0; s->gpos = (uint8_t)(rq_row & 15); s->loops = 0; s->hop_on = 0; s->sca_on = 0;
+                s->groove = 0; s->gpos = (uint8_t)(rq_row & 15); s->loops = 0; s->hop_on = 0; s->sca_on = 0; s->crd = FM8_NONE;
                 memset(s->rep_on, 0, 3);
                 s->chain = FM8_NONE; s->chain_pos = 0; s->phrase = rq_b; s->tsp = 0; s->step = (uint8_t)(rq_row & 15);
                 s->inst = (uint8_t)(rq_inst & 0x7F); s->vel = (uint8_t)(rq_vel & 0x7F);

@@ -35,6 +35,7 @@ static void some_project(int seed)      /* a few of everything changed */
     prj.insts[0].type = IT_NONE;        /* (instrument 0 made other than model_new's) */
     prj.key = (uint8_t)(seed % 12); prj.scale = (uint8_t)(seed % 16);
     prj.scales[seed % 16].en[2] = 1; prj.scales[seed % 16].det[5] = (int16_t)(seed % 100);   /* (a scale moved) */
+    prj.chords[seed % 16][1] = (int8_t)-(seed % 9); prj.chords[seed % 16][5] = FM8_CHORD_OFF;   /* (a chord moved) */
 }
 
 int main(void)

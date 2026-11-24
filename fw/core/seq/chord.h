@@ -21,11 +21,13 @@
 int chord_tones(int root, const int8_t *steps, int n, int key, const fm8_scale_t *sc,
                 uint8_t *note, int16_t *det);
 
-/* A row's chord as offsets: steps[0] the root (0), then its CHD and ADD columns in column order -- CHD's two
- * upward nibbles, ADD's one signed byte. The player sounds a step from it and the keys play a root from it, so
- * the two never read a row differently. Returns how many (1: the row has no chord). */
+/* A row's chord as offsets: steps[0] the root (0), then its CHD, ADD and CRD columns in column order -- CHD's two
+ * upward nibbles, ADD's one signed byte, CRD's bank chord's used offsets (prj.chords) -- up to CHORD_MAX. The
+ * player sounds a step from it and the keys play a root from it, so the two never read a row differently.
+ * Returns how many (1: the row has no chord). */
 int chord_steps(const fm8_fx_t *fx, int8_t *steps);
-/* the row's CHD / ADD columns, compacted to the front of out (the rest emptied); how many */
+int chord_is_cmd(int cmd);              /* 1: CHD, ADD or CRD (a command that adds notes to the step's own) */
+/* the row's CHD / ADD / CRD columns, compacted to the front of out (the rest emptied); how many */
 int chord_cmds(const fm8_fx_t *fx, fm8_fx_t *out);
 
 #endif

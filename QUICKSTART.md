@@ -164,6 +164,14 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 - The song's scale affects note entry (quantized at write, when the track's TRANSP is on) and playback (the written note's own detune, and the transposes' and the PIT/ARP/table offsets' snap). The song's default is 00 CHROMATIC (no quantization).
 - **SCA** is the track's scale (key and scale number: SCA 01 = C MAJOR, 06 = C MIN PENT); **SCG** is the song's, one for every track. A track's SCA wins over the song's SCG, which wins over the project's scale. 0xFF clears to what is under (the song's SCG, then the project's).
 
+## Chords
+
+- Chords sound on **MIDI OUT** (every other engine is one voice a track and plays the root). Offsets count in the active scale's steps: in C major `CHD 24` on D is D F A; under 00 CHROMATIC they are semitones (`CHD 47` the major triad).
+- **CHD XY** adds two notes, X and Y steps up; **ADD XX** one more, `00`-`7F` up, `80`-`FF` down. Up to seven notes a step.
+- **CRD 0X** puts bank chord X on the track's notes, and every note after it, until the next CRD or the track starts again; `CRD FF` stops it.
+- **PROJECT** has a CHORDS field: SEL on it opens the **CHORDS** page (HOME comes back) -- one of the song's sixteen bank chords, its six offsets and the notes each makes from the key under the cursor track's scale. K3 picks the chord, K1 moves an offset a step, K2 seven, REC clears one (`---`), SEL starts an empty one at 00, REC held puts the factory chord back. The keys play the chord shown.
+- **KEYS: CHORD** (the keys' switch, its third stop) makes each key a root for the chord in force: the cursor row's CHD/ADD/CRD, else the last chord the track played.
+
 ## Good to know
 
 - **SAVE** opens the list of projects, PROJECT_001 to PROJECT_022 (`*`: filled, with its NAME; `< NOW`: the one

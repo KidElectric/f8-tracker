@@ -87,15 +87,20 @@ int chord_steps(const fm8_fx_t *fx, int8_t *steps)
             if (n < CHORD_MAX) steps[n++] = (int8_t)(fx[k].val & 15);
         } else if (fx[k].cmd == FX_ADD) {
             steps[n++] = (int8_t)fx[k].val;
+        } else if (fx[k].cmd == FX_CRD && fx[k].val < FM8_CHORDS) {   /* (a bank chord's used offsets; FF: none) */
+            for (int i = 0; i < FM8_CHORD_N && n < CHORD_MAX; i++)
+                if (prj.chords[fx[k].val][i] != FM8_CHORD_OFF) steps[n++] = prj.chords[fx[k].val][i];
         }
     }
     return n;
 }
 
+int chord_is_cmd(int cmd) { return cmd == FX_CHD || cmd == FX_ADD || cmd == FX_CRD; }
+
 int chord_cmds(const fm8_fx_t *fx, fm8_fx_t *out)
 {
     int n = 0;
     for (int k = 0; k < 3; k++) out[k].cmd = FX_NONE, out[k].val = 0;
-    for (int k = 0; k < 3; k++) if (fx[k].cmd == FX_CHD || fx[k].cmd == FX_ADD) out[n++] = fx[k];
+    for (int k = 0; k < 3; k++) if (chord_is_cmd(fx[k].cmd)) out[n++] = fx[k];
     return n;
 }

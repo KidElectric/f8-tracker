@@ -148,9 +148,9 @@ int main(void)
                 printf("\n   OFF: silent by design -- a drum hit is a one-shot and plays out (KIL stops it)");
                 continue;
             }
-            if (hit < 0 && (cmd == FX_CHD || cmd == FX_ADD)) {
+            if (hit < 0 && (cmd == FX_CHD || cmd == FX_ADD || cmd == FX_CRD)) {
                 if (!chord_said++) {
-                    printf("\n   CHD, ADD: silent by design on an engine -- a chord is extra voices and every engine "
+                    printf("\n   CHD, ADD, CRD: silent by design on an engine -- a chord is extra voices and every engine "
                            "here is one voice a track. MIDI OUT is the instrument that sounds more than one, and "
                            "player_test's chords() checks them there (this test compares renders).");
                 }

@@ -791,6 +791,97 @@ static void keys_chords(void)
     prj.clock_out = 1; prj.scale = 0; prj.key = 0;
 }
 
+/* ---- the bank chords and CRD (PLAN's CHORDS, step 4): prj.chords, picked per track, until the next CRD ---- */
+static int bc_count(int a) { return mo_count(a); }
+static void bc_play(int ms_frames) { mo_n = 0; player_play_phrase(0, 8); frames(ms_frames); player_stop(); frames(PLAT_HALF * 4); }
+static void bank_chords(void)
+{
+    player_stop(); frames(PLAT_HALF * 4);
+    model_inst_default(&prj.insts[4], IT_MIDIOUT); prj.insts[4].p[MP_CHAN] = 11;    /* 0x9A / 0x8A */
+    prj.insts[4].tic = 0;
+    memset(&prj.tables[4], 0, sizeof prj.tables[4]);
+    for (int r = 0; r < 16; r++) prj.tables[4].s[r].vel = FM8_NONE;
+    prj.key = 0; prj.scale = 1; prj.transpose = 0;      /* C major */
+    prj.tempo = 120; prj.clock_out = 0;
+    player_all_on();
+    player_keys_chord(-1, NULL);
+    model_chords();
+    memset(prj.song, FM8_NONE, sizeof prj.song);
+    for (int i = 0; i < 16; i++) prj.chains[8].phrase[i] = FM8_NONE;
+    memset(prj.chains[8].tsp, 0, sizeof prj.chains[8].tsp);
+    prj.chains[8].phrase[0] = 8;
+
+    /* CRD 00 (the factory triad, scale steps 2 4) on C: C E G */
+    ch_clear(); ch_row(0, 60, 4, FX_CRD, 0x00, 0, 0, 0, 0);
+    bc_play(8000);
+    CHECK(mo_find(0, 0x9A, 64, -1) >= 0 && mo_find(0, 0x9A, 67, -1) >= 0 && bc_count(0x9A) == 3,
+          "CRD 00 on C: %d note-on(s), not C E G", bc_count(0x9A));
+    BAL(10, "CRD 00, then stop");
+
+    /* sticky: the next row's plain D plays the same bank chord from D (D F A); CRD FF ends it (a plain E) */
+    ch_clear();
+    ch_row(0, 60, 4, FX_CRD, 0x00, 0, 0, 0, 0);
+    ch_row(1, 62, 4, 0, 0, 0, 0, 0, 0);
+    ch_row(2, 64, 4, FX_CRD, 0xFF, 0, 0, 0, 0);
+    bc_play(17000);
+    CHECK(mo_find(0, 0x9A, 65, -1) >= 0 && mo_find(0, 0x9A, 69, -1) >= 0, "a plain note after CRD 00 was not D F A");
+    CHECK(bc_count(0x9A) == 7, "C E G, D F A, then CRD FF's E alone: %d note-on(s), not 7", bc_count(0x9A));
+    BAL(10, "CRD sticky, then CRD FF, then stop");
+    {   /* (CRD FF's row alone: its E plays single) */
+        ch_clear(); ch_row(0, 64, 4, FX_CRD, 0xFF, 0, 0, 0, 0);
+        bc_play(8000);
+        CHECK(bc_count(0x9A) == 1, "CRD FF still added notes (%d note-ons)", bc_count(0x9A));
+    }
+
+    /* a stop ends it: the track's start plays a plain note plain */
+    ch_clear(); ch_row(0, 60, 4, FX_CRD, 0x00, 0, 0, 0, 0);
+    bc_play(8000);
+    ch_clear(); ch_row(0, 60, 4, 0, 0, 0, 0, 0, 0);
+    bc_play(8000);
+    CHECK(bc_count(0x9A) == 1, "the CRD outlived the track's stop (%d note-ons)", bc_count(0x9A));
+
+    /* the bank is the song's: an edited chord plays as edited (01: down a step and up five -- B and A on C) */
+    prj.chords[1][0] = -1; prj.chords[1][1] = 5;
+    for (int i = 2; i < FM8_CHORD_N; i++) prj.chords[1][i] = FM8_CHORD_OFF;
+    ch_clear(); ch_row(0, 60, 4, FX_CRD, 0x01, 0, 0, 0, 0);
+    bc_play(8000);
+    CHECK(mo_find(0, 0x9A, 59, -1) >= 0 && mo_find(0, 0x9A, 69, -1) >= 0 && bc_count(0x9A) == 3,
+          "an edited bank chord did not play as edited (%d note-ons)", bc_count(0x9A));
+    BAL(10, "an edited bank chord, then stop");
+    model_chord_at(1);
+
+    /* six offsets and the root: seven tones (08, the thirteenth), every one sent and every one ended */
+    ch_clear(); ch_row(0, 60, 4, FX_CRD, 0x08, 0, 0, 0, 0);
+    bc_play(8000);
+    CHECK(bc_count(0x9A) == 7, "CRD 08 (six offsets) sent %d note-on(s), not 7", bc_count(0x9A));
+    BAL(10, "seven tones, then stop");
+
+    /* with CHD: the row's columns first, then the bank's, a tone already in the chord not sent again */
+    ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x24, FX_CRD, 0x0B, 0, 0);   /* (0B: 2 4 7 -- C E G C) */
+    bc_play(8000);
+    CHECK(bc_count(0x9A) == 4 && mo_find(0, 0x9A, 72, -1) >= 0, "CHD 24 + CRD 0B: %d note-on(s), not C E G C",
+          bc_count(0x9A));
+    BAL(10, "CHD with CRD, then stop");
+
+    /* the track's last chord holds the sticky CRD, so the keys play what the track last played */
+    ch_clear();
+    ch_row(0, 60, 4, FX_CRD, 0x03, 0, 0, 0, 0);
+    ch_row(1, 62, 4, 0, 0, 0, 0, 0, 0);
+    bc_play(17000);
+    {
+        player_view_t v; player_view(&v);
+        CHECK(v.last_chd[0][0].cmd == FX_CRD && v.last_chd[0][0].val == 0x03 && v.last_chd[0][1].cmd == FX_NONE,
+              "the track's last chord is %s %02X, not CRD 03", fm8_cmd_name(v.last_chd[0][0].cmd),
+              v.last_chd[0][0].val);
+    }
+
+    ch_clear();
+    memset(prj.song, FM8_NONE, sizeof prj.song);
+    model_inst_default(&prj.insts[4], IT_MACROSYN);
+    player_stop(); frames(PLAT_HALF * 4);
+    prj.clock_out = 1; prj.scale = 0; prj.key = 0;
+}
+
 int main(void)
 {
     app_init();
@@ -1466,6 +1557,7 @@ int main(void)
     rep_carry();
     chords();
     keys_chords();
+    bank_chords();
 
     prj.vol_cho = prj.vol_del = 0;
     printf("player: %d + %d MIDI messages; %s\n", total, mo_n, fails ? "FAILED" : "all passed");

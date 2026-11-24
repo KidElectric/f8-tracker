@@ -435,6 +435,28 @@ burst measured as above).
   per-channel balance); `ui_test` (the written chord, the full lanes, a row's own chord, the LEDs lit and dark);
   `flow_test` and `ui_test` walk the switch's three stops.
 
+**Step 4 done** (FORMAT 10, IFORMAT 9: old saves retired, no load path):
+- **The bank**: `prj.chords[16][6]` (int8, scale steps) after the scales in the part before song -- outside the
+  default undo watch's span, so a mixer edit does not copy it; the CHORDS page watches the chord shown. Unused
+  is `FM8_CHORD_OFF` (-128), **not** `FM8_NONE`: 0xFF is -1, a real offset. Sixteen factory chords in scale steps
+  (`model_chords`; triad, 7th, sus2, sus4, add9, 6th, 9th, 11th, 13th, power, octaves, triad + octave, open,
+  quartal, triad below, triad over the octave below), so under a seven-note scale they are the key's own chords;
+  under 00 CHROMATIC they count semitones (CHD 47 is the major triad there).
+- **CRD** in the sequencer's block, after ADD. A row's own CRD is read with its note (`chord_steps` takes the bank
+  chord's used offsets after the row's CHD/ADD columns, up to seven tones); `exec_cmd` makes it the track's
+  (`crd`), which every later note without a CRD of its own takes, until the next CRD or the track's start (reset
+  where SCA's is). Values past `0F` stop it. `last_chd` carries the sticky CRD, so the keys play what the track
+  last played. On a one-voice engine it does nothing, as CHD and ADD (`cmds_test` says why).
+- **The CHORDS page** (`V_CHORDS`): SEL on PROJECT's CHORDS field, HOME back (no place on the map, as SCALE). One
+  chord a screen: the KEY and the cursor track's scale, the root row, six offset rows (signed hex, `---` unused)
+  each with the note it makes, and the chord's tones. K3 the chord, SELECT the offset, K1 a step, K2 seven, REC
+  clears, SEL starts an empty one at 00, REC held the factory chord. The keys play the chord shown (NOTES or
+  CHORD; never written).
+- Tests: `player_test`'s `bank_chords()` (CRD on C, sticky to a plain D, CRD FF, a stop ending it, an edited bank
+  chord, seven tones, CHD + CRD with the shared tone sent once, `last_chd` holding the sticky CRD, each with its
+  per-channel balance); `save_test`'s projects move a chord (the byte-for-byte round trips cover it); `ui_test`
+  (the page: in, K3, K1, K2, undo, REC, SEL, REC held, the keys' tones lit, HOME out).
+
 **Order:** 1 `chord_tones` and its tests -> 2 CHD/ADD on MIDI OUT, the note-off list and its tests -> 3 the keys
 (KEYS: CHORD, the preview, writing, MIDI IN) -> 4 the banks and CRD (model, save part, a CHORDS page as GROOVE's:
 one chord a screen, its offsets, the notes they make in the current key) -> 5 Hypersynth on top. Steps 1-3 need no

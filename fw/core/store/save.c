@@ -28,7 +28,7 @@
 
 #define COPY_BYTES 0x4000u
 #define COPIES 23
-#define FORMAT 9                        /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14; 3: the mixer's master
+#define FORMAT 10                       /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14; 3: the mixer's master
                                          * stage's LIM, DJF and OTT bytes, 2026-11-15: a project grew 3 bytes;
                                          * 4: the FX command ids were reordered, 2026-11-16 -- FX_COUNT moved
                                          * last and the M8's sequencer commands into their block, so a command
@@ -45,11 +45,14 @@
                                          * 9: the commands renumbered, 2026-11-24 -- SCA, SCG, CHD and ADD moved
                                          * from the enum's tail into the sequencer's block, and DRUMSYN no longer
                                          * reads WAVSYNTH's SHP..MIR as its own. The format-7 conversion went with
-                                         * it: before a release, old saves are retired, not converted.) */
+                                         * it: before a release, old saves are retired, not converted;
+                                         * 10: the chord banks, 2026-11-24 -- prj.chords after the scales, and
+                                         * CRD in the sequencer's block (every command after it renumbered).) */
 /* the instrument library's own format number (it used to check the project's FORMAT, so every project change
  * retired every saved instrument although instruments did not change): it moves only when fm8_inst_t or
- * fm8_table_t does -- or what their bytes mean: 8, 2026-11-24, the commands a table's steps hold renumbered. */
-#define IFORMAT 8
+ * fm8_table_t does -- or what their bytes mean: 8, 2026-11-24, the commands a table's steps hold renumbered
+ * (SCA..ADD moved); 9, the same day, CRD among them. */
+#define IFORMAT 9
 
 static uint32_t copy_at(int c) { return c < 17 ? 0x93000u + (uint32_t)c * COPY_BYTES : 0xE5000u + (uint32_t)(c - 17) * COPY_BYTES; }
 

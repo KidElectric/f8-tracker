@@ -105,6 +105,10 @@ enum. Treat this file as a checklist, not as a semantics source.)*
       *Chords* in Notes for what FM-8 does differently.
 - [x] ADD - One more note, its one byte signed (`00`-`7F` up, `80`-`FF` down, `FF` one step down): step 2,
       MIDI OUT
+- [x] CRD - Hypersynth's chord pick (`CRD 0X`): step 4, on MIDI OUT (Hypersynth is step 5). FM-8's bank is the
+      **song's** (`prj.chords`, sixteen of six offsets, the CHORDS page), not the instrument's as the M8's is: an
+      FM-8 instrument has 32 B of parameters. Sticky until the next CRD or the track's start; `FF` (any value past
+      `0F`) stops it. On MIDI OUT it is FM-8's own: the M8 offers CRD on Hypersynth only.
 - [ ] The commands that set the three send effects, the main mix's EQ and the DJ filter from a step: the
       `X**` block (ModFX / delay / reverb parameters), `EQM`/`EQI`, and `DJC`/`DJR`/`DJT`. None of them are in
       FM-8's enum, so the effects, the EQ and the filter can be set from their pages but not from a row.

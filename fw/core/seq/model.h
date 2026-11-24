@@ -27,6 +27,9 @@
 #define FM8_VEL_DEFAULT 0x64
 #define FM8_NAME        12
 #define FM8_PPQ         24      /* ticks a quarter note; 6 a step by default */
+#define FM8_CHORDS      16      /* the song's chord banks (CRD 00-0F) */
+#define FM8_CHORD_N     6       /* a bank chord's offsets: with the root, CHORD_MAX's seven */
+#define FM8_CHORD_OFF   (-128)  /* a bank chord's offset unused (not FM8_NONE: 0xFF is -1, one step down) */
 
 typedef struct { uint8_t cmd, val; } fm8_fx_t;                      /* cmd FX_NONE: empty */
 typedef struct { uint8_t note, vel, inst; fm8_fx_t fx[3]; } fm8_step_t;   /* 9 B */
@@ -176,6 +179,11 @@ typedef struct {
      * the factory set, model_scales). SCA/SCG override per track and per song at play (player.c). */
     uint8_t key, scale;
     fm8_scale_t scales[16];
+    /* the chord banks (PLAN's CHORDS, step 4): sixteen chords, the song's -- the M8's Hypersynth keeps its own per
+     * instrument, but an FM-8 instrument has 32 B of parameters -- each six offsets in the active scale's steps
+     * (signed; FM8_CHORD_OFF unused), added to a root as CHD's and ADD's are. CRD picks one per track (player.c);
+     * the CHORDS page edits them; model_chords fills the factory set. */
+    int8_t chords[FM8_CHORDS][FM8_CHORD_N];
     uint8_t song[FM8_SONG_ROWS][FM8_TRACKS];
     fm8_chain_t chains[FM8_CHAINS];
     fm8_phrase_t phrases[FM8_PHRASES];
@@ -204,6 +212,7 @@ enum {
     /* the scales' and the chords' (offered to every instrument as the M8's are: CHD's two digits and ADD's one
      * signed byte add notes to the step's own -- seq/chord.h counts them) */
     FX_SCA, FX_SCG, FX_CHD, FX_ADD,
+    FX_CRD,                             /* a bank chord (prj.chords) on the track's notes, until the next CRD */
     FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VCH, FX_VDE, FX_VRE,
     /* instrument, common */
     FX_VOL, FX_PIT, FX_FIN, FX_CUT, FX_RES, FX_AMP, FX_LIM, FX_PAN, FX_DRY, FX_CHO, FX_DEL_SEND, FX_REV, FX_FLT,
@@ -272,6 +281,8 @@ extern const uint8_t MIDI_CC_DEFAULT[];   /* MIDI OUT's ten CC slots' numbers, n
 /* ---- scales (the M8's Scale view) ---- */
 void model_scales(void);                   /* the sixteen factory scales + the key/scale defaults (model_new's part) */
 void model_scale_at(int i);                /* slot i to its factory scale (the scale page's reset, EDIT+OPTION) */
+void model_chords(void);                   /* the sixteen factory bank chords (model_new's part) */
+void model_chord_at(int i);                /* bank chord i to its factory one (the CHORDS page's reset, REC held) */
 int scale_nearest(int r, const fm8_scale_t *s);   /* the enabled interval nearest the pitch class r (0-11), -1 if
                                                  * none are enabled (a scale with no intervals passes its notes
                                                  * through); a halfway tie goes up */

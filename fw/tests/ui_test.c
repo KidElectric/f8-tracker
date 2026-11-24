@@ -704,6 +704,52 @@ int main(int argc, char **argv)
         prj.scale = 0;
         tap(B_HOME);
     }
+    /* The CHORDS page (V_CHORDS, the song's bank chords): SEL on PROJECT's CHORDS opens it and HOME comes back; K3
+     * the chord, SELECT the offset, K1 one step, K2 seven; REC clears an offset, SEL starts an empty one at 00, REC
+     * held puts the factory chord back; an edit undone; the keys play the chord shown (its tones lit). */
+    {
+        player_stop(); run(50);
+        model_new();
+        model_inst_default(&prj.insts[0], IT_MIDIOUT);
+        prj.key = 0; prj.scale = 1;                       /* C major */
+        tap(B_GLO); if (ui_view() != 7) tap(B_GLO);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        turn(K_SELECT, 14); turn(K_ALG, 1);               /* (CHORDS: CHORUS's row... DELAY's, the right column) */
+        tap(B_SEL);
+        WANT(ui_view() == 16 - 1, "SEL on PROJECT's CHORDS: view %d, not the CHORDS page", ui_view());
+        if (ui_view() == 15) {
+            turn(K_K3, 2);                                /* (chord 02: sus2, steps 1 4) */
+            turn(K_K1, 1);
+            WANT(prj.chords[2][0] == 2, "K1 on chord 02's first offset: %d, not 2", prj.chords[2][0]);
+            turn(K_K2, 1);
+            WANT(prj.chords[2][0] == 9, "K2: %d, not 9 (seven steps)", prj.chords[2][0]);
+            press(B_OPTION); tap(B_REC); release(B_OPTION);   /* (one cell's edits are one undo: back to 1) */
+            WANT(prj.chords[2][0] == 1, "UNDO on the CHORDS page: %d, not the factory 1", prj.chords[2][0]);
+            tap(B_REC);
+            WANT(prj.chords[2][0] == FM8_CHORD_OFF, "REC did not clear the offset (%d)", prj.chords[2][0]);
+            tap(B_SEL);
+            WANT(prj.chords[2][0] == 0, "SEL on an unused offset: %d, not 00", prj.chords[2][0]);
+            turn(K_SELECT, 9);
+            turn(K_K1, -3);                               /* (the last offset, unused: 00 first, then down) */
+            turn(K_K1, -1);
+            WANT(prj.chords[2][5] == -1, "the last offset, K1 down: %d, not -1", prj.chords[2][5]);
+            press(B_REC); run(600); release(B_REC); run(60);
+            WANT(prj.chords[2][0] == 1 && prj.chords[2][1] == 4 && prj.chords[2][2] == FM8_CHORD_OFF
+                 && prj.chords[2][5] == FM8_CHORD_OFF, "REC held: chord 02 is %d %d %d .. %d, not the factory 1 4",
+                 prj.chords[2][0], prj.chords[2][1], prj.chords[2][2], prj.chords[2][5]);
+            shot("chords");
+            key(25);                                    /* (the keys as notes: the pad off) */
+            next_in.notes |= 1u << 0; run(200);           /* (key 0: F-4 -- sus2 in C major: F G C) */
+            WANT(led[LED_NOTE(2)] == 255 && led[LED_NOTE(7)] == 255, "the CHORDS page's keys: G %d C %d not lit",
+                 led[LED_NOTE(2)], led[LED_NOTE(7)]);
+            next_in.notes &= ~1u; run(200);
+            key(25); key(25);                             /* (notes -> chord -> the pad again) */
+            tap(B_HOME);
+            WANT(ui_view() == 7, "HOME from CHORDS: view %d, not PROJECT", ui_view());
+        }
+        prj.scale = 0;
+        tap(B_HOME);
+    }
     /* The scale page (V_SCALE): SEL on PROJECT's SCALE opens it and HOME comes back; SCALE and NEW both
      * reachable by SELECT; K1 at an EN row toggles once per detent, K2 the DET below; DET +1/-1 cent; the DET's
      * figure; the KEY's edit moves the rows' names; PRESETS and the pad's OPTION + arrows step and wrap;
