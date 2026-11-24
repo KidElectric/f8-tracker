@@ -99,8 +99,8 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 - [x] OFF - Note off
 
 ### Not in FM-8
-- [x] SCA - Track scale (key signature + scale number): step 2: `FX_SCA` per track, runtime (0xFF clears); step 3: V_SCALE page
-- [x] SCG - Global scale (the same for the song): step 2: `FX_SCG` song-wide (0xFF clears); step 3: V_SCALE page
+- [x] SCA - Track scale (key signature + scale number): step 2: `FX_SCA` per track, runtime (0xFF clears to the song's SCG, then the project's); step 3b: V_SCALE page
+- [x] SCG - Global scale (the same for the song): step 2: `FX_SCG` song-wide (0xFF clears to the project's); step 3b: V_SCALE page
 - [ ] The commands that set the three send effects, the main mix's EQ and the DJ filter from a step: the
       `X**` block (ModFX / delay / reverb parameters), `EQM`/`EQI`, and `DJC`/`DJR`/`DJT`. None of them are in
       FM-8's enum, so the effects, the EQ and the filter can be set from their pages but not from a row.
@@ -212,7 +212,7 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 ## Missing Features Summary
 
 ### Not yet implemented, ranked (the full reasoning is in GAPS.md)
-1. **Scales** - DONE (steps 1-3, `fe78107` → `17235d3`): `fm8_scale_t` × 16 + `prj.key`/`prj.scale` before song (FORMAT 8); factory sixteen compiled in; quantizer core (scale_nearest, scale_note, scale_off); format-7 migration; playback (track_pitch, SCA/SCG commands, note entry quantization); V_SCALE page (PROJECT SCALE field, PRESETS/OPTION stepping, interval knobs, EDIT+OPTION reset, undo); SCA/SCG at enum tail (126/127); SCA clears on stop. Instrument's TRANSP help line not yet updated to mention the scale.
+1. **Scales** - DONE (steps 1-3b, `fe78107` → `458a8b3`): `fm8_scale_t` × 16 + `prj.key`/`prj.scale` before song (FORMAT 8); factory sixteen compiled in; quantizer core (scale_nearest, scale_note, scale_off); format-7 migration; playback (track_pitch, SCA/SCG commands, note entry quantization); the V_SCALE page as fields (PROJECT's SCALE field, SEL opens it: the scale and the KEY, the twelve intervals' EN and DET in centi-semitones; K1-K4 the page's rule, K1 the field at the cursor; PRESETS the scale, SEL held first/last; the pad's OPTION + arrows per p. 29; EDIT + OPTION the factory reset; undo the scale and the two bytes); SCA/SCG at enum tail (126/127); SCA clears on stop. Open questions, to check on an M8: a TSP or a chain row's transpose retunes a note still ringing; ARP by degrees or by semitones snapped (chosen: semitones).
 
 2. **MIDI CC** - one dispatch case (`0xB0`) plus a mapping table and its view; program change is read, but only
    as the track's instrument.

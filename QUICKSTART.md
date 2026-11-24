@@ -157,13 +157,12 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 
 ## Scales
 
-- **PROJECT** has a SCALE field (hex 00-0F). SELECT on it opens **V_SCALE**: the Scale View.
-- V_SCALE shows the current scale: its number and name, the KEY (global tonic), then twelve interval rows (EN on/off, DET detune in centi-semitones).
-- **PRESETS** steps the 16 scales (up/down, held at the ends). **OPTION + L/R** steps previous/next; **OPTION + UP/DOWN** goes first/last. **EDIT + OPTION** resets the slot to factory.
-- **K1-K4** in V_SCALE: K1 toggles EN of the interval row, K2-K4 edit the DETune at increasing sizes (±10, ±100, ±1000 centi-semitones). **SELECT/ALG** (pad arrows) walk the interval rows.
-- The song's scale affects: note entry quantization, SCA (per-track) and SCG (song) commands, ARP, PIT, and table transpose.
-- **SCA** (Step Command A): inserts a scale select per track. The song's default is 00 CHROMATIC (no quantization). SCA 01 = C MAJOR, 06 = C MIN PENT, etc.
-- **SCG** (Step Command G): sets the scale for the entire song, overriding per-track SCA. 0xFF clears (no scaling).
+- **PROJECT** has a SCALE field (hex 00-0F, its name the slot's). SELECT on it opens **V_SCALE**: the Scale View (HOME comes back).
+- V_SCALE shows one scale: the scale and the KEY (the global tonic, C..B), then twelve interval rows, each the note against the key (KEY D: D, D#, ...), EN on/off and DET in centi-semitones (+SS.CC / -SS.CC).
+- **PRESETS** steps the 16 scales (SEL held: to the first or the last, by the turn's sign). The pad's **OPTION + LEFT/RIGHT** step previous/next (wrapping); **OPTION + UP/DOWN** goes first/last. **EDIT + OPTION** resets the slot to its factory scale.
+- **K1-K4** as on every page: K1 the field at the cursor, K2-K4 the next three below it (SELECT/ALG walk the rows). At an EN row K1 toggles it once per detent, at a DET row it turns a cent (SEL held 100).
+- The song's scale affects note entry (quantized at write, when the track's TRANSP is on) and playback (the written note's own detune, and the transposes' and the PIT/ARP/table offsets' snap). The song's default is 00 CHROMATIC (no quantization).
+- **SCA** is the track's scale (key and scale number: SCA 01 = C MAJOR, 06 = C MIN PENT); **SCG** is the song's, one for every track. A track's SCA wins over the song's SCG, which wins over the project's scale. 0xFF clears to what is under (the song's SCG, then the project's).
 
 ## Good to know
 

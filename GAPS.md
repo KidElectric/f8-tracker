@@ -32,8 +32,8 @@ built. **Deferred** = needs a card the hardware does not have. **Blocked** = nee
 | 1 | The three send effects (ModFX / Delay / Reverb) have no DSP | **done 2026-11-16** — DSP and their screen | per-send input EQ (§1) |
 | 2 | No filesystem (files, browser, bundles, templates, MSC, user samples) | **deferred — hardware** | no card slot |
 | 3 | MIDI IN: sync, sound module, note recording | **done 2026-11-16** | (CC in still open, gap 3) |
-| 4 | Scales — no model, no view, no `SCA`/`SCG` | **closed** (step 3, `17235d3`) | gap 5: Hypersynth's SCALE |
-| 5 | Engines: Hypersynth absent; WAVSYNTH has no wave tables/SCAN; FMSYNTH's per-op MOD done 2026-11-19 | open | gap 4 closed — Hypersynth's SCALE now references prj.scale; flash (the full wave-table set) |
+| 4 | Scales — no model, no view, no `SCA`/`SCG` | **closed** (step 3b, `458a8b3`) | the two open questions below, to check on an M8 |
+| 5 | Engines: Hypersynth absent; WAVSYNTH has no wave tables/SCAN; FMSYNTH's per-op MOD done 2026-11-19 | open | unblocked by gap 4 — Hypersynth's SCALE can reference `prj.scale` when it exists; flash (the full wave-table set) |
 | 6 | EQ: the main mix's is done (2026-11-19: three bands, the EQ page right of the effects'); none yet on the instruments or the returns | open | nothing |
 | 7 | No render / export to WAV | blocked | gap 2 |
 | 8 | Tier two: DJ filter types, limiter ATK/REL, OTT bands, filter types, LFO tick shapes, effect & mixer FX commands, snapshots, undo | open | its FX commands on gap 1 |   (system settings + themes closed 2026-11-18 — the **System Settings View**)
@@ -170,11 +170,18 @@ The M8 has a Scale View (manual pp.28–29): up to 16 project scales plus factor
 per-interval enable and detune, and per-track override; scales quantise transpose, note entry, ARP and
 more, and drive the `SCA`/`SCG` FX commands.
 
-FM-8 now has **all of it** (step 3, `17235d3`): 16 scales in `fm8_project_t.scales[16]`, `prj.key` and
-`prj.scale` before song (FORMAT 8), factory sixteen compiled in, V_SCALE view (fifteenth view, no mini-map
-place), PROJECT SCALE field, SCA/SCG at enum tail (126/127), `track_pitch` for playback quantization,
-note entry quantization, format-7 migration. **Still pending**: the instrument's TRANSP help line mentions
-the scale (minor documentation/UI polish). This unblocks **Hypersynth's SCALE parameter** (gap 5).
+FM-8 now has **all of it** (steps 1-3b, `fe78107` → `458a8b3`): 16 scales in `fm8_project_t.scales[16]`, `prj.key` and
+`prj.scale` before song (FORMAT 8), the factory sixteen compiled in, V_SCALE (fifteenth view, no mini-map place;
+the page is fields — the scale, the KEY, the twelve intervals' EN and DET in centi-semitones, drawn +SS.CC / -SS.CC),
+PROJECT's SCALE field (SEL on it opens the page), SCA/SCG at the enum tail (126/127), `track_pitch` for playback
+quantization, note entry quantization, and the format-7 migration. The knobs follow the page's rule (K1 the field at
+the cursor, K2-K4 the next three below; PRESETS the scale, the pad's OPTION + arrows per the manual's p. 29, EDIT +
+OPTION the factory reset).
+
+**Open questions, to check on an M8:** since step 2 the transposes apply continuously, not at note start, so a TSP
+or a new chain row's transpose retunes a note still ringing; and whether the M8's ARP steps the scale by *degrees*
+or by *semitones snapped* (chosen for now: by semitones, each to its nearest scale note). The instrument's TRANSP
+field does not yet say it gates the scale (minor). This unblocks **Hypersynth's SCALE parameter** (gap 5).
 
 **Size:** a subsystem — data model, view, save format, note quantisation.
 
