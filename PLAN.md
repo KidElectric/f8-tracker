@@ -439,6 +439,38 @@ html then we can have fewer save slots").
    `0x93000-0xCB000` (old saves appear, loadable, in a list of "old slots" that can be loaded and saved into one of
    the 8, or downloaded by the page). The page's first sample upload lists what is still there and offers to
    download it, then erases the region.
+2b. **How the SAMPLER sees them -- no filesystem.** The M8 browses files on its card; FM-8 has no card and needs
+   none: the bank is a flat table (up to 16 entries) at a fixed flash address, and the *page* is the file
+   browser (the WAVs live on the computer; the bank is what was written). What changes, by where it is:
+   - **One index space** (LOOM-8's): `SP_SAMPLE` 0-14 the built-in fifteen exactly as now (old songs unchanged),
+     15-30 the bank's sixteen slots. `snd_sample_count()` = 15 + 16 always, so the field's range never moves;
+     `snd_sample_name()` gives a bank slot as `U01 NAME`, an empty one `U03 ----` (it plays nothing, as an empty
+     Felucca slot plays its sine: silence here). `snd_sample_slices()` reads the entry's markers, so SLICE and
+     SLI work on user samples as on KIT and BREAK.
+   - **A sample's identity**: each bank entry carries a 16-bit id (the CRC of its audio). The instrument keeps
+     it in a spare byte pair of its 32 (`SP_SID`, after `SP_STEPS`: `fm8_inst_t` does not change size, so no
+     `FORMAT`/`IFORMAT` move; 0 = a built-in or not set). When the bank is rewritten and a slot now holds other
+     audio, the INST. page shows `SAMPLE MISSING` rather than silently playing the wrong sound, and a later step
+     can look the id up in another slot (a reordered bank). Songs and library instruments moved between devices
+     behave the same way.
+   - **Reading**: in place, through `plat_flash_ptr` (the plain XIP window over the user area, as the debug part is
+     read; the emulator's `plat_web.c` gives its flash array). The bank's header is read once at boot and again
+     after each upload, in the main loop, and published to the audio as one pointer.
+   - **Decoding**: `render_smp` keeps its mu-law path for the fifteen; a user sample takes an **IMA ADPCM** path.
+     ADPCM decodes forward only, but the SAMPLER plays backwards, ping-pongs, loops, starts mid-sample (STA) and
+     jumps to slices, so the bank stores a **checkpoint every 128 samples** (the decoder's state; LOOM-8's
+     scheme, about 2 % of the bytes) and each voice keeps a small window cache (~80 B: a 32-sample decoded window
+     and its state). Forward playback decodes 1 step a sample; a jump or reverse decodes up to 129 from the nearest
+     checkpoint. **Costs to measure:** RAM 9 voices x ~80 B = ~720 B of the ~1.4 KB left after the scales (the
+     device build is the check), and CPU on the worst case (9 voices in reverse ping-pong: the CPU TEST gets a
+     USER SAMPLE entry).
+   - **Rewriting the bank while it plays**: an upload first **drops** the bank (the audio's pointer to NULL: every
+     voice on a user sample stops, as LOOM-8's `smp_user_drop`), then erases and writes, then reads the new header.
+     The transfer refuses while the transport runs, so this is a held key's tail at most.
+   - **Tests**: `sampler_test` (a bank of known tones: every play mode forward/back/ping-pong on a user sample
+     matches the same audio as a built-in within the codec's error; slices; START mid-sample; an empty slot is
+     silent; a bad bank header gives no user samples, no crash; `SAMPLE MISSING` after a slot is rewritten), and
+     the emulator plays an uploaded bank.
 3. **The page's PROJECTS part**: the FM-1's slots (name, size); DOWNLOAD one (`.fm8prj`), BACK UP ALL (one
    `.fm8bak` of the slots, the library and the bank), UPLOAD into a slot, RESTORE a backup. The same against the
    emulator's flash.
