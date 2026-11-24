@@ -340,6 +340,71 @@ CHD/ADD, FMSynth's PIT modifier (above). Flash cost is small (~1 KB: the factory
 **Still open after review:** the tie direction (chosen: up); ARP by degrees or by snapped semitones (chosen for
 now: semitones); where, if anywhere, the M8 shows a track's active key/scale on the phrase page.
 
+## CHORDS: one chord layer under MIDI OUT, Hypersynth and the keys (planned 2026-11-23)
+
+Chords sit on scales, and more than one thing plays them, so they are one layer of their own -- not Hypersynth's
+private banks (its plan below now builds on this).
+
+**What the M8 does** (the manual names CHD/ADD only on p. 28 -- scales quantize them -- and documents neither;
+the rest is from P. Ragde's M8 tutorial, sections 6.5 and 8.4):
+- **CHD XY** (MIDIOUT, External Instrument): adds **two** notes to the step's note; "the two digits indicate an
+  offset using the scale in effect". Under the default chromatic scale `CHD 37` is root, +3, +7: a minor triad.
+- **ADD XX**: adds one note. CHD/ADD in all three FX lanes: up to **seven** notes a step; tables for more.
+- **Hypersynth**: six offsets a chord, "the note choices are relative to the scale": under C chromatic E-4 is
+  `04`, under C major it is `02` ("two notes up, C - D - E"). Sixteen chords **per instrument**, picked per step
+  by the **CRD** command.
+- So the M8 counts chord offsets in **steps of the active scale** (= semitones under chromatic). By analogy ARP
+  probably does too -- recorded in GAPS as evidence, not proof; ARP stays on semitones until checked.
+- A firmware changelog fixed "hanging note issue with CHD command for MIDIOUT" -- the note-offs are the trap.
+
+**The layer** (`fw/core/seq/chord.c`, no state):
+- `int chord_tones(int root, const int8_t *steps, int n, int key, const fm8_scale_t *sc, uint8_t *note,
+  int16_t *det)`: the root as given (choice A: a written note is not moved), each offset counted in the scale's
+  enabled intervals from the root's place (an off-scale root counts from its nearest enabled interval below), each
+  tone with its interval's detune; an all-off scale counts semitones; clamped to 0-127. Host-tested exhaustively
+  (every factory scale x 12 keys x every offset; chromatic == semitones; C major `CHD 24` on D gives D F A).
+- The track's chord: the step's CHD/ADD tones (that row's note only) plus the CRD chord (sticky until the next
+  CRD or the track's start). Built after the transposes, from `track_pitch`'s note, under `sc_active` and the
+  TRANSP gate as every scale use -- so a chain TSP moves a progression *diatonically*.
+- **Chord banks**: the M8's are per instrument; FM-8's `inst.p` is 32 B, so they are the **song's**
+  (`prj.chords[16][6]`, offsets in scale steps, `FM8_NONE` unused, 96 B, sixteen defaults: triad, 7th, sus2/4,
+  add9, 6th, 9th, power, octaves, ...). A deviation, written in M8_FEATURES. A save part with a load path for
+  saves without it (as scales'). RAM: 96 B of the ~1.2 KB spare.
+- **Commands** at the enum's tail (after SCA/SCG, room to 255): `CHD XY`, `ADD XX`, `CRD 0X`. CHD/ADD on
+  MIDI OUT (and later any polyphonic path); CRD on Hypersynth and on MIDI OUT (an FM-8 extension: a bank chord
+  sent out). On a mono internal engine they do nothing, and the help says so.
+
+**MIDI OUT chords:**
+- Up to seven note-ons a step, at the step's frame, in order root first; the track remembers the sounding notes
+  (7 B x 8 tracks) and every way a note ends ends all of them: a new note, OFF, the phrase/song stop, mute,
+  solo, a track's restart, a table's retrigger, a CHD row with no note (the ones still ringing keep ringing).
+- `player_test`: each of those endings leaves nothing sounding (a sweep of note-on/note-off counts per channel),
+  the backlog's order with eight tracks of seven notes (56 messages a step: under the 128 backlog).
+
+**The keys** (the ask: the keyboard plays chords from different roots):
+- When the cursor's track has a chord in force, **each key is a root**: the key's note plus the chord's offsets,
+  in the track's scale. C major and a triad (`CHD 24`): C plays C E G, D plays D F A, G plays G B D -- the
+  keyboard plays the key's diatonic chords. Chromatic: the same chord shape on every key.
+- Which chord: the cursor's row's CHD/ADD/CRD if it has one, else the track's last (what it played last), else
+  none (single notes). **KEYS: NOTE / CHORD** -- a toggle (the footer says which), so plain notes are always one
+  press away.
+- **The sound**: on MIDI OUT the chord goes out live, stopped or playing -- the FM-1 is then a chord controller
+  for outside gear. On Hypersynth it is the engine's own. On a mono engine the preview is the root only.
+- **Writing**: the key writes the root; with KEYS: CHORD and a row with no chord, the chord command goes in the
+  first free FX lane (CHD on MIDI OUT, CRD on Hypersynth), so the step plays what was heard. With the lanes full,
+  the root only, and it says NO FREE FX.
+- Key up ends the chord's notes; a second key while one is held ends the first chord (legato, no overlap). The
+  keys' LEDs light the chord's tones.
+- **MIDI IN** on the record channel is the same as a key: a note in is a root, so an outside keyboard plays the
+  scale's chords through FM-8 out of MIDI OUT.
+- Later, not the M8's: an inversion / spread (CHD's two digits are both offsets, so it needs a field or a
+  command of its own); a chord held on the keys written as a bank (the Hypersynth plan's "chord entry").
+
+**Order:** 1 `chord_tones` and its tests -> 2 CHD/ADD on MIDI OUT, the note-off list and its tests -> 3 the keys
+(KEYS: CHORD, the preview, writing, MIDI IN) -> 4 the banks and CRD (model, save part, a CHORDS page as GROOVE's:
+one chord a screen, its offsets, the notes they make in the current key) -> 5 Hypersynth on top. Steps 1-3 need no
+DSP and are checked by ear on any synth or a MIDI monitor.
+
 ## HYPERSYNTH (the M8's chord synth): planned (2026-11-17), after `INSTRUMENT_PLAN.md`
 
 An M8 track is one note at a time; Hypersynth is how one track plays a chord: one note in, up to six out. It fits
@@ -363,14 +428,12 @@ AMP/LIM and the sends. The manual lists no Hypersynth FX commands.
    MAX. Under ~70% with the effects on: build it as the M8 has it. Over: one saw an interval with SWARM as a fixed
    per-interval detune (6 + 1 oscillators), and/or a limit on how many Hypersynth voices sound at once (a ninth
    note steals the oldest), said on the INST. page.
-2. **The chord banks do not fit in an instrument.** 16 banks x 6 intervals is 96 bytes; `inst.p` is 32. Make them
-   the song's, as grooves are: `prj.chords[16][6]` (signed semitones above the root, `FM8_NONE` unused), 96 bytes
-   once, with 16 designed defaults (major, minor, 7ths, sus2/4, add9, 6ths, power, octaves, ...: written down in
-   the model with `model_new`). The instrument keeps the bank number and the knobs. This is a new part of the
-   project save (`fw/core/store/save.c`): the header's layout changes, so `save_load` must take a save without
-   the part (defaults) instead of listing it as another format.
-3. **SCALE waits for scales** (`GAPS.md` gap 4). Ship with SCALE absent (chords chromatic, as written); add the
-   field, at the same `inst.p` byte reserved now, when scales exist.
+2. **The chords come from the CHORDS layer** (above, its step 4): the song's `prj.chords[16][6]`, offsets in
+   *scale steps* (the M8's: "relative to the scale"), resolved by `chord_tones`. The instrument keeps its base
+   chord number and the knobs; `CRD` picks the chord per step. (Revised 2026-11-23: was the synth's own banks in
+   semitones.)
+3. **SCALE is the layer's scale argument**: 00 the track's active scale (`sc_active`), else one of the song's.
+   Scales exist (gap 4 closed), so it ships with the instrument at `HP_SCALE`.
 
 **The instrument** (`IT_HYPERSYN`; `inst.p` as every engine's, the four a modulation slot reaches first at
 `p[1..4]`):
