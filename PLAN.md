@@ -368,8 +368,9 @@ the rest is from P. Ragde's M8 tutorial, sections 6.5 and 8.4):
   TRANSP gate as every scale use -- so a chain TSP moves a progression *diatonically*.
 - **Chord banks**: the M8's are per instrument; FM-8's `inst.p` is 32 B, so they are the **song's**
   (`prj.chords[16][6]`, offsets in scale steps, `FM8_NONE` unused, 96 B, sixteen defaults: triad, 7th, sus2/4,
-  add9, 6th, 9th, power, octaves, ...). A deviation, written in M8_FEATURES. A save part with a load path for
-  saves without it (as scales'). RAM: 96 B of the ~1.2 KB spare.
+  add9, 6th, 9th, power, octaves, ...). A deviation, written in M8_FEATURES. In the part before song, wherever
+  it reads best; **no load path for saves without it** -- before a release a layout change retires old saves
+  (FORMAT 9 dropped the format-7 conversion; see save.c). RAM: 96 B of the spare.
 - **Commands** at the enum's tail (after SCA/SCG, room to 255): `CHD XY`, `ADD XX`, `CRD 0X`. CHD/ADD on
   MIDI OUT (and later any polyphonic path); CRD on Hypersynth and on MIDI OUT (an FM-8 extension: a bank chord
   sent out). On a mono internal engine they do nothing, and the help says so.

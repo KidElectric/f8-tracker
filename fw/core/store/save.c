@@ -15,9 +15,9 @@
  *
  * What: the project as model_new leaves it, plus what differs: the fields before the song; the song up to its last
  * row used; then chains, phrases, tables, grooves and instruments, each a bitmap of those that differ from
- * model_new's and those (whole; a phrase or table: a mask of its steps that differ, and those). The header records the layout (each part's size and count). A format-7 save (before the
- * scales) is still loaded: its part before the song is 770 B shorter, and the scale block is taken from
- * model_new's -- the first conversion this code has made. Anything older is listed but not loaded.
+ * model_new's and those (whole; a phrase or table: a mask of its steps that differ, and those). The header records the layout (each part's size and count). A save of another format or
+ * layout is listed (OLDER FORMAT) but not loaded, and REC deletes it: until there is a release, a change retires
+ * the old saves rather than converting them.
  *
  * A load checks the copy whole (its CRC, then a dry run of the reading) before it touches prj: a bad copy leaves
  * the project as it was. One 256-byte page buffer, static: nothing large on the stack. */
@@ -28,7 +28,7 @@
 
 #define COPY_BYTES 0x4000u
 #define COPIES 23
-#define FORMAT 8                        /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14; 3: the mixer's master
+#define FORMAT 9                        /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14; 3: the mixer's master
                                          * stage's LIM, DJF and OTT bytes, 2026-11-15: a project grew 3 bytes;
                                          * 4: the FX command ids were reordered, 2026-11-16 -- FX_COUNT moved
                                          * last and the M8's sequencer commands into their block, so a command
@@ -41,24 +41,15 @@
                                          * 7: the main mix's 3-band parametric EQ, 2026-11-18 -- again a block
                                          * before `song` (eq_*), so the layout hash moves with it;
                                          * 8: the scales, 2026-11-23 -- again a block before `song` (key, scale
-                                         * and the sixteen scales), so the layout hash moves. Unlike the others,
-                                         * format 7 is not retired: there are songs on the device, and its scale
-                                         * block is filled from model_new's when loaded (loadable, save_load).) */
-/* the last format before the scales' block joined the part before song: a save in it loads, its scale block
- * filled from model_new's (loadable, save_load). Named, not FORMAT - 1: the next project format must not
- * start loading against the wrong layout. */
-#define FORMAT_PRESCALES 7
+                                         * and the sixteen scales), so the layout hash moves;
+                                         * 9: the commands renumbered, 2026-11-24 -- SCA, SCG, CHD and ADD moved
+                                         * from the enum's tail into the sequencer's block, and DRUMSYN no longer
+                                         * reads WAVSYNTH's SHP..MIR as its own. The format-7 conversion went with
+                                         * it: before a release, old saves are retired, not converted.) */
 /* the instrument library's own format number (it used to check the project's FORMAT, so every project change
  * retired every saved instrument although instruments did not change): it moves only when fm8_inst_t or
- * fm8_table_t does. 7 is today's value, so a library written before this change loads as it is. */
-#define IFORMAT 7
-/* the scales' part of the pre-song fields (key, scale, the sixteen scales): what a format-7 save holds less.
- * It is the last of the part before song -- if a field ever joins ahead of key, the span below stops being the
- * old layout's tail, and format-7 loading sizes wrong. */
-#define SCALES_PRE ((uint32_t)(2 + 16 * sizeof(fm8_scale_t)))
-_Static_assert(sizeof(fm8_scale_t) == 48, "a scale is 48 B (name, 12 en, 12 det)");
-_Static_assert(offsetof(fm8_project_t, song) - offsetof(fm8_project_t, key) == SCALES_PRE,
-               "the scales' block is the last of the part before song (format-7 loading sizes it)");
+ * fm8_table_t does -- or what their bytes mean: 8, 2026-11-24, the commands a table's steps hold renumbered. */
+#define IFORMAT 8
 
 static uint32_t copy_at(int c) { return c < 17 ? 0x93000u + (uint32_t)c * COPY_BYTES : 0xE5000u + (uint32_t)(c - 17) * COPY_BYTES; }
 
@@ -83,16 +74,15 @@ static uint32_t crc_upd(uint32_t c, const uint8_t *p, uint32_t n)
     return ~c;
 }
 
-static uint32_t layout(uint32_t pre_song)   /* the model's shape: a save of another is not loaded */
+#define PRE_SONG (offsetof(fm8_project_t, song))   /* the part before the song: written and read whole */
+static uint32_t layout(void)            /* the model's shape: a save of another is not loaded */
 {
-    const uint32_t L[] = { pre_song, FM8_SONG_ROWS, FM8_TRACKS,
+    const uint32_t L[] = { PRE_SONG, FM8_SONG_ROWS, FM8_TRACKS,
                            sizeof(fm8_chain_t), FM8_CHAINS, sizeof(fm8_phrase_t), FM8_PHRASES,
                            sizeof(fm8_table_t), FM8_TABLES, sizeof(fm8_groove_t), FM8_GROOVES,
                            sizeof(fm8_inst_t), FM8_INSTS };
     return crc_upd(0, (const uint8_t *)L, sizeof L);
 }
-#define PRE_SONG (offsetof(fm8_project_t, song))
-#define PRE7 (PRE_SONG - SCALES_PRE)       /* a format-7 save's part before the song */
 
 /* ---- what model_new leaves (save_test checks these against it) ---- */
 static union { fm8_chain_t c; fm8_phrase_t p; fm8_table_t t; fm8_groove_t g; fm8_inst_t i; uint8_t b[256]; } scratch;
@@ -168,9 +158,9 @@ static void put_item(int k, int i)      /* a phrase or table: a mask of its step
     w_put(&m, 2);
     for (int j = 0; j < FM8_STEPS; j++) if (m >> j & 1) w_put(it + j * ss, (uint32_t)ss);
 }
-static void put_project(uint32_t pre_song)
+static void put_project(void)
 {
-    w_put(&prj, pre_song);
+    w_put(&prj, PRE_SONG);
     uint16_t rows = 0;
     for (int r = 0; r < FM8_SONG_ROWS; r++)
         for (int t = 0; t < FM8_TRACKS; t++) if (prj.song[r][t] != FM8_NONE) rows = (uint16_t)(r + 1);
@@ -185,13 +175,12 @@ static void put_project(uint32_t pre_song)
         for (int i = 0; i < S_N[k]; i++) if (bm[i >> 3] >> (i & 7) & 1) put_item(k, i);
     }
 }
-static uint32_t save_size_as(uint32_t pre_song)
+uint32_t save_size(void)
 {
     memset(&w, 0, sizeof w);
-    put_project(pre_song);
+    put_project();
     return w.n;
 }
-uint32_t save_size(void) { return save_size_as(PRE_SONG); }
 
 /* ---- reading: from r.addr, r.left bytes ---- */
 static struct { uint32_t addr, left; uint16_t pos, have; uint8_t err; } r;
@@ -220,10 +209,10 @@ static void get_item(int k, int i, int apply)   /* (apply: over model_new's, so 
     r_get(&m, 2);
     for (int j = 0; j < FM8_STEPS && !r.err; j++) if (m >> j & 1) r_get(apply ? item(k, i) + j * ss : NULL, (uint32_t)ss);
 }
-static int get_project(int apply, uint32_t pre_song)   /* (apply 0: a dry run (nothing changes)) */
+static int get_project(int apply)       /* (apply 0: a dry run (nothing changes)) */
 {
     uint16_t rows;
-    r_get(apply ? (void *)&prj : NULL, pre_song);
+    r_get(apply ? (void *)&prj : NULL, PRE_SONG);
     r_get(&rows, 2);
     if (r.err || rows > FM8_SONG_ROWS) return -1;
     r_get(apply ? (void *)prj.song : NULL, (uint32_t)rows * FM8_TRACKS);
@@ -260,12 +249,7 @@ static int newest(int slot)             /* the copy that counts for slot, or -1 
         if (copy_slot[c] == slot && (best < 0 || (int32_t)(copy_seq[c] - copy_seq[best]) > 0)) best = c;
     return best;
 }
-static int loadable(void)
-{
-    if (hdr.format == FORMAT) return hdr.layout == layout(PRE_SONG);
-    if (hdr.format == FORMAT_PRESCALES) return hdr.layout == layout(PRE7);   /* (before the scales: loads, converted) */
-    return 0;
-}
+static int loadable(void) { return hdr.format == FORMAT && hdr.layout == layout(); }
 
 void save_scan(save_slot_t out[SAVE_SLOTS])
 {
@@ -281,15 +265,10 @@ void save_scan(save_slot_t out[SAVE_SLOTS])
     }
 }
 
-static int save_write_as(int slot, uint8_t format, uint32_t pre_song);
-int save_write(int slot) { return save_write_as(slot, FORMAT, PRE_SONG); }
-/* (for save_test: a save as the pre-scale firmware wrote one -- format 7, its part before the song without the
- * scales' 770 B -- so the load's conversion is tested against a real old layout, not a patched header) */
-int save_write_test7(int slot) { return save_write_as(slot, FORMAT_PRESCALES, PRE7); }
-static int save_write_as(int slot, uint8_t format, uint32_t pre_song)
+int save_write(int slot)
 {
     if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_FLASH;
-    uint32_t n = save_size_as(pre_song);
+    uint32_t n = save_size();
     if (n > COPY_BYTES - 256u) return SAVE_E_BIG;
     scan();
     uint32_t seq = 0;
@@ -304,7 +283,7 @@ static int save_write_as(int slot, uint8_t format, uint32_t pre_song)
         if (plat_flash_erase(base + b * 4096u)) return SAVE_E_FLASH;
     memset(&w, 0, sizeof w);
     w.out = 1; w.addr = base + 256u;
-    put_project(pre_song);
+    put_project();
     w_flush();
     if (w.err || w.n != n) return SAVE_E_FLASH;
     /* read back: the bytes as written */
@@ -317,8 +296,8 @@ static int save_write_as(int slot, uint8_t format, uint32_t pre_song)
     if (crc != w.crc) return SAVE_E_FLASH;
     memset(&hdr, 0, sizeof hdr);
     memcpy(hdr.magic, "FM8P", 4);
-    hdr.format = format; hdr.slot = (uint8_t)slot;
-    hdr.seq = seq + 1; hdr.len = n; hdr.crc = crc; hdr.layout = layout(pre_song);
+    hdr.format = FORMAT; hdr.slot = (uint8_t)slot;
+    hdr.seq = seq + 1; hdr.len = n; hdr.crc = crc; hdr.layout = layout();
     memcpy(hdr.name, prj.name, FM8_NAME);
     hdr.name[FM8_NAME - 1] = 0;
     hdr.hcrc = crc_upd(0, (const uint8_t *)&hdr, offsetof(hdr_t, hcrc));
@@ -359,7 +338,6 @@ int save_load(int slot)
         return SAVE_OK;
     }
     if (!loadable()) return SAVE_E_FORMAT;
-    uint32_t pre = hdr.format == FORMAT_PRESCALES ? PRE7 : PRE_SONG;   /* (format 7: no scales in it; model_new's stand) */
     uint32_t base = copy_at(c) + 256u, len = hdr.len, crc = 0;
     for (uint32_t at = 0; at < len; at += 256u) {
         uint32_t k = len - at < 256u ? len - at : 256u;
@@ -368,10 +346,10 @@ int save_load(int slot)
     }
     if (crc != hdr.crc) return SAVE_E_BAD;
     r_start(base, len);
-    if (get_project(0, pre)) return SAVE_E_BAD;
+    if (get_project(0)) return SAVE_E_BAD;
     model_new();
     r_start(base, len);
-    if (get_project(1, pre)) { model_new(); return SAVE_E_BAD; }   /* (cannot be: the dry run passed) */
+    if (get_project(1)) { model_new(); return SAVE_E_BAD; }   /* (cannot be: the dry run passed) */
     cur_slot = slot;
     return SAVE_OK;
 }

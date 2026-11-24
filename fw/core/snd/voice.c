@@ -947,9 +947,6 @@ int32_t snd_pitch_q8(int vi) { return vc[vi].pitch_q8; }   /* (for player_test: 
 uint8_t snd_level(int vi) { return vc[vi].on ? vc[vi].level : 0; }
 void snd_meter(int vi, uint8_t *l, uint8_t *r) { *l = vc[vi].levl; *r = vc[vi].levr; }
 
-_Static_assert(WP_SIZE == DP_DECAY && WP_MULT == DP_TONE && WP_WARP == DP_EXTRA && WP_MIRROR == DP_LEVEL,
-               "an old phrase's SIZ..MIR on a drum must land on DECAY..LEVEL");
-
 int snd_param(int vi, int cmd, int val)
 {
     voice_t *v = &vc[vi];
@@ -966,11 +963,8 @@ int snd_param(int vi, int cmd, int val)
     case FX_DEL_SEND: in->del = (uint8_t)val; return 1;
     case FX_REV: in->rev = (uint8_t)val; return 1;
     case FX_FLT: in->filter = (uint8_t)(val % FLT_COUNT); return 1;
-    case FX_SHP:                        /* (on a drum: MDL, from when DRUMSYN borrowed these; SIZ..MIR land on
-                                         * DECAY..LEVEL by the same bytes) */
-        if (in->type != IT_DRUMSYN) { in->p[WP_SHAPE] = (uint8_t)(val % WS_SHAPES); return 1; }
-        /* fall through */
-    case FX_DMD:                        /* DRUMSYN's MODEL: its twelve, and a hit that is sounding struck again as
+    case FX_SHP: in->p[WP_SHAPE] = (uint8_t)(val % WS_SHAPES); return 1;
+    case FX_DMD:                       /* DRUMSYN's MODEL: its twelve, and a hit that is sounding struck again as
                                          * the new one (the model is the strike's: beside its note, the command
                                          * came after the strike and was never heard) */
         in->p[DP_MODEL] = (uint8_t)(val % DRUM_MODES);

@@ -173,9 +173,7 @@ typedef struct {
     uint8_t fx_p[FXE_COUNT][FXP_COUNT];
     /* the scales (the M8's Scale view): the project's KEY (the root of the default scale, edited on the scale
      * page) and its default SCALE (the PROJECT page's field), then the project's sixteen scales (a new song's:
-     * the factory set, model_scales). SCA/SCG override per track and per song at play (player.c). The block is
-     * the last of the part before song: a pre-scale (format 7) save holds none of it, and loading one leaves it
-     * as model_new's (save.c). */
+     * the factory set, model_scales). SCA/SCG override per track and per song at play (player.c). */
     uint8_t key, scale;
     fm8_scale_t scales[16];
     uint8_t song[FM8_SONG_ROWS][FM8_TRACKS];
@@ -203,6 +201,9 @@ enum {
     FX_PVB, FX_PVX, FX_SNG, FX_SED, FX_TBL, FX_THO, FX_TIC, FX_TBX, FX_TPO, FX_TSP, FX_OFF,
     /* the sequencer's, the M8's own set (ours: nothing is claimed that the M8 does not have) */
     FX_GGR, FX_RTO, FX_RMX, FX_ARC,
+    /* the scales' and the chords' (offered to every instrument as the M8's are: CHD's two digits and ADD's one
+     * signed byte add notes to the step's own -- seq/chord.h counts them) */
+    FX_SCA, FX_SCG, FX_CHD, FX_ADD,
     FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VCH, FX_VDE, FX_VRE,
     /* instrument, common */
     FX_VOL, FX_PIT, FX_FIN, FX_CUT, FX_RES, FX_AMP, FX_LIM, FX_PAN, FX_DRY, FX_CHO, FX_DEL_SEND, FX_REV, FX_FLT,
@@ -220,28 +221,13 @@ enum {
     FX_CCA, FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ, FX_PGM,
     /* MACROSYN (and DEG, SAMPLER's) */
     FX_MSH, FX_TIM, FX_COL, FX_RDX,
-    /* DRUMSYN: its MODEL DECAY TONE EXTRA LEVEL (it once borrowed WAVSYNTH's SHP..MIR for these, which a phrase
-     * saved then still holds: snd_param reads those on a drum as these) */
+    /* DRUMSYN: its MODEL DECAY TONE EXTRA LEVEL */
     FX_DMD, FX_DDC, FX_DTN, FX_DEX, FX_DLV,
-    /* the scales' (at the enum's tail, not in the M8 set's block: the phrase's and the tables' steps store a
-     * command as its plain number, and every song and instrument saved before the scales holds the numbers of
-     * what is above -- nothing before this may be renumbered, as FORMAT 4's renumbering was, and the help's list
-     * reads its order from SEQ_CMDS, so SCA and SCG are still listed with the sequencer's there) */
-    FX_SCA, FX_SCG,
-    /* the chords' (at the tail for the same reason, and offered to every instrument as the M8's are: CHD's two
-     * digits and ADD's one signed byte add notes to the step's own -- seq/chord.h counts them) */
-    FX_CHD, FX_ADD,
     FX_COUNT,                           /* the number of commands (the name tables' length; keep it last) */
 };
-/* the numbers the commands went out with before the scales: the phrase's and the tables' steps store them as
- * plain bytes (the format-7-and-under saves, and the IFORMAT 7 instrument library's), so they must never move
- * -- an old song's VOL read as a different command is the incident FORMAT 4's note in save.c records. The pin
- * is on the boundaries a middle insertion would move (the mixer's block, the instruments' common, the slots'). */
-_Static_assert(FX_VMV == 29 && FX_VOL == 41 && FX_PIT == 42 && FX_MOD0 == 54,
-               "a renumbered command: an old song's or instrument's steps would read it as a different command");
-/* and the scales' own, pinned now that the chords' numbers land after them: SCA and SCG are what a format 7
- * or older song never holds, and the numbers they went out with are the ones that must not move. */
-_Static_assert(FX_SCA == 126 && FX_SCG == 127, "a renumbered scale command: an old song's steps would read it wrongly");
+/* (A step stores a command as its plain number, so moving one changes what a saved song or instrument means:
+ * a renumbering bumps save.c's FORMAT and IFORMAT, which retire the old saves rather than convert them -- there
+ * is no release yet, and so nothing out in the world to keep loading.) */
 const char *fm8_cmd_name(int cmd);      /* "ARP"; "---" for none */
 /* the help's list one instrument's commands are read into: fm8_cmd_for offers each command at most once, so
  * every command is the most it can ever hold. (It was 64, which silently dropped a synth's last 22.) */

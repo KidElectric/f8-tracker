@@ -12,7 +12,6 @@
 #include "fake_flash.h"
 
 int save_fresh_ok(void);
-int save_write_test7(int slot);   /* (save.c: a save as the pre-scale firmware wrote one: format 7, no scales) */
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
@@ -204,31 +203,40 @@ int main(void)
         CHECK(memcmp(prj.name, saved_name, FM8_NAME) != 0, "a damaged save's project was loaded as data");
     }
 
-    /* a pre-scale save (format 7: its part before the song holds no scales): it loads with the song and the
-     * settings intact, and the scale block as model_new's -- whatever prj had when it was written */
+    /* An older format's save, its header whole (re-stamped and its CRC made again, as the older firmware wrote
+     * it): before a release old saves are retired, not converted -- so it is listed (filled, not loadable),
+     * refused as OLDER FORMAT, never what boot loads, and REC's delete clears it. */
     ff_reset(0xFF);
     some_project(11);
-    prj.key = 9; prj.scale = 5; prj.scales[5].en[1] = 1; prj.scales[0].det[7] = -1234;   /* (a format-8 save would keep these) */
-    prj.phrases[1].s[3].fx[0].cmd = FX_VOL; prj.phrases[1].s[3].fx[0].val = 0x40;   /* (a command a step holds as a
-                                                                                    * plain number: the load must not
-                                                                                    * translate it) */
-    prj.tables[0x81].s[5].fx[0].cmd = FX_PIT; prj.tables[0x81].s[5].fx[0].val = 0x02;
-    CHECK(save_write_test7(7) == SAVE_OK, "the format-7 save");
-    fm8_project_t saved; memcpy(&saved, &prj, sizeof saved);
-    model_new();
-    CHECK(save_load(7) == SAVE_OK, "the format-7 load");
-    CHECK(!memcmp(prj.song, saved.song, sizeof saved.song) && prj.tempo == saved.tempo && !strcmp(prj.name, saved.name),
-          "format 7: the song or the settings not intact");
-    CHECK(prj.phrases[1].s[3].fx[0].cmd == FX_VOL && prj.phrases[1].s[3].fx[0].val == 0x40,
-          "format 7: the phrase's VOL came back as %d", prj.phrases[1].s[3].fx[0].cmd);
-    CHECK(prj.tables[0x81].s[5].fx[0].cmd == FX_PIT && prj.tables[0x81].s[5].fx[0].val == 0x02,
-          "format 7: the table's PIT came back as %d", prj.tables[0x81].s[5].fx[0].cmd);
-    CHECK(prj.key == 0 && prj.scale == 0, "format 7: the key/scale not the defaults (got %d/%d)", prj.key, prj.scale);
-    CHECK(!prj.scales[5].en[1] && prj.scales[0].det[7] == 0, "format 7: the scales not the factory's");
-    save_scan(L);
-    CHECK(L[7].used && L[7].ok, "a format-7 save not listed loadable");
-    model_new();
-    CHECK(save_boot() == 7, "boot: the format-7 save not the newest (got %d)", save_boot());
+    CHECK(save_write(7) == SAVE_OK, "write for the older-format check");
+    {
+        uint8_t *h = 0;
+        for (int c = 0; c < 23; c++) {
+            uint32_t a = c < 17 ? 0x93000u + (uint32_t)c * 0x4000u : 0xE5000u + (uint32_t)(c - 17) * 0x4000u;
+            uint8_t *p = (uint8_t *)plat_flash_ptr(a);
+            if (p && !memcmp(p, "FM8P", 4) && p[5] == 7) h = p;
+        }
+        CHECK(h != 0, "the older-format check's header");
+        if (h) {
+            const uint32_t hn = 4 + 4 + 16 + FM8_NAME;   /* (the header up to its own CRC: save.c's hdr_t) */
+            h[4] = (uint8_t)(h[4] - 1);                  /* (the format before this one) */
+            uint32_t c = 0xFFFFFFFFu;
+            for (uint32_t i = 0; i < hn; i++) {
+                c ^= h[i];
+                for (int k = 0; k < 8; k++) c = c & 1u ? (c >> 1) ^ 0xEDB88320u : c >> 1;
+            }
+            c = ~c;
+            memcpy(h + hn, &c, 4);
+            save_scan(L);
+            CHECK(L[7].used && !L[7].ok, "an older format's save: listed %d, loadable %d (want filled, not loadable)",
+                  L[7].used, L[7].ok);
+            CHECK(save_load(7) == SAVE_E_FORMAT, "an older format's save was not refused as OLDER FORMAT");
+            CHECK(save_boot() != 7, "boot loaded an older format's save");
+            CHECK(save_delete(7) == SAVE_OK, "an older format's save could not be deleted");
+            save_scan(L);
+            CHECK(!L[7].used, "an older format's save still listed after its delete");
+        }
+    }
 
     /* a typical project's size */
     some_project(4);
