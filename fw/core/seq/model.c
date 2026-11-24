@@ -28,6 +28,7 @@ static const char ENGINE_NAMES[][4] = {
     "MSH", "TIM", "COL", "RDX",
     "MDL", "DEC", "TON", "EXT", "LEV",
     "SCA", "SCG",
+    "CHD", "ADD",
 };
 _Static_assert(sizeof ENGINE_NAMES / sizeof ENGINE_NAMES[0] == FX_COUNT - FX_MOD_END,
                "ENGINE_NAMES must name FX_MOD_END .. FX_COUNT - 1");
@@ -80,6 +81,7 @@ static const char *const ENGINE_FULL[] = {
     "MACROSYN SHAPE", "MACROSYN TIMBRE", "MACROSYN COLOR", "MACROSYN REDUX",
     "DRUMSYN MODEL", "DRUMSYN DECAY", "DRUMSYN TONE", "DRUMSYN EXTRA", "DRUMSYN LEVEL",
     "TRACK SCALE", "SONG SCALE",
+    "CHORD", "ADDED NOTE",
 };
 _Static_assert(sizeof ENGINE_FULL / sizeof ENGINE_FULL[0] == FX_COUNT - FX_MOD_END, "ENGINE_FULL must match");
 
@@ -151,6 +153,7 @@ static const char *const ENGINE_DESC[] = {
     "THE DRUM'S MODEL; RESTRIKES A HIT", "THE DRUM'S DECAY", "THE DRUM'S TONE", "THE DRUM'S EXTRA",
     "THE DRUM'S LEVEL",
     "KEY X, SCALE Y FOR THE TRACK; FF CLEARS", "KEY X, SCALE Y FOR THE SONG; FF CLEARS",
+    "THE NOTE PLUS X AND Y SCALE STEPS", "ONE MORE NOTE, XX STEPS UP OR DOWN",
 };
 _Static_assert(sizeof ENGINE_DESC / sizeof ENGINE_DESC[0] == FX_COUNT - FX_MOD_END, "ENGINE_DESC must match");
 
@@ -233,7 +236,7 @@ const char *fm8_midi_chan_name(int c)
 static const uint8_t SEQ_CMDS[] = {
     FX_ARP, FX_CHA, FX_DEL, FX_GRV, FX_HOP, FX_KIL, FX_RND, FX_RNL, FX_RET, FX_REP, FX_NTH, FX_PSL, FX_PBN,
     FX_PVB, FX_PVX, FX_SNG, FX_SED, FX_TBL, FX_THO, FX_TIC, FX_TBX, FX_TPO, FX_TSP, FX_OFF,
-    FX_GGR, FX_RTO, FX_RMX, FX_ARC, FX_SCA, FX_SCG,
+    FX_GGR, FX_RTO, FX_RMX, FX_ARC, FX_SCA, FX_SCG, FX_CHD, FX_ADD,
 };
 static const uint8_t MIX_CMDS[] = {
     FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VCH, FX_VDE, FX_VRE,

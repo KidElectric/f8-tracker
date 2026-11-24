@@ -126,7 +126,7 @@ int main(void)
         { IT_WAVSYNTH, "WAVSYNTH" }, { IT_FMSYNTH, "FMSYNTH" }, { IT_SAMPLER, "SAMPLER" },
         { IT_MACROSYN, "MACROSYN" }, { IT_DRUMSYN, "DRUMSYN" } };
     static const uint8_t VALS[] = { 0x80, 0x00, 0x01, 0x10, 0x40, 0xC0, 0xFF, 0x05 };
-    int dead = 0, checked = 0;
+    int dead = 0, checked = 0, chord_said = 0;
     for (unsigned t = 0; t < sizeof T / sizeof T[0]; t++) {
         song(T[t].type, FX_NONE, 0, 0); render(base);
         song(T[t].type, FX_NONE, 0, 0); render(out);
@@ -146,6 +146,14 @@ int main(void)
             /* silent by design, each with its reason -- printed, not counted */
             if (hit < 0 && T[t].type == IT_DRUMSYN && cmd == FX_OFF) {
                 printf("\n   OFF: silent by design -- a drum hit is a one-shot and plays out (KIL stops it)");
+                continue;
+            }
+            if (hit < 0 && (cmd == FX_CHD || cmd == FX_ADD)) {
+                if (!chord_said++) {
+                    printf("\n   CHD, ADD: silent by design on an engine -- a chord is extra voices and every engine "
+                           "here is one voice a track. MIDI OUT is the instrument that sounds more than one, and "
+                           "player_test's chords() checks them there (this test compares renders).");
+                }
                 continue;
             }
             if (hit < 0) { dead++; printf("%s  %s DEAD", line++ % 6 ? "" : "\n ", fm8_cmd_name(cmd)); }

@@ -9,11 +9,15 @@
 #include <stdint.h>
 #include "model.h"
 
+/* The most a single step can sound: the root, then CHD's two digits in each of the three FX columns. */
+#define CHORD_MAX 7
+
 /* The root as written (a written note is not moved), each offset counted in the scale's enabled intervals
  * from the root's place (an off-scale root counts from the nearest enabled interval below it; a scale with
  * no enabled intervals counts semitones), each tone carrying its interval's detune (the root's, when the
  * root is on the scale; none otherwise), clamped to notes 0-127. steps[0] is 0 (the root); the rest are
- * signed scale steps (negative: below the root), each an int8. Returns the number of tones written (n). */
+ * signed scale steps (negative: below the root), each an int8. det may be null (a caller that cannot use a
+ * fraction: MIDI OUT, which has no way to detune one note of a chord). Returns the number written (n). */
 int chord_tones(int root, const int8_t *steps, int n, int key, const fm8_scale_t *sc,
                 uint8_t *note, int16_t *det);
 

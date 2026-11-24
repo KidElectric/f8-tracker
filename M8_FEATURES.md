@@ -101,6 +101,10 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 ### Not in FM-8
 - [x] SCA - Track scale (key signature + scale number): step 2: `FX_SCA` per track, runtime (0xFF clears to the song's SCG, then the project's); step 3b: V_SCALE page
 - [x] SCG - Global scale (the same for the song): step 2: `FX_SCG` song-wide (0xFF clears to the project's); step 3b: V_SCALE page
+- [x] CHD - Chord: two offsets in the scale's steps, both upward (`CHD 24` the triad): step 2, MIDI OUT. See
+      *Chords* in Notes for what FM-8 does differently.
+- [x] ADD - One more note, its one byte signed (`00`-`7F` up, `80`-`FF` down, `FF` one step down): step 2,
+      MIDI OUT
 - [ ] The commands that set the three send effects, the main mix's EQ and the DJ filter from a step: the
       `X**` block (ModFX / delay / reverb parameters), `EQM`/`EQI`, and `DJC`/`DJR`/`DJT`. None of them are in
       FM-8's enum, so the effects, the EQ and the filter can be set from their pages but not from a row.
@@ -231,6 +235,33 @@ enum. Treat this file as a checklist, not as a semantics source.)*
    editor, and with them render/export: the FM-1 has no card slot.
 
 ### Notes
+- **Chords, step 2 -- CHD and ADD on MIDI OUT** (`fw/core/seq/chord.c` for the tones, `fw/core/seq/player.c` for
+  the sounding ones, `fw/tests/player_test.c`'s `chords()` for the behaviour). Where FM-8 differs from the M8, and
+  what was measured rather than assumed:
+  - **Only MIDI OUT sounds more than one note.** Every FM-8 engine is one voice a track, so on WAVSYNTH,
+    FMSYNTH, SAMPLER, MACROSYN and DRUMSYN CHD and ADD do nothing -- `run_cmds` prints that reason instead of
+    counting them dead. Hypersynth (step 5) is the second path the layer serves. The tones themselves come from
+    `chord_tones`, which knows nothing about instruments, so an engine that grows polyphonic needs no new chord
+    maths.
+  - **`ADD`'s byte is signed, not two nibbles.** The M8's documentation (the manual names the command only in
+    passing on p. 28) does not say how the offset is encoded, and a nibble cannot reach `+24` under chromatic nor
+    go below the root at all. `CHD XY` keeps two nibbles, both upward, as the tutorial describes.
+  - **A tone already sounding is not sent twice.** A note-on for a note a receiver already holds opens a second
+    voice there, which one note-off cannot close -- so a chord whose offsets agree on one tone (`CHD 11`, or two
+    columns agreeing, or a scale that steps back onto the root) sends that tone once.
+  - **No chord tone is detuned on MIDI OUT**, because no note is: a MIDI OUT voice sends no pitch bend at all
+    (voice.c), so a scale's detune cannot reach one voice of a chord any more than it reaches the root.
+  - **Every way a note ends ends the whole chord**: a new note, `OFF` as a row and as a command, KILL, a retrigger
+    (each voice ended and struck again, never struck over itself), mute, solo, stop, pause, a restart, the
+    instrument's channel changing mid-chord (the voices keep the channel they went out on), and a `CHD` row with no
+    note, which starts no chord and ends nothing -- the notes still ringing keep ringing. The M8's changelog needed
+    a "hanging note issue with CHD command for MIDIOUT" fix; one pair of helpers (`track_note_off`,
+    `track_note_kill`) is what keeps FM-8 out of it, and `chords()` counts each channel's note-ons against its
+    note-offs after every one of those endings.
+  - **The MIDI backlog went from 128 messages to 256** (voice.c's `MBL`, 512 B of RAM). Measured: the heaviest step
+    a song can write -- eight tracks of MIDI OUT, seven tones each, the old chord ending as the new one starts --
+    is 112 messages in the one audio half that ran the step, and a table's sends share that half. A message
+    dropped there can be a note's end, which is a stuck note on the receiver, and the drop is silent.
 - The FX help (OPTION on an FX column, or SHIFT/EDIT with UP/DOWN) is now the M8's screen: a banner, the
   highlighted command's spelled-out name and what it does, and every command the instrument offers under
   the headings SEQUENCER, MIXER/FX and CURRENT INST.

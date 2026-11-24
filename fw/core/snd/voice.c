@@ -87,7 +87,13 @@ static uint32_t recip40(uint32_t d)     /* 2^40 / d, d kept to 257 .. 2^24 - 1 (
  * what was sent, so a play sends the bank, program and CC values again. */
 static uint8_t midi_bank_sent[16], midi_prog_sent[16];   /* the last sent on each channel (MIDI_OFF: none yet) */
 static uint8_t midi_cc_sent[16][128] PLAT_POOL;          /* the last value sent (MIDI_OFF: none yet) */
-#define MBL 128u
+/* The backlog holds what the port would not take. Its depth is a stuck-note question, not a throughput one: a
+ * message dropped here can be a note's end, and a note whose end was lost rings on the receiver until its
+ * channel is reset. The heaviest step a song can write is measured in fw/tests/player_test.c's chords(): eight
+ * tracks of MIDI OUT each sounding the seven tones three CHD columns fill, the row's own chord ending as the new
+ * one starts -- 112 messages in the one audio half that made them. What shares that half is a table's sends and
+ * a program change or two, so the ring holds twice the measured burst. */
+#define MBL 256u
 static uint32_t midi_bl[MBL];           /* the backlog: status, data 1, data 2 */
 static uint32_t midi_bl_r, midi_bl_w, midi_bl_lost;
 static int midi_at;                     /* the frame of the half being made the messages are for */

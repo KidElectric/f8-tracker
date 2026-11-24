@@ -228,6 +228,9 @@ enum {
      * what is above -- nothing before this may be renumbered, as FORMAT 4's renumbering was, and the help's list
      * reads its order from SEQ_CMDS, so SCA and SCG are still listed with the sequencer's there) */
     FX_SCA, FX_SCG,
+    /* the chords' (at the tail for the same reason, and offered to every instrument as the M8's are: CHD's two
+     * digits and ADD's one signed byte add notes to the step's own -- seq/chord.h counts them) */
+    FX_CHD, FX_ADD,
     FX_COUNT,                           /* the number of commands (the name tables' length; keep it last) */
 };
 /* the numbers the commands went out with before the scales: the phrase's and the tables' steps store them as
@@ -236,6 +239,9 @@ enum {
  * is on the boundaries a middle insertion would move (the mixer's block, the instruments' common, the slots'). */
 _Static_assert(FX_VMV == 29 && FX_VOL == 41 && FX_PIT == 42 && FX_MOD0 == 54,
                "a renumbered command: an old song's or instrument's steps would read it as a different command");
+/* and the scales' own, pinned now that the chords' numbers land after them: SCA and SCG are what a format 7
+ * or older song never holds, and the numbers they went out with are the ones that must not move. */
+_Static_assert(FX_SCA == 126 && FX_SCG == 127, "a renumbered scale command: an old song's steps would read it wrongly");
 const char *fm8_cmd_name(int cmd);      /* "ARP"; "---" for none */
 /* the help's list one instrument's commands are read into: fm8_cmd_for offers each command at most once, so
  * every command is the most it can ever hold. (It was 64, which silently dropped a synth's last 22.) */

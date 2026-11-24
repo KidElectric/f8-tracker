@@ -379,7 +379,16 @@ the rest is from P. Ragde's M8 tutorial, sections 6.5 and 8.4):
   (7 B x 8 tracks) and every way a note ends ends all of them: a new note, OFF, the phrase/song stop, mute,
   solo, a track's restart, a table's retrigger, a CHD row with no note (the ones still ringing keep ringing).
 - `player_test`: each of those endings leaves nothing sounding (a sweep of note-on/note-off counts per channel),
-  the backlog's order with eight tracks of seven notes (56 messages a step: under the 128 backlog).
+  the backlog's order with eight tracks of seven notes. **Measured after the fact (step 2): 112 messages, not 56**
+  -- the step's own burst is the old chord ending *and* the new one starting (8 x 7 ends + 8 x 7 ons), all inside
+  the one audio half that ran the step, with a table's sends sharing it. The backlog held 128, so it went to 256
+  (voice.c's `MBL`, 512 B); a dropped message can be a note's end, and the drop is silent.
+
+**Step 2 done** (`CHD`/`ADD` at the enum's tail, 128/129, so no old song's step renumbers; the track keeps its
+sounding chord (`chord[7]`, `chord_n`, `chord_ch`); `chord_silence` / `track_note_off` / `track_note_kill` route
+every ending; `chords()` in `player_test` covers the pitch counting (scale steps, TRANSP off as semitones, ADD
+both ways), the no-note `CHD` row, the dedup, mute, and every ending's per-channel balance; the heaviest step's
+burst measured as above).
 
 **The keys** (the ask: the keyboard plays chords from different roots):
 - When the cursor's track has a chord in force, **each key is a root**: the key's note plus the chord's offsets,

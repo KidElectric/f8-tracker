@@ -72,7 +72,7 @@ int chord_tones(int root, const int8_t *steps, int n, int key, const fm8_scale_t
         if (tone < 0) tone = 0;
         if (tone > 127) tone = 127;
         note[i] = (uint8_t)tone;
-        det[i] = (int16_t)d;
+        if (det) det[i] = (int16_t)d;
     }
     return n;
 }

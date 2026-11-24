@@ -326,6 +326,337 @@ static void rep_carry(void)
     CHECK(!leaked, "a REP live at the stop carried into the next song's start (a pitch but 60×256)");
 }
 
+/* ---- the chords (the plan's step 2): CHD and ADD on MIDI OUT, and every way a note ends ending them all ---- */
+
+/* What a channel heard, in order: a note-on over a note still held, and an end for a note not held, are both
+ * faults -- the first opens a voice that one end cannot close (a stuck note), the second is the fault the M8 had
+ * to bug-fix. By the ending nothing may be left held. */
+static void chord_balance(int ch, const char *what, int line)
+{
+    int held[128] = { 0 }, dup = 0, stray = 0, left = 0;
+    for (int i = 0; i < mo_n; i++) {
+        int st = mo[i][0] & 0xF0, c = mo[i][0] & 15, note = mo[i][1];
+        if (c != ch || (st != 0x80 && st != 0x90) || note > 127) continue;
+        if (st == 0x90 && mo[i][2]) { if (held[note]) dup++; held[note] = 1; }
+        else { if (!held[note]) stray++; held[note] = 0; }
+    }
+    for (int i = 0; i < 128; i++) left += held[i];
+    CHECK(!dup && !stray, "%s: %d note-on(s) over a held note, %d end(s) with nothing sounding (line %d)",
+          what, dup, stray, line);
+    CHECK(!left, "%s: %d note(s) left sounding on channel %d (line %d)", what, left, ch, line);
+}
+#define BAL(ch, what) chord_balance(ch, what, __LINE__)
+
+/* the note messages from `from` on (a row that sends nothing must send no note at all, clocks aside) */
+static int ch_notes(int from)
+{
+    int n = 0;
+    for (int i = from; i < mo_n; i++) { int st = mo[i][0] & 0xF0; if (st == 0x80 || st == 0x90) n++; }
+    return n;
+}
+
+/* phrase 8, written a row at a time (note < 0: no note; cmd 0: no command there) */
+static void ch_clear(void)
+{
+    memset(&prj.phrases[8], FM8_NONE, sizeof prj.phrases[8]);
+    for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[8].s[i].fx[k].cmd = FX_NONE;
+}
+static void ch_row(int r, int note, int inst, int c1, int v1, int c2, int v2, int c3, int v3)
+{
+    fm8_step_t *st = &prj.phrases[8].s[r];
+    st->note = note < 0 ? FM8_NONE : (uint8_t)note;
+    st->inst = (uint8_t)inst; st->vel = 0x60;
+    st->fx[0].cmd = (uint8_t)c1; st->fx[0].val = (uint8_t)v1;
+    st->fx[1].cmd = (uint8_t)c2; st->fx[1].val = (uint8_t)v2;
+    st->fx[2].cmd = (uint8_t)c3; st->fx[2].val = (uint8_t)v3;
+}
+
+static void chords(void)
+{
+    player_stop(); frames(PLAT_HALF);
+    /* two MIDI OUT instruments, so the notes are readable in the messages rather than in the render: channel 10
+     * counts the chord in the scale (TRANSP on), channel 11 in semitones (TRANSP off). Their own tables are
+     * emptied -- every trigger runs the instrument's table row 0. */
+    model_inst_default(&prj.insts[4], IT_MIDIOUT); prj.insts[4].p[MP_CHAN] = 11;    /* 0x9A on / 0x8A off */
+    model_inst_default(&prj.insts[5], IT_MIDIOUT); prj.insts[5].p[MP_CHAN] = 12;    /* 0x9B / 0x8B */
+    prj.insts[5].transp = 0;
+    prj.insts[4].tic = prj.insts[5].tic = 0;
+    for (int i = 0; i < 2; i++) {
+        memset(&prj.tables[4 + i], 0, sizeof prj.tables[4 + i]);
+        for (int r = 0; r < 16; r++) prj.tables[4 + i].s[r].vel = FM8_NONE;
+    }
+    prj.key = 0; prj.scale = 1; prj.transpose = 0;      /* key C, MAJOR active */
+    prj.tempo = 120;
+    prj.clock_out = 0;                                  /* (the chord's own messages, not 24 clocks a beat) */
+    player_all_on();
+    memset(prj.song, FM8_NONE, sizeof prj.song);
+    memset(prj.chains[8].tsp, 0, sizeof prj.chains[8].tsp);
+    for (int i = 0; i < 16; i++) prj.chains[8].phrase[i] = FM8_NONE;
+    prj.chains[8].phrase[0] = 8; prj.song[0][0] = 8;
+    ch_clear();
+    memset(&prj.tables[0x82], 0, sizeof prj.tables[0x82]);
+    for (int r = 0; r < 16; r++) prj.tables[0x82].s[r].vel = FM8_NONE;
+
+    /* C major, CHD 24 on C: C E G -- the root first (the voice's own note), the added voices after it, and the
+     * whole chord gone when the track stops */
+    ch_row(0, 60, 4, FX_CHD, 0x24, 0, 0, 0, 0);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(8000);
+    player_stop(); frames(PLAT_HALF * 4);
+    int r60 = mo_find(0, 0x9A, 60, 0x60), r64 = -1, r67 = -1;
+    for (int i = r60 < 0 ? 0 : r60; i < mo_n; i++) {
+        if (mo[i][0] == 0x9A && mo[i][1] == 64 && r64 < 0) r64 = i;
+        if (mo[i][0] == 0x9A && mo[i][1] == 67 && r67 < 0) r67 = i;
+    }
+    CHECK(r60 >= 0 && r64 > r60 && r67 > r64, "CHD 24 did not sound C E G after the root (%d %d %d)", r60, r64, r67);
+    CHECK(mo_find(0, 0x9A, 62, -1) < 0, "CHD 24 counted semitones, not the scale's steps (62)");
+    BAL(10, "CHD 24, then stop");
+
+    /* the steps are counted from the note as written: C major, CHD 24 on D is D F A (62 65 69) */
+    ch_clear(); ch_row(0, 62, 4, FX_CHD, 0x24, 0, 0, 0, 0);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(8000);
+    player_stop(); frames(PLAT_HALF * 4);
+    CHECK(mo_find(0, 0x9A, 62, 0x60) >= 0 && mo_find(0, 0x9A, 65, 0x60) >= 0 && mo_find(0, 0x9A, 69, 0x60) >= 0,
+          "CHD 24 on D did not sound D F A");
+    BAL(10, "CHD 24 on D, then stop");
+
+    /* TRANSP off: the same chord counts semitones instead (C D E), as every other scale use is gated by it */
+    ch_clear(); ch_row(0, 60, 5, FX_CHD, 0x24, 0, 0, 0, 0);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(8000);
+    player_stop(); frames(PLAT_HALF * 4);
+    CHECK(mo_find(0, 0x9B, 62, 0x60) >= 0 && mo_find(0, 0x9B, 64, 0x60) >= 0,
+          "TRANSP off did not count the chord in semitones (62 64)");
+    CHECK(mo_find(0, 0x9B, 64, 0x60) >= 0 && mo_find(0, 0x9B, 67, 0x60) < 0, "TRANSP off still used the scale (67)");
+    BAL(11, "CHD 24 with TRANSP off, then stop");
+
+    /* ADD's one byte is signed: 00-7F up, 80-FF down (FF = one step down). Chromatic, so a step is a semitone:
+     * 18 = +24 (an octave up) and F9 = -7 -- seven steps down on chromatic is a fifth's octave below... a
+     * seventh of them: the C an octave and a fifth? No: 60 - 7 = 53, the F below. (seq/chord.h's note: on a
+     * scale, -7 would be the octave below, since a scale step is not a semitone.) */
+    prj.scale = 0;                                      /* CHROMATIC */
+    ch_clear(); ch_row(0, 60, 4, FX_ADD, 0x18, FX_ADD, 0xF9, 0, 0);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(8000);
+    player_stop(); frames(PLAT_HALF * 4);
+    CHECK(mo_find(0, 0x9A, 84, 0x60) >= 0, "ADD 18 did not sound a tone 24 steps up (84)");
+    CHECK(mo_find(0, 0x9A, 53, 0x60) >= 0, "ADD F9 did not sound a tone 7 steps down (53)");
+    CHECK(mo_find(0, 0x9A, 67, -1) < 0, "ADD F9 went up instead of down (67)");
+    BAL(10, "ADD up and down, then stop");
+
+    /* a tone already sounding is not sent twice -- a note-on over a held note opens a second voice that one end
+     * cannot close. CHD 11 is the same step twice, and three CHD columns are the 7 tones the track will hold. */
+    ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x11, 0, 0, 0, 0);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(8000);
+    player_stop(); frames(PLAT_HALF * 4);
+    CHECK(mo_count(0x9A) == 2, "a chord tone repeated sent %d note-on(s), not 2", mo_count(0x9A));
+    CHECK(mo_find(0, 0x9A, 61, 0x60) >= 0, "the doubled tone did not sound at all (61)");
+    BAL(10, "CHD 11 (the same step twice), then stop");
+
+    ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x24, FX_CHD, 0x46, FX_CHD, 0x68);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(8000);
+    player_stop(); frames(PLAT_HALF * 4);
+    CHECK(mo_count(0x9A) == 5, "three CHD columns sent %d note-on(s), not the 5 distinct tones", mo_count(0x9A));
+    CHECK(mo_find(0, 0x9A, 68, 0x60) >= 0, "the last CHD column's tone was not sent (68)");
+    BAL(10, "three CHD columns, then stop");
+
+    /* a row with CHD and no note starts no chord and ends nothing: the chord before it keeps ringing (the keys
+     * read it, which is how a chord is chosen without writing a note -- step 3) */
+    prj.scale = 1;
+    ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x24, 0, 0, 0, 0); ch_row(1, -1, 4, FX_CHD, 0x47, 0, 0, 0, 0);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(6000);
+    int after_note = mo_n, notes_at = ch_notes(0);
+    frames(8000);                                       /* (row 1: the CHD row with no note) */
+    int passed = ch_notes(after_note);
+    int offs = mo_find(after_note, 0x8A, 64, 0) >= 0 || mo_find(after_note, 0x8A, 67, 0) >= 0;
+    player_stop(); frames(PLAT_HALF * 4);
+    CHECK(notes_at == 3, "the chord row sent %d note-on(s), not 3", notes_at);
+    CHECK(!passed, "a CHD row with no note sent %d note message(s)", passed);
+    CHECK(!offs, "a CHD row with no note ended the chord still sounding");
+    BAL(10, "CHD on a row with no note, then stop");
+
+    /* ---- every way a note ends ends the whole chord ---- */
+
+    /* a new note: the added voices are released as the new note starts, before its own root */
+    ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x24, 0, 0, 0, 0); ch_row(3, 62, 4, 0, 0, 0, 0, 0, 0);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(22000);
+    int n62 = mo_find(0, 0x9A, 62, 0x60);
+    int o64 = mo_find(0, 0x8A, 64, 0), o67 = mo_find(0, 0x8A, 67, 0);
+    CHECK(n62 >= 0 && o64 >= 0 && o67 >= 0 && o64 < n62 && o67 < n62,
+          "a new note did not release the chord it replaces (%d %d %d)", n62, o64, o67);
+    player_stop(); frames(PLAT_HALF * 4);
+    BAL(10, "a new note over a chord, then stop");
+
+    /* the OFF row */
+    ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x24, 0, 0, 0, 0); ch_row(3, FM8_NOTE_OFF, 4, 0, 0, 0, 0, 0, 0);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(22000);
+    BAL(10, "an OFF row");                             /* (before any stop: only the row could have ended them) */
+    player_stop(); frames(PLAT_HALF * 4);
+    BAL(10, "an OFF row, then stop");
+
+    /* OFF as a command, a number of ticks after the note */
+    ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x24, FX_OFF, 4, 0, 0);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(22000);
+    CHECK(mo_find(0, 0x8A, 64, 0) >= 0 && mo_find(0, 0x8A, 67, 0) >= 0, "OFF did not end the chord's voices");
+    BAL(10, "OFF after 4 ticks");
+    player_stop(); frames(PLAT_HALF * 4);
+    BAL(10, "OFF after 4 ticks, then stop");
+
+    /* KILL */
+    ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x24, FX_KIL, 4, 0, 0);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(22000);
+    CHECK(mo_find(0, 0x8A, 64, 0) >= 0 && mo_find(0, 0x8A, 67, 0) >= 0, "KILL did not end the chord's voices");
+    BAL(10, "KILL after 4 ticks");
+    player_stop(); frames(PLAT_HALF * 4);
+    BAL(10, "KILL after 4 ticks, then stop");
+
+    /* a retrigger: each voice is ended and struck again -- never struck over itself */
+    ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x24, FX_RET, 0x82, FX_OFF, 20);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(22000);
+    int struck = 0;
+    for (int i = 0; i + 1 < mo_n; i++)
+        if (mo[i][0] == 0x8A && mo[i][1] == 64 && mo[i + 1][0] == 0x9A && mo[i + 1][1] == 64) struck = 1;
+    CHECK(struck, "RET did not strike the chord's voice again (no end-then-on for 64)");
+    BAL(10, "RET re-striking a chord");
+    player_stop(); frames(PLAT_HALF * 4);
+    BAL(10, "RET re-striking a chord, then stop");
+
+    /* a table running over the chord: its pitch moves cannot be sent per voice (MIDI OUT sends no bend), so the
+     * tones stay where they were and nothing else is sent for them */
+    prj.insts[4].tic = 2;
+    prj.tables[0x82].s[0].fx[0].cmd = FX_TBL; prj.tables[0x82].s[0].fx[0].val = 0x83;
+    memset(&prj.tables[0x83], 0, sizeof prj.tables[0x83]);
+    for (int r = 0; r < 16; r++) prj.tables[0x83].s[r].vel = FM8_NONE;
+    prj.tables[0x83].s[0].fx[0].cmd = FX_PIT; prj.tables[0x83].s[0].fx[0].val = 0x41;
+    ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x24, FX_TBL, 0x82, FX_OFF, 20);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(22000);
+    CHECK(mo_count(0x9A) == 3, "a table over a chord sent %d note-on(s), not the chord's 3", mo_count(0x9A));
+    BAL(10, "a table over a chord");
+    player_stop(); frames(PLAT_HALF * 4);
+    BAL(10, "a table over a chord, then stop");
+    prj.insts[4].tic = 0;
+
+    /* mute, then solo, then a restart: three ways the transport takes a track back */
+    ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x24, 0, 0, 0, 0);
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(8000);
+    player_mute(0, 1); frames(PLAT_HALF * 4);
+    CHECK(mo_find(0, 0x9A, 64, 0x60) >= 0, "the chord never sounded (nothing to mute)");
+    BAL(10, "mute");
+    /* and while it is muted, a note taken up again stays in: the added voices go through the same gate the
+     * track's own note does (the same holds for a solo, which leaves every other track out) */
+    int quiet_from = mo_n;
+    player_play_phrase(0, 8); frames(8000);
+    CHECK(!ch_notes(quiet_from), "a muted track's chord went out anyway (%d note messages)", ch_notes(quiet_from));
+    BAL(10, "a chord taken up while muted");
+    player_mute(0, 0); frames(PLAT_HALF * 4);
+    player_solo(1); frames(PLAT_HALF * 4);
+    BAL(10, "another track's solo");
+    player_solo(1); player_stop(); frames(PLAT_HALF * 4);
+
+    /* a restart: the song taken up again ends what the track was sounding before anything new starts (phrase 9
+     * is empty, so what follows is the ends alone) */
+    memset(&prj.phrases[9], FM8_NONE, sizeof prj.phrases[9]);
+    for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[9].s[i].fx[k].cmd = FX_NONE;
+    mo_n = 0;
+    player_play_phrase(0, 8);
+    frames(8000);
+    CHECK(mo_find(0, 0x9A, 64, 0x60) >= 0, "the chord never sounded (nothing to restart over)");
+    prj.chains[8].phrase[0] = 9;
+    player_play_song(0); frames(PLAT_HALF * 8);
+    BAL(10, "restarting the song");
+    player_stop(); frames(PLAT_HALF * 4);
+    BAL(10, "restarting the song, then stop");
+
+    /* the heaviest step the feature can ask for: eight tracks, each sounding the seven tones three CHD columns
+     * fill, and the row after them doing it again -- so a step's burst is the whole chord ending and a new one
+     * starting, near a hundred and fifty messages at one instant. What waits has to fit the backlog, because a
+     * dropped end is a stuck note on the receiver; the port is held busy for one audio half at a time, which is
+     * as long as a real one can be blocked before voice.c empties it again. */
+    prj.scale = 0;                                      /* (CHROMATIC: seven steps are seven distinct tones) */
+    ch_clear();
+    for (int t = 0; t < 8; t++) {
+        model_inst_default(&prj.insts[4 + t], IT_MIDIOUT);
+        prj.insts[4 + t].p[MP_CHAN] = (uint8_t)(t + 1);
+        memset(&prj.phrases[8 + t], FM8_NONE, sizeof prj.phrases[8 + t]);
+        for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[8 + t].s[i].fx[k].cmd = FX_NONE;
+        for (int r = 0; r < 2; r++) {
+            fm8_step_t *st = &prj.phrases[8 + t].s[r];
+            st->note = (uint8_t)(60 + t); st->inst = (uint8_t)(4 + t); st->vel = 0x60;
+            /* the six steps that are all different: the seven tones a row can hold, every one sounding */
+            st->fx[0].cmd = FX_CHD; st->fx[0].val = 0x12;
+            st->fx[1].cmd = FX_CHD; st->fx[1].val = 0x34;
+            st->fx[2].cmd = FX_CHD; st->fx[2].val = 0x56;
+        }
+        /* a chain each, from its own row 0: every track starts at its chain's row 0, so one chain shared by the
+         * eight would have them all on one instrument, and one channel -- which is a collision, not a chord */
+        memset(&prj.chains[8 + t], FM8_NONE, sizeof prj.chains[8 + t]);
+        memset(prj.chains[8 + t].tsp, 0, sizeof prj.chains[8 + t].tsp);
+        prj.chains[8 + t].phrase[0] = (uint8_t)(8 + t);
+        prj.song[0][t] = (uint8_t)(8 + t);
+    }
+    int lost_before = (int)snd_midi_lost();
+    mo_n = 0;
+    player_play_song(0);
+    int peak = 0;
+    for (int half = 0; half < 400; half++) {
+        mo_full = 1;                          /* (the port not accepting, every half: what a step sends must wait) */
+        frames(PLAT_HALF);
+        int before = mo_n;
+        mo_full = 0;
+        snd_midi_flush();                     /* (the port frees, no audio time past: what waited is that half's) */
+        if (mo_n - before > peak) peak = mo_n - before;
+    }
+    int lost = (int)snd_midi_lost() - lost_before;
+    player_stop(); frames(PLAT_HALF * 4);
+    CHECK(!lost, "%d MIDI message(s) dropped by a full backlog under eight tracks' chords", lost);
+    /* the burst measured: 112 messages -- eight tracks' seven tones ending and seven more starting in their
+     * place, all in the one audio half that ran the step. The rest of that half's traffic (a table's sends, a
+     * program change) shares the backlog with it, which is why the count is checked: voice.c sizes the ring at
+     * twice this burst, and a message dropped there can be a note's end -- a stuck note on the receiver. */
+    CHECK(peak >= 100, "the stress never happened: the heaviest burst was %d messages, not a full chord's", peak);
+    CHECK(peak < 192, "a chord step's burst reached %d messages, three quarters of what voice.c measured room for",
+          peak);
+    for (int t = 0; t < 8; t++) {
+        CHECK(mo_count(0x90 | t) >= 7, "track %d's chord sent %d note-on(s), not 7", t + 1, mo_count(0x90 | t));
+        BAL(t, "eight tracks of chords over a busy port, then stop");
+    }
+
+    for (int t = 0; t < 8; t++) {
+        memset(&prj.song[0][t], FM8_NONE, 1);
+        memset(&prj.chains[8 + t], FM8_NONE, sizeof prj.chains[8 + t]);
+        memset(&prj.phrases[8 + t], FM8_NONE, sizeof prj.phrases[8 + t]);
+        model_inst_default(&prj.insts[4 + t], IT_MACROSYN);
+    }
+    player_all_on();
+    player_stop(); frames(PLAT_HALF * 4);
+    prj.clock_out = 1; prj.scale = 0; prj.key = 0;
+}
+
 int main(void)
 {
     app_init();
@@ -999,6 +1330,7 @@ int main(void)
 
     scales();
     rep_carry();
+    chords();
 
     prj.vol_cho = prj.vol_del = 0;
     printf("player: %d + %d MIDI messages; %s\n", total, mo_n, fails ? "FAILED" : "all passed");

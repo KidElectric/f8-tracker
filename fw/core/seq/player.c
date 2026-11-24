@@ -3,6 +3,7 @@
 /* The player (player.h): the clock in ticks, the tracks, the commands, the tables, the mix. */
 #include <string.h>
 #include "player.h"
+#include "chord.h"
 #include "../snd/voice.h"
 #include "../snd/tables.h"
 #include "../fx/fx.h"
@@ -45,6 +46,10 @@ typedef struct {
     uint8_t arc_mode, arc_ticks, arc_tick;   /* ARC: the ARP's mode (direction and octaves) and its rate */
     uint8_t sca_on, sca_key, sca_scale;      /* SCA: the track's scale and key (else the song's SCG, else the
                                               * project's: sc_active) -- runtime, like GRV */
+    /* the chord sounding: the root (the voice's own note) then the extra voices sent out, with the channel they
+     * went out on (an instrument's channel may change while they ring: their end has to reach the channel they
+     * started on). Empty when the track is not a MIDI OUT one sounding a chord. */
+    uint8_t chord[CHORD_MAX], chord_n, chord_ch;
     /* the table */
     uint8_t table, tpos, ttic, tcount, thop_left, tbl_vel;
     uint8_t tbl_now;                    /* a phrase's TBL: the new table's first row at the end of the step */
@@ -216,10 +221,29 @@ void player_init(void)
     tick_acc_q8 = 0;
 }
 
+/* ---- the chords a track sounds (seq/chord.h) ----
+ * CHD XY and ADD XX add voices to the step's own note. MIDI OUT is the only instrument that sounds more than one
+ * note at a time -- every engine beside it is one voice a track -- so the extra voices are sent out here as
+ * their own messages, and what is out is kept in the track: the root (which the voice itself holds and ends)
+ * then the voices sent, on the channel they went out on.
+ *
+ * Every way a note ends goes through track_note_off or track_note_kill below, which is what keeps a chord from
+ * leaving a voice ringing after its track stopped -- the one fault the M8 had to be bug-fixed for. */
+static void chord_silence(int t)
+{
+    track_t *s = &tr[t];
+    for (int i = 1; i < s->chord_n; i++)       /* (from 1: the root is the voice's own note, its end is snd_note_off's) */
+        snd_midi_send(0x80 | s->chord_ch, s->chord[i], 0);
+    s->chord_n = 0;
+}
+
+static void track_note_off(int t)  { chord_silence(t); snd_note_off(t); }
+static void track_note_kill(int t) { chord_silence(t); snd_kill(t); }
+
 /* ---- the tracks ---- */
 static void track_silence(int t)
 {
-    snd_kill(t);
+    track_note_kill(t);
     tr[t].note = FM8_NONE;
     tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].kill_on = tr[t].off_on = 0; tr[t].ret_period = tr[t].ret_single = 0;
     tr[t].vib_depth = 0; tr[t].pbn = 0; tr[t].bend_q8 = 0; tr[t].glide_left = 0;
@@ -360,7 +384,53 @@ static void aux_advance(int t)
     aux_row(t);
 }
 
-static void trigger(int t, int note, int vel)
+/* every semitone on, nothing detuned: what the offsets count in when the instrument's TRANSP is off, as every
+ * other scale use is gated by it. (The project's chromatic slot is the user's to edit, so it cannot stand for
+ * "no scale" here.) */
+static const fm8_scale_t SCALE_PLAIN = { { 0 }, { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, { 0 } };
+
+/* the chord's extra voices, out as their own notes and kept so whatever ends the note ends them with it. A tone
+ * already sounding is not sent twice: a note-on on a note already held opens a second one on some receivers and
+ * a single note-off cannot end both, which is how a stuck note is made. */
+static void chord_play(int t, const fm8_inst_t *in, int root, const int8_t *steps, int n, int vel)
+{
+    track_t *s = &tr[t];
+    uint8_t note[CHORD_MAX];
+    uint8_t key, scale;
+    sc_active(t, &key, &scale);
+    int got = chord_tones(root, steps, n, key, in->transp ? &prj.scales[scale] : &SCALE_PLAIN,
+                          note, NULL);
+    int ch = (in->p[MP_CHAN] - 1) & 15;       /* (the instrument's channel, exactly as the voice takes it: voice.c) */
+    int v = vel < 1 ? 1 : vel > 127 ? 127 : vel;
+    s->chord[0] = (uint8_t)root;
+    s->chord_ch = (uint8_t)ch;
+    s->chord_n = 1;
+    for (int i = 1; i < got; i++) {
+        int seen = 0;
+        for (int k = 0; k < s->chord_n; k++) if (s->chord[k] == note[i]) { seen = 1; break; }
+        if (seen) continue;                   /* (a chord's third and fifth can be the same tone: an offset of 0,
+                                               * two columns agreeing, a scale that steps onto the root again) */
+        s->chord[s->chord_n++] = note[i];
+        snd_midi_send(0x90 | ch, note[i], v);
+    }
+}
+
+/* the extra voices again (the root is the voice's own to restrike): the end and the start, as snd_retrig does
+ * its one note, so a receiver is never told the same note is on twice */
+static void chord_retrig(int t, int vel)
+{
+    track_t *s = &tr[t];
+    if (s->chord_n < 2) return;
+    int v = vel < 1 ? 1 : vel > 127 ? 127 : vel;
+    for (int i = 1; i < s->chord_n; i++) {
+        snd_midi_send(0x80 | s->chord_ch, s->chord[i], 0);
+        snd_midi_send(0x90 | s->chord_ch, s->chord[i], v);
+    }
+}
+
+/* chd / chd_n: the chord this step sounds (the root as written plus the row's CHD and ADD offsets, in order), or
+ * null for a plain note. Every other thing that triggers -- MIDI IN, a row replayed -- has none of its own. */
+static void trigger(int t, int note, int vel, const int8_t *chd, int chd_n)
 {
     track_t *s = &tr[t];
     const fm8_inst_t *in = &prj.insts[s->inst];
@@ -381,8 +451,12 @@ static void trigger(int t, int note, int vel)
                                           * the detune itself, the fraction, apply_pitch sets) */
     if (n < 0) n = 0;
     if (n > 127) n = 127;
-    if (!(s->mute || (solo != FM8_NONE && solo != t)))
+    chord_silence(t);                     /* (the chord this track was sounding, bar its root: the note taking its
+                                           * place is a new chord or none, and the old voices cannot be left out) */
+    if (!(s->mute || (solo != FM8_NONE && solo != t))) {
         snd_note_on(t, in, s->inst, n, vel);
+        if (in->type == IT_MIDIOUT && chd_n > 1) chord_play(t, in, n, chd, chd_n, vel);
+    }
     /* the instrument's own table starts */
     s->table = s->inst; s->tpos = 0; s->ttic = in->tic; s->tcount = 0; s->thop_left = 0;
     table_row(t);
@@ -419,12 +493,12 @@ static void midi_note(int chan, int note, int vel, int on)
                     apply_pitch(t);
                     snd_note_set(t, note);          /* (and what the note monitor shows follows it) */
                 } else {
-                    trigger(t, note, vel);
+                    trigger(t, note, vel, NULL, 0);
                 }
                 midi_hold[t] = (uint8_t)note;
                 midi_age[t] = ++midi_seq;
             } else if (midi_hold[t] == (uint8_t)note) {
-                snd_note_off(t);
+                track_note_off(t);
                 midi_hold[t] = FM8_NONE;
             }
         }
@@ -443,14 +517,14 @@ static void midi_note(int chan, int note, int vel, int on)
             }
         if (best >= 0) {
             midi_use_inst(best);
-            trigger(best, note, vel);
+            trigger(best, note, vel, NULL, 0);
             midi_hold[best] = (uint8_t)note;
             midi_age[best] = ++midi_seq;
         }
     } else {
         for (int t = 0; t < FM8_TRACKS; t++)
             if (prj.midi_ch[t] == chan && midi_hold[t] == (uint8_t)note) {
-                snd_note_off(t);
+                track_note_off(t);
                 midi_hold[t] = FM8_NONE;
             }
     }
@@ -461,7 +535,7 @@ static void midi_program(int chan, int prog)
     for (int t = 0; t < FM8_TRACKS; t++)
         if (prj.midi_ch[t] == chan && prj.midi_tpg[t] && prog < FM8_INSTS) {
             tr[t].inst = (uint8_t)prog;
-            if (!tr[t].playing) snd_note_off(t);
+            if (!tr[t].playing) track_note_off(t);
         }
 }
 
@@ -537,13 +611,30 @@ static void play_step(int t, const fm8_step_t *st, int from_pending)
     if (eff.inst != FM8_NONE) s->inst = eff.inst & 0x7F;
     if (eff.vel != FM8_NONE) s->vel = eff.vel & 0x7F;
     if (do_note) {
-        if (eff.note == FM8_NOTE_OFF) { snd_note_off(t); s->arp_on = 0; }
+        /* the row's chord, read before the note it belongs to: CHD's two digits count upward, ADD's one signed
+         * byte goes either way, and they are taken in column order (the first CHD's X, its Y, then the first
+         * ADD). A row with no note starts no chord -- what is sounding keeps ringing -- but the keys still read
+         * the row (ui.c), which is how a chord is chosen without writing a note. */
+        int8_t chd[CHORD_MAX] = { 0 };
+        int chd_n = 0;
+        if (eff.note != FM8_NONE && eff.note != FM8_NOTE_OFF) {
+            chd[chd_n++] = 0;                                   /* the root itself */
+            for (int k = 0; k < 3 && chd_n < CHORD_MAX; k++) {
+                if (eff.fx[k].cmd == FX_CHD) {
+                    chd[chd_n++] = (int8_t)(eff.fx[k].val >> 4);
+                    if (chd_n < CHORD_MAX) chd[chd_n++] = (int8_t)(eff.fx[k].val & 15);
+                } else if (eff.fx[k].cmd == FX_ADD) {
+                    chd[chd_n++] = (int8_t)eff.fx[k].val;
+                }
+            }
+        }
+        if (eff.note == FM8_NOTE_OFF) { track_note_off(t); s->arp_on = 0; }
         else if (eff.note != FM8_NONE) {
             int n = eff.note;   /* (the chain's and the project's transpose are the scale's to add: track_pitch)
                                  *  if (prj.insts[s->inst].transp) n += s->tsp + prj.transpose; */
             if (n < 0) n = 0;
             if (n > 127) n = 127;
-            trigger(t, n, s->vel);
+            trigger(t, n, s->vel, chd, chd_n);
         }
     }
     for (int k = 0; k < 3; k++) {
@@ -579,7 +670,10 @@ static void play_step(int t, const fm8_step_t *st, int from_pending)
             s->last_cmd[k] = (uint8_t)cmd; s->last_val[k] = (uint8_t)val;
         }
         if (cmd) { s->last_any_cmd = (uint8_t)cmd; s->last_any_val = (uint8_t)val; }
-        if (cmd && do_fx && cmd != FX_DEL && cmd != FX_CHA && cmd != FX_NTH) exec_cmd(t, cmd, val, 0);
+        if (cmd && do_fx && cmd != FX_DEL && cmd != FX_CHA && cmd != FX_NTH
+            && cmd != FX_CHD && cmd != FX_ADD) exec_cmd(t, cmd, val, 0);   /* (CHD and ADD belong to the step's
+                                                                           * note, which ran above: a column of
+                                                                           * its own has nothing to run) */
     }
     /* (here, not in exec_cmd: a table row runs commands, so exec_cmd never runs one, and no stack's tree recurses) */
     if (s->tbl_now) { s->tbl_now = 0; table_row(t); }
@@ -594,7 +688,7 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
     case FX_GRV: if (val < FM8_GROOVES) { s->groove = (uint8_t)val; s->gpos = 0; } break;
     case FX_HOP:
         if (in_table) { if (s->thop_left == 0) s->thop_left = (uint8_t)((val >> 4) + 1); if (--s->thop_left) s->tpos = (uint8_t)((val & 15) - 1); }
-        else if (val == 0xFF) { s->playing = 0; snd_note_off(t); }
+        else if (val == 0xFF) { s->playing = 0; track_note_off(t); }
         else { s->hop_on = 1; s->hop_row = val & 15; }
         break;
     case FX_KIL: s->kill_on = 1; s->kill_ticks = (uint8_t)val; break;
@@ -730,11 +824,11 @@ static int next_phrase_row(int t)
     if (row >= FM8_SONG_ROWS || prj.song[row][t] == FM8_NONE) row = s->song_top;
     s->song_row = (uint8_t)row;
     s->chain = prj.song[row][t];
-    if (s->chain == FM8_NONE) { s->playing = 0; snd_note_off(t); return 0; }
+    if (s->chain == FM8_NONE) { s->playing = 0; track_note_off(t); return 0; }
     s->chain_pos = 0;
     s->phrase = prj.chains[s->chain].phrase[0];
     s->tsp = prj.chains[s->chain].tsp[0];
-    if (s->phrase == FM8_NONE) { s->playing = 0; snd_note_off(t); return 0; }
+    if (s->phrase == FM8_NONE) { s->playing = 0; track_note_off(t); return 0; }
     return 1;
 }
 
@@ -771,13 +865,14 @@ static void tick_track(int t)
             int v = s->vel + (s->ret_x < 8 ? -(8 - s->ret_x) * 4 : (s->ret_x - 8) * 4);
             s->vel = (uint8_t)(v < 0 ? 0 : v > 127 ? 127 : v);
             snd_retrig(t, s->vel);
+            if (snd_active(t)) chord_retrig(t, s->vel);
         }
     } else if (s->ret_single) {
-        if (--s->ret_single == 0) snd_retrig(t, s->vel);
+        if (--s->ret_single == 0) { snd_retrig(t, s->vel); if (snd_active(t)) chord_retrig(t, s->vel); }
     }
     /* kill and off */
-    if (s->kill_on) { if (s->kill_ticks == 0) { s->kill_on = 0; snd_kill(t); s->arp_on = 0; } else s->kill_ticks--; }
-    if (s->off_on) { if (s->off_ticks == 0) { s->off_on = 0; snd_note_off(t); s->arp_on = 0; } else s->off_ticks--; }
+    if (s->kill_on) { if (s->kill_ticks == 0) { s->kill_on = 0; track_note_kill(t); s->arp_on = 0; } else s->kill_ticks--; }
+    if (s->off_on) { if (s->off_ticks == 0) { s->off_on = 0; track_note_off(t); s->arp_on = 0; } else s->off_ticks--; }
     /* bends, vibrato, glides */
     if (s->pbn) s->bend_q8 += s->pbn * 2;
     if (s->vib_depth) s->vib_ph += (uint32_t)(s->vib_speed + 1) * 0x0A000000u / 4;
@@ -795,7 +890,7 @@ static void tick_track(int t)
     if (++s->tick_in_step >= s->step_ticks) {
         if (s->row_only) {              /* player_play_row's row has had its step: its note ends, nothing follows */
             s->row_only = 0; s->playing = 0; s->arp_on = 0; s->pend_on = 0;
-            snd_note_off(t);
+            track_note_off(t);
             row_t = FM8_NONE;
             return;
         }
@@ -849,7 +944,7 @@ static void tick(void)
         mode = (uint8_t)k0;
         if (k0 == PM_SONG) for (int k = 0; k < FM8_TRACKS; k++) track_start_song(k, id);
         else {
-            for (int k = 0; k < FM8_TRACKS; k++) if (k != t0) snd_note_off(k);
+            for (int k = 0; k < FM8_TRACKS; k++) if (k != t0) track_note_off(k);
             if (!track_start_one(t0, k0, id)) { mode = PM_STOP; clock_msg(0xFC); }
         }
     }
@@ -891,7 +986,7 @@ static void transport_start(void)
 }
 static void stop_all(void)
 {
-    for (int t = 0; t < FM8_TRACKS; t++) { tr[t].playing = 0; snd_note_off(t); tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].row_only = 0; tr[t].sca_on = 0; }
+    for (int t = 0; t < FM8_TRACKS; t++) { tr[t].playing = 0; track_note_off(t); tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].row_only = 0; tr[t].sca_on = 0; }
     row_t = FM8_NONE;
     q_kind = PM_STOP; q_fire = 0;
     mode = PM_STOP;
@@ -924,7 +1019,7 @@ static void apply_requests(void)
             /* an outside transport's STOP: pause where the song is. It must NOT go through stop_all, which
              * clears every track's `playing` -- the positions are what a CONTINUE resumes from. Nothing
              * advances anyway, because the tick loop gates on mode != PM_STOP. */
-            if (mode != PM_STOP) { pm_back = mode; mode = PM_STOP; for (int t = 0; t < FM8_TRACKS; t++) snd_note_off(t); }
+            if (mode != PM_STOP) { pm_back = mode; mode = PM_STOP; for (int t = 0; t < FM8_TRACKS; t++) track_note_off(t); }
             q_kind = PM_STOP;
         }
         else if (r == RQ_QUEUE && mode != PM_STOP) {   /* (at the next phrase's end: tick()) */
@@ -938,7 +1033,7 @@ static void apply_requests(void)
             if (mode == PM_STOP && rq_a < FM8_TRACKS && rq_b < FM8_PHRASES) {
                 int t = rq_a;
                 track_t *s = &tr[t];
-                if (row_t != FM8_NONE && row_t != t) { tr[row_t].playing = 0; tr[row_t].row_only = 0; snd_note_off(row_t); }
+                if (row_t != FM8_NONE && row_t != t) { tr[row_t].playing = 0; tr[row_t].row_only = 0; track_note_off(row_t); }
                 track_silence(t);
                 s->groove = 0; s->gpos = (uint8_t)(rq_row & 15); s->loops = 0; s->hop_on = 0; s->sca_on = 0;
                 memset(s->rep_on, 0, 3);
@@ -979,14 +1074,14 @@ static void apply_requests(void)
     if (cut_req) {                      /* mute, solo: the tracks left out end their notes (MIDI OUT's too) */
         uint8_t c = cut_req;
         cut_req = 0;
-        for (int t = 0; t < FM8_TRACKS; t++) if (c & (1u << t)) snd_note_off(t);
+        for (int t = 0; t < FM8_TRACKS; t++) if (c & (1u << t)) track_note_off(t);
     }
     if (prev_seq != prev_seen) {
         prev_seen = prev_seq;
         if (prev_on) {
             if (prev_track < FM8_TRACKS) {
                 track_t *s = &tr[prev_track];
-                if (!s->playing) { s->inst = prev_inst; trigger(prev_track, prev_note, prev_vel); }
+                if (!s->playing) { s->inst = prev_inst; trigger(prev_track, prev_note, prev_vel, NULL, 0); }
                 else snd_note_on(SND_KEYS, &prj.insts[prev_inst], prev_inst, prev_note, prev_vel);
             } else if (prev_aud)
                 snd_note_on(SND_KEYS, &aud_buf[aud_k], FM8_INSTS, prev_note, prev_vel);
@@ -994,7 +1089,7 @@ static void apply_requests(void)
                 snd_note_on(SND_KEYS, &prj.insts[prev_inst], prev_inst, prev_note, prev_vel);
         } else {
             snd_note_off(SND_KEYS);
-            if (prev_track < FM8_TRACKS && !tr[prev_track].playing) snd_note_off(prev_track);
+            if (prev_track < FM8_TRACKS && !tr[prev_track].playing) track_note_off(prev_track);
         }
     }
     if (prj.tempo && tick_frames_q8 != (uint32_t)(((uint64_t)PLAT_RATE * 60 * 256) / ((uint32_t)prj.tempo * FM8_PPQ)))
