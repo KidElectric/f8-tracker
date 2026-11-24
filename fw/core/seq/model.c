@@ -433,7 +433,7 @@ const uint8_t MIDI_CC_DEFAULT[MIDI_CCS] = { 1, 2, 7, 10, 11, 64, 71, 74, 73, 72 
  * The M8 preloads 92 factory scales from /Scales/Factory on its SD card (p. 28). The FM-1 has no card, so a set
  * of sixteen is compiled in: slot 00 is the chromatic, the M8's default scale -- snapping against it moves
  * nothing, so a song with no SCA/SCG and no transpose is untouched by scales. */
-static const char SCALE_NAMES[16][FM8_NAME] = {
+const char SCALE_NAMES[16][FM8_NAME] = {
     "CHROMATIC", "MAJOR", "MINOR", "HARM MIN", "MELOD MIN", "MAJ PENT", "MIN PENT", "BLUES",
     "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYD", "LOCRIAN", "WHOLE TONE", "HALFWH DIM", "HARM MAJ"
 };
@@ -462,6 +462,8 @@ static void factory_at(int i, fm8_scale_t *out)
     memcpy(out->name, SCALE_NAMES[i], FM8_NAME);
     for (int k = 0; SCALE_IV[i][k] >= 0; k++) out->en[SCALE_IV[i][k]] = 1;
 }
+const char *g_scale_name(int i) { return i >= 0 && i < 16 ? SCALE_NAMES[i] : "------"; }
+
 void model_scale_at(int i)
 {
     if (i >= 0 && i < 16) factory_at(i, &prj.scales[i]);

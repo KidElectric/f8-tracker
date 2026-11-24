@@ -27,6 +27,8 @@
 /* forward declarations for views defined later in this file */
 static void eq_fields(void);
 static void draw_eqpage(void);
+static void scale_fields(void);
+static void draw_scale(void);
 #include "../store/settings.h"
 #include "../snd/voice.h"
 #include "../snd/macro.h"
@@ -42,8 +44,8 @@ static void draw_eqpage(void);
 #define PTFM_BUILD "--------"
 #endif
 
-enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_COUNT };
-static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS", "GROOVE" };
+enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_SCALE, V_COUNT };
+static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS", "GROOVE", "SCALE" };
 
 /* the mixer's cursor cells, in the page's order: the eight tracks' volumes, the three send returns, and the
  * master's block (MIX, LIM, DJF, OTT) */
@@ -60,7 +62,8 @@ static int gr_row, gr_num;            /* GROOVE: the cursor's row, and the groov
 static int inst_num;                    /* the instrument INST., MODS and the pool edit: chosen on the way in (go),
                                          * then changed only on purpose (PRESETS, the pool) */
 static int inst_shown = -1;             /* the one their field cursors were last on (another: from TYPE) */
-static int inst_field, mods_field, proj_field, mixer_field, midi_field, fx_field, settings_field, name_pos;
+static int inst_field, mods_field, proj_field, mixer_field, midi_field, fx_field, settings_field, scale_field, name_pos;
+static int scale_row;                  /* the interval row edited in V_SCALE (0-11) */
 static uint8_t fx_sel;                      /* which send the FX page shows (the page's own state, not the song's) */
 static uint8_t eq_band;                       /* which band the EQ page shows (the page's own state) */
 static int fx_time_row[2];                  /* where TIME L and TIME R landed, for the milliseconds beside them */
@@ -121,6 +124,7 @@ static const char HEX[] = "0123456789ABCDEF";
 static char fbuf[8][16];
 static int fn;
 static const char *hex2(int v) { char *b = fbuf[fn++ & 7]; b[0] = HEX[(v >> 4) & 15]; b[1] = HEX[v & 15]; b[2] = 0; return b; }
+static char hex_nibble(int v) { return HEX[v & 15]; }
 static const char *hex1(int v) { char *b = fbuf[fn++ & 7]; b[0] = HEX[v & 15]; b[1] = 0; return b; }
 static const char *dec(int v)
 {
@@ -162,11 +166,11 @@ static int nav_view(int v, int dir)
      * SHIFT + UP from PROJECT, the second with FX from the mixer, as the pool is from INST. Nor the settings'
      * page: two GLOs from anywhere (the second one from PROJECT, where the first leads) or SHIFT + RIGHT from
      * PROJECT, and GLO or LEFT comes back, as the M8's System Settings is from its Project.) */
-    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, V_SETTINGS, V_FX, -1, V_EQ, -1, -1, -1 };
-    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1, V_MIXER, V_FX, V_PROJECT, -1 };
-    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, V_GROOVE, -1, -1, V_INST, -1, V_MIDI, V_PHRASE, -1, V_MIXER, V_FX, -1, -1 };
-    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT, -1, -1, -1, V_PHRASE };
-    _Static_assert(V_COUNT == 14, "a view added: give it its place in each of the four moves above");
+    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, V_SETTINGS, V_FX, -1, V_EQ, -1, -1, -1, -1 };
+    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1, V_MIXER, V_FX, V_PROJECT, -1, -1 };
+    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, V_GROOVE, -1, -1, V_INST, -1, V_MIDI, V_PHRASE, -1, V_MIXER, V_FX, -1, -1, -1 };
+    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT, -1, -1, -1, V_PHRASE, -1 };
+    _Static_assert(V_COUNT == 15, "a view added: give it its place in each of the four moves above");
     /* (indexes: V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX,
      * V_EQ, V_SETTINGS, V_GROOVE. UP from PHRASE is its GROOVE (the M8's place), DOWN comes back. RIGHT from the effects' page is the EQ's, and LEFT or SHIFT + UP comes back. UP from PROJECT is the MIDI page, RIGHT from the mixer its effects' settings, and RIGHT from
      * PROJECT the system's own; each comes back the way it came -- UP twice from SONG used to say it did while
@@ -195,14 +199,14 @@ _Static_assert(MM_Y + 3 * MM_DY + 6 <= 18 * 12, "the mini-map runs into the foot
 _Static_assert(MM_Y >= 14 * 12, "the mini-map runs into the pages' own rows");
 /* A view's place in the map: its column and row. The layout IS nav_view's graph - a neighbour is one step away in
  * the map - and ui_minimap_ok (below, which ui_test runs) fails if the two ever drift apart. */
-static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1, -1, -1, -1, 2 };
-static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1, -1, -1, -1, 0 };
+static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1, -1, -1, -1, 2, -1 };
+static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1, -1, -1, -1, 0, -1 };
 /* (V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX,
  * V_EQ, V_SETTINGS: those four have no place, as the map's; V_GROOVE over PHRASE) */
 /* the letter a view is drawn as. The M8's own set, which is why the mixer is X and the mods M (PHRASE and
  * PROJECT both begin with P, as they do on the M8's map). 0 where the view has no place. */
-static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X', 0, 0, 0, 0, 'G' };
-_Static_assert(V_COUNT == 14, "a view added: give it its mini-map place (or -1) in MM_COL, MM_ROW and MM_LET");
+static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X', 0, 0, 0, 0, 'G', 0 };
+_Static_assert(V_COUNT == 15, "a view added: give it its mini-map place (or -1) in MM_COL, MM_ROW and MM_LET");
 /* the mini-map's own check (ui_test): every move in the graph is one step in the map */
 int ui_minimap_ok(void)
 {
@@ -631,6 +635,7 @@ static void proj_fields(void)
     field("CHORUS", 15, 0, FK_HEX, &prj.vol_cho, 0, 255, 0, 255);
     field("DELAY", 16, 0, FK_HEX, &prj.vol_del, 0, 255, 0, 255);
     field("REVERB", 17, 0, FK_HEX, &prj.vol_rev, 0, 255, 0, 255);
+    field("SCALE", 14, 0, FK_HEX, &prj.scale, 0, 15, g_scale_name, 0);   /* (SEL: open V_SCALE) */
     field("NEW", 14, 0, FK_ONOFF, &new_go, 0, 1, new_name, 0);   /* (a trigger, not a value: SEL makes the song; its
                                                                   * own byte, so no knob or REC upsets a real setting,
                                                                   * and the pointer says which field it is; the name
@@ -759,6 +764,7 @@ static void build_fields(void)
     else if (view == V_MIDI) midi_fields();
     else if (view == V_FX) fx_fields();
     else if (view == V_EQ) eq_fields();
+    else if (view == V_SCALE) scale_fields();
     else if (view == V_SETTINGS) settings_fields();
     else if (view == V_MIXER) mixer_fields();
     else nfields = 0;
@@ -1304,7 +1310,7 @@ static int field_step(int from, int d)
 static int knob_page(int v)
 {
     return v == V_INST || v == V_MODS || v == V_PROJECT || v == V_MIDI || v == V_FX || v == V_EQ ||
-           v == V_SETTINGS || v == V_MIXER;
+           v == V_SETTINGS || v == V_MIXER || v == V_SCALE;
 }
 /* The field knob ki (0-3) turns, or -1 (build_fields first). One rule on every page of fields: K1 the cursor's
  * field, K2-K4 the next three SELECT would reach going down -- so SELECT one row, and all four move one on. The
@@ -1449,6 +1455,46 @@ static void eq_fields(void)
     field("MODE", 6, 0, FK_ENUM, &prj.eq_mode[b], 0, EQM_COUNT - 1, eq_mode_name, EQM_STEREO);
 }
 
+/* The scale view (V_SCALE): one scale a screen. 00 CHROMATIC is the default (all twelve intervals, no detune).
+ * No mini-map place (left of PROJECT would be a sixth column). PRESETS steps the 16, OPTION+L/R steps
+ * previous/next, OPTION+UP/DOWN first/last, EDIT+OPTION resets the slot to factory. The knobs (K1-K4) edit
+ * the 12 intervals: EN on/off and DET (+SS.CC). PROJECT's SCALE field (SEL on it) opens the page. */
+static void scale_fields(void)
+{
+    nfields = 0;
+    /* row 0: SCALE 00  CHROMATIC  KEY C */
+    field("", 0, 0, FK_HEX, &prj.scale, 0, 15, 0, 0);  /* (hex field: the page itself steps this) */
+    /* interval rows 1-12: note name, EN, DET -- no FK_* fields; the page draws its own rows */
+}
+/* scale note names for the active key: the C (0) at the key, A through G wrapping */
+static const char SCALE_NOTE_NAMES[12][3] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+static void draw_scale(void)
+{
+    scale_fields();
+    /* scale number */
+    char num[4]; num[0] = hex_nibble(prj.scale >> 4); num[1] = hex_nibble(prj.scale & 15); num[2] = 0; num[3] = 0;
+    put(0, 0, "SCALE ", C_WHITE); put(6, 0, num, C_LCYAN); put(10, 0, g_scale_name(prj.scale), C_LGREY);
+    /* KEY (global key) */
+    put(25, 0, "KEY ", C_DGREY); put(29, 0, SCALE_NOTE_NAMES[prj.key & 15], C_LGREY);
+    /* 12 interval rows: note name, EN, DET */
+    fm8_scale_t *sc = &prj.scales[prj.scale];
+    for (int i = 0; i < 12; i++) {
+        int y = 1 + i;
+        put(0, y, SCALE_NOTE_NAMES[i], C_WHITE);
+        /* EN: on/off */
+        const char *en = sc->en[i] ? "ON " : "OFF";
+        put(4, y, en, sc->en[i] ? C_WHITE : C_DGREY);
+        /* DET: signed centi-semitone */
+        int d = sc->det[i];
+        char det[8];
+        if (d < 0) { det[0] = '-'; d = -d; } else det[0] = ' ';
+        det[1] = (d / 100) + '0'; det[2] = '.';
+        det[3] = ((d / 10) % 10) + '0'; det[4] = (d % 10) + '0'; det[5] = ' '; det[6] = 0;
+        put(8, y, det, d ? C_YELLOW : C_DGREY);
+    }
+    /* hint */
+    put(0, 13, "PRESETS: STEP  OPTION+LR/NR: STEP  EDIT+OPT: RESET", C_DGREY);
+}
 /* The system settings (V_SETTINGS): the theme and the keys' preview, each a step at a time (K1 / K2, SEL
  * held bigger), then the two tools. The page's own rows and the footer's last say what SEL and REC do; the
  * values are the settings' (settings.c), not the song's, so changing one never lights the SAVE star. */
@@ -1632,6 +1678,7 @@ static void draw_footer(void)
     else if (view == V_SETTINGS) h = "K1/K2: CHANGE  SEL: TOOLS  GLO: BACK";
     else if (view == V_EQ) h = "ALG: BAND  SEL/U-D: ROW  K1/K2: VALUE";
     else if (view == V_FX) h = "ALG: SEND  SEL/U-D: ROW  K1/K2: VALUE";
+    else if (view == V_SCALE) h = "PRESETS: STEP  OPTION+LR/NR: STEP  EDIT+OPT: RESET";
     else if (view == V_MIXER) {     /* 40 columns: the mini-map sits at rows 15-17, columns 35-39, so the footer's
                                      * own row is the whole width again -- and FX from here is where the returns'
                                      * settings are, which is worth saying rather than leaving to be found */
@@ -1682,6 +1729,7 @@ static void draw(void)
         case V_MODS: draw_fields(); break;
         case V_MIXER: draw_mixer(); break;
         case V_PROJECT: draw_fields(); break;
+        case V_SCALE: draw_scale(); break;
         case V_MIDI: draw_fields(); break;
         case V_FX: draw_fxpage(); break;
         case V_EQ: draw_eqpage(); break;
@@ -1746,7 +1794,7 @@ static void row_play(void)
     if (!filled) return;
     player_play_row(cur_track, p, ph_row, row_inst(p, ph_row), row_vel(p, ph_row));
 }
-static void edit_value(int delta, int big)
+static void edit_value(int delta, int coarse)
 {
     int type = prj.insts[cmd_inst()].type;
     switch (view) {
@@ -1757,7 +1805,7 @@ static void edit_value(int delta, int big)
             if (model_chain_on_other_track(n, cur_track) && (n = model_free_chain()) < 0) { say("NO FREE CHAIN"); return; }
             *c = (uint8_t)n;
         }
-        else *c = (uint8_t)clampi(*c + delta * (big ? 16 : 1), 0, FM8_CHAINS - 1);
+        else *c = (uint8_t)clampi(*c + delta * (coarse ? 16 : 1), 0, FM8_CHAINS - 1);
         last_chain = *c;
         changed();
         break; }
@@ -1771,10 +1819,10 @@ static void edit_value(int delta, int big)
                 if (model_phrase_on_other_track(n, cur_track) && (n = model_free_phrase()) < 0) { say("NO FREE PHRASE"); return; }
                 *p = (uint8_t)n;
             }
-            else *p = (uint8_t)clampi(*p + delta * (big ? 16 : 1), 0, FM8_PHRASES - 1);
+            else *p = (uint8_t)clampi(*p + delta * (coarse ? 16 : 1), 0, FM8_PHRASES - 1);
             last_phrase = *p;
         } else
-            prj.chains[c].tsp[chain_row] = (int8_t)clampi(prj.chains[c].tsp[chain_row] + delta * (big ? 12 : 1), -128, 127);
+            prj.chains[c].tsp[chain_row] = (int8_t)clampi(prj.chains[c].tsp[chain_row] + delta * (coarse ? 12 : 1), -128, 127);
         changed();
         break; }
     case V_PHRASE: {
@@ -1784,33 +1832,33 @@ static void edit_value(int delta, int big)
         switch (ph_col) {
         case 0:
             if (s->note >= FM8_NOTE_OFF) s->note = (uint8_t)last_note;
-            else s->note = (uint8_t)clampi(s->note + delta * (big ? 12 : 1), 0, 127);
+            else s->note = (uint8_t)clampi(s->note + delta * (coarse ? 12 : 1), 0, 127);
             last_note = s->note;
             knob_preview(p, ph_row, s->note);
             break;
         case 1:
             if (s->vel == FM8_NONE) s->vel = (uint8_t)last_vel;
-            else s->vel = (uint8_t)clampi(s->vel + delta * (big ? 16 : 1), 0, 127);
+            else s->vel = (uint8_t)clampi(s->vel + delta * (coarse ? 16 : 1), 0, 127);
             last_vel = s->vel;
             break;
         case 2:
             if (s->inst == FM8_NONE) s->inst = (uint8_t)last_inst;
-            else s->inst = (uint8_t)clampi(s->inst + delta * (big ? 16 : 1), 0, FM8_INSTS - 1);
+            else s->inst = (uint8_t)clampi(s->inst + delta * (coarse ? 16 : 1), 0, FM8_INSTS - 1);
             last_inst = s->inst; inst_picked = 1;
             break;
         default:
-            edit_fx(&s->fx[(ph_col - 3) / 2], !((ph_col - 3) & 1), delta * (big ? 16 : 1), type);
+            edit_fx(&s->fx[(ph_col - 3) / 2], !((ph_col - 3) & 1), delta * (coarse ? 16 : 1), type);
             return;
         }
         changed();
         break; }
     case V_TABLE: {
         fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
-        if (tb_col == 0) s->n = (uint8_t)clampi((int8_t)s->n + delta * (big ? 12 : 1), -128, 127);
+        if (tb_col == 0) s->n = (uint8_t)clampi((int8_t)s->n + delta * (coarse ? 12 : 1), -128, 127);
         else if (tb_col == 1) {
             if (s->vel == FM8_NONE) s->vel = 0xFF - 1;
-            s->vel = (uint8_t)clampi(s->vel + delta * (big ? 16 : 1), 0, 254);
-        } else { edit_fx(&s->fx[(tb_col - 2) / 2], !((tb_col - 2) & 1), delta * (big ? 16 : 1), type); return; }
+            s->vel = (uint8_t)clampi(s->vel + delta * (coarse ? 16 : 1), 0, 254);
+        } else { edit_fx(&s->fx[(tb_col - 2) / 2], !((tb_col - 2) & 1), delta * (coarse ? 16 : 1), type); return; }
         changed();
         break; }
     case V_GROOVE: {                    /* the M8's: a row and the one after it move together, opposite ways, so
@@ -1819,7 +1867,7 @@ static void edit_value(int delta, int big)
         fm8_groove_t *g = &prj.grooves[gr_num];
         uint8_t *a = &g->t[gr_row];
         if (*a == FM8_NONE) { *a = gr_row > 0 && g->t[gr_row - 1] != FM8_NONE ? g->t[gr_row - 1] : 6; changed(); break; }
-        int d = delta * (big ? 16 : 1);
+        int d = delta * (coarse ? 16 : 1);
         uint8_t *b = gr_row + 1 < FM8_STEPS && g->t[gr_row + 1] != FM8_NONE ? &g->t[gr_row + 1] : 0;
         int na = clampi(*a + d, 0, 0xFE);
         if (b) {                        /* (the pair's sum stays: as far as the partner can give) */
@@ -1843,7 +1891,7 @@ static void edit_value(int delta, int big)
             if (f->p == &erase_go || f->p == &about_go) return;   /* (the tools' triggers: K1 and K2 leave them be)
                                                                   *  (SEL acts on them, in insert_value) */
             int d = delta;
-            if (big) d *= f->kind == FK_HEX ? 16 : 1;
+            if (coarse) d *= f->kind == FK_HEX ? 16 : 1;
             settings_edit(f, d);
         }
         break; }
@@ -1855,7 +1903,7 @@ static void edit_value(int delta, int big)
             if (f->p == &new_go || f->p == &kit_go) return;   /* (NEW and KIT are triggers, not values: K1 and K2
                                                                * leave them be) */
             int d = delta;
-            if (big) d *= f->kind == FK_HEX || f->kind == FK_SHEX ? 16 : f->kind == FK_U16 || f->kind == FK_CDB ? 10
+            if (coarse) d *= f->kind == FK_HEX || f->kind == FK_SHEX ? 16 : f->kind == FK_U16 || f->kind == FK_CDB ? 10
                         : f->kind == FK_HZ ? 8 : 1;
             field_edit(f, d);
         }
@@ -1972,6 +2020,25 @@ static void insert_value(void)
             int *fc = field_cursor();
             if (*fc < nfields && fields[*fc].p == &kit_go) { make_kit(); return; }
             if (*fc < nfields && fields[*fc].kind == FK_NAME) { name_pos = (name_pos + 1) % (FM8_NAME - 1); dirty = 1; }
+        }
+        if (view == V_SCALE) {
+            /* (SEL on the SCALE field: step the scale number with SEL held = to first/last) */
+            build_fields();
+            int *fc = field_cursor();
+            if (*fc >= nfields) return;
+            if (fields[*fc].p == &prj.scale) {
+                uint8_t v = prj.scale;
+                if (in.buttons & (1u << B_SEL)) {
+                    /* SEL held: jump to first or last */
+                    int x = (in.buttons >> B_REC) & 1 ? 0 : 15;   /* REC = first, else last */
+                    prj.scale = x; dirty = 1; changed();
+                } else {
+                    /* step: same as PRESETS */
+                    v = v + 1; if (v > 15) v = 0;
+                    prj.scale = v; dirty = 1; changed();
+                }
+            }
+            return;
         }
     }
 }
@@ -2453,6 +2520,14 @@ static void pad_arrow(int a, int repeat)
         dirty = 1;
         return;
     }
+    if (pad_held[PK_OPTION] && view == V_SCALE) {   /* OPTION+L/R: prev/next; OPTION+U/D: first/last */
+        pad_option_used = 1;
+        if (a == PK_LEFT)  prj.scale = (uint8_t)(prj.scale == 0 ? 15 : prj.scale - 1);
+        else if (a == PK_RIGHT) prj.scale = (uint8_t)(prj.scale == 15 ? 0 : prj.scale + 1);
+        else if (a == PK_UP) prj.scale = 0;
+        else if (a == PK_DOWN) prj.scale = 15;
+        dirty = 1; changed(); return;
+    }
     if (pad_held[PK_OPTION]) {
         if (repeat) return;
         pad_option_used = 1;
@@ -2710,7 +2785,11 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
              * EDIT over the help did nothing at all. */
             if (fx_help) { fx_help_insert(); pad_edit_used = 1; }
             /* the M8's: SHIFT + OPTION then EDIT a clone (a copy with a new number), OPTION + EDIT a cut, SHIFT +
-             * EDIT a paste (they were copy and delete, FM-8's own, before it had selection mode) */
+             * EDIT a paste (they were copy and delete, FM-8's own, before it had selection mode).
+             * V_SCALE: EDIT+OPTION resets the slot to factory. */
+            else if (view == V_SCALE && pad_held[PK_OPTION]) {
+                model_scale_at(prj.scale); dirty = 1; changed(); pad_edit_used = 1; pad_option_used = 1;
+            }
             else if (pad_held[PK_OPTION] && pad_held[PK_SHIFT]) { sel_mode = 0; sel_held_act(); pad_edit_used = 1; pad_option_used = 1; }
             else if (pad_held[PK_OPTION]) { grid_cut(); pad_edit_used = 1; pad_option_used = 1; }
             else if (pad_held[PK_SHIFT]) { grid_paste(); pad_edit_used = 1; }
@@ -3266,9 +3345,58 @@ static void knob(int k, int steps, int coarse)
     /* INST., MODS and the pool: PRESETS is the instrument (SEL held: 16 at a time, as the M8's OPTION + UP/DOWN);
      * the footer's last row says so. Everywhere else it stays the track. */
     if (inst_page(view) && k == K_PRESETS) { inst_step(steps * (coarse ? 16 : 1)); return; }
+    /* V_SCALE: PRESETS steps the 16 scales (held at ends); OPTION+L/R: prev/next; OPTION+U/D: first/last
+     * K1-K4: the 12 interval rows at scale_row (K1 the current, K2-K4 the next three)
+     * SELECT/ALG: walk the interval rows */
+    if (view == V_SCALE) {
+        if (k == K_PRESETS) {
+            prj.scale = (uint8_t)clampi(prj.scale + (steps < 0 ? -1 : 1), 0, 15); dirty = 1; changed(); return;
+        }
+        if (k >= K_K1 && k <= K_K4) {   /* edit EN/DET of the interval at scale_row */
+            fm8_scale_t *sc = &prj.scales[prj.scale];
+            int r = scale_row; if (r < 0) r = 0; if (r > 11) r = 11;
+            int ki = k - K_K1;            /* 0 = K1 = current row, 1 = next row, 2 = next, 3 = next */
+            int ri = r + ki; if (ri > 11) ri = 11;
+            int d = steps * (coarse ? 1 : 1);
+            if (ki == 0) {
+                /* K1: EN of this interval */
+                sc->en[ri] = (uint8_t)(sc->en[ri] ? 0 : 1);
+            } else if (ki == 1) {
+                /* K2: DET (signed centi-semitone) */
+                sc->det[ri] = (int16_t)clampi(sc->det[ri] + d * 10, -2400, 2400);
+            } else if (ki == 2) {
+                /* K3: DET more */
+                sc->det[ri] = (int16_t)clampi(sc->det[ri] + d * 100, -2400, 2400);
+            } else {
+                /* K4: DET coarse */
+                sc->det[ri] = (int16_t)clampi(sc->det[ri] + d * 1000, -2400, 2400);
+            }
+            dirty = 1; changed(); return;
+        }
+        if (pad_held[PK_OPTION]) {
+            if (k == K_ALG) {       /* OPTION + LEFT (ALG): previous scale */
+                prj.scale = (uint8_t)(prj.scale == 0 ? 15 : prj.scale - 1); dirty = 1; changed(); return;
+            }
+            if (k == K_SELECT) {    /* OPTION + RIGHT (SELECT): next scale */
+                prj.scale = (uint8_t)(prj.scale == 15 ? 0 : prj.scale + 1); dirty = 1; changed(); return;
+            }
+            if (k == K_K1) {        /* OPTION + UP (K1): first scale */
+                prj.scale = 0; dirty = 1; changed(); return;
+            }
+            if (k == K_K2) {        /* OPTION + DOWN (K2): last scale */
+                prj.scale = 15; dirty = 1; changed(); return;
+            }
+        }
+    }
     switch (k) {
-    case K_SELECT: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_row(steps > 0 ? 1 : -1); break;
-    case K_ALG: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_col(steps > 0 ? 1 : -1); break;
+    case K_SELECT:
+        if (view == V_SCALE) { scale_row = clampi(scale_row + steps, 0, 11); dirty = 1; }
+        else for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_row(steps > 0 ? 1 : -1);
+        break;
+    case K_ALG:
+        if (view == V_SCALE) { scale_row = clampi(scale_row + steps, 0, 11); dirty = 1; }
+        else for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_col(steps > 0 ? 1 : -1);
+        break;
     case K_K1: edit_value(steps, coarse); break;
     case K_K2: edit_value(steps, 1); break;
     case K_K3: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_item(steps > 0 ? 1 : -1); break;
@@ -3315,9 +3443,10 @@ static void tap(int b)
         break;
     case B_HOME:
         /* home is the song: every page goes there (a level at a time is SHIFT + arrows', the M8's map); SONG
-         * and SETTINGS go on to PROJECT */
-        go(view == V_SONG || view == V_SETTINGS ? V_PROJECT : V_SONG);
+         * and SETTINGS go on to PROJECT; V_SCALE goes to PROJECT too (its only exit) */
+        go(view == V_SONG || view == V_SETTINGS || view == V_SCALE ? V_PROJECT : V_SONG);
         break;
+
     case B_OPTION:   /* M8: FX helper/chooser */
         if (fx_help) fx_help_insert();    /* a second OPTION, button or pad: take the selected command */
         else fx_help_open();
@@ -3447,6 +3576,11 @@ static void undo_watch_view(void)
         undo_watch(&prj.tables[i], sizeof prj.tables[i]);
         break; }
     case V_SETTINGS: break;             /* (the system's settings, not the song's) */
+    case V_SCALE:                      /* (the scale shown: 48 B, plus key and scale: 2 B, not the 770 B block) */
+        undo_watch(&prj.scales[prj.scale], sizeof prj.scales[0]);
+        undo_watch(&prj.key, sizeof prj.key);
+        undo_watch(&prj.scale, sizeof prj.scale);
+        break;
     default:                            /* PROJECT, MIXER, MIDI, FX, EQ: the song's settings, before its data */
         undo_watch(&prj, (uint32_t)((const uint8_t *)prj.song - (const uint8_t *)&prj));
         undo_watch(&prj.grooves[0], sizeof prj.grooves[0]);
