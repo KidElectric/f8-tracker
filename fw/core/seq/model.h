@@ -280,7 +280,6 @@ extern const uint8_t MIDI_CC_DEFAULT[];   /* MIDI OUT's ten CC slots' numbers, n
 /* ---- scales (the M8's Scale view) ---- */
 void model_scales(void);                   /* the sixteen factory scales + the key/scale defaults (model_new's part) */
 void model_scale_at(int i);                /* slot i to its factory scale (the scale page's reset, EDIT+OPTION) */
-const char *g_scale_name(int i);            /* the name of the factory scale (0-15) */
 int scale_nearest(int r, const fm8_scale_t *s);   /* the enabled interval nearest the pitch class r (0-11), -1 if
                                                  * none are enabled (a scale with no intervals passes its notes
                                                  * through); a halfway tie goes up */

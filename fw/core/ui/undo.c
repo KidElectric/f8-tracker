@@ -23,6 +23,7 @@ static int wn, watching;
 static uint32_t last_ms;                 /* when the newest step was made (a run of turns joins it) */
 static uint32_t last_sig;                /* its parts' offsets and lengths, hashed */
 static uint32_t last_key;                /* its cell, when it was knob turns (0: it was not) */
+static uint32_t last_watch;              /* the watch bytes the last input carried */
 
 static uint8_t *base(void) { return (uint8_t *)&prj; }
 
@@ -74,6 +75,9 @@ int undo_end(uint32_t now_ms, uint32_t key)
     watching = 0;
     uint32_t sig = 2166136261u;
     int changed = 0;
+    uint32_t tw = 0;
+    for (int i = 0; i < wn; i++) tw += w[i].len;
+    last_watch = tw;
     for (int i = 0; i < wn; i++)
         if (memcmp(wbuf + w[i].at, base() + w[i].off, w[i].len)) {
             changed++;
@@ -157,3 +161,4 @@ int undo_depth(void)
     }
     return n;
 }
+uint32_t undo_last_watch(void) { return last_watch; }

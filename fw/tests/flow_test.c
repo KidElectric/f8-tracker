@@ -212,6 +212,22 @@ int main(void)
     v1 = prj.vol_track[1];
     turn(K_K1, -1);
     WANT(prj.vol_track[1] == (uint8_t)(v1 - 1), "arrow left: not TRACK 2 (%02X)", prj.vol_track[1]);
+    /* the scale page: down to REVERB's row, right to the SCALE field, SEL opens it; PRESETS steps the sixteen
+     * (at the ends, held), the pad's OPTION + arrows walk them wrapping; HOME comes back */
+    for (int i = 0; i < 15; i++) turn(K_SELECT, 1);
+    turn(K_ALG, 1);
+    run(400); tap(B_SEL);
+    WANT(ui_view() == 14, "SEL on the SCALE field: view %d, not the scale page (14)", ui_view());
+    shot("scale");
+    uint8_t sc = prj.scale;
+    turn(K_PRESETS, 1);
+    WANT(prj.scale == (uint8_t)(sc < 15 ? sc + 1 : 15), "PRESETS: %d, not the next scale", prj.scale);
+    turn(K_PRESETS, -1);
+    WANT(prj.scale == sc, "PRESETS back: %d, not %d", prj.scale, sc);
+    khold(P_OPTION); key(P_LEFT); key(P_RIGHT); krel(P_OPTION);
+    WANT(prj.scale == sc, "OPTION + left, right: %d, not %d (wrapping the sixteen)", prj.scale, sc);
+    tap(B_HOME);
+    WANT(ui_view() == 7, "HOME from the scale page: view %d, not PROJECT (7)", ui_view());
     /* the M8 pad: SHIFT + up from SONG is PROJECT; arrows to TRACK 1; EDIT + left -1, EDIT + down -16;
      * SHIFT + down: SONG, SHIFT + right twice: PHRASE */
     tap(B_SEQ);

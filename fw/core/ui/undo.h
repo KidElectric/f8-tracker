@@ -20,5 +20,7 @@ void undo_abort(void);                        /* the watch dropped (the input wa
 int undo_undo(uint32_t *lo, uint32_t *hi);
 int undo_redo(uint32_t *lo, uint32_t *hi);
 int undo_depth(void);                         /* the steps that can be undone */
+uint32_t undo_last_watch(void);               /* the watch bytes the last input carried (what it could have
+                                               * kept: the parts an input may change, copied before it) */
 
 #endif

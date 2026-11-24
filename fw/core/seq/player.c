@@ -271,12 +271,13 @@ static void sc_active(int t, uint8_t *key, uint8_t *scale)
 
 /* The track's pitch (the M8's scales, the plan's choice A): the written note plus the offsets the scale
  * governs -- the chain's transpose and the project's (the TRANSP gate's own), the table's, the aux table's,
- * ARP's and PIT's -- summed to o. With o 0 and TRANSP on, the note is unchanged but its interval's detune
- * still applies (the M8's behaviour: the scale quantizes what is written, not just what is added). With o != 0
- * and TRANSP on, the sum snaps to the active scale and the matched interval's detune comes out with it (in
- * centi-semitones). TRANSP off: no scale, no detune, no transpose. `trigger` takes the whole note (MIDI OUT
- * sends whole notes, and the keys' LEDs and the view read it); `apply_pitch` the full value, the detune in.
- * Bend, fine, vibrato and glide stay continuous, added on in apply_pitch. */
+ * ARP's and PIT's -- summed to o. With o 0 and TRANSP on, the written note is not moved, only detuned: it
+ * plays where it was written, with its own interval's detune (the M8's behaviour: the scale quantizes what
+ * is written, not just what is added). With o != 0 and TRANSP on, the sum snaps to the active scale and the
+ * matched interval's detune comes out with it (in centi-semitones). TRANSP off: no scale, no detune, no
+ * transpose. `trigger` takes the whole note (MIDI OUT sends whole notes, and the keys' LEDs and the view read
+ * it); `apply_pitch` the full value, the detune in. Bend, fine, vibrato and glide stay continuous, added on
+ * in apply_pitch. */
 static int track_pitch(int t, int *det)
 {
     track_t *s = &tr[t];
@@ -860,6 +861,7 @@ static void track_start_song(int t, int row)
     track_t *s = &tr[t];
     track_silence(t);
     s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sng_on = 0; s->sca_on = 0;   /* (the SCA: the start's own commands set it) */
+    memset(s->rep_on, 0, 3);            /* (a REP live at the stop: the new song's steps set it) */
     s->song_row = (uint8_t)row;
     int top = row;
     while (top > 0 && prj.song[top - 1][t] != FM8_NONE) top--;

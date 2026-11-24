@@ -228,70 +228,102 @@ static void scales(void)
     player_stop();
     CHECK(seen_on >= 0, "TRANSP on did not take the project's transpose into the scale's sum (50)");
 
-    /* a scale's detune heard once, not twice: a transposed E against C major (interval 4) has +1.00 detune;
-     * the same E written with no offsets also gets its interval's detune. Both produce the pitch shifted by
-     * 100 centi-semitones (53×256). An off-scale written note (no offsets) gets no detune. */
+    /* a scale's detune heard once, not twice: E against C major (interval 4) with +0.50 detune. Fifty cents,
+     * because at 100 the detune is indistinguishable from a semitone's snap. The two Es (PIT's, written) come
+     * out at 52×256 + 128; the off-scale D# as written, no detune. One play, all three sounding: no 52×256
+     * exactly (the written E undetuned) and no 53×256 (the detune twice) in between. */
     prj.transpose = 0;
-    prj.scales[1].det[4] = 100;
-    /* step 0: SCA to major; steps 1, 4, 8: three notes */
+    prj.scales[1].det[4] = 50;
     prj.phrases[5].s[0].fx[0].cmd = FX_SCA; prj.phrases[5].s[0].fx[0].val = 0x01;
-    prj.phrases[5].s[1].note = 49; prj.phrases[5].s[1].fx[0] = (fm8_fx_t){ FX_PIT, 0x03 };   /* (49 + 3 = E, snap: det 100)
-                                                                                                 * -> 53×256) */
-    prj.phrases[5].s[4].note = 52; prj.phrases[5].s[4].fx[0].cmd = FX_NONE;               /* (E, o = 0: written note,
-                                                                                                 * interval 4 det 100) -> 53×256) */
-    prj.phrases[5].s[8].note = 51; prj.phrases[5].s[8].fx[0].cmd = FX_NONE;               /* (D#, o = 0: off major,
-                                                                                                 * det 0) -> 51×256) */
-    /* phase 1: note 49 PIT 3 (step 1) */
+    prj.phrases[5].s[1].note = 49; prj.phrases[5].s[1].fx[0] = (fm8_fx_t){ FX_PIT, 0x03 };   /* (49 + 3 = E: E, detune in)
+                                                                                                 * -> 52×256 + 128) */
+    prj.phrases[5].s[4].note = 52; prj.phrases[5].s[4].fx[0].cmd = FX_NONE;               /* (E written, o = 0: not moved,
+                                                                                                 * its interval's detune) */
+    prj.phrases[5].s[8].note = 51; prj.phrases[5].s[8].fx[0].cmd = FX_NONE;               /* (D# written: off major,
+                                                                                                 * no interval) -> 51×256) */
     player_play_phrase(0, 5);
-    int p1 = -1;
+    int p_pit = -1, p_off = -1, undetuned = 0, det_twice = 0;
     for (int f = 0; f < 60000; f += PLAT_HALF) {
         app_audio(buf, PLAT_HALF); now_ms += 6;
-        p1 = (int)snd_pitch_q8(0);
-        if (p1 == 53 * 256) break;
+        int p = (int)snd_pitch_q8(0);
+        if (p_pit < 0) { if (p == 52 * 256 + 128) p_pit = f; continue; }   /* (PIT's E, step 1) */
+        if (p == 52 * 256) undetuned = 1;       /* (the written E, step 4, with no detune) */
+        if (p == 53 * 256) det_twice = 1;       /* (the detune applied twice) */
+        if (p == 51 * 256) { p_off = f; break; }   /* (the D#, step 8) */
     }
     player_stop();
-    /* phase 2: note 52 (step 4) */
-    prj.phrases[5].s[1].note = FM8_NONE;
-    player_play_phrase(0, 5);
-    int p2 = -1;
-    for (int f = 0; f < 60000; f += PLAT_HALF) {
-        app_audio(buf, PLAT_HALF); now_ms += 6;
-        p2 = (int)snd_pitch_q8(0);
-        if (p2 == 53 * 256) break;
-    }
-    player_stop();
-    /* phase 3: note 51 (step 8, off-scale) */
-    prj.phrases[5].s[4].note = FM8_NONE;
-    player_play_phrase(0, 5);
-    int p3 = -1;
-    for (int f = 0; f < 60000; f += PLAT_HALF) {
-        app_audio(buf, PLAT_HALF); now_ms += 6;
-        p3 = (int)snd_pitch_q8(0);
-        if (p3 == 51 * 256) break;
-    }
-    player_stop();
-    /* check: no 54×256 (detune applied twice) in any phase */
-    int det_twice = 0;
-    {
-        player_play_phrase(0, 5); int d2t = 0;
-        for (int f = 0; f < 100000; f += PLAT_HALF) {
-            app_audio(buf, PLAT_HALF); now_ms += 6;
-            if ((int)snd_pitch_q8(0) == 54 * 256) d2t = 1;
-            if (f > 60000) break;
-        }
-        player_stop(); det_twice = d2t;
-    }
     prj.scales[1].det[4] = 0;
     prj.phrases[5].s[0].fx[0].cmd = FX_NONE;
-    CHECK(p1 == 53 * 256 && p2 == 53 * 256 && p3 == 51 * 256,
-          "detune: snapped = %d (want 53), written on = %d (want 53), off = %d (want 51)",
-          p1 / 256, p2 / 256, p3 / 256);
-    CHECK(!det_twice, "detune was applied twice (54, not 53)");
+    CHECK(p_pit >= 0, "PIT's E did not take its interval's detune (want 52×256 + 128)");
+    CHECK(!undetuned, "the written E lost its interval's detune (52×256 exactly)");
+    CHECK(!det_twice, "the detune was applied twice (53×256)");
+    CHECK(p_off >= 0, "the off-scale written D# did not play as written (no 51×256)");
+
+    /* TRANSP off: the written E with a detuned interval comes out plain (no scale, no detune), and PIT's note
+     * as raw (the offsets, no snap). The previous play's D# (51×256) lingers in the voice's pitch until the
+     * new play's first note sounds. */
+    prj.scales[1].det[4] = 50;
+    prj.phrases[5].s[1].fx[0] = (fm8_fx_t){ FX_PIT, 0x03 };
+    prj.insts[2].transp = 0;
+    player_play_phrase(0, 5);
+    int t_new = -1, t_off = -1, plain_off = 0;
+    for (int f = 0; f < 60000; f += PLAT_HALF) {
+        app_audio(buf, PLAT_HALF); now_ms += 6;
+        int p = (int)snd_pitch_q8(0);
+        if (t_new < 0) {                       /* (the new play's first note: PIT's E raw, 49 + 3 = exactly 52) */
+            if (p != 51 * 256) { t_new = f; if (p != 52 * 256) plain_off = 1; }
+            continue;
+        }
+        if (p == 52 * 256 + 128 || p == 53 * 256) plain_off = 1;   /* (a detune, or a snap, TRANSP off) */
+        if (p == 51 * 256) { t_off = f; break; }   /* (the new play's D#) */
+    }
+    player_stop();
+    prj.insts[2].transp = 1;
+    prj.scales[1].det[4] = 0;
+    CHECK(t_new >= 0 && t_off >= 0, "TRANSP off: the play's notes did not sound (%d %d)", t_new, t_off);
+    CHECK(!plain_off, "TRANSP off: a detuned interval or a snap reached the pitch");
 
     /* back where the other tests left the project */
     prj.key = 0; prj.scale = 0; prj.transpose = 0;
     for (int t = 0; t < 8; t++) prj.song[0][t] = prj.song[1][t] = FM8_NONE;
     memset(prj.chains[0].phrase, FM8_NONE, 16); memset(prj.chains[1].phrase, FM8_NONE, 16);
+}
+
+/* A REP live at the stop does not carry into the next song's start (step 2 dropped the memset from
+ * track_start_song while merging lines): a ramp running at the stop, its commands removed, the song replayed
+ * -- the note comes out plain. The ramp is read from the voice's pitch (a PIT's ramp moves the pitch under
+ * the held note; MIDI OUT re-sends only on the note, which is not the point here) */
+static void rep_carry(void)
+{
+    player_stop();
+    model_new();
+    model_inst_default(&prj.insts[2], IT_MIDIOUT); prj.insts[2].p[MP_CHAN] = 7;
+    prj.song[0][0] = 0; prj.chains[0].phrase[0] = 5;
+    prj.phrases[5].s[1].note = 60; prj.phrases[5].s[1].inst = 2;
+    prj.phrases[5].s[2].fx[0] = (fm8_fx_t){ FX_PIT, 0x02 };   /* (the PIT the REP takes up) */
+    prj.phrases[5].s[3].fx[0] = (fm8_fx_t){ FX_REP, 0x01 };
+    player_play_song(0);
+    int ramped = 0;
+    for (int f = 0; f < 100000; f += PLAT_HALF) {
+        app_audio(buf, PLAT_HALF); now_ms += 6;
+        if ((int)snd_pitch_q8(0) == 64 * 256) { ramped = 1; break; }   /* (60 + 2 + 1: the ramp's third value) */
+    }
+    player_stop();
+    prj.phrases[5].s[2].fx[0].cmd = FX_NONE;
+    prj.phrases[5].s[3].fx[0].cmd = FX_NONE;
+    player_play_song(0);
+    int leaked = 0, saw_note = 0;
+    for (int f = 0; f < 100000; f += PLAT_HALF) {
+        app_audio(buf, PLAT_HALF); now_ms += 6;
+        int p = (int)snd_pitch_q8(0);
+        if (p == 60 * 256) saw_note = 1;      /* (the phrase's note: from here the old ramp would re-fire) */
+        if (saw_note && p != 60 * 256) { leaked = 1; break; }
+        if (saw_note && f > 40000) break;     /* (seven steps past the start: well past the ramp's second step) */
+    }
+    player_stop();
+    CHECK(ramped, "the REP did not ramp before the stop (no 64×256)");
+    CHECK(saw_note, "the replayed song's note did not sound (no 60×256)");
+    CHECK(!leaked, "a REP live at the stop carried into the next song's start (a pitch but 60×256)");
 }
 
 int main(void)
@@ -966,6 +998,7 @@ int main(void)
     }
 
     scales();
+    rep_carry();
 
     prj.vol_cho = prj.vol_del = 0;
     printf("player: %d + %d MIDI messages; %s\n", total, mo_n, fails ? "FAILED" : "all passed");

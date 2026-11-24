@@ -21,5 +21,7 @@ void ui_midi_record_note(int chan, int note, int vel, int on);   /* a MIDI note 
 int ui_fields_dropped(void);            /* (the tests) fields a page asked for past the table's room */
 int ui_inst(void);                      /* (the tests) the instrument in hand: INST./MODS/pool's, else the cursor's */
 int ui_key16(int n);                    /* (the tests) the hex digit key n is in the I column, or -1 */
+const char *ui_cents_str(int c);        /* (the tests) the cents' figure, as the scale page's DET draws it */
+const char *ui_scale_row_name(int i);   /* (the tests) the scale page's interval row i's name, against the key */
 
 #endif

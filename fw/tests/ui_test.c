@@ -660,6 +660,128 @@ int main(int argc, char **argv)
         player_stop(); run(50);
         tap(B_HOME);
     }
+    /* The scale page (V_SCALE): SEL on PROJECT's SCALE opens it and HOME comes back; SCALE and NEW both
+     * reachable by SELECT; K1 at an EN row toggles once per detent, K2 the DET below; DET +1/-1 cent; the DET's
+     * figure; the KEY's edit moves the rows' names; PRESETS and the pad's OPTION + arrows step and wrap;
+     * EDIT + OPTION resets the slot; an EN edit undone and redone; a mixer edit's watch carries no scales. */
+    {
+#define UUNDO() do { press(B_OPTION); tap(B_REC); release(B_OPTION); } while (0)
+#define UREDO() do { press(B_OPTION); run(400); tap(B_SEL); release(B_OPTION); } while (0)
+        player_stop(); run(50);
+        model_new();
+        prj.scale = 1;                                /* (MAJOR, a scale with something to toggle) */
+        tap(B_GLO); if (ui_view() != 7) tap(B_GLO);
+        turn(K_SELECT, -200); turn(K_ALG, -20);       /* (the page's top: NAME) */
+        turn(K_SELECT, 15); turn(K_ALG, 1);          /* (SCALE, REVERB's row, the right column) */
+        turn(K_K1, 1);
+        WANT(prj.scale == 2, "K1 on PROJECT's SCALE: %d, not 2 (the cursor was not on it)", prj.scale);
+        turn(K_K1, -1);
+        run(400); tap(B_SEL);
+        WANT(ui_view() == 14, "SEL on the SCALE field: view %d, not the scale page (14)", ui_view());
+        shot("scale-page");
+        tap(B_HOME);
+        WANT(ui_view() == 7, "HOME from the scale page: view %d, not PROJECT (7)", ui_view());
+        /* NEW, the field at row 14, reachable the same way */
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        turn(K_SELECT, 12);
+        run(400); tap(B_SEL);
+        WANT(prj.tempo == 120 && prj.name[0] == '-', "SEL on NEW made no song (tempo %d name %s)",
+             prj.tempo, prj.name);
+        /* the page again: its fields under the knobs */
+        prj.scale = 1;
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        turn(K_SELECT, 15); turn(K_ALG, 1);
+        run(400); tap(B_SEL);
+        WANT(ui_view() == 14, "the scale page did not open (view %d)", ui_view());
+        turn(K_SELECT, 1);                            /* (EN of the first interval, row 2) */
+        const uint8_t en0 = prj.scales[1].en[0];      /* (MAJOR: 1) */
+        turn(K_K1, 1);
+        WANT(prj.scales[1].en[0] == en0 ? 0 : 1, "K1 at the EN row did not toggle it (%d)", prj.scales[1].en[0]);
+        turn(K_K1, 1);
+        WANT(prj.scales[1].en[0] == en0, "K1 again: the toggle is once per detent (%d)", prj.scales[1].en[0]);
+        turn(K_ALG, 1);                               /* (the DET of the row: the next field right) */
+        const int16_t d0 = prj.scales[1].det[0];
+        turn(K_K1, 1);
+        WANT(prj.scales[1].det[0] == d0 + 1, "K1 at the DET: %d, not %d (a cent at a time)",
+             prj.scales[1].det[0], d0 + 1);
+        turn(K_K1, -1);
+        WANT(prj.scales[1].det[0] == d0, "K1 back: %d, not %d", prj.scales[1].det[0], d0);
+        turn(K_K2, 1);                                /* (K2: the DET below, the next row's) */
+        WANT(prj.scales[1].det[1] == d0 + 1 && prj.scales[1].det[0] == d0,
+             "K2 at the DET: %d / %d, want %d / %d (the row below, not the row's own)",
+             prj.scales[1].det[1], prj.scales[1].det[0], d0 + 1, d0);
+        turn(K_K2, -1);
+        /* the DET's figure: +SS.CC, two semitone digits always */
+        WANT(!strcmp(ui_cents_str(150), "+01.50"), "150 drawn %s, not +01.50", ui_cents_str(150));
+        WANT(!strcmp(ui_cents_str(-2400), "-24.00"), "-2400 drawn %s, not -24.00", ui_cents_str(-2400));
+        /* the KEY: its edit moves the rows' names against it */
+        turn(K_SELECT, -100); turn(K_ALG, -100);      /* (the page's top again: the SCALE field) */
+        turn(K_ALG, 1);                               /* (the KEY, row 1) */
+        WANT(!strcmp(ui_scale_row_name(0), "C"), "the first row's name %s, not C (key C)", ui_scale_row_name(0));
+        turn(K_K1, 1);                               /* (KEY C#: the rows' names move) */
+        WANT(prj.key == 1 && !strcmp(ui_scale_row_name(0), "C#") && !strcmp(ui_scale_row_name(11), "C"),
+             "KEY edited: %d, rows %s / %s, want 1 / C# / C", prj.key, ui_scale_row_name(0), ui_scale_row_name(11));
+        turn(K_K1, -1);
+        /* PRESETS: one at a time; SEL held, to the first / last by the turn's sign */
+        prj.scale = 5;
+        turn(K_PRESETS, 1);
+        WANT(prj.scale == 6, "PRESETS: %d, not 6", prj.scale);
+        turn(K_PRESETS, -1);
+        WANT(prj.scale == 5, "PRESETS back: %d, not 5", prj.scale);
+        press(B_SEL); turn(K_PRESETS, 1); release(B_SEL);
+        WANT(prj.scale == 15, "PRESETS, SEL held: %d, not the last (15)", prj.scale);
+        press(B_SEL); turn(K_PRESETS, -1); release(B_SEL);
+        WANT(prj.scale == 0, "PRESETS, SEL held: %d, not the first (0)", prj.scale);
+        /* the pad's OPTION + arrows (p. 29): previous / next, wrapping; first / last */
+        next_in.notes |= 1u << 15; run(30);           /* (the pad's OPTION, key 15) */
+        key(7);
+        WANT(prj.scale == 15, "OPTION + left at 0: %d, not 15 (wrapping)", prj.scale);
+        key(11);
+        WANT(prj.scale == 0, "OPTION + right at 15: %d, not 0 (wrapping)", prj.scale);
+        key(10);
+        WANT(prj.scale == 0, "OPTION + up: %d, not the first (0)", prj.scale);
+        key(9);
+        WANT(prj.scale == 15, "OPTION + down: %d, not the last (15)", prj.scale);
+        next_in.notes &= ~(1u << 15); run(30);
+        /* EDIT + OPTION: the slot back to its factory scale */
+        prj.scale = 2;                               /* (MINOR) */
+        prj.scales[2].det[3] = 123; prj.scales[2].en[4] = 1;
+        next_in.notes |= 1u << 15; run(30);          /* (OPTION held, then the pad's EDIT, key 17) */
+        key(17);
+        next_in.notes &= ~(1u << 15); run(30);
+        WANT(prj.scales[2].det[3] == 0 && prj.scales[2].en[4] == 0,
+             "EDIT + OPTION did not reset the slot (det[3] %d en[4] %d)", prj.scales[2].det[3], prj.scales[2].en[4]);
+        /* an EN edit, undone and redone */
+        turn(K_SELECT, -100); turn(K_ALG, -100);
+        turn(K_SELECT, 1);                            /* (the EN row again) */
+        const uint8_t en2 = prj.scales[2].en[0];
+        turn(K_K1, 1);
+        WANT(prj.scales[2].en[0] == en2 ? 0 : 1, "the EN did not toggle (%d)", prj.scales[2].en[0]);
+        UUNDO();
+        WANT(prj.scales[2].en[0] == en2, "UNDO: the EN %d, not %d", prj.scales[2].en[0], en2);
+        UREDO();
+        WANT(prj.scales[2].en[0] == (en2 ? 0 : 1), "REDO: the EN %d, not toggled", prj.scales[2].en[0]);
+        UUNDO();
+        /* a mixer edit's watch carries no scales (the default case stops at key/scale) */
+        tap(B_HOME);
+        tap(B_FX);
+        WANT(ui_view() == 8, "FX from PROJECT: view %d, not the mixer (8)", ui_view());
+        turn(K_K1, 1);
+        WANT(undo_last_watch() < 770, "a mixer edit's watch %u B carries the scales (770 B or more)",
+             undo_last_watch());
+        /* the scale page's own watch: the one scale (48 B) and the two bytes, not the block */
+        tap(B_HOME); tap(B_GLO);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        turn(K_SELECT, 15); turn(K_ALG, 1);
+        run(400); tap(B_SEL);
+        turn(K_SELECT, 1); turn(K_ALG, 1);            /* (a DET row) */
+        turn(K_K1, 1);
+        WANT(undo_last_watch() == 50, "the scale page's watch %u B, not 50 (48 + 2)", undo_last_watch());
+        tap(B_HOME);
+        prj.scale = 0;
+#undef UUNDO
+#undef UREDO
+    }
     if (fails) printf("ui: %d FAILED\n", fails);
     return fails || !cpu_ok ? 1 : 0;
 }
