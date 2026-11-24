@@ -33,7 +33,7 @@ V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE` (`fw/core/ui/ui.c:45`) — fourteen, a
 the same graph the SHIFT+arrows walk (`ui_minimap_ok` asserts the two agree).
 
 ### Implemented ✓
-- [x] Project View - NAME, TEMPO, TRANSPOSE, LIVE QUANT, SWING A/B, CLOCK OUT, CPU TEST, MAIN, the eight track volumes, the three send returns, NEW (`proj_fields`). **No SCALE field**: FM-8 has no scale model at all (see *Not in FM-8*)
+- [x] Project View - NAME, TEMPO, TRANSPOSE, LIVE QUANT, SWING A/B, CLOCK OUT, CPU TEST, MAIN, the eight track volumes, the three send returns, SCALE (hex 00-0F, SEL opens V_SCALE), NEW (`proj_fields`).
 - [x] Song View - 8-track sequencer with chains and phrases
 - [x] Chain View - playlist of phrases
 - [x] Phrase View - 16-step sequence editor
@@ -99,8 +99,8 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 - [x] OFF - Note off
 
 ### Not in FM-8
-- [ ] SCA - Track scale (key signature + scale number): needs a scale model FM-8 does not have
-- [ ] SCG - Global scale (the same for the song)
+- [x] SCA - Track scale (key signature + scale number): step 2: `FX_SCA` per track, runtime (0xFF clears); step 3: V_SCALE page
+- [x] SCG - Global scale (the same for the song): step 2: `FX_SCG` song-wide (0xFF clears); step 3: V_SCALE page
 - [ ] The commands that set the three send effects, the main mix's EQ and the DJ filter from a step: the
       `X**` block (ModFX / delay / reverb parameters), `EQM`/`EQI`, and `DJC`/`DJR`/`DJT`. None of them are in
       FM-8's enum, so the effects, the EQ and the filter can be set from their pages but not from a row.
@@ -212,10 +212,7 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 ## Missing Features Summary
 
 ### Not yet implemented, ranked (the full reasoning is in GAPS.md)
-1. **Scales** - SCA / SCG and the SCALE field and view. Both commands need a scale model FM-8 does not have:
-   a set of scales with per-interval enables and detunes, a key signature, and a per-track override. That is a
-   subsystem (data model, a SCALE view, the save format, note quantisation), not two commands. It also unblocks
-   Hypersynth's SCALE parameter.
+1. **Scales** - DONE (steps 1-3, `fe78107` → `17235d3`): `fm8_scale_t` × 16 + `prj.key`/`prj.scale` before song (FORMAT 8); factory sixteen compiled in; quantizer core (scale_nearest, scale_note, scale_off); format-7 migration; playback (track_pitch, SCA/SCG commands, note entry quantization); V_SCALE page (PROJECT SCALE field, PRESETS/OPTION stepping, interval knobs, EDIT+OPTION reset, undo); SCA/SCG at enum tail (126/127); SCA clears on stop. Instrument's TRANSP help line not yet updated to mention the scale.
 
 2. **MIDI CC** - one dispatch case (`0xB0`) plus a mapping table and its view; program change is read, but only
    as the track's instrument.

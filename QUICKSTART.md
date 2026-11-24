@@ -155,6 +155,16 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   turn makes 07 05 (swing; 08 04 is heavier). `--` ends the groove (it loops), `00` skips a step; REC held makes it
   06 06 again, K3 picks another groove, and a phrase's `GRVxx` puts its track on groove xx.
 
+## Scales
+
+- **PROJECT** has a SCALE field (hex 00-0F). SELECT on it opens **V_SCALE**: the Scale View.
+- V_SCALE shows the current scale: its number and name, the KEY (global tonic), then twelve interval rows (EN on/off, DET detune in centi-semitones).
+- **PRESETS** steps the 16 scales (up/down, held at the ends). **OPTION + L/R** steps previous/next; **OPTION + UP/DOWN** goes first/last. **EDIT + OPTION** resets the slot to factory.
+- **K1-K4** in V_SCALE: K1 toggles EN of the interval row, K2-K4 edit the DETune at increasing sizes (±10, ±100, ±1000 centi-semitones). **SELECT/ALG** (pad arrows) walk the interval rows.
+- The song's scale affects: note entry quantization, SCA (per-track) and SCG (song) commands, ARP, PIT, and table transpose.
+- **SCA** (Step Command A): inserts a scale select per track. The song's default is 00 CHROMATIC (no quantization). SCA 01 = C MAJOR, 06 = C MIN PENT, etc.
+- **SCG** (Step Command G): sets the scale for the entire song, overriding per-track SCA. 0xFF clears (no scaling).
+
 ## Good to know
 
 - **SAVE** opens the list of projects, PROJECT_001 to PROJECT_022 (`*`: filled, with its NAME; `< NOW`: the one
