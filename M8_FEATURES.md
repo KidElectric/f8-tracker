@@ -262,6 +262,12 @@ enum. Treat this file as a checklist, not as a semantics source.)*
     a song can write -- eight tracks of MIDI OUT, seven tones each, the old chord ending as the new one starts --
     is 112 messages in the one audio half that ran the step, and a table's sends share that half. A message
     dropped there can be a note's end, which is a stuck note on the receiver, and the drop is silent.
+- **Chords, step 3 -- KEYS: CHORD** (not the M8's: its keys play one note). The keys' switch (the last black key,
+  or OCT- + OCT+) has a third stop after M8 PAD and NOTES: each key is a root playing the chord in force on the
+  cursor's track -- the row's CHD/ADD, else the last one the track played -- in the track's scale, so C major and
+  `CHD 24` make the keyboard play the key's diatonic triads. It sounds on MIDI OUT only (a mono engine plays the
+  root), live, stopped or playing, and a MIDI IN note on the cursor's track is a root too. A written note on a row
+  with no chord takes the chord into its free FX lanes (all of it, or the root alone and `NO FREE FX`).
 - The FX help (OPTION on an FX column, or SHIFT/EDIT with UP/DOWN) is now the M8's screen: a banner, the
   highlighted command's spelled-out name and what it does, and every command the instrument offers under
   the headings SEQUENCER, MIXER/FX and CURRENT INST.

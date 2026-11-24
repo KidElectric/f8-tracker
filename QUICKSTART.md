@@ -48,7 +48,7 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | SAVE / SAVE held | the project list: save / load (see below) |
 | SEL + SAVE / held | in INST. or MODS: the instrument library: save / load |
 | OCT- / OCT+ | the keys' octave |
-| the last black key (F#6), or OCT- + OCT+ together | the keys of this kind: notes or the **M8 pad**. One switch for the whole FM-8, not one per view: what you set is what every view uses. That key is always lit and never plays |
+| the last black key (F#6), or OCT- + OCT+ together | the keys of this kind, in turn: the **M8 pad**, notes, or **chords** (KEYS: CHORD -- each key a root playing the chord in force on the track: the cursor row's CHD/ADD, else the track's last; the footer shows it). One switch for the whole FM-8, not one per view: what you set is what every view uses. That key is always lit and never plays |
 | the last white key (G-6) | in the phrase view: a rest (the step cleared and skipped), lit **in both key modes** |
 
 **The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them). The four arrows are

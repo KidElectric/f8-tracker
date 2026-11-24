@@ -657,6 +657,140 @@ static void chords(void)
     prj.clock_out = 1; prj.scale = 0; prj.key = 0;
 }
 
+/* ---- KEYS: CHORD (PLAN's CHORDS, step 3): each key a root, the keys' chord (player_keys_chord) on top ----
+ * The keys pass the chord in force on the cursor's track (ui.c picks it: the row's, else the track's last); the
+ * player plays it on a key's preview -- on the track's own voice when stopped, on the keys' voice while the song
+ * plays (or from a view with no track) -- and on a MIDI IN note that sounds that track. Only MIDI OUT sounds it. */
+/* MIDI IN as app.c's poll hands it on (channel 3) -- not through app_poll, whose UI pushes its own keys' chord
+ * every poll (none: its keys are the pad) over the one this test set */
+static void kc_midi(int note, int on) { player_midi_note(3, note, on ? 0x64 : 0, on); frames(PLAT_HALF * 10); }
+static void keys_chords(void)
+{
+    player_stop(); frames(PLAT_HALF * 4);
+    model_inst_default(&prj.insts[4], IT_MIDIOUT); prj.insts[4].p[MP_CHAN] = 11;    /* 0x9A / 0x8A */
+    prj.insts[4].tic = 0;
+    memset(&prj.tables[4], 0, sizeof prj.tables[4]);
+    for (int r = 0; r < 16; r++) prj.tables[4].s[r].vel = FM8_NONE;
+    model_inst_default(&prj.insts[6], IT_WAVSYNTH);
+    prj.key = 0; prj.scale = 1; prj.transpose = 0;      /* C major */
+    prj.clock_out = 0;
+    player_all_on();
+    const fm8_fx_t triad[3] = { { FX_CHD, 0x24 }, { 0, 0 }, { 0, 0 } };
+
+    /* stopped, on the track's voice: C major's triad from each root -- D plays D F A, G plays G B D */
+    player_keys_chord(0, triad);
+    mo_n = 0;
+    player_preview_on_track(0, 4, 62); frames(PLAT_HALF * 4);
+    CHECK(mo_find(0, 0x9A, 62, -1) >= 0 && mo_find(0, 0x9A, 65, -1) >= 0 && mo_find(0, 0x9A, 69, -1) >= 0,
+          "a key on D with the triad did not sound D F A");
+    player_preview(4, 62, 0); frames(PLAT_HALF * 4);
+    BAL(10, "a key's chord on the track, released");
+    mo_n = 0;
+    player_preview_on_track(0, 4, 67); frames(PLAT_HALF * 4);
+    CHECK(mo_find(0, 0x9A, 71, -1) >= 0 && mo_find(0, 0x9A, 74, -1) >= 0, "a key on G did not sound G B D");
+    player_preview(4, 67, 0); frames(PLAT_HALF * 4);
+    BAL(10, "G's chord, released");
+
+    /* a second key while the first is held: the first chord ends before the second starts (no overlap) */
+    mo_n = 0;
+    player_preview_on_track(0, 4, 60); frames(PLAT_HALF * 4);
+    player_preview_on_track(0, 4, 62); frames(PLAT_HALF * 4);
+    int off64 = mo_find(0, 0x8A, 64, -1), on65 = mo_find(0, 0x9A, 65, -1);
+    CHECK(off64 >= 0 && on65 > off64, "the second key's chord started before the first one's ended (%d %d)", off64, on65);
+    player_preview(4, 62, 0); frames(PLAT_HALF * 4);
+    BAL(10, "two keys, legato, released");
+
+    /* the keys' own voice (a view with no track, or the song playing): the same chord, the same ending */
+    mo_n = 0;
+    player_preview(4, 60, 1); frames(PLAT_HALF * 4);
+    CHECK(mo_find(0, 0x9A, 60, -1) >= 0 && mo_find(0, 0x9A, 64, -1) >= 0 && mo_find(0, 0x9A, 67, -1) >= 0,
+          "the keys' voice did not sound C E G");
+    {
+        player_view_t v; player_view(&v);
+        CHECK((v.chord_lit[64 >> 3] >> (64 & 7) & 1) && (v.chord_lit[67 >> 3] >> (67 & 7) & 1),
+              "the chord's tones are not in the view for the keys' LEDs");
+    }
+    player_preview(4, 60, 1); frames(PLAT_HALF * 4);   /* (the same key again, still held: no double note-on) */
+    player_preview(4, 60, 0); frames(PLAT_HALF * 4);
+    BAL(10, "the keys' voice's chord, released");
+    {
+        player_view_t v; player_view(&v);
+        int any = 0;
+        for (int i = 0; i < 16; i++) any |= v.chord_lit[i];
+        CHECK(!any, "a released chord is still lit");
+    }
+
+    /* none in force, or the keys on another track: single notes */
+    player_keys_chord(0, NULL);
+    mo_n = 0;
+    player_preview_on_track(0, 4, 60); frames(PLAT_HALF * 4);
+    player_preview(4, 60, 0); frames(PLAT_HALF * 4);
+    CHECK(mo_count(0x9A) == 1, "with no chord a key sent %d note-on(s), not 1", mo_count(0x9A));
+    player_keys_chord(1, triad);
+    mo_n = 0;
+    player_preview_on_track(0, 4, 60); frames(PLAT_HALF * 4);
+    player_preview(4, 60, 0); frames(PLAT_HALF * 4);
+    CHECK(mo_count(0x9A) == 1, "the keys' chord for track 2 sounded on track 1 (%d note-ons)", mo_count(0x9A));
+
+    /* a mono engine: the root only (nothing sent out at all) */
+    player_keys_chord(0, triad);
+    mo_n = 0;
+    player_preview_on_track(0, 6, 60); frames(PLAT_HALF * 4);
+    CHECK(ch_notes(0) == 0, "a WAVSYNTH key in KEYS: CHORD sent %d MIDI note message(s)", ch_notes(0));
+    player_preview(6, 60, 0); frames(PLAT_HALF * 40);
+
+    /* the track's last chord, for the keys when the cursor's row has none: what a row last played */
+    ch_clear(); ch_row(0, 60, 4, FX_ADD, 0x07, FX_CHD, 0x24, 0, 0);
+    memset(prj.song, FM8_NONE, sizeof prj.song);
+    for (int i = 0; i < 16; i++) prj.chains[8].phrase[i] = FM8_NONE;
+    prj.chains[8].phrase[0] = 8;
+    player_play_phrase(0, 8); frames(4000);
+    ch_clear(); ch_row(0, 62, 4, 0, 0, 0, 0, 0, 0);           /* (a plain note after it: the last chord stays) */
+    frames(16000);
+    player_stop(); frames(PLAT_HALF * 4);
+    {
+        player_view_t v; player_view(&v);
+        CHECK(v.last_chd[0][0].cmd == FX_ADD && v.last_chd[0][0].val == 0x07 && v.last_chd[0][1].cmd == FX_CHD
+              && v.last_chd[0][1].val == 0x24 && v.last_chd[0][2].cmd == FX_NONE,
+              "the track's last chord is %s %02X %s %02X, not ADD 07 CHD 24",
+              fm8_cmd_name(v.last_chd[0][0].cmd), v.last_chd[0][0].val, fm8_cmd_name(v.last_chd[0][1].cmd),
+              v.last_chd[0][1].val);
+    }
+
+    /* MIDI IN: a note that sounds the keys' track is a root too; one on another track is a single note */
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        prj.midi_ch[t] = 0; prj.midi_tpg[t] = 0; prj.midi_tinst[t] = FM8_NONE; prj.midi_tmode[t] = MM_MONO;
+    }
+    prj.midi_ch[0] = 3; prj.midi_tinst[0] = 4;
+    player_keys_chord(0, triad);
+    mo_n = 0;
+    kc_midi(62, 1);
+    CHECK(mo_find(0, 0x9A, 65, -1) >= 0 && mo_find(0, 0x9A, 69, -1) >= 0, "MIDI IN's D did not sound D F A");
+    kc_midi(62, 0);
+    BAL(10, "MIDI IN's chord, let go");
+    prj.midi_tmode[0] = MM_LEGATO;                    /* (LEGATO: a chord's tones are struck again, never slid) */
+    mo_n = 0;
+    kc_midi(60, 1);
+    kc_midi(62, 1);
+    kc_midi(60, 0);
+    kc_midi(62, 0);
+    CHECK(mo_find(0, 0x9A, 65, -1) >= 0, "LEGATO MIDI IN did not sound the second root's chord");
+    BAL(10, "LEGATO MIDI IN chords, let go");
+    player_keys_chord(-1, NULL);
+    mo_n = 0;
+    kc_midi(62, 1);
+    kc_midi(62, 0);
+    CHECK(mo_count(0x9A) == 1, "MIDI IN with no keys' chord sent %d note-on(s), not 1", mo_count(0x9A));
+    for (int t = 0; t < FM8_TRACKS; t++) { prj.midi_ch[t] = 0; prj.midi_tinst[t] = FM8_NONE; prj.midi_tmode[t] = MM_MONO; }
+
+    ch_clear();
+    memset(prj.song, FM8_NONE, sizeof prj.song);
+    model_inst_default(&prj.insts[4], IT_MACROSYN);
+    model_inst_default(&prj.insts[6], IT_MACROSYN);
+    player_stop(); frames(PLAT_HALF * 4);
+    prj.clock_out = 1; prj.scale = 0; prj.key = 0;
+}
+
 int main(void)
 {
     app_init();
@@ -1331,6 +1465,7 @@ int main(void)
     scales();
     rep_carry();
     chords();
+    keys_chords();
 
     prj.vol_cho = prj.vol_del = 0;
     printf("player: %d + %d MIDI messages; %s\n", total, mo_n, fails ? "FAILED" : "all passed");

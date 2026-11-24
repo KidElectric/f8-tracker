@@ -76,3 +76,26 @@ int chord_tones(int root, const int8_t *steps, int n, int key, const fm8_scale_t
     }
     return n;
 }
+
+int chord_steps(const fm8_fx_t *fx, int8_t *steps)
+{
+    int n = 0;
+    steps[n++] = 0;                                     /* the root itself */
+    for (int k = 0; k < 3 && n < CHORD_MAX; k++) {
+        if (fx[k].cmd == FX_CHD) {
+            steps[n++] = (int8_t)(fx[k].val >> 4);
+            if (n < CHORD_MAX) steps[n++] = (int8_t)(fx[k].val & 15);
+        } else if (fx[k].cmd == FX_ADD) {
+            steps[n++] = (int8_t)fx[k].val;
+        }
+    }
+    return n;
+}
+
+int chord_cmds(const fm8_fx_t *fx, fm8_fx_t *out)
+{
+    int n = 0;
+    for (int k = 0; k < 3; k++) out[k].cmd = FX_NONE, out[k].val = 0;
+    for (int k = 0; k < 3; k++) if (fx[k].cmd == FX_CHD || fx[k].cmd == FX_ADD) out[n++] = fx[k];
+    return n;
+}

@@ -21,6 +21,7 @@
 #include "../plat.h"
 #include "../seq/model.h"
 #include "../seq/player.h"
+#include "../seq/chord.h"
 #include "../snd/eq.h"
 #include "../store/save.h"
 
@@ -78,6 +79,9 @@ static uint32_t unsaved;
 static char toast[40];
 static uint32_t toast_t;
 static player_view_t pv;
+enum { KM_PAD, KM_NOTES, KM_CHORD, KM_COUNT };   /* the keys' mode (pad_switch, below) */
+static uint8_t keys_mode;
+static int keys_chord_of(int row, fm8_fx_t *out);
 static int dirty = 1;
 static uint32_t last_draw;
 static plat_input_t in, last;
@@ -1715,7 +1719,19 @@ static void draw_footer(void)
         } else {
             put(0, 19, "TRK", C_DGREY); put(3, 19, dec(cur_track + 1), C_WHITE);
             put(6, 19, "OCT", C_DGREY); put(9, 19, dec(octave), C_WHITE);
-            if (view == V_PHRASE && !rec_on) put(12, 19, "REC OFF: KEYS ONLY PLAY", C_YELLOW);   /* (REC held) */
+            if (keys_mode == KM_CHORD) {   /* KEYS: CHORD, and the chord a key plays now (the cursor's row's, or
+                                            * the track's last; none: single notes) */
+                fm8_fx_t fx[3];
+                put(12, 19, "CHORD", C_LCYAN);
+                if (keys_chord_of(ph_row, fx))
+                    for (int k = 0; k < 2 && fx[k].cmd != FX_NONE; k++) {
+                        put(18 + k * 6, 19, fm8_cmd_name(fx[k].cmd), C_WHITE);
+                        put(21 + k * 6, 19, hex2(fx[k].val), C_WHITE);
+                    }
+                else put(18, 19, "NONE", C_DGREY);
+                if (view == V_PHRASE && !rec_on) put(31, 19, "REC OFF", C_YELLOW);
+            }
+            else if (view == V_PHRASE && !rec_on) put(12, 19, "REC OFF: KEYS ONLY PLAY", C_YELLOW);   /* (REC held) */
         }
         if (unsaved) put(39, 19, "*", C_YELLOW);
     }
@@ -2407,8 +2423,10 @@ static int key_note(int n) { return clampi(53 + n + (octave - 3) * 12, 0, 127); 
  *   still write notes and still light as notes, so the pad costs eight keys rather than the keyboard; switch it off
  *   to have those eight back as the top of the keyboard. The rest key works in both modes. ---- */
 enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_OPTION, PK_PLAY, PK_COUNT };   /* (EDIT: SEL; from it on, held keys) */
-static uint8_t pad_mode = 1;            /* the keys are the pad: one switch, every view */
-static int pad_on(void) { return pad_mode; }
+/* The keys' mode, one switch through three (KEY_MODE, or OCT- + OCT+): the M8's pad, plain notes, and KEYS: CHORD
+ * -- notes too, but each key a root that plays the chord in force on the cursor's track (keys_chord_of). */
+static uint8_t keys_mode = KM_PAD;      /* every view */
+static int pad_on(void) { return keys_mode == KM_PAD; }
 static int pad_of(int n)
 {
     if (!pad_on()) return PK_NONE;
@@ -2854,12 +2872,12 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
     dirty = 1;
     return 1;
 }
-static void pad_switch(void)            /* KEY_MODE or OCT- + OCT+: the keys, notes <-> the pad (every view) */
+static void pad_switch(void)            /* KEY_MODE or OCT- + OCT+: the keys, pad -> notes -> chord (every view) */
 {
-    pad_mode = !pad_mode;
+    keys_mode = (uint8_t)((keys_mode + 1) % KM_COUNT);
     memset(pad_held, 0, sizeof pad_held);
     arrow_key = -1;
-    say(pad_mode ? "KEYS: M8 PAD" : "KEYS: NOTES");
+    say(keys_mode == KM_PAD ? "KEYS: M8 PAD" : keys_mode == KM_NOTES ? "KEYS: NOTES" : "KEYS: CHORD");
 }
 
 /* ---- SAVE: the list of slots (PROJECT_001 ...; * filled); SEL or SAVE saves (a filled one: asks first, SEL or
@@ -3108,6 +3126,37 @@ static void save_input(void)
     }
 }
 
+/* ---- KEYS: CHORD (PLAN's CHORDS, step 3) ----
+ * The chord in force on the cursor's track: the row's own CHD / ADD (the phrase view; row the one the key
+ * writes to), else the track's last (what it last played a chord from), else none. 1: the row's, 2: the
+ * track's last, 0: none -- single notes. out is the commands, compacted. */
+static int keys_chord_of(int row, fm8_fx_t *out)
+{
+    memset(out, 0, 3 * sizeof *out);
+    if (keys_mode != KM_CHORD) return 0;
+    int p = cur_phrase();
+    if (view == V_PHRASE && p != FM8_NONE && row >= 0 && chord_cmds(prj.phrases[p].s[row].fx, out) > 0) return 1;
+    return chord_cmds(pv.last_chd[cur_track], out) > 0 ? 2 : 0;
+}
+/* what the player plays a key (and a MIDI IN note on the cursor's track) as: kept current every poll, and set
+ * again for the row a key is about to write */
+static void keys_chord_push(int row)
+{
+    fm8_fx_t fx[3];
+    player_keys_chord(cur_track, keys_chord_of(row, fx) ? fx : NULL);
+}
+/* A note written in KEYS: CHORD on a row with no chord of its own: the chord heard (the track's last) goes in
+ * the free FX lanes, in order, so the step plays what was heard. All of it or none: with too few lanes free the
+ * root alone is written, and it says so. */
+static void keys_chord_write(fm8_step_t *s, const fm8_fx_t *fx)
+{
+    int need = 0, avail = 0;
+    for (int k = 0; k < 3; k++) { need += fx[k].cmd != FX_NONE; avail += s->fx[k].cmd == FX_NONE; }
+    if (!need) return;
+    if (avail < need) { say("NO FREE FX"); return; }
+    for (int k = 0, i = 0; k < 3 && i < need; k++) if (s->fx[k].cmd == FX_NONE) s->fx[k] = fx[i++];
+}
+
 static void key(int n, int down)
 {
     if (n == KEY_MODE) { if (down) pad_switch(); return; }   /* (always: never a note) */
@@ -3135,6 +3184,9 @@ static void key(int n, int down)
     int live = -1, ahead = 0;
     if (live_rec) live = live_row(&ahead);
     int row = live >= 0 ? live : ph_row;
+    fm8_fx_t kc[3];
+    int kc_src = keys_chord_of(row, kc);   /* (before the row is written: a chord it has not got is the last's) */
+    keys_chord_push(row);
     if (view == V_PHRASE && p != FM8_NONE && n == KEY_REST && rec_on) {   /* a rest: the step cleared (both key
                                                                            * modes; REC off: nothing, below) */
         prj.phrases[p].s[row].note = FM8_NONE;
@@ -3194,6 +3246,7 @@ static void key(int n, int down)
         int nn = note_entry(p, row, note, NULL);   /* (the scale the note will take, as it is written) */
         s->note = (uint8_t)nn;
         last_note = nn;
+        if (kc_src == 2) keys_chord_write(s, kc);   /* (KEYS: CHORD: the step plays what was heard) */
         int inst = -1;
         for (int r = row; r >= 0 && inst < 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
         if (inst < 0) {                 /* the track's own instrument; a new track's own new one */
@@ -3253,7 +3306,10 @@ static void midi_record_note(int chan, int note, int vel, int on)
         row = live_row(&ahead);
         if (row < 0) return;
         fm8_step_t *s = &prj.phrases[p].s[row];
+        fm8_fx_t kc[3];
+        int kc_src = keys_chord_of(row, kc);   /* (KEYS: CHORD: a note in is a root, as a key's) */
         s->note = (uint8_t)note_entry(p, row, note, NULL);   /* (the scale the note will take, as it is written) */
+        if (kc_src == 2) keys_chord_write(s, kc);
         if (prj.midi_rec_vel) s->vel = (uint8_t)(vel & 0x7F);   /* (LIVE REC never writes velocity: a recorded
                                                                  * note would otherwise be accent-less) */
         if (s->inst == FM8_NONE) {
@@ -3473,6 +3529,8 @@ static void leds(void)
         int note = key_note(n);
         int lit = 0;
         for (int t = 0; t < FM8_TRACKS; t++) if (pv.note[t] == note) lit = 1;
+        if (pv.chord_lit[note >> 3] >> (note & 7) & 1) lit = 1;   /* (a chord's added tones: the keys' and the
+                                                                    * tracks') */
         if (n == KEY_MODE) { plat_led(LED_NOTE(n), 204); continue; }   /* (80%: the keys' mode switch) */
         if (n == KEY_REST && view == V_PHRASE) { plat_led(LED_NOTE(n), 128); continue; }   /* (the rest key, lit in both modes) */
         if (pad_here(n)) {              /* the pad's keys, lit (a held SEL, SHIFT, HOME: full). The rest of the
@@ -3671,6 +3729,8 @@ void ui_poll(void)
     /* SAVE held half a second: the LOAD list (its release then no tap) */
     if ((in.buttons >> B_SAVE) & 1 && !btn_used[B_SAVE] && now - btn_t[B_SAVE] >= 500) { btn_used[B_SAVE] = 1; save_tap(1); }
     /* keys */
+    keys_chord_push(ph_row);            /* (the chord a key or a MIDI IN note plays, as the cursor and the track's
+                                         * last chord move) */
     uint32_t kdown = in.notes & ~last.notes, kup = last.notes & ~in.notes;
     for (int n = 0; n < 27; n++) {
         if (kdown & (1u << n)) { key(n, 1); dirty = 1; }

@@ -281,7 +281,7 @@ int main(int argc, char **argv)
                  off, other);
         }
         turn(K_SELECT, -4);
-        key(25); run(60);                /* (the pad back on: no cursor note) */
+        key(25); key(25); run(60);       /* (the pad back on, through KEYS: CHORD: no cursor note) */
         WANT(led[LED_NOTE(2)] != 160, "the cursor note lit with the pad on");
     }
     /* hearing a row, the song stopped. K1 on a note: the new note on the row's instrument (inherited from row 0),
@@ -658,6 +658,50 @@ int main(int argc, char **argv)
              r3 >= 0 ? prj.phrases[0].s[r3].note : -1);
         prj.key = 0; prj.scale = 0; prj.transpose = 0;
         player_stop(); run(50);
+        tap(B_HOME);
+    }
+    /* KEYS: CHORD (the keys' switch, its third stop): a key is a root that plays the chord in force on the cursor's
+     * track. A row with no chord takes the track's last one into its free FX lanes (the step plays what was
+     * heard); a row with its own keeps it, untouched; with too few lanes free the root alone is written. The
+     * keys' LEDs light the chord's tones while it sounds. */
+    {
+        player_stop(); run(50);
+        model_new();
+        model_inst_default(&prj.insts[0], IT_MIDIOUT);
+        prj.key = 0; prj.scale = 1; prj.transpose = 0;    /* C major */
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        fm8_step_t *s = prj.phrases[0].s;
+        s[0].note = 60; s[0].inst = 0; s[0].fx[0].cmd = FX_CHD; s[0].fx[0].val = 0x24;
+        player_play_phrase(0, 0); run(300);              /* (the track plays the chord: its last) */
+        player_stop(); run(50);
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_EDIT);
+        key(25); key(25);                                /* (the pad -> notes -> KEYS: CHORD) */
+        turn(K_SELECT, -20); turn(K_SELECT, 1);          /* row 1: no chord of its own */
+        next_in.notes |= 1u << 0; run(200);              /* (key 0 at OCT 3: F-4, a root: F A C) */
+        WANT(led[LED_NOTE(4)] == 255 && led[LED_NOTE(7)] == 255, "KEYS: CHORD: the chord's tones not lit (A %d C %d)",
+             led[LED_NOTE(4)], led[LED_NOTE(7)]);
+        next_in.notes &= ~1u; run(200);
+        WANT(led[LED_NOTE(4)] != 255, "KEYS: CHORD: a released chord's tone still lit (%d)", led[LED_NOTE(4)]);
+        WANT(s[1].note == 53 && s[1].fx[0].cmd == FX_CHD && s[1].fx[0].val == 0x24,
+             "KEYS: CHORD: row 1 wrote %d %s %02X, not F-4 with the track's last chord (CHD 24)", s[1].note,
+             fm8_cmd_name(s[1].fx[0].cmd), s[1].fx[0].val);
+        for (int k = 0; k < 3; k++) { s[2].fx[k].cmd = FX_VOL; s[2].fx[k].val = (uint8_t)k; }
+        key(0);                                          /* row 2: every lane taken -- the root alone */
+        WANT(s[2].note == 53 && s[2].fx[0].cmd == FX_VOL && s[2].fx[2].val == 2,
+             "KEYS: CHORD, no free lane: row 2 is %d %s, not the root with its lanes kept", s[2].note,
+             fm8_cmd_name(s[2].fx[0].cmd));
+        turn(K_SELECT, -20);
+        key(4);                                          /* row 0, its own chord: the note only, the chord kept */
+        WANT(s[0].note == 57 && s[0].fx[0].cmd == FX_CHD && s[0].fx[1].cmd == FX_NONE,
+             "KEYS: CHORD on a row with a chord: %d, lanes %s %s", s[0].note, fm8_cmd_name(s[0].fx[0].cmd),
+             fm8_cmd_name(s[0].fx[1].cmd));
+        key(25);                                         /* (the pad again) */
+        turn(K_SELECT, 2);
+        key(0);                                          /* (the pad: key 0 is not a note now -- nothing more) */
+        player_stop(); run(50);
+        prj.scale = 0;
         tap(B_HOME);
     }
     /* The scale page (V_SCALE): SEL on PROJECT's SCALE opens it and HOME comes back; SCALE and NEW both

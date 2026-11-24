@@ -409,6 +409,31 @@ burst measured as above).
 - Later, not the M8's: an inversion / spread (CHD's two digits are both offsets, so it needs a field or a
   command of its own); a chord held on the keys written as a bank (the Hypersynth plan's "chord entry").
 
+**Step 3 done** (CRD and Hypersynth wait for steps 4-5; what is written below is what a key does today):
+- **The toggle is the keys' existing switch, one stop more** (the user's call): the last black key or OCT- + OCT+
+  goes M8 PAD -> NOTES -> CHORD -> M8 PAD. CHORD's keys are notes, as NOTES', so the pad is off in it. The footer
+  says `CHORD` and the chord a key plays now (its first two commands, or `NONE`).
+- **The chord in force** is ui.c's `keys_chord_of`: the row's CHD/ADD (the phrase view; the row the key writes to,
+  LIVE REC's included), else the track's last -- `last_chd`, the CHD/ADD columns of the last row the track played
+  a chord from, kept past plain notes and stops (in `player_view_t`) -- else none. ui.c pushes it every poll
+  (`player_keys_chord(track, fx)`, double-buffered as the audition instrument is); the player reads it.
+- **The sound**: stopped, the key plays on the track's own voice (`trigger` with the chord); playing, or from a
+  view with no track, on the keys' voice, whose added tones are kept in a `chord_out_t` of their own (`keys_co`)
+  and ended by the key's release or the next key. A track's and the keys' chord share `chord_play` /
+  `co_silence`.
+- **MIDI IN**: a note that sounds the cursor's track is a root (any MIDI IN channel the track answers, not only
+  REC NOTE CH -- the sound module, not the recorder, is what makes the sound); other tracks stay single notes.
+  A LEGATO track does not slide a chord: its root is struck again with the chord. A note recorded on REC NOTE CH
+  takes the chord into the row as a key's does.
+- **Writing** is all or nothing: a chord of two commands needs two free lanes; with fewer, the root alone and
+  `NO FREE FX`. A row with a chord of its own is never added to.
+- **LEDs**: the player publishes every added tone sounding (`chord_lit`, a bit a note: the tracks' and the keys')
+  and the keys light them as they light a track's note.
+- Tests: `player_test`'s `keys_chords()` (each root's diatonic chord, two keys legato, the keys' voice, none in
+  force, another track's chord, a mono engine, the track's last chord, MIDI IN in MONO and LEGATO, every case's
+  per-channel balance); `ui_test` (the written chord, the full lanes, a row's own chord, the LEDs lit and dark);
+  `flow_test` and `ui_test` walk the switch's three stops.
+
 **Order:** 1 `chord_tones` and its tests -> 2 CHD/ADD on MIDI OUT, the note-off list and its tests -> 3 the keys
 (KEYS: CHORD, the preview, writing, MIDI IN) -> 4 the banks and CRD (model, save part, a CHORDS page as GROOVE's:
 one chord a screen, its offsets, the notes they make in the current key) -> 5 Hypersynth on top. Steps 1-3 need no
