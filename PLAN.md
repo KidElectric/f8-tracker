@@ -462,9 +462,10 @@ burst measured as above).
 one chord a screen, its offsets, the notes they make in the current key) -> 5 Hypersynth on top. Steps 1-3 need no
 DSP and are checked by ear on any synth or a MIDI monitor.
 
-## HYPERSYNTH (the M8's chord synth): planned (2026-11-17), after `INSTRUMENT_PLAN.md`
+## HYPERSYNTH (the M8's chord synth): planned 2026-11-17, revised 2026-11-24 (CHORDS step 5; ready to hand over)
 
-An M8 track is one note at a time; Hypersynth is how one track plays a chord: one note in, up to six out. It fits
+An M8 track is one note at a time; Hypersynth is how one track plays a chord: one note in, up to seven out (the
+root and six offsets: the chord layer's `CHORD_MAX`). It fits
 the per-step instrument model as it is (the row's instrument a Hypersynth, its note the root), so it needs no
 sequencer change. (FM-8 already has a chord source of a sort: MACROSYN's WAVE_PARAPHONIC, four voices whose chord
 COLOR picks from a set, as the M8's Macrosynth has.)
@@ -476,45 +477,86 @@ its intervals edited in place; copy/paste), SHIFT (cross-fade the first three in
 SWARM, WIDTH (00 mono to FF full stereo), SUBOSC (under 80: 2 octaves down, over: 1); then the usual filter,
 AMP/LIM and the sends. The manual lists no Hypersynth FX commands.
 
-**Three things decide it before any engine code:**
+**State going in (revised 2026-11-24, after CHORDS steps 1-4 landed):** the chord layer exists and is what
+Hypersynth plays -- `chord_tones` (root + scale-step offsets -> notes, each with its interval's detune),
+`chord_steps` / `chord_cmds` (a row's CHD / ADD / CRD columns -> offsets), the song's bank `prj.chords[16][6]`
+(int8 scale steps, `FM8_CHORD_OFF` = -128 unused), `CRD` (sticky per track: `track_t.crd`), the CHORDS page that
+edits the bank, and KEYS: CHORD. **None of that is rebuilt here**: Hypersynth is the second consumer, after MIDI
+OUT. Saves follow the pre-release rule: a new instrument type, parameters or commands bump `FORMAT` / `IFORMAT`
+in `save.c` and retire old saves -- **no conversion code, no load path**.
 
-1. **CPU, measured first.** A voice is 12 band-limited saws and a square: ~13 oscillators a track, ~100 for eight
-   tracks, where WAVSYNTH is one. The FM-1's MACROSYN measurements (above: HARMONICS X8 56%, one core) are the
-   yardstick, and core 2 now has the send effects. Step 1 is a **HYPER X8** entry in PROJECT's CPU TEST: 8 tracks,
-   each 13 polyBLEP saws (`stmlib/dsp/polyblep.h`, or Braids' saw from `analog_oscillator`) at a held chord, read
-   MAX. Under ~70% with the effects on: build it as the M8 has it. Over: one saw an interval with SWARM as a fixed
-   per-interval detune (6 + 1 oscillators), and/or a limit on how many Hypersynth voices sound at once (a ninth
-   note steals the oldest), said on the INST. page.
-2. **The chords come from the CHORDS layer** (above, its step 4): the song's `prj.chords[16][6]`, offsets in
-   *scale steps* (the M8's: "relative to the scale"), resolved by `chord_tones`. The instrument keeps its base
-   chord number and the knobs; `CRD` picks the chord per step. (Revised 2026-11-23: was the synth's own banks in
-   semitones.)
-3. **SCALE is the layer's scale argument**: 00 the track's active scale (`sc_active`), else one of the song's.
-   Scales exist (gap 4 closed), so it ships with the instrument at `HP_SCALE`.
+**Decided (do not reopen):**
+1. **Which chord a note plays** (one rule for a row, a key and MIDI IN): the root, then the row's CHD / ADD
+   columns, then a bank chord -- the row's own CRD, else the track's sticky CRD, else **the instrument's
+   `HP_CHORD`** (the one thing MIDI OUT does not have: a Hypersynth always plays a chord). Up to `CHORD_MAX` (7)
+   tones, a tone already in the chord not doubled (`chord_play`'s rule). In `play_step` that is today's `cmds`
+   list plus the HP_CHORD fallback when no CRD is in it; `last_chd` stays as is.
+2. **Counting**: `chord_tones` with the track's scale under the instrument's TRANSP gate, as MIDI OUT's
+   (`SCALE_PLAIN` when TRANSP is off). `HP_SCALE`: **FF (the default) = the track's active scale**
+   (`sc_active`), 00-0F = that song scale -- FF, not 00, because 00 is a real slot (CHROMATIC). Unlike MIDI OUT,
+   **each tone takes its interval's detune** (`chord_tones`' `det`): a scale's microtuning reaches every voice.
+3. **The voice gets the chord as pitch deltas from the root** (Q8 semitones, detune included), set at note-on by a
+   new `snd_chord(vi, const int16_t *delta_q8, int n)`; everything that moves the root's pitch afterwards (PIT,
+   glide, vibrato, ARP, table transposes) moves the whole chord. `trigger()` computes it for `IT_HYPERSYN` beside
+   the existing MIDI OUT `chord_play`; `keys_note_on` (the keys' voice, the song playing) does the same for
+   `SND_KEYS`. Every way a note ends already ends the voice -- no note-off list, unlike MIDI OUT.
+4. **RAM: no new static memory for oscillator state.** The data region's spare zone is **320 B over its 8 KB
+   minimum** (`./build.sh` prints it; pool and variables share the region), and nine voices of ~15 oscillators
+   do not fit. A voice runs one engine at a time, so Hypersynth's per-voice state lives in **MACROSYN's per-voice
+   scratch** (`osc_mem[SND_VOICES][sizeof(MacroOscillator)]` in `snd/macro.cc`, PLAT_POOL, ~8.8 KB a voice): give
+   it a neutral home (e.g. `macro.cc` exporting `void *engine_mem(int v, int owner)`), with **an owner tag per
+   voice** -- whichever engine finds the slot owned by another re-initialises it (MACROSYN must placement-new its
+   `MacroOscillator` again; it currently constructs only at `macro_init`, so a voice that went MACROSYN ->
+   HYPERSYN -> MACROSYN would run on clobbered state). `voice_t` may grow by a few bytes at most (the owner tag,
+   the tone count); a `_Static_assert` on the state's size against the scratch's.
+5. **Stereo: two channels through the voice, the filter run twice.** WIDTH spreads each tone's saw pair left /
+   right, so the engine renders L and R. The voice path today renders one `buf` and splits it by PAN at
+   `fw/core/snd/voice.c:785` (`int32_t s = buf[i]; ... l = s * cl, r = s * cr`). Add a second buffer used only
+   by a stereo engine: filter, AMP and LIM run per channel with their own state (a second filter state in the
+   voice or in the engine scratch), PAN then balances the two, the sends take each side. **Every mono engine must
+   render bit-identically to today** (a host test compares a render before / after). WIDTH 00 may skip the second
+   channel (mono cost).
+6. **SHIFT** cross-fades offsets 1-3 against 4-6; the root always sounds at full. SUBOSC: a square under the root,
+   under 80 two octaves down, from 80 one.
 
-**The instrument** (`IT_HYPERSYN`; `inst.p` as every engine's, the four a modulation slot reaches first at
-`p[1..4]`):
-- `HP_CHORD` (bank 0-F), `HP_SHIFT`, `HP_SWARM`, `HP_WIDTH`, `HP_SUBOSC`; `HP_SCALE` reserved.
-- The page: CHORD shows the bank's intervals beside it (`0 4 7 B -- --`), editable there (the cursor on an
-  interval, K1 +/-1 semitone, REC clears it): the edit changes the song's bank, for every Hypersynth using it,
-  as on the M8. Knobs: `KNOB_PAGES[IT_HYPERSYN] = { "SHIFT", "SWARM", "WIDTH", "SUBOSC" }`.
-- Mod destinations: SHIFT, SWARM, WIDTH, SUBOSC.
-- FX commands (FM-8's, the M8 documents none): one a knob, as MACROSYN's `MSH TIM COL ...`, plus one that picks
-  the chord bank for the step (`CRD x`), so a phrase can change chord a row without changing instrument.
-- Stereo: WIDTH needs the voice to render two channels, and today every engine renders one: the voice path takes
-  one sample `s` and splits it by PAN into `l`/`r` (`fw/core/snd/voice.c:714`). So Hypersynth is the first stereo
-  engine: the voice path needs a two-channel engine output (filter, AMP/LIM and the sends run twice, or once on
-  the mid with the width added after) — likely the larger part of the work, and a CPU cost to include in the
-  HYPER X8 measurement. Fallback: WIDTH 00 only (mono) at first.
+**Step 1 -- measure, then STOP.** The engine's shape (two saws a tone, or one) depends on the FM-1's CPU, which
+only the device reads:
+- Build the oscillator core alone: `hyper_render(v, pitch, deltas, n, swarm, width, L, R)` with polyBLEP saws
+  (`third_party/stmlib/dsp/polyblep.h`), the worst case **7 tones x 2 saws + the sub = 15 oscillators**, stereo,
+  plus the second filter pass. Enough of `IT_HYPERSYN` for it to sound (a fixed triad is fine at this point).
+- Add **HYPER X8** to PROJECT's CPU TEST (`ui.c`: `CT_*`, `cpu_test_name`, `cpu_test_load`): 8 tracks of it, a
+  held seven-tone chord, the send effects on. Keep it afterwards as the regression.
+- Host estimate: time a render of HYPER X8 against HARMONICS X8 (FM-1: 56% of a core) and scale -- an estimate
+  only, written into this section.
+- **Stop and hand back**: the user flashes the build and reads CPU TEST's MAX for HYPER X8. Rule: **at or under
+  70% with the effects on, build it as the M8 has it (two saws a tone)**; over, one saw a tone with SWARM as a
+  fixed per-tone detune (8 oscillators), and if that is still over, a limit on sounding Hypersynth voices (said on
+  the INST. page). Record the reading here before going on.
+
+**Step 2 -- the stereo voice path** (decision 5), with the mono bit-identity test, before the engine needs it.
+
+**Step 3 -- the engine and the chord hand-off:** `IT_HYPERSYN` at the end of the instrument types; `inst.p`
+(`HP_CHORD` 0-F, `HP_SHIFT`, `HP_SWARM`, `HP_WIDTH`, `HP_SUBOSC`, `HP_SCALE` -- the four a modulation slot reaches
+at `p[1..4]`: SHIFT SWARM WIDTH SUBOSC); `snd_chord`; decisions 1-3 in `trigger()` and `keys_note_on`. MACROSYN's
+re-initialisation on a voice's change of engine (decision 4) lands here, with a test that plays MACROSYN, then
+HYPERSYN, then MACROSYN on one track and compares MACROSYN's render with a fresh one.
+
+**Step 4 -- the page, the mods, the commands:** INST. page fields (CHORD shows the bank's offsets beside it, e.g.
+`+02 +04 --` -- **not editable there**: SEL on it opens the CHORDS page at that chord, which already edits the
+bank, scale steps; it opens on `ch_num`); the page's fields as the other engines' (`ui.c`'s instrument fields,
+the per-type branch beside `IT_MACROSYN`'s), K1-K4 on SHIFT SWARM WIDTH SUBOSC; mod destinations the same four
+(`model.c`'s `fm8_mod_dest_name`, a table as MACROSYN's `X[]`); FX commands one a knob in the engines' block after DRUMSYN's (`model.h` + the three name tables in
+`model.c` + `SEQ_CMDS`' engine list + `snd_param`), FM-8's own (the M8 documents none). CHD / ADD / CRD stop being
+"silent by design" on this engine: `cmds_test` must hear them change the render on IT_HYPERSYN.
+
+**Tests** (as MACROSYN's): the root at A-4 is 440 Hz; each tone's pitch is the chord layer's (`chord_tones` +
+detune) under MAJOR and CHROMATIC; every bank chord at notes 0 and 127 under ASan; SHIFT / SWARM / WIDTH / SUBOSC
+each change the render; WIDTH 00 renders L == R; KEYS: CHORD on a Hypersynth track sounds the chord on the track
+(stopped) and on the keys' voice (playing); the mono engines' renders unchanged; `./build.sh`'s RAM check passes.
 
 **Later, if wanted: chord entry from the keys.** On a Hypersynth row's note column, a chord held on the keys writes
-its lowest note as the root and sets a bank's intervals to the others (the first unused bank, or the row's): the
-keyboard's polyphony used without making a track polyphonic.
-
-**Order:** 1 (the CPU TEST entry and the measurement) decides the engine's shape; then the chord banks in the
-model and the save (with `save_test.c`: an old save loads with default chords); then the engine, the page, the
-mods and commands; tests as MACROSYN's (A-4 at 440 Hz for the root; all banks at notes 0/127 under ASan; the
-CPU TEST entry kept as a regression).
+its lowest note as the root and its other notes into a bank chord (the first unused, or the row's CRD's), as
+scale steps: the keyboard's polyphony used without making a track polyphonic.
 
 ## DIRTYVAVE FM-8: one page, user samples, the name (planned 2026-11-23)
 
