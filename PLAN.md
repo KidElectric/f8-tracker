@@ -396,6 +396,70 @@ model and the save (with `save_test.c`: an old save loads with default chords); 
 mods and commands; tests as MACROSYN's (A-4 at 440 Hz for the root; all banks at notes 0/127 under ASan; the
 CPU TEST entry kept as a regression).
 
+## DIRTYVAVE FM-8: one page, user samples, the name (planned 2026-11-23)
+
+The user's ask: one HTML that is both the install page (`fw/web/install.html`, built by
+`fw/tools/make_installer.py`) and the emulator (`emulator/index.html` + `main.js`, its one-file form built by
+`emulator/build.py --page`), that can also **replace the SAMPLER's samples**; and the project stops calling
+itself PT/FM -- it is **Dirtyvave FM-8**.
+
+**Where the samples go (the user's decision: no new room, the drum samples' own).** Today the fifteen samples
+are `SMP_DATA[129680]` and their tables, compiled into the image (`samples.h`, from `gen_samples.py`). The
+flash has no free room to put user samples elsewhere: the user area is all saves, the library, staging and the
+settings (`save.c`, `settings.c`), and the slot's free tail cannot be read in place (`plat_flash_ptr`: NULL
+there -- the audio could not play from it). So user samples **replace the bank inside the image**, the same
+bytes, and reach the FM-1 by an **install** (INSTALL FIRMWARE's path: the saves kept), the page re-packing the
+firmware with the user's bank in it. No flash layout changes; nothing new can brick that the install itself
+cannot.
+
+1. **A sample bank, not compiled tables** (firmware). `gen_samples.py` emits one fixed-size, aligned blob
+   `SMP_BANK[SMP_BANK_BYTES]` (128 KiB, a little over today's 126.6 KiB): a header (`"FM8S"`, a version, the
+   count, a CRC-32 of the rest), up to 16 entries (name 8, offset, length, rate at C-4, first slice, slices),
+   the slice markers, then the 8-bit mu-law data. `voice.c`/`snd_sample_*` read the header at boot (a bad or
+   absent bank: the sampler has no samples, and says so; never a crash). Today's fifteen become the default bank,
+   byte for byte the same sound (`sampler_test` unchanged). The bank sits in its own section with a known
+   marker so a tool can find it in `app.bin` without the map. Tests: a bank with 1 and 16 samples, a bank with
+   a bad CRC, the slices.
+2. **The package patch** (`fw/web/fm8pkg.js`, new; Python twin in `fw/tools/`): given a built `.fwsc` and a
+   bank, undo the wrapping (`fm1pkg.js`'s `logicalImage`, the SFC cipher with the chip key, as
+   `fm1pkg_make.py` does it), find the bank by its marker, replace it, and redo every check the loader reads
+   (the app entry's CRC16, the entries' own CRC16s, the app-area head, the wrapper's), and any image CRC-32 the
+   firmware stamps (the build mark, `STUB_MARK`) -- whatever the package has, found by reading
+   `fm1pkg_make.py`/`fm1ota.js`, not guessed. **The acceptance test is byte equality**: the Python build with a
+   test bank compiled in, and the JS patch of the default build with the same bank, must give the same `.fwsc`
+   (`fw/tests/run_pkg.sh`, under node). Until that passes, nothing is offered on the page.
+3. **The page's samples part**: drop WAVs (mono-mixed, resampled to a chosen rate, normalised, mu-law),
+   name each, optional slices (even N, or from the WAV's cue markers), a meter of the 128 KiB (the rate is the
+   trade: 24 kHz ~5.4 s total, 16 kHz ~8 s), play each back in the browser *after* the mu-law, so what is heard is
+   what the FM-1 plays. "RESTORE THE BUILT-IN SAMPLES". Save/load the bank as a file (`.fm8smp`). The page's
+   INSTALL uses the patched package when a bank is set (its line says which samples it carries).
+4. **The emulator takes the bank live**: the WASM build exports the bank's address; the page writes the bank
+   there before the firmware starts (and on a change, a restart of the emulated FM-1), so the samples can be
+   tried in the emulator before installing. `emu_test` gains a bank-swap check.
+5. **One page**: `fw/tools/make_page.py` (replacing `make_installer.py` and `emulator/build.py --page`'s page
+   output) builds `dist/fm8.html`, one file, offline: a header (Dirtyvave FM-8, the build, the connected FM-1),
+   then three parts -- **DEVICE** (install firmware, clean install, demo/custom disk, the official-firmware
+   return), **SAMPLES** (above), **EMULATOR** (the virtual FM-1 of `panel/`, its disk upload/download, record,
+   MIDI). One USB/MIDI connection serves DEVICE and the emulator's MIDI controller; the emulator's flash stays in
+   IndexedDB. The debug page (`debug.html`) stays a separate dev tool. Tests: `run_web.sh` and the installer's
+   tests on the new page; the page works from `file://`.
+6. **The name** (the user's choice: branding and code names). Everything user-visible says **Dirtyvave
+   FM-8** / FM-8: titles, headings, the start screen's letters, the README/BUILD/QUICKSTART. Code names follow:
+   `PTFM_*` macros -> `FM8_*` (`PTFM_DEBUG`, `PTFM_VERSION`, `PTFM_BUILD`, ...), `ptfm.wasm.js`/`ptfm.bin`/
+   `ptfm.fwsc`/`ptfm.map` -> `fm8.*`, the JS globals (`PTFM`, `PTFM_seed`, ...) -> `FM8*`, `ptfm_records.py`.
+   **Compatibility kept:** a disk is written `.fm8dsk` but `.ptfmdsk` still opens; magic bytes already in flash
+   or in files (`PTDP`, `PTFMDISK`, disk/record magics) keep their values (only the names in code change), as do
+   the SysEx ids the installer and the device share; the emulator's IndexedDB keeps its old store name or
+   migrates it once. **The GPL notices stay**: every `Copyright (C) 2026 Vasily Kazantsev` and the SLOOP
+   scripts' `Leo Kuroshita, Hügelton Instruments` lines remain, and the page and README credit "based on PT/FM
+   by Vasily Kazantsev". Done as one mechanical commit, *first*, with every runner and `fw/build.sh` green, so the
+   later steps are not mixed with renames.
+
+**Order:** 6 (rename) -> 1 (bank) -> 2 (patch, its byte-equality test) -> 4 (emulator) -> 3 + 5 (the page) ->
+docs. Each: tests, `fw/build.sh`, commit. **Open:** whether the stock FM-1 loader checks anything over the app
+we do not rebuild (step 2 finds out before anything is offered); the bank's rate per sample or one rate for all
+(per sample: the entries have it).
+
 ## Later
 
 - EXTERNAL INST (needs audio input; unclear on the FM-1).
