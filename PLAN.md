@@ -403,39 +403,48 @@ The user's ask: one HTML that is both the install page (`fw/web/install.html`, b
 `emulator/build.py --page`), that can also **replace the SAMPLER's samples**; and the project stops calling
 itself PT/FM -- it is **Dirtyvave FM-8**.
 
-**Where the samples go (the user's decision: no new room, the drum samples' own).** Today the fifteen samples
-are `SMP_DATA[129680]` and their tables, compiled into the image (`samples.h`, from `gen_samples.py`). The
-flash has no free room to put user samples elsewhere: the user area is all saves, the library, staging and the
-settings (`save.c`, `settings.c`), and the slot's free tail cannot be read in place (`plat_flash_ptr`: NULL
-there -- the audio could not play from it). So user samples **replace the bank inside the image**, the same
-bytes, and reach the FM-1 by an **install** (INSTALL FIRMWARE's path: the saves kept), the page re-packing the
-firmware with the user's bank in it. No flash layout changes; nothing new can brick that the install itself
-cannot.
+**Revised 2026-11-23 after looking at the other FM-1 firmwares** (`../Felucca`, `../sloop-fm1`, `../fm1-loom`,
+ferluht's fm1-lofi): every one keeps its factory samples in the image and puts **user samples in a bank of
+their own in the writable data area**, uploaded over USB **while the device runs** (no reinstall; an install
+keeps them), played in place through the plain XIP window -- Felucca 240 KB of slots at `0xA0000`, LOOM-8 216 KB
+of IMA ADPCM (`fm1-loom/app/dsp/sample.h`), SLOOP four ~7.4 s slots, fm1-lofi a 520 KB pack of 2-bit ADPCM. The
+room comes from project storage. The first draft's idea (re-packing the firmware with the samples in it) is
+dropped: heavy, and a reinstall for every sample change.
 
-1. **A sample bank, not compiled tables** (firmware). `gen_samples.py` emits one fixed-size, aligned blob
-   `SMP_BANK[SMP_BANK_BYTES]` (128 KiB, a little over today's 126.6 KiB): a header (`"FM8S"`, a version, the
-   count, a CRC-32 of the rest), up to 16 entries (name 8, offset, length, rate at C-4, first slice, slices),
-   the slice markers, then the 8-bit mu-law data. `voice.c`/`snd_sample_*` read the header at boot (a bad or
-   absent bank: the sampler has no samples, and says so; never a crash). Today's fifteen become the default bank,
-   byte for byte the same sound (`sampler_test` unchanged). The bank sits in its own section with a known
-   marker so a tool can find it in `app.bin` without the map. Tests: a bank with 1 and 16 samples, a bank with
-   a bad CRC, the slices.
-2. **The package patch** (`fw/web/fm8pkg.js`, new; Python twin in `fw/tools/`): given a built `.fwsc` and a
-   bank, undo the wrapping (`fm1pkg.js`'s `logicalImage`, the SFC cipher with the chip key, as
-   `fm1pkg_make.py` does it), find the bank by its marker, replace it, and redo every check the loader reads
-   (the app entry's CRC16, the entries' own CRC16s, the app-area head, the wrapper's), and any image CRC-32 the
-   firmware stamps (the build mark, `STUB_MARK`) -- whatever the package has, found by reading
-   `fm1pkg_make.py`/`fm1ota.js`, not guessed. **The acceptance test is byte equality**: the Python build with a
-   test bank compiled in, and the JS patch of the default build with the same bank, must give the same `.fwsc`
-   (`fw/tests/run_pkg.sh`, under node). Until that passes, nothing is offered on the page.
-3. **The page's samples part**: drop WAVs (mono-mixed, resampled to a chosen rate, normalised, mu-law),
-   name each, optional slices (even N, or from the WAV's cue markers), a meter of the 128 KiB (the rate is the
-   trade: 24 kHz ~5.4 s total, 16 kHz ~8 s), play each back in the browser *after* the mu-law, so what is heard is
-   what the FM-1 plays. "RESTORE THE BUILT-IN SAMPLES". Save/load the bank as a file (`.fm8smp`). The page's
-   INSTALL uses the patched package when a bank is set (its line says which samples it carries).
-4. **The emulator takes the bank live**: the WASM build exports the bank's address; the page writes the bank
-   there before the firmware starts (and on a change, a restart of the emulated FM-1), so the samples can be
-   tried in the emulator before installing. `emu_test` gains a bank-swap check.
+**Found while checking: FM-8 has no transfer at all yet.** `app_sysex` is a stub ("project transfer over SysEx:
+later", `fw/core/app.c`) and `seed_active()` returns 0: the install page's UPLOAD/DOWNLOAD DISK and `seed.js`'s
+backup speak PT/FM's record protocol and PT/FM's disk (songs, patterns, cartridges), which FM-8's firmware does
+not answer. So the first thing to build is the transfer; with it, projects live on the computer too, and the
+FM-1 needs **fewer save slots** (the user's condition: "if we have a way to also save out projects through this
+html then we can have fewer save slots").
+
+1. **The transfer** (`fw/core/store/xfer.c`, new; `app_sysex` calls it; the device's SysEx framing and its
+   7-bit packing as the update path has them): LIST (each project slot: used, name, format, length, CRC; the
+   instrument library's slots; the sample bank's header), READ a slot's save (its bytes as `save.c` wrote them,
+   header and CRC included: the file *is* the save, so any format the firmware loads, the file loads), WRITE a
+   slot (into a free copy, the same commit order as `save_write`: data, read back, header last), ERASE a slot;
+   the same for the library and the sample bank. Writes refused while the player runs or a save is unsaved
+   (as the update's request waits). Main loop only; the flash's own erase/program silence the audio as now.
+   Tests: host `xfer_test` (a round trip of a project, a refused write, a torn write leaving the old copy), the
+   emulator's `plat_web` through the same path.
+2. **Fewer slots, a sample bank** (`save.c`, `settings.c`'s map comment). Proposed (to confirm): **8 project
+   slots** in 9 copies (the 6 at `0xE5000-0xFD000` and 3 at `0xCB000-0xD7000`), freeing **`0x93000-0xCB000`,
+   224 KB, contiguous**, for the bank. In **4-bit IMA ADPCM** (LOOM-8's, its checkpoints for random access): ~20 s
+   at 22 kHz, ~28 s at 16 kHz; 2-bit (fm1-lofi's) would double that, rougher. The bank: a header (`"FM8S"`, a
+   version, the CRC, up to 16 entries: name, offset, length, rate, slices), then the data. The SAMPLER's list:
+   the fifteen built-in samples, then the bank's (an absent or bad bank: none, never a crash). `FORMAT` is not
+   touched (a save's layout does not change); slot numbers 9-22 go.
+   **Existing saves:** the old firmware has no transfer, so nothing can back them up before the update. The bank
+   is therefore **claimed only at the first sample upload**: until then the new firmware still reads copies in
+   `0x93000-0xCB000` (old saves appear, loadable, in a list of "old slots" that can be loaded and saved into one of
+   the 8, or downloaded by the page). The page's first sample upload lists what is still there and offers to
+   download it, then erases the region.
+3. **The page's PROJECTS part**: the FM-1's slots (name, size); DOWNLOAD one (`.fm8prj`), BACK UP ALL (one
+   `.fm8bak` of the slots, the library and the bank), UPLOAD into a slot, RESTORE a backup. The same against the
+   emulator's flash.
+4. **The page's SAMPLES part**: drop WAVs (mono-mixed, resampled, normalised, ADPCM-encoded in the page),
+   name, slices (even N or the WAV's cue markers), a meter of the 224 KB, playback *after* the encoding (what the
+   FM-1 will play), WRITE to the FM-1 or the emulator, save/load the bank as a file (`.fm8smp`).
 5. **One page**: `fw/tools/make_page.py` (replacing `make_installer.py` and `emulator/build.py --page`'s page
    output) builds `dist/fm8.html`, one file, offline: a header (Dirtyvave FM-8, the build, the connected FM-1),
    then three parts -- **DEVICE** (install firmware, clean install, demo/custom disk, the official-firmware
@@ -455,10 +464,9 @@ cannot.
    by Vasily Kazantsev". Done as one mechanical commit, *first*, with every runner and `fw/build.sh` green, so the
    later steps are not mixed with renames.
 
-**Order:** 6 (rename) -> 1 (bank) -> 2 (patch, its byte-equality test) -> 4 (emulator) -> 3 + 5 (the page) ->
-docs. Each: tests, `fw/build.sh`, commit. **Open:** whether the stock FM-1 loader checks anything over the app
-we do not rebuild (step 2 finds out before anything is offered); the bank's rate per sample or one rate for all
-(per sample: the entries have it).
+**Order:** 6 (rename) -> 1 (transfer) -> 3 (projects on the page: worth having by itself) -> 2 (slots and bank) -> 4 (samples) -> 5 (the one page) ->
+docs. Each: tests, `fw/build.sh`, commit. **To confirm:** 8 slots (or another number), 4-bit or 2-bit,
+and whether the 15 built-in samples stay beside the bank (they cost image room only, not the bank's).
 
 ## Later
 
