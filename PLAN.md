@@ -286,6 +286,53 @@ CHD/ADD, FMSynth's PIT modifier (above). Flash cost is small (~1 KB: the factory
      a TSP or a new chain row's transpose retunes a note still ringing. Into GAPS, to check on an M8.
 3. **The page**: V_SCALE, PROJECT's SCALE field (SEL opens), PRESETS / OPTION stepping, the knobs, the reset,
    undo of an EN/DET edit. `ui_test` and `flow_test` (the user's pass); `ui_minimap_ok` unchanged (no map place).
+3b. **The page, redone** (step 3's `17235d3` was reviewed and does not work: the page cannot be opened, its
+   knobs cannot edit a scale, KEY has no field, and it has no tests. Keep its view plumbing -- the enum entry,
+   `VIEW_NAMES`, the nav and mini-map `-1`s, HOME -> PROJECT, the undo case -- and rebuild the rest. One commit,
+   or two if the tests come apart cleanly; each with tests, all host runners, `fw/build.sh`.)
+   - **Fields, not hand-drawn rows.** `scale_fields()` makes real fields: row 0 the scale number (FK_HEX
+     0-0F, its name from `prj.scales[i].name`, not the factory table) and **KEY** (an enum C..B, `prj.key`);
+     then a row per interval, **EN** (FK_ONOFF) and **DET** (a new 16-bit signed kind, `FK_CENTS`: -2400..2400,
+     drawn `+SS.CC` / `-SS.CC`, always a sign and two semitone digits; a knob step 1 cent, SEL held 100). With
+     real fields the page's K1-K4 follow the rule every page has (`knob_field`: K1 the cursor's field, K2-K4
+     the next three SELECT reaches), SELECT moves the cursor, and the footer names the four -- so **delete**
+     the V_SCALE block in `knob()` (its K1-K4, its OPTION+knob cases, its SELECT/ALG overrides) and
+     `scale_row`. `field_cursor_of` gains V_SCALE's own cursor (`scale_field`; today the page would share
+     PROJECT's). `field_edit` handles `FK_CENTS` (and REC's default, 0); undo needs nothing more.
+   - **The rows' names are against the key**: interval i is drawn as the note `key + i` (KEY D: the first row
+     reads D, then D#, ...). Fit the page in 40 columns and above the footer (rows 1-12 the intervals, two
+     columns of six if twelve rows do not fit with the header). The hint fits 40 columns.
+   - **PROJECT's SCALE field**: its own place (row 14 is NEW's: put SCALE at row 14 column 14, or wherever is
+     free -- check every field's width, the mini-map's columns 35-39 at rows 15-17), and **SEL on it opens
+     V_SCALE** (`insert_value`'s V_PROJECT branch: `go(V_SCALE)`). HOME or GLO comes back to PROJECT.
+   - **Stepping**: PRESETS on V_SCALE steps the scale number by one (SEL held: to the first / last, by the
+     turn's sign); the pad's OPTION+LEFT/RIGHT previous/next (wrapping), OPTION+UP/DOWN first/last (the
+     `pad_arrow` block is fine). SEL on V_SCALE does what SEL does on other field pages; no scale-stepping
+     of its own (step 3's tested `B_SEL` held during its own press, so it always jumped to the last).
+   - **EDIT+OPTION resets the slot** (`model_scale_at`) -- keep; it should say so (`say("SCALE RESET")`).
+   - **Undo, the other pages**: the default case's watch (PROJECT, MIXER, MIDI, FX, EQ) stops at `&prj.key`,
+     not at `prj.song`, so the 770 B of scales are not copied by every mixer or project edit (V_SCALE's own
+     case watches its one scale and the two bytes).
+   - **Tidy**: drop `hex_nibble`, `g_scale_name`/the exported `SCALE_NAMES` if unused after the field's name
+     reads `prj.scales`, the dead OPTION+knob code, and the `big` -> `coarse` rename's churn if it is not
+     wanted.
+   - **Tests** (`ui_test`, and `flow_test` for the user's pass): SEL on PROJECT's SCALE opens V_SCALE, HOME
+     returns; SCALE and NEW both reachable by SELECT on PROJECT; on V_SCALE K1 at an EN row toggles it once
+     per detent (on, off) and K2 turns the DET below it; a DET edited +1 cent and -1 cent; the DET drawn
+     `+01.50` for 150 and `-24.00` for -2400; KEY edited moves the rows' names; PRESETS and OPTION+arrows step
+     and wrap; EDIT+OPTION restores a changed slot; an EN edit undone and redone; a mixer edit's undo entry is
+     no bigger than before the scales.
+   - **Step 2.5's leftovers**: `track_start_song` gets its `memset(s->rep_on, 0, 3)` back (step 2 dropped it
+     while merging lines; a REP live at the stop carried into the next song start) with a `player_test`; the
+     detune test uses **50 cents** (expect `52 * 256 + 128`: 100 cents is indistinguishable from a semitone's
+     snap) and its "twice" check plays a phrase where a detuned note still sounds; a TRANSP-off-no-detune
+     check; `track_pitch`'s comment says written notes are *not* moved, only detuned.
+   - **The docs, corrected** (`89ff7b2` said more than was true): QUICKSTART -- the track's SCA wins over the
+     song's SCG (not the reverse); FF clears to what is under (not "no scaling"); no "Step Command A/G"; the
+     knobs as the page now has them. GAPS -- gap 4 stays **open** until 3b passes, then closed; gap 5 is
+     *unblocked* (Hypersynth does not exist, nothing references `prj.scale` there); add the held-note retune
+     (since step 2 a TSP or a chain row's transpose retunes a ringing note -- check on an M8) and the
+     ARP-degrees question. M8_FEATURES -- the Scale View and PROJECT's SCALE as they are after 3b.
 4. **The docs**: QUICKSTART (the page, PRESETS / the pad's shortcuts, SCA/SCG, *what a scale snaps and what it
    leaves alone*), M8_FEATURES (SCA, SCG, the Scale View, PROJECT's SCALE), GAPS (gap 4 closed, gap 5's SCALE
    unblocked, the ARP-degrees question), and MEMD.
