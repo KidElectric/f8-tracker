@@ -78,9 +78,9 @@ typedef struct {
     uint32_t tick_frames_q8;            /* frames a tick, Q8 */
     uint16_t tempo;
     uint32_t cpu_us;                    /* the last half's time */
-    /* the most a half's stages took since player_cpu_reset (us): the voices, the send effects, the main EQ, the
-     * master stage (DJ filter, limiter, OTT, MIX, meters, scope, the output's hand-off), the rest (the ticks, the
-     * view) -- PROJECT's split of the CPU readout */
+    /* the stages of the costliest half since player_cpu_reset (us; they add up to that half's time): the voices,
+     * the send effects on core 1, the main EQ, the master stage (DJ filter, limiter, OTT, MIX, meters, scope, the
+     * output's hand-off), the rest (the ticks, the view) -- PROJECT's split of the CPU readout */
     uint32_t st_max[5];
     /* the mix (the master meter, the scope) */
     uint8_t mix_l, mix_r;               /* the main output's peak, 0-255 (full scale 0x80; over it, the hump) */

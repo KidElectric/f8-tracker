@@ -596,6 +596,12 @@ only the device reads:
   past MAX (VO 76 + FX 25 > 94): read MAX for the total.
 - Seen in the split: **the sends cost the voices ~12 points** (VO 64 without, 76 with, HARMONICS X8): each
   voice's send loop (six products a sample, 64-bit gains). The next cheap lever, before HYPERSYN's shape.
+- **The voices split across the cores** (2026-11-25): each block core 2 renders tracks 5-8 (`pl_v2_job`, the
+  platform's voice job, run from the image) into its own mix and sends while core 1 renders 1-4 and the keys;
+  DRUMSYN's scratch moved to the stack. Renders bit-identical on the host. PROJECT's split is now the costliest
+  half's stages (they add up to it). CPU TEST **RUN ALL**: stopped and the five tests, 8 s each, one table.
+  **FM-1: every test under 100% on both cores, LATE 0 -- HYPER X8 included. Decision (step 1's rule, read
+  per core): HYPERSYN is built as the M8 has it, two saws a tone.** Step 1 is done; step 2 next.
 
 **Step 2 -- the stereo voice path** (decision 5), with the mono bit-identity test, before the engine needs it.
 

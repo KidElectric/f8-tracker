@@ -666,7 +666,7 @@ static void amp_post(int32_t *buf, int32_t g, int lim)
  * (0 4 7 11 14 17 21), the worst case the CPU test measures */
 static const int16_t HYPER_FIXED[HYPER_TONES] = { 0, 4 * 256, 7 * 256, 11 * 256, 14 * 256, 17 * 256, 21 * 256 };
 
-static void voice_block(voice_t *v, int32_t *lr)
+static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])   /* send: its core's sends */
 {
     const fm8_inst_t *in = &v->in;
     if (in->type == IT_MIDIOUT) {       /* no sound: the meter falls while the note is held */
@@ -820,12 +820,12 @@ static void voice_block(voice_t *v, int32_t *lr)
         if (sends) {                    /* (before DRY: its own gains, slewed as the dry's) */
             int32_t ql = v->sgl + dsl * (i + 1) / SND_BLOCK, qr = v->sgr + dsr * (i + 1) / SND_BLOCK;
             int32_t xl = (int32_t)(((int64_t)s * ql) >> 15), xr = (int32_t)(((int64_t)s2 * qr) >> 15);
-            fx_send[FXE_MOD][2 * i] += (xl * s_mo) >> 8;
-            fx_send[FXE_DEL][2 * i] += (xl * s_de) >> 8;
-            fx_send[FXE_REV][2 * i] += (xl * s_re) >> 8;
-            fx_send[FXE_MOD][2 * i + 1] += (xr * s_mo) >> 8;
-            fx_send[FXE_DEL][2 * i + 1] += (xr * s_de) >> 8;
-            fx_send[FXE_REV][2 * i + 1] += (xr * s_re) >> 8;
+            send[FXE_MOD][2 * i] += (xl * s_mo) >> 8;
+            send[FXE_DEL][2 * i] += (xl * s_de) >> 8;
+            send[FXE_REV][2 * i] += (xl * s_re) >> 8;
+            send[FXE_MOD][2 * i + 1] += (xr * s_mo) >> 8;
+            send[FXE_DEL][2 * i + 1] += (xr * s_de) >> 8;
+            send[FXE_REV][2 * i + 1] += (xr * s_re) >> 8;
         }
         uint32_t a = (uint32_t)(s < 0 ? -s : s), a2 = (uint32_t)(s2 < 0 ? -s2 : s2);
         if (a > peak) peak = a;
@@ -1071,6 +1071,22 @@ int snd_param(int vi, int cmd, int val)
     return 0;
 }
 
+/* The voices are split between the cores (plat.h: the voice job): core 2 renders tracks V2_FIRST.. into its own
+ * mix and sends while core 1 renders the rest, then core 1 adds them in. Run from the image (core 2 may run this
+ * one job from the flash). A voice's state is its own and its engine's per-voice state too; what the engines share
+ * is read-only, but Braids' noise (stmlib's one Random), which two cores step at once only to more noise. */
+#define V2_FIRST 4                      /* tracks 5-8 on core 2; 1-4 and the keys on core 1 */
+static int32_t v2_mix[2 * SND_BLOCK] PLAT_C2_BSS;
+static int32_t v2_send[FXE_COUNT][2 * SND_BLOCK] PLAT_C2_BSS;
+static void pl_v2_job(uint32_t j)
+{
+    (void)j;
+    memset(v2_mix, 0, sizeof v2_mix);
+    memset(v2_send, 0, sizeof v2_send);
+    for (int i = V2_FIRST; i < FM8_TRACKS; i++)
+        if (vc[i].on) voice_block(&vc[i], v2_mix, v2_send);
+}
+
 uint32_t snd_us_voices, snd_us_fx;
 void snd_render(int32_t *lr, int frames)
 {
@@ -1080,8 +1096,19 @@ void snd_render(int32_t *lr, int frames)
     for (int at = 0; at + SND_BLOCK <= frames; at += SND_BLOCK) {
         uint32_t t0 = plat_us();
         fx_send_clear();
+        int v2 = 0;
+        for (int i = V2_FIRST; i < FM8_TRACKS; i++) v2 |= vc[i].on;
+        if (v2) plat_c2_post(pl_v2_job, PLAT_C2_VOICE_JOB);   /* (core 1 runs it at once when core 2 is not taking
+                                                              * the half: the same sound either way) */
         for (int i = 0; i < SND_VOICES; i++)
-            if (vc[i].on) voice_block(&vc[i], lr + 2 * at);
+            if (vc[i].on && (i < V2_FIRST || i >= FM8_TRACKS)) voice_block(&vc[i], lr + 2 * at, fx_send);
+        if (v2) {                       /* core 2's half of the voices: done, and into the mix and the sends */
+            plat_c2_wait();
+            int32_t *o = lr + 2 * at;
+            for (int i = 0; i < 2 * SND_BLOCK; i++) o[i] += v2_mix[i];
+            for (int e = 0; e < FXE_COUNT; e++)
+                for (int i = 0; i < 2 * SND_BLOCK; i++) fx_send[e][i] += v2_send[e][i];
+        }
         uint32_t t1 = plat_us();
         fx_run(lr + 2 * at);
         snd_us_voices += t1 - t0;

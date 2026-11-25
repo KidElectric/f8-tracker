@@ -29,7 +29,6 @@ typedef struct {
 } lane_t;
 
 static lane_t ln[SND_VOICES] PLAT_POOL;
-static int32_t lbuf[CTL];               /* one engine block (the runs read a sample before they write it) */
 
 void drum_lane_init(void)
 {
@@ -100,6 +99,8 @@ void drum_lane_render(int v, int16_t *out, int n)
     lane_t *L = &ln[v];
     if (!L->live) { for (int i = 0; i < n; i++) out[i] = 0; return; }
     int32_t raw[SND_BLOCK];
+    int32_t lbuf[CTL];                  /* one engine block (the runs read a sample before they write it); on the
+                                         * stack: the two cores render lanes at once (voice.c) */
     for (int off = 0; off < n; off += CTL) {
         int k = n - off < CTL ? n - off : CTL;
         if (dv_uses_metal(L->c.type)) dv_metal_run(&L->mb, lbuf, (uint32_t)CTL);

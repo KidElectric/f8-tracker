@@ -1256,7 +1256,7 @@ static int32_t ext_tick_step(void)
     return (int32_t)(((uint64_t)ext_tick_q8 * (uint32_t)(65536 - c)) >> 16);
 }
 
-static uint32_t st_max[5];
+static uint32_t st_max[5], st_worst;
 static volatile uint8_t st_reset;
 void player_cpu_reset(void) { st_reset = 1; }   /* (the audio context clears them, at its next half) */
 void player_audio(int16_t *lr, int frames)
@@ -1377,14 +1377,13 @@ void player_audio(int16_t *lr, int frames)
         for (int i = 1; i < co->n; i++) view.chord_lit[co->note[i] >> 3] |= (uint8_t)(1u << (co->note[i] & 7));
     }
     view.cpu_us = plat_us() - t0;
-    {   /* the split: each stage's most since the reset (not of one half: each its own worst) */
+    {   /* the split: the stages of the costliest half since the reset, so they add up to its time (each stage's
+         * own worst, from different halves, added up past MAX and told nothing about the half that mattered) */
         uint32_t st[5] = { snd_us_voices, snd_us_fx, us_eq, us_master, 0 };
         uint32_t known = st[0] + st[1] + st[2] + st[3];
         st[4] = view.cpu_us > known ? view.cpu_us - known : 0;
-        if (st_reset) { memset(st_max, 0, sizeof st_max); st_reset = 0; }
-        for (int i = 0; i < 5; i++) {
-            if (st[i] > st_max[i]) st_max[i] = st[i];
-            view.st_max[i] = st_max[i];
-        }
+        if (st_reset) { memset(st_max, 0, sizeof st_max); st_worst = 0; st_reset = 0; }
+        if (view.cpu_us >= st_worst) { st_worst = view.cpu_us; memcpy(st_max, st, sizeof st_max); }
+        memcpy(view.st_max, st_max, sizeof st_max);
     }
 }

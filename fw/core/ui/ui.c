@@ -590,11 +590,11 @@ static void mods_fields(fm8_inst_t *in)
  * SEL on "-" resets MAX. ---- */
 static uint8_t cpu_test;
 static uint32_t cpu_drawn, cpu_reset_at;   /* (cpu_reset_at: MAX reset once the test has played half a second) */
-enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HYPER, CT_HARM_FX, CT_COUNT };
+enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HYPER, CT_HARM_FX, CT_RUN_ALL, CT_COUNT };
 static const char *cpu_test_name(int t)
 {
     static const char *N[CT_COUNT] = { "SEL: RESET MAX", "HARMONICS X8", "MACRO HEAVY X8", "ENGINES MIX",
-                                       "HYPER X8", "HARM+FX X8" };
+                                       "HYPER X8", "HARM+FX X8", "RUN ALL" };
     return t >= 0 && t < CT_COUNT ? N[t] : "?";
 }
 static void cpu_test_load(int which)
@@ -645,7 +645,65 @@ static void cpu_test_load(int which)
 }
 void ui_cpu_test(int which)             /* (ui.h: for the tests) */
 {
-    if (which > CT_NONE && which < CT_COUNT) cpu_test_load(which);
+    if (which > CT_NONE && which < CT_RUN_ALL) cpu_test_load(which);
+}
+
+/* RUN ALL: stopped, then each test, RA_MS apiece (MAX reset half a second in, as one alone), the figures kept;
+ * then a page of them all (any key closes it). One flash, one look. */
+#define RA_MS 8000u
+#define RA_N 6
+static const uint8_t RA_TEST[RA_N] = { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HARM_FX, CT_HYPER };
+static uint8_t ra_step, ra_show;        /* ra_step: 1 + the test running (0: none) */
+static uint32_t ra_t;
+static struct { uint16_t max, c2, late; uint8_t c2_on; uint16_t st[5]; } ra_res[RA_N];
+static void ra_start(int i)
+{
+    ra_step = (uint8_t)(i + 1);
+    ra_t = plat_ms();
+    if (RA_TEST[i] == CT_NONE) {        /* stopped: what runs with nothing playing */
+        player_stop();
+        cpu_reset_at = plat_ms() + 500u;
+        if (!cpu_reset_at) cpu_reset_at = 1;
+    } else cpu_test_load(RA_TEST[i]);
+    say("RUN ALL: WAIT ~50 S");
+}
+static void ra_poll(uint32_t now)
+{
+    if (!ra_step || now - ra_t < RA_MS) return;
+    int i = ra_step - 1;
+    plat_cpu_t c;
+    plat_cpu(&c, 0);
+    player_view_t v;
+    player_view(&v);
+    uint32_t h = c.half_us ? c.half_us : 5804;
+    ra_res[i].max = (uint16_t)(c.max_us * 100 / h);
+    ra_res[i].c2 = (uint16_t)(c.c2_max_us * 100 / h);
+    ra_res[i].c2_on = c.c2_state == PLAT_C2_ON;
+    ra_res[i].late = (uint16_t)(c.late > 999 ? 999 : c.late);
+    for (int k = 0; k < 5; k++) ra_res[i].st[k] = (uint16_t)(v.st_max[k] * 100 / h);
+    if (i + 1 < RA_N) { ra_start(i + 1); return; }
+    ra_step = 0;
+    player_stop();
+    ra_show = 1;
+    dirty = 1;
+}
+static void draw_runall(void)
+{
+    put(0, 0, "CPU: RUN ALL", C_WHITE);
+    put(0, 2, "TEST          MAX C2  LATE VO FX", C_DGREY);
+    static const char *N[RA_N] = { "STOPPED", "HARMONICS X8", "MACRO HEAVY", "ENGINES MIX", "HARM+FX X8", "HYPER X8" };
+    for (int i = 0; i < RA_N; i++) {
+        int r = 3 + i * 2;
+        put(0, r, N[i], C_LGREY);
+        put(14, r, dec(ra_res[i].max), ra_res[i].max >= 100 || ra_res[i].late ? C_LCYAN : C_WHITE);
+        put(18, r, ra_res[i].c2_on ? dec(ra_res[i].c2) : "OFF", ra_res[i].c2_on ? C_WHITE : C_LCYAN);
+        put(22, r, dec(ra_res[i].late), ra_res[i].late ? C_LCYAN : C_WHITE);
+        put(27, r, dec(ra_res[i].st[0]), C_LGREY);
+        put(30, r, dec(ra_res[i].st[1]), C_LGREY);
+    }
+    put(0, 16, "MAX, VO, FX: CORE 1. C2: CORE 2.", C_DGREY);
+    put(0, 17, "% OF A HALF; THE WORST HALF.", C_DGREY);
+    put(0, 19, "ANY KEY: BACK", C_LGREEN);
 }
 
 static uint8_t new_go;                  /* (the PROJECT page's NEW row: nothing reads it) */
@@ -1472,8 +1530,9 @@ static void draw_fields(void)
             put(32 - (int)strlen(n), 2 + i, n, i == 2 && c.late ? C_LCYAN : C_WHITE);
             if (i < 2) put(32, 2 + i, "%", C_LGREY);
         }
-        /* MAX's split: the most each stage took of a half, in %, since the same reset -- VO the voices, FX the
-         * send effects, EQ the main EQ, MS the master stage and the output, ETC the rest (the ticks, the view) */
+        /* MAX's split: the costliest half's stages, in % of a half (they add up to it; MAX, the platform's, also
+         * counts what runs around the app) -- VO the voices, FX the send effects on core 1, EQ the main EQ, MS
+         * the master stage and the output, ETC the rest (the ticks, the view) */
         player_view_t pv;
         player_view(&pv);
         static const char *SL[5] = { "VO", "FX", "EQ", "MS", "ETC" };
@@ -1829,6 +1888,7 @@ static void draw(void)
         if (sv_open) { draw_save(); g_push(); continue; }
         if (fx_help) { fx_help_draw(); g_push(); continue; }   /* the FX help: the whole screen, as the M8's */
         if (about_open) { draw_about(); g_push(); continue; }  /* the settings' ABOUT: the whole screen */
+        if (ra_show) { draw_runall(); g_push(); continue; }    /* CPU TEST's RUN ALL: its figures, the whole screen */
         if (erase_open) { draw_erase(); g_push(); continue; }  /* its ERASE DATA's question, then the ERASING page */
         draw_header();
         battery(232);                           /* the battery: standing, 3 bars inside, 7 x 10 at 232, 2 */
@@ -2140,7 +2200,8 @@ static void insert_value(void)
             if (*fc >= nfields) return;
             if (fields[*fc].p == &new_go) { model_new(); undo_clear(); unsaved = 0; say("NEW SONG CREATED"); return; }
             if (fields[*fc].p == &cpu_test) {
-                if (cpu_test) cpu_test_load(cpu_test);
+                if (cpu_test == CT_RUN_ALL) ra_start(0);
+                else if (cpu_test) cpu_test_load(cpu_test);
                 else { plat_cpu_t c; plat_cpu(&c, 1); player_cpu_reset(); say("CPU MAX RESET"); }
                 return;
             }
@@ -3739,6 +3800,7 @@ void ui_poll(void)
     uint32_t now = plat_ms();
     if (view == V_PROJECT && now - cpu_drawn >= 250) { cpu_drawn = now; dirty = 1; }   /* (the CPU figures, live) */
     if (cpu_reset_at && (int32_t)(now - cpu_reset_at) >= 0) { plat_cpu_t c; plat_cpu(&c, 1); player_cpu_reset(); cpu_reset_at = 0; }
+    ra_poll(now);
     memset(&in, 0, sizeof in);
     plat_input(&in);
     player_view(&pv);
@@ -3751,6 +3813,12 @@ void ui_poll(void)
     }
     if (sv_open) save_input(); else {
     int sel_held = (in.buttons >> B_SEL) & 1;
+    if (ra_show) {                      /* RUN ALL's figures: any key back */
+        uint32_t pressed = in.buttons & ~last.buttons;
+        for (int b = 0; b < B_COUNT; b++)
+            if (pressed & (1u << b)) { btn_t[b] = now; btn_used[b] = 1; ra_show = 0; dirty = 1; }
+        goto poll_tail;
+    }
     if (about_open || erase_open) {   /* the pages are modal: their confirms, and nothing else. A knob or key
                                         * held under them does not count as the view's (last holds it: no tap) */
         uint32_t pressed = in.buttons & ~last.buttons;
