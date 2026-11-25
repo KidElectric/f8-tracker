@@ -464,7 +464,7 @@ int main(int argc, char **argv)
 #undef PAD_DN
 #undef PAD_UP
     }
-    /* the song playing, SEL + PLAY in a phrase view: that phrase queued, alone at the song's phrase end */
+    /* SEL + PLAY in a phrase view plays the song: stopped, at once (every track); playing, queued as the song */
     {
         player_stop(); run(50);
         model_new();
@@ -475,16 +475,15 @@ int main(int argc, char **argv)
         }
         tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
         turn(K_SELECT, -200); turn(K_ALG, -20);
-        tap(B_PLAY); run(200);                   /* (the song) */
         tap(B_EDIT);                             /* (track 1's phrase 00) */
-        press(B_SEL); tap(B_PLAY); release(B_SEL);
+        press(B_SEL); tap(B_PLAY); release(B_SEL); run(100);
         player_view_t qv; player_view(&qv);
-        WANT(qv.mode == PM_SONG && qv.q_kind == PM_PHRASE && qv.q_id == 0, "SEL + PLAY in PHRASE: not queued (mode %d, kind %d)",
-             qv.mode, qv.q_kind);
-        run(2500);
-        player_view(&qv);
-        WANT(qv.mode == PM_PHRASE && qv.playing[0] && !qv.playing[1], "the queued phrase did not take over alone (mode %d, %d %d)",
+        WANT(qv.mode == PM_SONG && qv.playing[0] && qv.playing[1], "SEL + PLAY in PHRASE, stopped: not the song (mode %d, %d %d)",
              qv.mode, qv.playing[0], qv.playing[1]);
+        press(B_SEL); tap(B_PLAY); release(B_SEL);
+        player_view(&qv);
+        WANT(qv.mode == PM_SONG && qv.q_kind == PM_SONG, "SEL + PLAY in PHRASE, playing: the song not queued (mode %d, kind %d)",
+             qv.mode, qv.q_kind);
         player_stop(); run(100);
     }
     /* a key in the phrase view, the song stopped, plays on the track's own voice: its release must end that voice
@@ -907,5 +906,24 @@ int main(int argc, char **argv)
 #undef UREDO
     }
     if (fails) printf("ui: %d FAILED\n", fails);
+    /* K1 on a phrase's I column, the song stopped: the row heard on its new instrument (a kit's hit picked by ear),
+     * as a note's change is. (Last: it leaves the instrument picked, which the UI's own NEW clears and model_new
+     * does not.) */
+    {
+        player_stop(); run(50);
+        model_new();
+        model_inst_default(&prj.insts[4], IT_DRUMSYN);
+        model_inst_default(&prj.insts[5], IT_DRUMSYN);
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        prj.phrases[0].s[0].note = 53; prj.phrases[0].s[0].inst = 4;
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_EDIT);
+        turn(K_SELECT, -20); turn(K_ALG, -20); turn(K_ALG, 2); run(800);
+        turn(K_K1, 1); run(5);
+        WANT(prj.phrases[0].s[0].inst == 5 && snd_active(0), "K1 on the I column: inst %02X, not heard (active %d)",
+             prj.phrases[0].s[0].inst, snd_active(0));
+        run(800);
+    }
     return fails || !cpu_ok ? 1 : 0;
 }

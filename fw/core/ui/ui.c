@@ -2001,18 +2001,12 @@ static void knob_preview(int p, int row, int note)
     if (prj.insts[i].type == IT_NONE) return;
     player_play_row(cur_track, p, row, i, row_vel(p, row));
 }
-/* SEL on a filled cell of the phrase (the I column too: SEL SEL there then makes a new instrument), the song stopped:
+/* SEL in the phrase, any column, filled or not (an empty cell filled first), the song stopped:
  * the cursor's row played in place -- its note, velocity, instrument and commands, for a step -- on the track */
 static void row_play(void)
 {
     int p = cur_phrase();
     if (p == FM8_NONE || pv.mode != PM_STOP) return;
-    const fm8_step_t *s = &prj.phrases[p].s[ph_row];
-    /* (the I column too: a DRUMSYN kit is worked from it; SEL SEL there still makes a new instrument, the first
-     * tap having played the row) */
-    int filled = ph_col == 0 ? s->note != FM8_NONE : ph_col == 1 ? s->vel != FM8_NONE :
-                 ph_col == 2 ? s->inst != FM8_NONE : s->fx[(ph_col - 3) / 2].cmd != FX_NONE;
-    if (!filled) return;
     player_play_row(cur_track, p, ph_row, row_inst(p, ph_row), row_vel(p, ph_row));
 }
 static void edit_value(int delta, int coarse)
@@ -2061,11 +2055,13 @@ static void edit_value(int delta, int coarse)
             if (s->vel == FM8_NONE) s->vel = (uint8_t)last_vel;
             else s->vel = (uint8_t)clampi(s->vel + delta * (coarse ? 16 : 1), 0, 127);
             last_vel = s->vel;
+            knob_preview(p, ph_row, s->note);   /* (the row at its new velocity) */
             break;
         case 2:
             if (s->inst == FM8_NONE) s->inst = (uint8_t)last_inst;
             else s->inst = (uint8_t)clampi(s->inst + delta * (coarse ? 16 : 1), 0, FM8_INSTS - 1);
             last_inst = s->inst; inst_picked = 1;
+            knob_preview(p, ph_row, s->note);   /* (the row on its new instrument: a kit's hits picked by ear) */
             break;
         default:
             edit_fx(&s->fx[(ph_col - 3) / 2], !((ph_col - 3) & 1), delta * (coarse ? 16 : 1), type);
@@ -2219,8 +2215,12 @@ static void insert_value(void)
     case V_PHRASE: { int p = cur_phrase(); if (p == FM8_NONE) return;
         fm8_step_t *s = &prj.phrases[p].s[ph_row];
         if ((ph_col == 0 && s->note == FM8_NONE) || (ph_col == 1 && s->vel == FM8_NONE) || (ph_col == 2 && s->inst == FM8_NONE) ||
-            (ph_col >= 3 && !s->fx[(ph_col - 3) / 2].cmd)) edit_value(0, 0);
-        else row_play();                /* (a filled cell: the row heard in place) */
+            (ph_col >= 3 && !s->fx[(ph_col - 3) / 2].cmd)) {
+            edit_value(0, 0);           /* (an empty cell filled: the note, velocity and I columns play the row as
+                                         * they change -- knob_preview -- an FX column below) */
+            if (ph_col >= 3) row_play();
+        }
+        else row_play();                /* (any filled cell: the row heard in place) */
         break; }
     case V_TABLE: { fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
         if ((tb_col == 1 && s->vel == FM8_NONE) || (tb_col >= 2 && !s->fx[(tb_col - 2) / 2].cmd)) edit_value(0, 0);
@@ -2579,26 +2579,20 @@ static void inst_step(int d)
 /* ---- playing ---- */
 static void play_tap(int continue_song)
 {
-    if (continue_song) {                /* SEL + PLAY (the pad's SHIFT, or EDIT, + PLAY): what the view shows --
-                                         * SONG / PROJECT the song from the song's cursor row, CHAIN the chain,
-                                         * any other view the phrase -- stopped, at once; playing, queued: it
-                                         * takes over when the phrase playing ends, in time (the first of the
-                                         * M8's Live Mode; a queued song's row flashes in SONG till then) */
-        int kind, id;
-        const char *what;
-        if (view == V_SONG || view == V_PROJECT) { kind = PM_SONG; id = song_row; what = "SONG FROM ROW "; }
-        else if (view == V_CHAIN) {
-            id = cur_chain(); if (id == FM8_NONE) { say("NO CHAIN"); return; }
-            kind = PM_CHAIN; what = "CHAIN ";
-        } else {
-            id = cur_phrase(); if (id == FM8_NONE) { say("NO PHRASE"); return; }
-            kind = PM_PHRASE; what = "PHRASE ";
+    if (continue_song) {                /* SEL + PLAY (the pad's SHIFT or EDIT + PLAY), from any view: the song from
+                                         * the song cursor's row -- stopped, at once; playing, queued to take over
+                                         * when the phrase playing ends, in time (the M8's Live Mode; the row
+                                         * flashes in SONG till then). (For a while it played what the view shows,
+                                         * as PLAY does: that left no way to the song from a phrase) */
+        if (pv.mode == PM_STOP) {
+            char t[24];
+            strcpy(t, "SONG FROM ROW "); strcat(t, hex2(song_row));
+            player_play_song(song_row); say(t);
+            return;
         }
-        char t[32];
-        strcpy(t, what); strcat(t, hex2(id));
-        if (pv.mode != PM_STOP) strcat(t, " QUEUED");
-        player_queue(kind, cur_track, id);
-        say(t);
+        char t[28];
+        strcpy(t, "SONG QUEUED: ROW "); strcat(t, hex2(song_row));
+        player_queue_song(song_row); say(t);
         return;
     }
     if (pv.mode != PM_STOP) { player_stop(); return; }
