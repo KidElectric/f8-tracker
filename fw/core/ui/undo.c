@@ -43,15 +43,22 @@ void undo_watch(const void *p, uint32_t n)
 
 /* a stack's parts, walked: the first part at or after i, its total size */
 static uint32_t part_size(const part_t *p) { return (uint32_t)sizeof(part_t) + p->len; }
+/* the part header at b + i, copied out: the parts are packed, so a header after an odd length (a phrase step is
+ * 9 B) sits at an odd address, and the FM-1 faults on a misaligned read where a PC does not (2026-11-25: a
+ * crash in drop_oldest once the stack had filled; run_undo.sh catches it with UBSan's alignment check) */
+static part_t part_at(const uint8_t *b, uint32_t i) { part_t p; memcpy(&p, b + i, sizeof p); return p; }
 
 /* the oldest step dropped from the undo stack (room for a new one) */
 static void drop_oldest(void)
 {
     if (!und.used) return;
-    const part_t *p = (const part_t *)und.b;
-    uint16_t s = p->step;
+    uint16_t s = part_at(und.b, 0).step;
     uint32_t i = 0;
-    while (i < und.used && ((const part_t *)(und.b + i))->step == s) i += part_size((const part_t *)(und.b + i));
+    while (i < und.used) {
+        part_t p = part_at(und.b, i);
+        if (p.step != s) break;
+        i += part_size(&p);
+    }
     memmove(und.b, und.b + i, und.used - i);
     und.used -= i;
 }
@@ -102,9 +109,9 @@ static uint32_t newest(const uint8_t *b, uint32_t used)
     uint32_t i = 0, start = 0;
     uint16_t s = 0;
     while (i < used) {
-        const part_t *p = (const part_t *)(b + i);
-        if (!i || p->step != s) { start = i; s = p->step; }
-        i += part_size(p);
+        part_t p = part_at(b, i);
+        if (!i || p.step != s) { start = i; s = p.step; }
+        i += part_size(&p);
     }
     return start;
 }
@@ -155,9 +162,9 @@ int undo_depth(void)
     uint32_t i = 0;
     uint16_t s = 0;
     while (i < und.used) {
-        const part_t *p = (const part_t *)(und.b + i);
-        if (!i || p->step != s) { n++; s = p->step; }
-        i += part_size(p);
+        part_t p = part_at(und.b, i);
+        if (!i || p.step != s) { n++; s = p.step; }
+        i += part_size(&p);
     }
     return n;
 }
