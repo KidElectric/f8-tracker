@@ -186,6 +186,9 @@ static void chord_layer(void)
     /* the row's CRD over the instrument's (01, the seventh: C E G B) */
     play_row(48, FX_CRD, 1);
     { static const int W[4] = { 0, 4 * 256, 7 * 256, 11 * 256 }; WANT(chord_is(0, W, 4), "CRD 01: not C E G B"); if (!chord_is(0, W, 4)) show(0); }
+    /* CRD FF (no bank chord) on the row: the instrument's CHORD still (a Hypersynth always plays a chord) */
+    play_row(48, FX_CRD, 0xFF);
+    { static const int W[3] = { 0, 4 * 256, 7 * 256 }; WANT(chord_is(0, W, 3), "CRD FF: not CHORD 00's C E G"); if (!chord_is(0, W, 3)) show(0); }
     /* the row's CHD with the instrument's CHORD after it (CHD 12: +1 +2 steps, then the triad's, D E deduplicated) */
     play_row(48, FX_CHD, 0x12);
     { static const int W[4] = { 0, 2 * 256, 4 * 256, 7 * 256 }; WANT(chord_is(0, W, 4), "CHD 12 + CHORD 00: not C D E G"); if (!chord_is(0, W, 4)) show(0); }

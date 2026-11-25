@@ -709,8 +709,10 @@ static void play_step(int t, const fm8_step_t *st, int from_pending)
         if (eff.note != FM8_NONE && eff.note != FM8_NOTE_OFF) {
             fm8_fx_t cmds[3];
             int nc = chord_cmds(eff.fx, cmds);
-            for (int k = 0; k < nc; k++) chd_crd |= cmds[k].cmd == FX_CRD;
-            if (!chd_crd && s->crd < FM8_CHORDS && nc < 3) { cmds[nc].cmd = FX_CRD; cmds[nc].val = s->crd; nc++; chd_crd = 1; }
+            int own_crd = 0;            /* (any CRD of the row's: FF too, which stops the track's) */
+            for (int k = 0; k < nc; k++)
+                if (cmds[k].cmd == FX_CRD) { own_crd = 1; chd_crd |= cmds[k].val < FM8_CHORDS; }
+            if (!own_crd && s->crd < FM8_CHORDS && nc < 3) { cmds[nc].cmd = FX_CRD; cmds[nc].val = s->crd; nc++; chd_crd = 1; }
             chd_n = chord_steps(cmds, chd);
             if (chd_n > 1) memcpy(s->last_chd, cmds, sizeof cmds);   /* (what the keys play when the cursor's row
                                                                       * has no chord of its own) */
