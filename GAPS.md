@@ -22,7 +22,7 @@ earlier surveys got the budget wrong (see below), which is why it is stated firs
 **Not in this document:** the FX command set. That was surveyed and finished separately (`M8_FEATURES.md`
 now records it), including the two commands — SNI and TBC — that turned out not to be M8 commands at all.
 
-## Scoreboard (2026-11-16)
+## Scoreboard (re-checked 2026-11-25)
 
 One line each, so the shape of the list is visible without reading it. **Open** = buildable now, not
 built. **Deferred** = needs a card the hardware does not have. **Blocked** = needs another item here.
@@ -31,12 +31,12 @@ built. **Deferred** = needs a card the hardware does not have. **Blocked** = nee
 |---|---|---|---|
 | 1 | The three send effects (ModFX / Delay / Reverb) have no DSP | **done 2026-11-16** — DSP and their screen | per-send input EQ (§1) |
 | 2 | No filesystem (files, browser, bundles, templates, MSC, user samples) | **deferred — hardware** | no card slot |
-| 3 | MIDI IN: sync, sound module, note recording | **done 2026-11-16** | (CC in still open, gap 3) |
+| 3 | MIDI IN: sync, sound module, note recording, SONGROW CUE CH (2026-11-25) | **done** | CC in / MIDI Mapping view + CONTROL MAP CHAN still open (gap 3) |
 | 4 | Scales — no model, no view, no `SCA`/`SCG` | **closed** (step 3b, `458a8b3`) | the two open questions below, to check on an M8 |
-| 5 | Engines: Hypersynth absent; WAVSYNTH has no wave tables/SCAN; FMSYNTH's per-op MOD done 2026-11-19 | open | unblocked by gap 4 — Hypersynth's SCALE can reference `prj.scale` when it exists; flash (the full wave-table set) |
+| 5 | Engines: **Hypersynth done 2026-11-25** (PLAN steps 1-4); WAVSYNTH has no wave tables/SCAN; FMSYNTH 10 of 12 op shapes | open | flash (the full wave-table set) |
 | 6 | EQ: the main mix's is done (2026-11-19: three bands, the EQ page right of the effects'); none yet on the instruments or the returns | open | nothing |
 | 7 | No render / export to WAV | blocked | gap 2 |
-| 8 | Tier two: DJ filter types, limiter ATK/REL, OTT bands, filter types, LFO tick shapes, effect & mixer FX commands, snapshots, undo | open | its FX commands on gap 1 |   (system settings + themes closed 2026-11-18 — the **System Settings View**)
+| 8 | Tier two: DJ filter types, limiter ATK/REL, OTT bands, filter types, LFO tick shapes, effect & mixer FX commands, snapshots (undo done 2026-11-23) | open | snapshots: RAM (flash instead) |   (system settings + themes closed 2026-11-18 — the **System Settings View**)
 
 Plus two things that are **not gaps** but keep getting listed as ones, because the hardware cannot do
 them at all: any audio input (line-in, mic, USB audio in, External Instrument) and anything needing
@@ -45,14 +45,26 @@ user storage. See *Two hardware limits*.
 And one thing that is a bug rather than a gap: **fields and tables the firmware carries and nothing
 consumes** — see *Dead code*. All three are small, and all three are user-visible lies.
 
-## First, the budget: there is room
+## First, the budget: flash has room, RAM does not
 
 ```
-image 342172 B of 577724 (235552 B left: FWS's free part, the room to grow)
+2026-11-25 (BUILD 9FAE7092):
+image 383436 B of 577724 (194288 B left: FWS's free part, the room to grow)
+RAM   data region 449536 B = pool 393076 (the effects' 242646 at its bottom) + variables 48148 + spare zone 8288
+      (the build's floor is 8192: 96 B above it). Core 2's own 40 KB room: 24152 B left.
+2026-11-16:
+image 342172 B of 577724 (235552 B left)
 RAM   data region 449536 B = pool 392044 (the effects' 241758 at its bottom) + variables 29120 + spare 28368
 ```
 
-**230 KB free, about 41%** — 59% used. Measured 2026-11-16 with the send effects built in, against
+**RAM is effectively full (2026-11-25).** Variables grew 19 KB since the survey (undo's 6 KB history, the
+UAC FIR, the CPU split's buffers, MIDI OUT's CC memory), and the spare zone is at its floor. Anything new that
+holds state has to be bought: the biggest movable items are the screen strip (`gfx.c`, 57,600 B, half the
+screen: drawing in eight bands instead of two frees ~43 KB for about 4x the redraw work) and core 2's free
+room (~24 KB, shared with its code's growth). The project (92,588 B), MACROSYN/HYPERSYN's voices (79,308 B) and
+the effects (242,646 B) are not. This is also why BLE MIDI (about 69 KB in fm1-loom's measurement) is shelved.
+
+The 2026-11-16 figures: **230 KB free, about 41%** — 59% used. Measured with the send effects built in, against
 `build/fw/ptfm.bin`; `BODY_LEN = APP_SLOT - 0xEE0 - 32` in `fw/tools/build.py:69`. The build fails the
 link if the body outgrows its room (`build.py:353`), so this is enforced, not incidental.
 
@@ -157,12 +169,17 @@ module), and MIDI note recording into a phrase. A MIDI settings page on PROJECT 
 it starting off. `MEMD.md` (local, not committed) holds the mechanisms; the clock is *locked* to the incoming clock
 rather than following its tempo, which is what keeps the rows on the beat over minutes.
 
+**SONGROW CUE CH added 2026-11-25** (`prj.midi_cue_chan`, FORMAT 12): a note on it cues the song row of its
+number — stopped at once, playing queued as SEL + PLAY does — and the channel does nothing else (`player_test`).
+
 Still open on this side, and deliberately so: **MIDI CC mapping** (the M8's MIDI Mapping view, up to 128
 CC-to-parameter mappings learned with OPTION) was not in this round. Note the shape of what is left: CC
 bytes arrive and are **dropped** — `midi_channel_msg` (`fw/core/app.c:15`) dispatches 0x90, 0x80 and 0xC0
 and has no `0xB0` case, so a controller does nothing at all, and nothing is learned. Program change in
 **is** read, but only as the track's instrument (`player_midi_program`). So the CC work is one dispatch
-case plus a mapping table and its view, not a rewrite.
+case plus a mapping table and its view, not a rewrite. The M8's **CONTROL MAP CHAN** belongs with it (it is
+the channel the mappings listen on) and is not on the MIDI page until they exist: alone it would be a dead field.
+RAM (above) is now part of the sizing: 128 mappings at 4-6 B each is 0.5-0.8 KB, more than the spare zone has.
 
 ### 4. Scales — no model at all
 
@@ -190,16 +207,17 @@ field is named SCALE+TRP (f9e159e): the M8's option gates the scale and the tran
 
 | engine | M8 | FM-8 |
 |---|---|---|
-| **Hypersynth** | 6-note saw chord synth: 16 chord banks, SWARM/WIDTH/SHIFT, SUBOSC, a SCALE and a 12-value Shape | **absent** — not in the instrument enum at all |
+| **Hypersynth** | 6-note saw chord synth: 16 chord banks, SWARM/WIDTH/SHIFT, SUBOSC, a SCALE and a 12-value Shape | **done 2026-11-25** (`IT_HYPERSYN`, `fw/core/snd/hyper.c`): seven tones of two band-limited saws, stereo WIDTH, SWARM, SHIFT, SUBOSC, CHORD from the song's sixteen banks, SCALE; mods and FX `SHF SWM WID SUB`; voices 5-8 on core 2. Not checked against an M8: the "12-value Shape" this table once listed (none built) and SUBOSC's levels |
 | **WAVSYNTH** | 9 shapes **plus 61 wave tables**, each 64 waveforms morphed by **SCAN** | the pre-6.x engine: the old `MIRROR`/`OVERFLOW` set, **no wave tables and no SCAN** (`wave_build`, `fw/core/snd/voice.c`) |
-| **FMSYNTH** | 12 algorithms, 12 op shapes (incl. NOISE and the wave tables), **per-operator MOD slots** | 12 algorithms ✓, but **10 op shapes** (no SW6, no NOISE) and **no per-op modulation slots** |
+| **FMSYNTH** | 12 algorithms, 12 op shapes (incl. NOISE and the wave tables), **per-operator MOD slots** | 12 algorithms ✓, per-op MOD slots ✓ (2026-11-19), but **10 op shapes** (no SW6, no NOISE) |
 
 **The one genuinely space-limited item:** the full 61 wave tables at full fidelity are roughly 250 KB
 against 241 KB free. A reduced set, a generated set, or a subset per shape would fit; the whole thing will
 not. The wave tables also **unblock FMSYNTH's wavetable op shapes**, so the two are worth sequencing
 together.
 
-Hypersynth's SCALE is blocked on gap 4; the rest is not blocked.
+(Hypersynth's SCALE was blocked on gap 4; both are done.) The rest is not blocked, but the wave tables need
+flash *and* the RAM above if they are generated rather than stored.
 
 **Flagged, unconfirmed (2026-11-23): "SYNCUSSION".** Seen in a video as an M8 drum instrument; not yet found
 in the manual (v6.0.0 could not be read as text here), and it may have been a third-party or user setup
@@ -212,13 +230,13 @@ The M8 has a 3-band parametric EQ — LOW/MID/HIGH with gain, freq, Q and type (
 STEREO/MID/SIDE/L/R modes — **per instrument, on the main mix, and on each of the three effect returns**,
 with 128 assignable banks (manual pp.32–33).
 
-FM-8 has nothing. The only trace is a dim grey `"EQ"` label painted in the mixer (`fw/core/ui/ui.c:868`);
-there is no EQ slot in `fm8_inst_t` and no bank in the project. A word-boundary grep for `EQ` across
-`fw/core` finds only that label and comments.
+**The main mix's is done (2026-11-19):** `prj.eq_*`, `fw/core/snd/eq.c`, the EQ page right of the effects'
+(seven types including allpass, five modes), `eq_test` (37 checks). **Open:** per instrument, per send return,
+and the 128 banks. An instrument's 32 B of parameters has no room for one, so per-instrument EQ means banks in
+the project (the M8's way) — and each live band is filter state per voice, against a RAM budget that is at its
+floor (above).
 
-`M8_FEATURES.md` marks an "EQ Editor View" as implemented. It does not exist.
-
-**Size:** medium-large — a biquad bank, the banks, a page, save format. Not blocked.
+**Size:** medium — the DSP exists; the banks, their assignment, and the RAM are the work.
 
 ### 7. No rendering or export
 
@@ -392,7 +410,7 @@ so the DSP no longer only ever runs on its defaults.
 3. ~~**The last dead read.**~~ **Done 2026-11-23** (LIVE QUANTIZE). `prj.quantize` — small, it takes a lie out of the box. (`FP_MOD` went
    2026-11-19: FMSYNTH's operator MOD slots.)
    (The third, the themes, went with the **System Settings View**, closed 2026-11-18.)
-4. **Scales**, which also unblocks Hypersynth's SCALE.
+4. ~~**Scales**~~ **done** (gap 4), then ~~**chords and Hypersynth**~~ **done 2026-11-25** (gap 5).
 5. **MIDI CC mapping** and the rest of the M8's MIDI-in surface (gap 3's note: one dispatch case, a mapping
    table, a view).
 6. Then the contained wins: DJ filter type/resonance, limiter ATK/REL/soft clip, OTT bands, filter types,
@@ -400,5 +418,8 @@ so the DSP no longer only ever runs on its defaults.
 7. ~~**Housekeeping, whenever convenient:**~~ **Done 2026-11-23.** the drum tests (a `m < 12` bound, a no-clipping assertion, two
    runner scripts — see *Closed since the survey started*), and bringing `README.md` / `QUICKSTART.md` up to
    date (DRUMSYN and MIDI IN are both missing from them — see *Docs drift*).
-8. **Deferred, not queued:** the filesystem/sampling tier (no card slot — see gap 2), and with it
+8. **RAM before anything that holds state** (2026-11-25): the spare zone is at its floor, so MIDI mapping,
+   per-instrument EQ, generated wave tables and snapshots each need room bought first (the screen strip is the
+   one large, cheap source; see *the budget*).
+9. **Deferred, not queued:** the filesystem/sampling tier (no card slot — see gap 2), and with it
    render/export. Revisit only as the USB-C question.
