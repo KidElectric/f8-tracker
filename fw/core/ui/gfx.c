@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* Drawing into the half-screen strip, and the changed rows to the panel (gfx.h). */
+/* Drawing into the strip (a band of the screen), and the changed rows to the panel (gfx.h). */
 #include <string.h>
 #include "gfx.h"
 #include "txt.h"
@@ -101,9 +101,9 @@ void g_clip(int x, int y, int w, int h)
 void g_noclip(void) { cx0 = 0; cy0 = 0; cx1 = G_W; cy1 = G_H; clip_rows(); }
 int g_shown(int y, int h) { return y < ey1 && y + h > ey0; }
 
-void g_band(int half)
+void g_band(int band)
 {
-    oy = half ? G_STRIP : 0;
+    oy = band * G_STRIP;
     g_noclip();
 }
 
@@ -296,5 +296,5 @@ void g_push(void)
             run = -1;
         }
     }
-    if (oy) hashes_ok = 1;                                      /* both halves known now */
+    if (oy + G_STRIP >= G_H) hashes_ok = 1;                     /* every band known now */
 }

@@ -1157,6 +1157,15 @@ static uint8_t mix_peak_ml, mix_peak_mr;                         /* the main mix
 
 /* a track's meter: its background, the level up from the bottom (green, its last rows yellow as it nears full
  * scale), and the peak's line held above it, falling */
+static int draw_band;                   /* the band draw() is drawing now (gfx.h's G_BANDS) */
+/* a held peak: up at once, falling two steps a frame -- once a frame, in the first band, whatever the bands
+ * (it fell a step a draw call: twice a frame with two bands, and the two halves could show different peaks) */
+static void peak_fall(uint8_t lv, uint8_t *peak)
+{
+    if (draw_band) return;
+    if (lv > *peak) *peak = lv;
+    else *peak = *peak > 2 ? (uint8_t)(*peak - 2) : 0;
+}
 static void mixer_bar(int x, int y, int w, int h, uint8_t lv, uint8_t *peak, int dim)
 {
     g_rect(x, y, w, h, C_DEEP + C_DGREY);
@@ -1166,8 +1175,7 @@ static void mixer_bar(int x, int y, int w, int h, uint8_t lv, uint8_t *peak, int
         if (split < y + h) g_rect(x, split, w, y + h - split, C_LGREEN);
         g_rect(x, y0, w, split - y0, lv >= 250 ? C_LRED : C_YELLOW);
     }
-    if (lv > *peak) *peak = lv;
-    else if (*peak) (*peak)--;
+    peak_fall(lv, peak);
     if (*peak > lv) {
         int ph = (*peak * (h - 1)) / 255;
         g_hline(x, y + h - 1 - (ph >= h ? h - 1 : ph), w, dim ? C_DGREY : C_WHITE);
@@ -1185,8 +1193,7 @@ static void mixer_master(int x, uint8_t lv, uint8_t *peak)
         int f = (i * 100) / h;                                  /* (how far up the bar: 0 at its foot) */
         g_rect(x, y + h - 1 - i, 9, 1, f >= 92 ? C_LRED : f >= 78 ? C_BROWN : f >= 62 ? C_YELLOW : C_LGREEN);
     }
-    if (lv > *peak) *peak = lv;
-    else if (*peak) (*peak)--;
+    peak_fall(lv, peak);
     if (*peak > lv) {
         int ph = (*peak * (h - 1)) / 255;
         g_hline(x, y + h - 1 - (ph >= h ? h - 1 : ph), 9, C_WHITE);
@@ -1969,7 +1976,8 @@ static uint8_t sv_open;                 /* the SAVE list is open (below: the pad
 static void draw_save(void);
 static void draw(void)
 {
-    for (int band = 0; band < 2; band++) {
+    for (int band = 0; band < G_BANDS; band++) {
+        draw_band = band;
         g_band(band);
         g_clear(C_BLACK);
         if (sv_open) { draw_save(); g_push(); continue; }

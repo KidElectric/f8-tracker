@@ -12,7 +12,10 @@
 
 #define G_W 240
 #define G_H 240
-#define G_STRIP 120                     /* the strip's rows: half the screen */
+#define G_STRIP 60                      /* the strip's rows: a quarter of the screen (it was half, 57.6 KB of RAM;
+                                         * a quarter frees 28.8 KB for twice the drawing, 2026-11-25) */
+#define G_BANDS (G_H / G_STRIP)         /* the frame is drawn this many times, a band each */
+_Static_assert(G_H % G_STRIP == 0 && G_STRIP % 4 == 0, "the bands must tile the screen in whole row groups");
 
 enum {
     C_BLACK, C_BLUE, C_GREEN, C_CYAN, C_RED, C_MAGENTA, C_BROWN, C_LGREY, C_DGREY, C_LBLUE, C_LGREEN,
@@ -68,8 +71,9 @@ void g_updown(int x, int y, int c);     /* 5 x 9 */
 void g_leftright(int x, int y, int c);  /* 9 x 5 */
 void g_diamond(int x, int y, int c);
 
-/* the frame's halves: g_band(0) and g_band(1) before drawing it, g_push() after each */
-void g_band(int half);
+/* the frame's bands: g_band(0) .. g_band(G_BANDS - 1), each before drawing the whole frame, g_push() after each
+ * (what falls outside the band is clipped away) */
+void g_band(int band);
 void g_push(void);                      /* the strip's changed rows to the panel */
 void g_invalidate(void);                /* the next frame goes to the panel whole */
 uint32_t g_rows_sent(void);             /* rows sent so far (STATUS, the tests) */

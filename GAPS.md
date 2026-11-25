@@ -57,7 +57,11 @@ image 342172 B of 577724 (235552 B left)
 RAM   data region 449536 B = pool 392044 (the effects' 241758 at its bottom) + variables 29120 + spare 28368
 ```
 
-**RAM is effectively full (2026-11-25).** Variables grew 19 KB since the survey (undo's 6 KB history, the
+**Later the same day: 28.8 KB bought back** — the screen is drawn in four bands of 60 rows instead of two of
+120 (`gfx.h` `G_STRIP`), the strip 28,800 B instead of 57,600, for twice the drawing; every test screenshot is
+pixel-identical. The spare zone is 36,992 B (28,800 over its floor).
+
+**RAM was effectively full (2026-11-25, before that).** Variables grew 19 KB since the survey (undo's 6 KB history, the
 UAC FIR, the CPU split's buffers, MIDI OUT's CC memory), and the spare zone is at its floor. Anything new that
 holds state has to be bought: the biggest movable items are the screen strip (`gfx.c`, 57,600 B, half the
 screen: drawing in eight bands instead of two frees ~43 KB for about 4x the redraw work) and core 2's free
