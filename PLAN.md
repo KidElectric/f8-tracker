@@ -626,6 +626,17 @@ over it; CHD with it (a doubled tone dropped); HP_SCALE; TRANSP off; an interval
 every bank chord at notes 0 and 127 (ASan); a key stopped (the track's voice) and playing (the keys' voice).
 MACROSYN after HYPERSYN: step 1's test. Next: step 4 (the page, the mods, the commands).
 
+**Step 4 done 2026-11-25:** INST. fields CHORD (its bank chord's offsets beside it; SEL opens CHORDS at it, HOME
+back to INST.), SHIFT SWARM WIDTH SUBOSC (K1-K4 from SHIFT), SCALE (00-0F a song scale; **`HP_SCALE_TRACK` 10**,
+one past them as MIDI OUT's OFF is, the track's -- not FF, which a field cannot reach cleanly). **A new HYPERSYN's
+SCALE is 01 MAJOR** (the user's call): CHORD 00 is C E G on any song, a CHROMATIC one too, where the track's
+scale would make the triad's steps 2 4 a C D E cluster. Mod destinations SHIFT SWARM WIDTH SUBOSC; FX `SHF SWM
+WID SUB` after DRUMSYN's. An edit to CHORD or SCALE re-chords the held note (`hyper_rechord`, from what the chord
+was made of, kept in HYPERSYN's scratch). `cmds_test` hears CHD / ADD / CRD change HYPERSYN's render (574
+commands, none dead); `mods_test` its four. **KEYS: CHORD only where it sounds** (the user's ask): the keys'
+switch skips CHORD unless the instrument in hand is MIDI OUT or HYPERSYN, and the cursor moving to another drops
+the keys to NOTES (`keys_chord_ok`).
+
 **Step 4 -- the page, the mods, the commands:** INST. page fields (CHORD shows the bank's offsets beside it, e.g.
 `+02 +04 --` -- **not editable there**: SEL on it opens the CHORDS page at that chord, which already edits the
 bank, scale steps; it opens on `ch_num`); the page's fields as the other engines' (`ui.c`'s instrument fields,

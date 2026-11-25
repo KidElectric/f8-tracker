@@ -276,12 +276,8 @@ int main(void)
         turn(K_SELECT, -20); key(P_LEFT);
         now = 0; for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) now++;
         WANT(now == 1, "the pad-off mode did not follow into the phrase view (%d notes, want 1)", now);
-        /* the switch's third stop, KEYS: CHORD: the keys are still notes (a root each), the pad still off */
-        press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
-        for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = FM8_NONE;
-        turn(K_SELECT, -20); key(P_LEFT);
-        now = 0; for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) now++;
-        WANT(now == 1, "KEYS: CHORD did not write C-5 as a note (%d notes, want 1)", now);
+        /* the switch's third stop, KEYS: CHORD, only where a chord sounds (MIDI OUT, HYPERSYN): this instrument
+         * cannot, so the stop is skipped -- the pad comes back on */
         press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
         for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = FM8_NONE;
         turn(K_SELECT, -20); key(P_LEFT);
@@ -963,7 +959,8 @@ int main(void)
              ui_key16(7), ui_key16(15), ui_key16(16));
         tap(B_OCTP); key(0); tap(B_OCTM);                /* OCT 4: keyboard mode's sixteen do not move: x0 */
         WANT(s[4].inst == b, "keyboard mode at OCT 4: row 4 inst %02X, want %02X", s[4].inst, b);
-        key(25); key(25);                                /* the pad again (through KEYS: CHORD) */
+        key(25);                                         /* the pad again (KEYS: CHORD's stop skipped: no chord
+                                                          * on this instrument) */
         /* REC off (REC held): the keys sound and write nothing, on the I column and the note column */
         turn(K_SELECT, -1);
         fm8_step_t r4 = s[4], r5 = s[5];

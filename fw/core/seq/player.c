@@ -472,7 +472,8 @@ static void hyper_chord_on(int vi, int t, const fm8_inst_t *in, int root, const 
     uint8_t key, scale;
     if (t < FM8_TRACKS) sc_active(t, &key, &scale);
     else { key = prj.key; scale = prj.scale; }
-    if (in->p[HP_SCALE] < 16) scale = in->p[HP_SCALE];   /* (one of the song's 16 scales; FF: the track's) */
+    if (in->p[HP_SCALE] < 16) scale = in->p[HP_SCALE];   /* (one of the song's 16 scales; HP_SCALE_TRACK: the
+                                                         * track's) */
     uint8_t note[CHORD_MAX];
     int16_t det[CHORD_MAX];
     int got = chord_tones(root, st, m, key, in->transp ? &prj.scales[scale] : &SCALE_PLAIN, note, det);
@@ -489,6 +490,18 @@ static void hyper_chord_on(int vi, int t, const fm8_inst_t *in, int root, const 
         d[k++] = (int16_t)(((int)note[i] - note[0]) * 256 + ((int)det[i] - det[0]) * 256 / 100);
     }
     snd_chord(vi, d, k);
+    snd_chord_keep(vi, steps ? steps : st, steps ? n : 1, crd, t);   /* (an edit to CHORD or SCALE: again, below) */
+}
+/* an edited HYPERSYN's held notes: their chords worked out again from what they were made of (CHORD or SCALE
+ * turned is heard on the note held, as any knob) */
+static void hyper_rechord(int inst)
+{
+    for (int vi = 0; vi < SND_VOICES; vi++) {
+        if (snd_inst(vi) != inst || prj.insts[inst].type != IT_HYPERSYN) continue;
+        int8_t st[CHORD_MAX];
+        int crd, t, n = snd_chord_kept(vi, st, &crd, &t);
+        if (n > 0) hyper_chord_on(vi, t, &prj.insts[inst], snd_note(vi), st, n, crd);
+    }
 }
 
 /* a key on the keys' own voice (the song playing, or a view with no track to play on): the note, and on MIDI OUT
@@ -1162,7 +1175,10 @@ static void apply_requests(void)
         if (!b) continue;
         inst_edits[w] = 0;
         for (int i = 0; i < 32; i++)
-            if (b & (1u << i) && w * 32 + i < FM8_INSTS) snd_inst_refresh(w * 32 + i, &prj.insts[w * 32 + i]);
+            if (b & (1u << i) && w * 32 + i < FM8_INSTS) {
+                snd_inst_refresh(w * 32 + i, &prj.insts[w * 32 + i]);
+                hyper_rechord(w * 32 + i);
+            }
     }
     if (cut_req) {                      /* mute, solo: the tracks left out end their notes (MIDI OUT's too) */
         uint8_t c = cut_req;

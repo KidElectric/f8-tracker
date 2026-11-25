@@ -45,6 +45,10 @@ static void play(const fm8_inst_t *in, int32_t *o)
     snd_init();
     memset(o, 0, sizeof(int32_t) * 2 * N);
     snd_note_on(0, in, 0, 60, 100);
+    if (in->type == IT_HYPERSYN) {      /* (a chord, as the player hands one: SHIFT fades its tones) */
+        static const int16_t D[7] = { 0, 4 * 256, 7 * 256, 11 * 256, 14 * 256, 17 * 256, 21 * 256 };
+        snd_chord(0, D, 7);
+    }
     for (int b = 0; b < N / SND_BLOCK; b++) snd_render(o + 2 * b * SND_BLOCK, SND_BLOCK);
 }
 static double energy(const int32_t *x) { double e = 0; for (int i = 0; i < 2 * N; i++) e += (double)x[i] * x[i]; return e; }
@@ -53,7 +57,7 @@ int main(void)
 {
     static const struct { int type; const char *name; } T[] = {
         { IT_WAVSYNTH, "WAVSYNTH" }, { IT_FMSYNTH, "FMSYNTH" }, { IT_SAMPLER, "SAMPLER" },
-        { IT_MACROSYN, "MACROSYN" }, { IT_DRUMSYN, "DRUMSYN" } };
+        { IT_MACROSYN, "MACROSYN" }, { IT_DRUMSYN, "DRUMSYN" }, { IT_HYPERSYN, "HYPERSYN" } };
     int dead = 0, silent = 0, checked = 0;
     model_new();
     for (unsigned t = 0; t < sizeof T / sizeof T[0]; t++) {

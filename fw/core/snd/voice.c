@@ -974,6 +974,15 @@ void snd_chord(int vi, const int16_t *delta_q8, int n)
 {
     if (vc[vi].on && vc[vi].in.type == IT_HYPERSYN) hyper_chord(vi, delta_q8, n);
 }
+int snd_inst(int vi) { return vc[vi].on ? vc[vi].inst_num : -1; }
+void snd_chord_keep(int vi, const int8_t *steps, int n, int crd, int t)
+{
+    if (vc[vi].on && vc[vi].in.type == IT_HYPERSYN) hyper_keep(vi, steps, n, crd, t);
+}
+int snd_chord_kept(int vi, int8_t *steps, int *crd, int *t)
+{
+    return vc[vi].on && vc[vi].in.type == IT_HYPERSYN ? hyper_kept(vi, steps, crd, t) : 0;
+}
 void snd_note_set(int vi, int note) { vc[vi].note = (uint8_t)note; }
 void snd_vol(int vi, int vel, int tvel) { vc[vi].vel = vel; vc[vi].tvel = tvel == 0xFF ? 255 : tvel; }
 int snd_active(int vi) { return vc[vi].on; }
@@ -1031,6 +1040,10 @@ int snd_param(int vi, int cmd, int val)
             midi_cc((in->p[MP_CHAN] - 1) & 15, in->p[MP_CC + cmd - FX_CCA], val);
         return 1;
     case FX_MSH: in->p[XP_SHAPE] = (uint8_t)(val % MACRO_SHAPES); return 1;
+    case FX_HSF: in->p[HP_SHIFT] = (uint8_t)val; return 1;
+    case FX_HSW: in->p[HP_SWARM] = (uint8_t)val; return 1;
+    case FX_HWD: in->p[HP_WIDTH] = (uint8_t)val; return 1;
+    case FX_HSB: in->p[HP_SUBOSC] = (uint8_t)val; return 1;
     case FX_TIM: in->p[XP_TIMBRE] = (uint8_t)val; return 1;
     case FX_COL: in->p[XP_COLOR] = (uint8_t)val; return 1;
     case FX_RDX: in->p[XP_REDUX] = (uint8_t)val; return 1;

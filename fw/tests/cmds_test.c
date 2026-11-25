@@ -124,7 +124,7 @@ int main(void)
 {
     static const struct { int type; const char *name; } T[] = {
         { IT_WAVSYNTH, "WAVSYNTH" }, { IT_FMSYNTH, "FMSYNTH" }, { IT_SAMPLER, "SAMPLER" },
-        { IT_MACROSYN, "MACROSYN" }, { IT_DRUMSYN, "DRUMSYN" } };
+        { IT_MACROSYN, "MACROSYN" }, { IT_DRUMSYN, "DRUMSYN" }, { IT_HYPERSYN, "HYPERSYN" } };
     static const uint8_t VALS[] = { 0x80, 0x00, 0x01, 0x10, 0x40, 0xC0, 0xFF, 0x05 };
     int dead = 0, checked = 0, chord_said = 0;
     for (unsigned t = 0; t < sizeof T / sizeof T[0]; t++) {
@@ -148,11 +148,11 @@ int main(void)
                 printf("\n   OFF: silent by design -- a drum hit is a one-shot and plays out (KIL stops it)");
                 continue;
             }
-            if (hit < 0 && (cmd == FX_CHD || cmd == FX_ADD || cmd == FX_CRD)) {
+            if (hit < 0 && T[t].type != IT_HYPERSYN && (cmd == FX_CHD || cmd == FX_ADD || cmd == FX_CRD)) {
                 if (!chord_said++) {
-                    printf("\n   CHD, ADD, CRD: silent by design on an engine -- a chord is extra voices and every engine "
-                           "here is one voice a track. MIDI OUT is the instrument that sounds more than one, and "
-                           "player_test's chords() checks them there (this test compares renders).");
+                    printf("\n   CHD, ADD, CRD: silent by design on a one-voice engine -- a chord is extra voices. MIDI "
+                           "OUT sends them (player_test's chords()), HYPERSYN plays them (checked here: they must "
+                           "change its render).");
                 }
                 continue;
             }

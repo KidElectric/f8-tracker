@@ -63,6 +63,8 @@ static int ph_row, ph_col;
 static int tb_row, tb_col, tb_num = -1;
 static int gr_row, gr_num;            /* GROOVE: the cursor's row, and the groove shown (0-1F) */
 static int ch_row, ch_num;            /* CHORDS: the cursor's offset (0-5), and the bank chord shown (0-F) */
+static uint8_t ch_back = V_PROJECT;     /* the page CHORDS goes back to (HOME): PROJECT's, or INST.'s (a HYPERSYN's
+                                         * CHORD field opened it) */
 static int inst_num;                    /* the instrument INST., MODS and the pool edit: chosen on the way in (go),
                                          * then changed only on purpose (PRESETS, the pool) */
 static int inst_shown = -1;             /* the one their field cursors were last on (another: from TYPE) */
@@ -442,6 +444,26 @@ static const char *smp_name(int i) { return snd_sample_name(i); }
 static const char *midi_off_name(int v) { return v == MIDI_OFF ? "OFF" : ""; }
 static const char *macro_name(int s) { return macro_shape_name(s); }
 
+/* HYPERSYN's CHORD: the bank chord's offsets beside its number ("+02 +04", scale steps; edited on CHORDS, SEL
+ * there), and its SCALE: a song scale's name, or the track's */
+static const char *hyper_chord_name(int c)
+{
+    static char b[28];
+    int n = 0;
+    for (int i = 0; i < FM8_CHORD_N && c >= 0 && c < FM8_CHORDS; i++) {
+        int o = prj.chords[c][i];
+        if (o == FM8_CHORD_OFF) continue;
+        int a = o < 0 ? -o : o;
+        b[n++] = o < 0 ? '-' : '+';
+        b[n++] = HEX[(a >> 4) & 15]; b[n++] = HEX[a & 15];
+        b[n++] = ' ';
+    }
+    if (!n) return "ROOT ALONE";
+    b[n - 1] = 0;
+    return b;
+}
+static const char *hyper_scale_name(int v) { return v < 16 ? prj.scales[v].name : "TRACK'S"; }
+
 static uint8_t kit_go;                  /* (DRUMSYN's KIT row: a trigger, nothing reads it) */
 static const char *kit_name(int v) { (void)v; return "SEL: MAKE"; }   /* (ends at 19: CHO is at 21) */
 static void inst_fields(fm8_inst_t *in)
@@ -464,6 +486,15 @@ static void inst_fields(fm8_inst_t *in)
         field("COLOR", 8, 0, FK_HEX, &in->p[XP_COLOR], 0, 255, 0, 0x80);
         field("REDUX", 9, 0, FK_HEX, &in->p[XP_REDUX], 0, 255, 0, 0);
         field("DEGRADE", 10, 0, FK_HEX, &in->p[XP_DEGRADE], 0, 255, 0, 0);
+    } else if (in->type == IT_HYPERSYN) {
+        /* CHORD: the bank chord a note plays when its row names none (SEL: the CHORDS page, at it); then the four
+         * K1-K4 turn from SHIFT, and the SCALE its offsets count in */
+        field("CHORD", 6, 0, FK_HEX, &in->p[HP_CHORD], 0, FM8_CHORDS - 1, hyper_chord_name, 0);
+        field("SHIFT", 7, 0, FK_HEX, &in->p[HP_SHIFT], 0, 255, 0, 0);
+        field("SWARM", 8, 0, FK_HEX, &in->p[HP_SWARM], 0, 255, 0, 0x40);
+        field("WIDTH", 9, 0, FK_HEX, &in->p[HP_WIDTH], 0, 255, 0, 0x80);
+        field("SUBOSC", 10, 0, FK_HEX, &in->p[HP_SUBOSC], 0, 255, 0, 0);
+        field("SCALE", 11, 0, FK_HEX, &in->p[HP_SCALE], 0, HP_SCALE_TRACK, hyper_scale_name, 0x01);
     } else if (in->type == IT_DRUMSYN) {
         field("MODEL", 6, 0, FK_ENUM, &in->p[DP_MODEL], 0, DRUM_MODES - 1, drum_model_name, 0);
         field("DECAY", 7, 0, FK_HEX, &in->p[DP_DECAY], 0, 255, 0, 0x80);
@@ -2211,7 +2242,17 @@ static void insert_value(void)
                 return;
             }
             if (fields[*fc].p == &prj.scale) { go(V_SCALE); return; }   /* (the SCALE field: the scale page) */
-            if (fields[*fc].p == &chords_go) { go(V_CHORDS); return; }   /* (the CHORDS field: the bank's page) */
+            if (fields[*fc].p == &chords_go) { ch_back = V_PROJECT; go(V_CHORDS); return; }   /* (the bank's page) */
+        }
+        if (view == V_INST && prj.insts[cur_inst()].type == IT_HYPERSYN) {   /* CHORD: the CHORDS page, at it */
+            build_fields();
+            int *fc = field_cursor();
+            if (*fc < nfields && fields[*fc].p == &prj.insts[cur_inst()].p[HP_CHORD]) {
+                ch_num = prj.insts[cur_inst()].p[HP_CHORD] % FM8_CHORDS;
+                ch_back = V_INST;
+                go(V_CHORDS);
+                return;
+            }
         }
         if (view == V_INST || view == V_PROJECT) {
             build_fields();
@@ -3035,9 +3076,20 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
     dirty = 1;
     return 1;
 }
-static void pad_switch(void)            /* KEY_MODE or OCT- + OCT+: the keys, pad -> notes -> chord (every view) */
+/* KEYS: CHORD only where a chord can sound: the instrument in hand MIDI OUT (its notes, sent) or HYPERSYN (its
+ * voice plays them); on any other the keys are notes (one voice a track: a chord's tones would not be heard) */
+int ui_keys_mode(void) { return keys_mode; }
+static int keys_chord_ok(void)
+{
+    int i = cur_inst();
+    int t = i >= 0 && i < FM8_INSTS ? prj.insts[i].type : IT_NONE;
+    return t == IT_MIDIOUT || t == IT_HYPERSYN;
+}
+static void pad_switch(void)            /* KEY_MODE or OCT- + OCT+: the keys, pad -> notes -> chord (every view; the
+                                         * chord's stop only where it sounds) */
 {
     keys_mode = (uint8_t)((keys_mode + 1) % KM_COUNT);
+    if (keys_mode == KM_CHORD && !keys_chord_ok()) keys_mode = KM_PAD;
     memset(pad_held, 0, sizeof pad_held);
     arrow_key = -1;
     say(keys_mode == KM_PAD ? "KEYS: M8 PAD" : keys_mode == KM_NOTES ? "KEYS: NOTES" : "KEYS: CHORD");
@@ -3302,7 +3354,7 @@ static int keys_chord_of(int row, fm8_fx_t *out)
         out[0].cmd = FX_CRD; out[0].val = (uint8_t)ch_num;
         return 1;
     }
-    if (keys_mode != KM_CHORD) return 0;
+    if (keys_mode != KM_CHORD || !keys_chord_ok()) return 0;
     int p = cur_phrase();
     if (view == V_PHRASE && p != FM8_NONE && row >= 0 && chord_cmds(prj.phrases[p].s[row].fx, out) > 0) return 1;
     return chord_cmds(pv.last_chd[cur_track], out) > 0 ? 2 : 0;
@@ -3632,7 +3684,7 @@ static void tap(int b)
     case B_HOME:
         /* home is the song: every page goes there (a level at a time is SHIFT + arrows', the M8's map); SONG
          * and SETTINGS go on to PROJECT; V_SCALE goes to PROJECT too (its only exit) */
-        go(view == V_SONG || view == V_SETTINGS || view == V_SCALE || view == V_CHORDS ? V_PROJECT : V_SONG);
+        go(view == V_CHORDS ? ch_back : view == V_SONG || view == V_SETTINGS || view == V_SCALE ? V_PROJECT : V_SONG);
         break;
 
     case B_OPTION:   /* M8: FX helper/chooser */
@@ -3805,6 +3857,8 @@ void ui_poll(void)
     uint32_t now = plat_ms();
     if (view == V_PROJECT && now - cpu_drawn >= 250) { cpu_drawn = now; dirty = 1; }   /* (the CPU figures, live) */
     if (cpu_reset_at && (int32_t)(now - cpu_reset_at) >= 0) { plat_cpu_t c; plat_cpu(&c, 1); player_cpu_reset(); cpu_reset_at = 0; }
+    if (keys_mode == KM_CHORD && !keys_chord_ok()) { keys_mode = KM_NOTES; dirty = 1; }   /* (the cursor moved to an
+                                         * instrument that cannot sound a chord: the keys are notes there) */
     ra_poll(now);
     memset(&in, 0, sizeof in);
     plat_input(&in);

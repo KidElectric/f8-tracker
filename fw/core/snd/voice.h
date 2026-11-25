@@ -30,6 +30,12 @@ void snd_pitch(int v, int32_t note_q8); /* the pitch to play: MIDI note in Q8 (t
  * semitones (delta[0] 0, the root); whatever moves the root's pitch (snd_pitch) moves them all. Other engines:
  * nothing */
 void snd_chord(int v, const int16_t *delta_q8, int n);
+int snd_inst(int v);                    /* the instrument it plays (00-7F; FM8_INSTS an audition), or -1 */
+/* what the player worked a HYPERSYN note's chord out from (its steps, whether a CRD was among them, the track whose
+ * scale counted), kept with the voice so an edit to the instrument's CHORD or SCALE re-chords the held note;
+ * snd_chord_kept: how many steps (0: none kept) */
+void snd_chord_keep(int v, const int8_t *steps, int n, int crd, int t);
+int snd_chord_kept(int v, int8_t *steps, int *crd, int *t);
 void snd_note_set(int v, int note);     /* the note it is playing, moved under it (MIDI IN's LEGATO: the pitch
                                          * moves and the voice is not re-struck, but the screens still read the note) */
 void snd_vol(int v, int vel, int tvel); /* the phrase's velocity (0-7F) and the table's (0-FF, FF = as is) */

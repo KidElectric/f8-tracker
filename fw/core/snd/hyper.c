@@ -35,6 +35,7 @@ void hyper_start(int v)
     if (fresh) hyper_init(h, v);        /* (else the saws run free from note to note, as an analog's) */
     h->n = 1;
     h->delta[0] = 0;
+    h->src_n = 0;
 }
 
 void hyper_chord(int v, const int16_t *delta_q8, int n)
@@ -47,6 +48,25 @@ void hyper_chord(int v, const int16_t *delta_q8, int n)
     h->delta[0] = 0;
     for (int k = 1; k < n; k++) h->delta[k] = delta_q8[k];
     h->n = (uint8_t)n;
+}
+
+void hyper_keep(int v, const int8_t *steps, int n, int crd, int t)
+{
+    int fresh;
+    hyper_t *h = state(v, &fresh);
+    if (fresh) { hyper_init(h, v); h->n = 1; h->delta[0] = 0; }
+    if (n > HYPER_TONES) n = HYPER_TONES;
+    for (int k = 0; k < n; k++) h->src[k] = steps[k];
+    h->src_n = (uint8_t)(n < 0 ? 0 : n); h->src_crd = (uint8_t)(crd != 0); h->src_t = (uint8_t)t;
+}
+int hyper_kept(int v, int8_t *steps, int *crd, int *t)
+{
+    int fresh;
+    hyper_t *h = state(v, &fresh);
+    if (fresh) return 0;
+    for (int k = 0; k < h->src_n; k++) steps[k] = h->src[k];
+    *crd = h->src_crd; *t = h->src_t;
+    return h->src_n;
 }
 
 /* one band-limited saw's next sample (the step, split over this sample and the next) */

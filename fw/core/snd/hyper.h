@@ -23,11 +23,15 @@ typedef struct {
     uint8_t shi;                        /* the sub's half: 1 high */
     uint8_t n;                          /* the chord's tones (1: the root alone) */
     int16_t delta[HYPER_TONES];         /* each tone's pitch from the root's, Q8 semitones (delta[0] 0) */
+    int8_t src[HYPER_TONES];            /* what the player made the chord from (snd_chord_keep): its steps, */
+    uint8_t src_n, src_crd, src_t;      /* how many, a CRD among them, the track whose scale counted */
 } hyper_t;
 
 void hyper_start(int v);                /* a note on voice v: its state taken from another engine if it had it; the
                                          * chord the root alone until hyper_chord */
 void hyper_chord(int v, const int16_t *delta_q8, int n);   /* the note's chord: n tones' deltas (delta[0] 0) */
+void hyper_keep(int v, const int8_t *steps, int n, int crd, int t);   /* (voice.h: snd_chord_keep) */
+int hyper_kept(int v, int8_t *steps, int *crd, int *t);
 /* SND_BLOCK frames of voice v into l and r (16-bit scale), its chord on the root's pitch pq (MIDI note, Q8);
  * shift, swarm, width, sub 0-255. r null: mono into l (WIDTH 00: the two channels would be the same) */
 void hyper_render(int v, int32_t pq, int shift, int swarm, int width, int sub, int32_t *l, int32_t *r);

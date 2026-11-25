@@ -209,6 +209,12 @@ int main(int argc, char **argv)
     turn(K_K1, 24);
     shot("inst-macro");
     turn(K_SELECT, -30); turn(K_ALG, -5); turn(K_SELECT, 5); shot("inst-macro-knobs");
+    {   /* HYPERSYN's page: CHORD with its offsets, SHIFT .. SUBOSC, SCALE */
+        fm8_inst_t keep = prj.insts[ui_inst()];
+        model_inst_default(&prj.insts[ui_inst()], IT_HYPERSYN);
+        run(20); turn(K_SELECT, -30); turn(K_SELECT, 4); run(20); shot("inst-hyper");
+        prj.insts[ui_inst()] = keep; run(20);
+    }
     printf("playing: mode %d track0 step %d note %d\n", v.mode, v.step[0], v.note[0]);
     /* the CPU test: PROJECT, CPU TEST: HARMONICS X8, SEL loads it; PLAY: every track sounds */
     tap(B_PLAY);
@@ -281,7 +287,8 @@ int main(int argc, char **argv)
                  off, other);
         }
         turn(K_SELECT, -4);
-        key(25); key(25); run(60);       /* (the pad back on, through KEYS: CHORD: no cursor note) */
+        key(25); run(60);                /* (the pad back on: KEYS: CHORD's stop skipped, no chord on this
+                                          * instrument -- no cursor note) */
         WANT(led[LED_NOTE(2)] != 160, "the cursor note lit with the pad on");
     }
     /* hearing a row, the song stopped. K1 on a note: the new note on the row's instrument (inherited from row 0),
@@ -697,7 +704,12 @@ int main(int argc, char **argv)
         WANT(s[0].note == 57 && s[0].fx[0].cmd == FX_CHD && s[0].fx[1].cmd == FX_NONE,
              "KEYS: CHORD on a row with a chord: %d, lanes %s %s", s[0].note, fm8_cmd_name(s[0].fx[0].cmd),
              fm8_cmd_name(s[0].fx[1].cmd));
-        key(25);                                         /* (the pad again) */
+        WANT(ui_keys_mode() == 2, "KEYS: CHORD not reached on a MIDI OUT (mode %d)", ui_keys_mode());
+        prj.insts[0].type = IT_WAVSYNTH; run(20);        /* (an instrument that cannot sound a chord: notes) */
+        WANT(ui_keys_mode() == 1, "KEYS: CHORD kept on a WAVSYNTH (mode %d, want 1: notes)", ui_keys_mode());
+        prj.insts[0].type = IT_MIDIOUT;
+        key(25); key(25);                                /* (the pad again: notes -> chord -> pad) */
+        WANT(ui_keys_mode() == 0, "the pad not back on (mode %d)", ui_keys_mode());
         turn(K_SELECT, 2);
         key(0);                                          /* (the pad: key 0 is not a note now -- nothing more) */
         player_stop(); run(50);

@@ -28,6 +28,7 @@ static const char ENGINE_NAMES[][4] = {
     "CCA", "CCB", "CCC", "CCD", "CCE", "CCF", "CCG", "CCH", "CCI", "CCJ", "PGM",
     "MSH", "TIM", "COL", "RDX",
     "MDL", "DEC", "TON", "EXT", "LEV",
+    "SHF", "SWM", "WID", "SUB",
 };
 _Static_assert(sizeof ENGINE_NAMES / sizeof ENGINE_NAMES[0] == FX_COUNT - FX_MOD_END,
                "ENGINE_NAMES must name FX_MOD_END .. FX_COUNT - 1");
@@ -80,6 +81,7 @@ static const char *const ENGINE_FULL[] = {
     "MIDI CC F", "MIDI CC G", "MIDI CC H", "MIDI CC I", "MIDI CC J", "PROGRAM CHANGE",
     "MACROSYN SHAPE", "MACROSYN TIMBRE", "MACROSYN COLOR", "MACROSYN REDUX",
     "DRUMSYN MODEL", "DRUMSYN DECAY", "DRUMSYN TONE", "DRUMSYN EXTRA", "DRUMSYN LEVEL",
+    "HYPERSYN SHIFT", "HYPERSYN SWARM", "HYPERSYN WIDTH", "HYPERSYN SUBOSC",
 };
 _Static_assert(sizeof ENGINE_FULL / sizeof ENGINE_FULL[0] == FX_COUNT - FX_MOD_END, "ENGINE_FULL must match");
 
@@ -153,6 +155,8 @@ static const char *const ENGINE_DESC[] = {
     "THE MACROSYN'S SHAPE", "THE MACROSYN'S TIMBRE", "THE MACROSYN'S COLOR", "THE MACROSYN'S SAMPLE RATE",
     "THE DRUM'S MODEL; RESTRIKES A HIT", "THE DRUM'S DECAY", "THE DRUM'S TONE", "THE DRUM'S EXTRA",
     "THE DRUM'S LEVEL",
+    "FADE THE CHORD'S TONES 1-3 TO 4-6", "DETUNE EACH TONE'S TWO SAWS", "SPREAD THE SAWS LEFT AND RIGHT",
+    "SUB: <80 2 OCTAVES DOWN, >=80 ONE",
 };
 _Static_assert(sizeof ENGINE_DESC / sizeof ENGINE_DESC[0] == FX_COUNT - FX_MOD_END, "ENGINE_DESC must match");
 
@@ -251,6 +255,8 @@ static const uint8_t MIDI_CMDS[] = { FX_CCA, FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_
                                      FX_PGM };
 /* DRUMSYN's: its MODEL DECAY TONE EXTRA LEVEL (p[0..4]), under its own names */
 static const uint8_t DRUM_CMDS[] = { FX_DMD, FX_DDC, FX_DTN, FX_DEX, FX_DLV };
+/* HYPERSYN's: its SHIFT SWARM WIDTH SUBOSC (p[1..4]); its chord is CRD's (the sequencer's) */
+static const uint8_t HYP_CMDS[] = { FX_HSF, FX_HSW, FX_HWD, FX_HSB };
 
 int fm8_cmd_for(int inst_type, int i)
 {
@@ -272,6 +278,7 @@ int fm8_cmd_for(int inst_type, int i)
     if (inst_type == IT_SAMPLER) return i < (int)sizeof SMP_CMDS ? SMP_CMDS[i] : -1;
     if (inst_type == IT_MACROSYN) return i < (int)sizeof MAC_CMDS ? MAC_CMDS[i] : -1;
     if (inst_type == IT_DRUMSYN) return i < (int)sizeof DRUM_CMDS ? DRUM_CMDS[i] : -1;
+    if (inst_type == IT_HYPERSYN) return i < (int)sizeof HYP_CMDS ? HYP_CMDS[i] : -1;
     return -1;
 }
 
@@ -304,13 +311,14 @@ const char *fm8_mod_dest_name(int inst_type, int d)
     static const char *S[] = { "START", "LOOP ST", "LENGTH", "DEGRADE", "-", "-", "-", "-" };
     static const char *X[] = { "TIMBRE", "COLOR", "REDUX", "DEGRADE", "-", "-", "-", "-" };
     static const char *D[] = { "DECAY", "TONE", "EXTRA", "LEVEL", "-", "-", "-", "-" };   /* (DP_DECAY..DP_LEVEL) */
+    static const char *H[] = { "SHIFT", "SWARM", "WIDTH", "SUBOSC", "-", "-", "-", "-" };   /* (HP_SHIFT..HP_SUBOSC) */
     if (d == MD_MOD_BOTH) return "MOD BOTH";
     if (d == MD_MOD_BINV) return "MOD BINV";
     if (d < MD_ENGINE) return d >= 0 ? N[d] : "?";
     d -= MD_ENGINE;
     if (d >= 8) return "?";
     return inst_type == IT_WAVSYNTH ? W[d] : inst_type == IT_FMSYNTH ? F[d] : inst_type == IT_SAMPLER ? S[d] :
-           inst_type == IT_MACROSYN ? X[d] : inst_type == IT_DRUMSYN ? D[d] : "-";
+           inst_type == IT_MACROSYN ? X[d] : inst_type == IT_DRUMSYN ? D[d] : inst_type == IT_HYPERSYN ? H[d] : "-";
 }
 /* the MODS page's list, in the M8's order: OFF VOLUME PITCH FINETUNE, the engine's four, CUTOFF RES AMP PAN,
  * then the four that act on the next slot -- not the numbers' order (MOD BOTH / BINV were added after the
@@ -425,7 +433,9 @@ void model_inst_default(fm8_inst_t *in, int type)
         in->p[HP_SWARM] = 0x40;
         in->p[HP_WIDTH] = 0x80;
         in->p[HP_SUBOSC] = 0;           /* (off) */
-        in->p[HP_SCALE] = 0xFF;         /* the track's scale */
+        in->p[HP_SCALE] = 0x01;         /* MAJOR: CHORD 00 a major triad on any song, a CHROMATIC one too (whose
+                                         * steps are semitones: the triad's 2 4 a cluster); HP_SCALE_TRACK follows
+                                         * the track's scale */
     } else if (type == IT_MIDIOUT) {
         const uint8_t *CC = MIDI_CC_DEFAULT;
         in->p[MP_CHAN] = 1;

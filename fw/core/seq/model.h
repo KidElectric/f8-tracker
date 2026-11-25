@@ -116,9 +116,11 @@ enum { XP_SHAPE, XP_TIMBRE, XP_COLOR, XP_REDUX, XP_DEGRADE, XP_COUNT };
  * the accent, as a drum machine's does. */
 enum { DP_MODEL, DP_DECAY, DP_TONE, DP_EXTRA, DP_LEVEL, DP_COUNT };
 /* HYPERSYN's parameters, over inst.p (the M8's Hypersynth, snd/hyper.h): the bank CHORD, then the four a
- * modulation slot reaches (SHIFT SWARM WIDTH SUBOSC), then the SCALE its offsets count in (FF: the track's,
- * 00-0F one of the song's). CHORD is the bank chord a note plays when its row (or the keys) names none. */
+ * modulation slot reaches (SHIFT SWARM WIDTH SUBOSC), then the SCALE its offsets count in (00-0F one of the
+ * song's; HP_SCALE_TRACK, one past them as MIDI OUT's OFF is, and up: the track's). CHORD is the bank chord a note
+ * plays when its row (or the keys) names none. */
 enum { HP_CHORD, HP_SHIFT, HP_SWARM, HP_WIDTH, HP_SUBOSC, HP_SCALE, HP_COUNT };
+#define HP_SCALE_TRACK 0x10
 
 /* The three send effects, in the order the mixer's returns are (MOD FX, DELAY, REVERB). */
 enum { FXE_MOD, FXE_DEL, FXE_REV, FXE_COUNT };
@@ -236,6 +238,8 @@ enum {
     FX_MSH, FX_TIM, FX_COL, FX_RDX,
     /* DRUMSYN: its MODEL DECAY TONE EXTRA LEVEL */
     FX_DMD, FX_DDC, FX_DTN, FX_DEX, FX_DLV,
+    /* HYPERSYN: its SHIFT SWARM WIDTH SUBOSC (FM-8's own: the M8 documents none) */
+    FX_HSF, FX_HSW, FX_HWD, FX_HSB,
     FX_COUNT,                           /* the number of commands (the name tables' length; keep it last) */
 };
 /* (A step stores a command as its plain number, so moving one changes what a saved song or instrument means:

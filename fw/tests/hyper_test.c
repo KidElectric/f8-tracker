@@ -175,9 +175,13 @@ static void chord_layer(void)
         printf("hyper: A-4 root %.2f Hz\n", hz);
         WANT(hz > 439.0 && hz < 441.0, "A-4: %.2f Hz, not 440", hz);
     }
-    /* the instrument's CHORD (00, the triad: steps 2 4) when the row names none: CHROMATIC counts semitones, MAJOR
-     * the key's steps (C E G) */
+    /* a new HYPERSYN on a new song (CHROMATIC): its SCALE MAJOR, so CHORD 00 is C E G, not a cluster */
     prj.scale = 0;
+    play_row(48, 0, 0);
+    { static const int W[3] = { 0, 4 * 256, 7 * 256 }; WANT(chord_is(0, W, 3), "a new HYPERSYN on CHROMATIC: not C E G"); if (!chord_is(0, W, 3)) show(0); }
+    /* SCALE the track's: CHORD 00 (the triad: steps 2 4) when the row names none -- CHROMATIC counts semitones,
+     * MAJOR the key's steps (C E G) */
+    prj.insts[0].p[HP_SCALE] = HP_SCALE_TRACK;
     play_row(48, 0, 0);
     { static const int W[3] = { 0, 2 * 256, 4 * 256 }; WANT(chord_is(0, W, 3), "CHROMATIC: CHORD 00 not 0 +2 +4"); if (!chord_is(0, W, 3)) show(0); }
     prj.scale = 1;
@@ -196,7 +200,7 @@ static void chord_layer(void)
     prj.insts[0].p[HP_SCALE] = 0;
     play_row(48, 0, 0);
     { static const int W[3] = { 0, 2 * 256, 4 * 256 }; WANT(chord_is(0, W, 3), "HP_SCALE 00: not 0 +2 +4"); if (!chord_is(0, W, 3)) show(0); }
-    prj.insts[0].p[HP_SCALE] = 0xFF;
+    prj.insts[0].p[HP_SCALE] = HP_SCALE_TRACK;
     /* TRANSP off: no scale, semitones */
     prj.insts[0].transp = 0;
     play_row(48, 0, 0);
@@ -214,6 +218,12 @@ static void chord_layer(void)
             play_row(n, 0, 0);
             WANT(hs(0)->n >= 1 && snd_active(0), "CHORD %X at %d: no voice", c, n);
         }
+    prj.insts[0].p[HP_CHORD] = 0;
+    /* an edit to CHORD is heard on the note held: 01 (the seventh) re-chords it */
+    play_row(48, 0, 0);
+    prj.insts[0].p[HP_CHORD] = 1;
+    player_inst_changed(0); halves(2);
+    { static const int W[4] = { 0, 4 * 256, 7 * 256, 11 * 256 }; WANT(chord_is(0, W, 4), "CHORD edited to 01 while held: not C E G B"); if (!chord_is(0, W, 4)) show(0); }
     prj.insts[0].p[HP_CHORD] = 0;
     /* the keys: stopped, a key on the track's voice; playing, on the keys' own -- both the instrument's chord */
     settings.keys_on = 1;
