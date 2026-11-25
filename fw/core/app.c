@@ -16,6 +16,10 @@
 static void midi_channel_msg(uint8_t st, uint8_t d1, uint8_t d2)
 {
     int chan = (st & 0x0Fu) + 1;
+    if (prj.midi_cue_chan && chan == prj.midi_cue_chan) {   /* SONGROW CUE CH: the note's number is the song row */
+        if ((st & 0xF0u) == 0x90u && d2 && d1 < FM8_SONG_ROWS) player_queue_song(d1);
+        return;                                 /* (the channel is the cue's alone) */
+    }
     switch (st & 0xF0u) {
     case 0x90u:                                 /* note on (a velocity of 0 is a note off, by convention) */
         if (d2) { player_midi_note(chan, d1, d2, 1); ui_midi_record_note(chan, d1, d2, 1); }

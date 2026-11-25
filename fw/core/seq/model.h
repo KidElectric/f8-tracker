@@ -172,6 +172,9 @@ typedef struct {
     uint8_t midi_rec_chan;              /* the record-note channel: 0 off, else 1-16 */
     uint8_t midi_rec_vel;               /* 1: a recorded note keeps the velocity it came with */
     uint8_t midi_rec_del;               /* 1: a held note records DEL, a short one KIL */
+    uint8_t midi_cue_chan;              /* SONGROW CUE CH: 0 off, else 1-16 -- a note on it cues the song row of
+                                         * its number (playing: queued, in time; stopped: at once), and on that
+                                         * channel does nothing else (no track, no recording) */
     uint8_t midi_ch[FM8_TRACKS];        /* the channel a track answers on: 0 off, else 1-16 */
     uint8_t midi_tinst[FM8_TRACKS];     /* INST#: the instrument that track plays (FM8_NONE: its own) */
     uint8_t midi_tpg[FM8_TRACKS];       /* 1: a program change picks that track's instrument */

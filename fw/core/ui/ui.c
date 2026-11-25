@@ -781,11 +781,12 @@ static void midi_fields(void)
 {
     static const char *TRK[FM8_TRACKS] = { "TRK1", "TRK2", "TRK3", "TRK4", "TRK5", "TRK6", "TRK7", "TRK8" };
     nfields = 0;
-    field("SYNC IN", 2, 0, FK_ENUM, &prj.midi_sync_in, 0, 7, fm8_sync_in_name, 0);
-    field("REC NOTE CH", 3, 0, FK_ENUM, &prj.midi_rec_chan, 0, 16, fm8_midi_chan_name, 0);
-    field("REC VELOCITY", 4, 0, FK_ONOFF, &prj.midi_rec_vel, 0, 1, onoff_name, 0);
-    field("REC DEL/KIL", 5, 0, FK_ONOFF, &prj.midi_rec_del, 0, 1, onoff_name, 0);
-    field("CLOCK OUT", 6, 0, FK_ONOFF, &prj.clock_out, 0, 1, onoff_name, 1);
+    field("SYNC IN", 2, 0, FK_ENUM, &prj.midi_sync_in, 0, 7, fm8_sync_in_name, 0); field_vc(15);
+    field("REC NOTE CH", 3, 0, FK_ENUM, &prj.midi_rec_chan, 0, 16, fm8_midi_chan_name, 0); field_vc(15);
+    field("REC VELOCITY", 4, 0, FK_ONOFF, &prj.midi_rec_vel, 0, 1, onoff_name, 0); field_vc(15);
+    field("REC DEL/KIL", 5, 0, FK_ONOFF, &prj.midi_rec_del, 0, 1, onoff_name, 0); field_vc(15);
+    field("SONGROW CUE CH", 6, 0, FK_ENUM, &prj.midi_cue_chan, 0, 16, fm8_midi_chan_name, 0); field_vc(15);
+    field("CLOCK OUT", 7, 0, FK_ONOFF, &prj.clock_out, 0, 1, onoff_name, 1); field_vc(15);
     /* a track a row: the channel it answers on, the instrument it plays, whether a program change picks it,
      * and how the tracks sharing a channel share the notes */
     for (int t = 0; t < FM8_TRACKS; t++) {

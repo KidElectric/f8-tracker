@@ -579,7 +579,7 @@ void model_new(void)
     prj.eq_gain[1] = 0; prj.eq_freq[1] = 1547;  prj.eq_q[1] = 0x64; prj.eq_type[1] = EQT_BELL;   prj.eq_mode[1] = EQM_STEREO;
     prj.eq_gain[2] = 0; prj.eq_freq[2] = 5000;  prj.eq_q[2] = 0x50; prj.eq_type[2] = EQT_HISHELF; prj.eq_mode[2] = EQM_STEREO;
     /* MIDI IN, all off: a new song answers nothing until it is set up (see the block in model.h) */
-    prj.midi_sync_in = 0; prj.midi_rec_chan = 0; prj.midi_rec_vel = 0; prj.midi_rec_del = 0;
+    prj.midi_sync_in = 0; prj.midi_rec_chan = 0; prj.midi_rec_vel = 0; prj.midi_rec_del = 0; prj.midi_cue_chan = 0;
     for (int t = 0; t < FM8_TRACKS; t++) {
         prj.midi_ch[t] = 0; prj.midi_tinst[t] = FM8_NONE; prj.midi_tpg[t] = 0; prj.midi_tmode[t] = MM_MONO;
     }

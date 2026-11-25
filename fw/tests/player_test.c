@@ -1222,6 +1222,35 @@ int main(void)
         prj.midi_sync_in = 0;
         player_stop();
         for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+
+        /* SONGROW CUE CH: a note on it cues the song row of its number -- stopped, at once; playing, queued till
+         * the phrase ends -- and the channel is the cue's alone: a track answering on it does not sound */
+        mi_clear();
+        prj.midi_cue_chan = 7;
+        prj.midi_ch[2] = 7;                 /* (a track on the same channel: the cue takes the note) */
+        mi_push(0x96, 4, 0x40, now_ms);     /* note 4, channel 7: row 4 */
+        for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        player_view(&v);
+        CHECK(v.mode == PM_SONG && v.song_row[0] == 4, "the cue, stopped, did not play row 4 (mode %d row %d)",
+              v.mode, v.song_row[0]);
+        CHECK(v.note[2] == FM8_NONE, "a track on the cue's channel sounded the cue's note");
+        mi_push(0x96, 0, 0x40, now_ms);     /* playing: row 0, queued */
+        for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        player_view(&v);
+        CHECK(v.song_row[0] == 4 && v.q_kind == PM_SONG && v.q_id == 0,
+              "the cue, playing, was not queued (row %d, queue %d/%d)", v.song_row[0], v.q_kind, v.q_id);
+        for (int i = 0; i < 2600 && v.song_row[0] != 0; i += 6) {
+            app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; player_view(&v);
+        }
+        CHECK(v.song_row[0] == 0, "the queued cue never took over (row %d)", v.song_row[0]);
+        mi_push(0x86, 0, 0, now_ms);        /* a note off on the channel: nothing */
+        mi_push(0x96, 0x7F, 0, now_ms);     /* (a note on at velocity 0 is a note off: nothing either) */
+        for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+        player_view(&v);
+        CHECK(v.q_kind == PM_STOP, "a note off on the cue's channel queued something (%d)", v.q_kind);
+        prj.midi_cue_chan = 0; prj.midi_ch[2] = 0;
+        player_stop();
+        for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
         prj.song[4][0] = FM8_NONE;
     }
 
