@@ -1470,6 +1470,17 @@ static void draw_fields(void)
             put(32 - (int)strlen(n), 2 + i, n, i == 2 && c.late ? C_LCYAN : C_WHITE);
             if (i < 2) put(32, 2 + i, "%", C_LGREY);
         }
+        /* MAX's split: the most each stage took of a half, in %, since the same reset -- VO the voices, FX the
+         * send effects, EQ the main EQ, MS the master stage and the output, ETC the rest (the ticks, the view) */
+        player_view_t pv;
+        player_view(&pv);
+        static const char *SL[5] = { "VO", "FX", "EQ", "MS", "ETC" };
+        static const uint8_t SX[5] = { 14, 20, 26, 14, 20 }, SY[5] = { 7, 7, 7, 9, 9 };
+        for (int i = 0; i < 5; i++) {
+            uint32_t pc = pv.st_max[i] * 100 / h;
+            put(SX[i], SY[i], SL[i], C_DGREY);
+            put(SX[i] + (int)strlen(SL[i]) + 1, SY[i], dec((int)(pc > 999 ? 999 : pc)), C_LGREY);
+        }
     }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_MIDIOUT) {
         put(8, 9, "NUM VAL", C_DGREY); put(29, 9, "NUM VAL", C_DGREY);
@@ -2117,7 +2128,7 @@ static void insert_value(void)
             if (fields[*fc].p == &new_go) { model_new(); undo_clear(); unsaved = 0; say("NEW SONG CREATED"); return; }
             if (fields[*fc].p == &cpu_test) {
                 if (cpu_test) cpu_test_load(cpu_test);
-                else { plat_cpu_t c; plat_cpu(&c, 1); say("CPU MAX RESET"); }
+                else { plat_cpu_t c; plat_cpu(&c, 1); player_cpu_reset(); say("CPU MAX RESET"); }
                 return;
             }
             if (fields[*fc].p == &prj.scale) { go(V_SCALE); return; }   /* (the SCALE field: the scale page) */
@@ -3714,7 +3725,7 @@ void ui_poll(void)
 {
     uint32_t now = plat_ms();
     if (view == V_PROJECT && now - cpu_drawn >= 250) { cpu_drawn = now; dirty = 1; }   /* (the CPU figures, live) */
-    if (cpu_reset_at && (int32_t)(now - cpu_reset_at) >= 0) { plat_cpu_t c; plat_cpu(&c, 1); cpu_reset_at = 0; }
+    if (cpu_reset_at && (int32_t)(now - cpu_reset_at) >= 0) { plat_cpu_t c; plat_cpu(&c, 1); player_cpu_reset(); cpu_reset_at = 0; }
     memset(&in, 0, sizeof in);
     plat_input(&in);
     player_view(&pv);

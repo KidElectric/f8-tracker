@@ -33,6 +33,8 @@ int snd_param(int v, int cmd, int val); /* an instrument / modulation / engine c
 int snd_active(int v);                  /* it sounds */
 int snd_note(int v);                    /* the note it plays (MIDI), or -1 */
 void snd_render(int32_t *lr, int frames);   /* frames (a multiple of SND_BLOCK) added into lr, stereo interleaved */
+extern uint32_t snd_us_voices, snd_us_fx;   /* (the CPU readout's split) the voices' and the send effects' time
+                                         * (plat_us), added up by snd_render; the player clears them each half */
 /* MIDI out (the audio context only): a message at the frame snd_midi_frame set (kept and sent later if the
  * platform's queue is full: snd_midi_flush, at each half's start, sends what waits); snd_midi_reset forgets the
  * bank, program and CC values sent (sent again at the next notes); snd_midi_lost: messages dropped (backlog full) */

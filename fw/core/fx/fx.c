@@ -47,7 +47,7 @@
 #define RV_SUM (RV_L0 + RV_L1 + RV_L2 + RV_L3 + RV_L4 + RV_L5 + RV_L6 + RV_L7)
 
 static const uint16_t RV_MAX[8] = { RV_L0, RV_L1, RV_L2, RV_L3, RV_L4, RV_L5, RV_L6, RV_L7 };
-static const int RV_BASE[8] = { 0, RV_L0, RV_L0 + RV_L1, RV_L0 + RV_L1 + RV_L2,
+static const int RV_BASE[8] PLAT_C2_RO = { 0, RV_L0, RV_L0 + RV_L1, RV_L0 + RV_L1 + RV_L2,
                                 RV_L0 + RV_L1 + RV_L2 + RV_L3,
                                 RV_L0 + RV_L1 + RV_L2 + RV_L3 + RV_L4,
                                 RV_L0 + RV_L1 + RV_L2 + RV_L3 + RV_L4 + RV_L5,
@@ -92,20 +92,23 @@ static const int16_t *SIN;                              /* snd_sin_tab(): a cycl
 static uint32_t lfo_ph[2], lfo_step[2];                 /* a phase a effect that swings: MOD FX, the reverb */
 static uint32_t beat_q8;                                /* a beat's frames, Q8: TIME's unit */
 static int32_t peak[FXE_COUNT];                         /* what an effect last put out (its meter, fx_active) */
+static int32_t raw_pk[FXE_COUNT];                       /* ... before its return's volume (the idle test's) */
+static int32_t idle_left[FXE_COUNT];                    /* frames an effect still runs with nothing sent: a whole
+                                                         * line's length after it last had or made sound */
 static uint32_t active;
 
 /* ---- small helpers ---- */
-static inline int32_t clamp16(int32_t v) { return v < -32768 ? -32768 : (v > 32767 ? 32767 : v); }
-static inline int32_t q15(int32_t a, int32_t b) { return (a * b) >> 15; }   /* a full scale, b 0..32768 */
+static inline PLAT_C2 int32_t clamp16(int32_t v) { return v < -32768 ? -32768 : (v > 32767 ? 32767 : v); }
+static inline PLAT_C2 int32_t q15(int32_t a, int32_t b) { return (a * b) >> 15; }   /* a full scale, b 0..32768 */
 /* b 0..65536, and a is a clamped sample: 32,767 . 63,279 is 2.07e9, which still fits 31 bits, so this stays a
  * single 32-bit multiply like q15. Two scales live here and mixing them up is not a rounding error but a factor
  * of two: the phaser's coefficient, the flanger's comb and the delay's damping are Q15 (all under 32,768 by
  * construction), the reverb's feedback and shimmer are Q16 -- read as Q15, rv_fb's table reaches 63,279 = a loop
  * gain of 1.93, and rv_shim's 22,000 is .67 of the tail where the control says .34. */
-static inline int32_t q16(int32_t a, int32_t b) { return (a * b) >> 16; }
+static inline PLAT_C2 int32_t q16(int32_t a, int32_t b) { return (a * b) >> 16; }
 
 /* An effect's width: 00 both channels hear the same (the mean, so it stays mono), FF each hears its own. */
-static inline void widen(int32_t l, int32_t r, int w, int32_t *ol, int32_t *or_)
+static inline PLAT_C2 void widen(int32_t l, int32_t r, int w, int32_t *ol, int32_t *or_)
 {
     int32_t mid = (l + r) >> 1;
     *ol = mid + (((l - mid) * w) >> 8);
@@ -116,12 +119,12 @@ static inline void widen(int32_t l, int32_t r, int w, int32_t *ol, int32_t *or_)
  * most it ever swings, in frames, and `dep` the parameter: (w +32768)/65536 . dep/255 . full, in Q8, which comes
  * out of one shift because 255 . 256 is 65,280 and a shift of 16 is 65,536 (a part in 4,000). The whole product
  * stays inside 32 bits -- 65535 . 255 . 96 is 1.6e9, and nothing swings further than 96 frames. */
-static inline int32_t swing(int dep, int full, int32_t w)
+static inline PLAT_C2 int32_t swing(int dep, int full, int32_t w)
 {
     return ((w + 32768) * dep * full) >> 16;
 }
 
-static inline int32_t lfo(int which)
+static inline PLAT_C2 int32_t lfo(int which)
 {
     lfo_ph[which] += lfo_step[which];
     return SIN[(lfo_ph[which] >> 14) & 1023];
@@ -202,6 +205,7 @@ void fx_init(void)
     sh_rp[1] = FXS_LN / 4;                             /* the sides a quarter of a cycle apart: not one grain */
     d_wp = m_wp = 0; d_dmp[0] = d_dmp[1] = 0; m_prev[0] = m_prev[1] = 0;
     lfo_ph[0] = lfo_ph[1] = 0; peak[0] = peak[1] = peak[2] = 0; active = 0;
+    for (int e = 0; e < FXE_COUNT; e++) raw_pk[e] = idle_left[e] = 0;
     fx_derive();
     memcpy(fx_cache, prj.fx_p, sizeof fx_cache);
     for (int i = 0; i < 8; i++) rv_len[i] = rv_len_t[i];
@@ -228,7 +232,7 @@ uint32_t fx_active(void) { return active; }
  * the left line after TIME L, is written into the right line by the crossing, and answers from the right after
  * TIME R: the repeats walk across and back. Two different times is what makes it limp instead of tick.
  * The dry is not passed through -- the voice already put it in the mix; an effect only ever adds. */
-static void run_delay(int w, int chain_n)
+static PLAT_C2 void run_delay(int w, int chain_n)
 {
     int fb = prj.fx_p[FXE_DEL][FXP_FB];
     int nl = d_n[0], nr = d_n[1];
@@ -256,7 +260,7 @@ static void run_delay(int w, int chain_n)
  * reads, and whether its own output comes back in -- the flanger's comb is the point of it. The phaser has no
  * line at all: four all-pass stages a channel with their pole swept, whose notches travel through the sound.
  * Either way the two channels are swung in opposite, so the effect opens across the field. */
-static void run_mod(int chain_n)
+static PLAT_C2 void run_mod(int chain_n)
 {
     int type = prj.fx_p[FXE_MOD][FXP_TYPE];
     int dep = prj.fx_p[FXE_MOD][FXP_DEPTH];
@@ -328,7 +332,7 @@ static void run_mod(int chain_n)
  * circulating signal and puts it back an octave up. */
 enum { RV_SWING_ROOM = 8 };              /* frames short of a line's length its read sits: the swing (6 at most) and
                                          * the older neighbour stay inside the line */
-static inline int32_t rvl_read(int i, int32_t off_q8)     /* Q8 frames back from the line's write head */
+static inline PLAT_C2 int32_t rvl_read(int i, int32_t off_q8)     /* Q8 frames back from the line's write head */
 {
     int len = rv_len[i];
     int32_t p = (int32_t)rv_wp[i] - (off_q8 >> 8);
@@ -348,7 +352,7 @@ static inline int32_t rvl_read(int i, int32_t off_q8)     /* Q8 frames back from
 
 /* the right side's all-passes: y = -g x + x[n-D] + g y[n-D], g = 1/2; lengths mutually prime and short (2-8 ms),
  * so they smear phase without being heard as echoes */
-static inline int32_t ap_step(int16_t *line, int n, uint16_t *ix, int32_t x)
+static inline PLAT_C2 int32_t ap_step(int16_t *line, int n, uint16_t *ix, int32_t x)
 {
     int32_t d = line[*ix];                       /* x[n-D] + g y[n-D], stored as w[n-D] (the one-delay form) */
     int32_t w = x + (d >> 1);                    /* w = x + g w[n-D] */
@@ -357,14 +361,14 @@ static inline int32_t ap_step(int16_t *line, int n, uint16_t *ix, int32_t x)
     if (++*ix >= n) *ix = 0;
     return y;
 }
-static int32_t rv_allpass(int32_t x)
+static PLAT_C2 int32_t rv_allpass(int32_t x)
 {
     x = ap_step(rv_ap0, RV_AP0, &rv_api[0], x);
     x = ap_step(rv_ap1, RV_AP1, &rv_api[1], x);
     return ap_step(rv_ap2, RV_AP2, &rv_api[2], x);
 }
 
-static void run_rev(void)
+static PLAT_C2 void run_rev(void)
 {
     int w = prj.fx_p[FXE_REV][FXP_WIDTH];
     int dep = prj.fx_p[FXE_REV][FXP_DEPTH];
@@ -423,7 +427,7 @@ static void run_rev(void)
          * minus into 4-7 -- and for a sound in the middle, where the two sides carry much the same, the left fed
          * itself twice over and the right next to nothing: the tail leaned left by 2 dB. (A permutation of an
          * orthogonal mix is still orthogonal: nothing gained or lost.) */
-        static const uint8_t RV_FEED[8] = { 0, 4, 1, 5, 2, 6, 3, 7 };
+        static const uint8_t RV_FEED[8] PLAT_C2_RO = { 0, 4, 1, 5, 2, 6, 3, 7 };
         for (int n = 0; n < 8; n++) {
             int32_t in = n < 4 ? il : ir;
             int32_t fed = mx[RV_FEED[n]] + sh[n < 4 ? 0 : 1] * 2;  /* (times two, not << 1: a shimmer read is negative) */
@@ -447,24 +451,28 @@ static void run_rev(void)
 }
 
 /* ---- the block ---- */
-static void mix_return(int32_t *lr, int e, uint8_t vol)
+static PLAT_C2 void mix_return(int32_t *lr, int e, uint32_t g)   /* g: the return's gain, Q16 (the mixer's taper) */
 {
-    uint32_t g = VOL_DB_Q16[vol];                        /* the mixer's taper, the same one the tracks use */
-    int32_t pk = 0;
+    int32_t pk = 0, rk = 0;
     for (int i = 0; i < 2 * SND_BLOCK; i++) {
-        int32_t s = (int32_t)((wet[i] * (int32_t)g) >> 16);
+        int32_t w = wet[i];
+        int32_t s = (int32_t)((w * (int32_t)g) >> 16);
         lr[i] += s;
         wet[i] = 0;
-        int32_t a = s < 0 ? -s : s;
+        int32_t a = s < 0 ? -s : s, b = w < 0 ? -w : w;
         if (a > pk) pk = a;
+        if (b > rk) rk = b;
     }
     peak[e] = pk;
+    raw_pk[e] = rk;
 }
 
-void fx_run(int32_t *lr)
+/* One block of the three, in core 2's room (RAM, plat.h): run from the flash it took a third of the FM-1's core
+ * (2026-11-24). Core 1 calls it there through PLAT_FAR. g: the returns' gains (Q16); the sends it found, bit e. */
+static uint32_t returns_g[FXE_COUNT];
+static PLAT_C2 uint32_t fx_blocks(int32_t *lr)
 {
-    fx_check();
-    memset(wet, 0, sizeof wet); memset(chain, 0, sizeof chain);
+    c2_memset(wet, 0, sizeof wet); c2_memset(chain, 0, sizeof chain);
     /* the sends are held to the scale the lines can hold, so nothing downstream has to guess how loud it is */
     for (int e = 0; e < FXE_COUNT; e++)
         for (int i = 0; i < 2 * SND_BLOCK; i++) fx_send[e][i] = clamp16(fx_send[e][i]);
@@ -472,13 +480,49 @@ void fx_run(int32_t *lr)
     for (int e = 0; e < FXE_COUNT; e++)
         for (int i = 0; i < 2 * SND_BLOCK; i++) if (fx_send[e][i]) { sent |= 1u << e; break; }
 
-    run_mod(prj.fx_p[FXE_MOD][FXP_RSEND]); mix_return(lr, FXE_MOD, prj.vol_cho);
-    run_delay(prj.fx_p[FXE_DEL][FXP_WIDTH], prj.fx_p[FXE_DEL][FXP_RSEND]); mix_return(lr, FXE_DEL, prj.vol_del);
+    /* An effect with nothing sent to it and nothing left in it is not run (it took a third of the FM-1's core
+     * with every send at 00, 2026-11-24). "Nothing left": its wet, before the return's volume, under -66 dB for
+     * a whole line's length -- by then everything its lines hold was written from silence, so starting it again
+     * later brings back nothing audible. (Not the return's peak: a return turned down would freeze a tail.) */
+    if ((sent & (1u << FXE_MOD)) || idle_left[FXE_MOD] > 0) {
+        run_mod(prj.fx_p[FXE_MOD][FXP_RSEND]); mix_return(lr, FXE_MOD, returns_g[FXE_MOD]);
+    } else {
+        peak[FXE_MOD] = raw_pk[FXE_MOD] = 0;
+        lfo_ph[0] += lfo_step[0] * SND_BLOCK;            /* (its LFO keeps time: it starts again where it would be) */
+    }
+    if ((sent & (1u << FXE_DEL)) || idle_left[FXE_DEL] > 0) {
+        run_delay(prj.fx_p[FXE_DEL][FXP_WIDTH], prj.fx_p[FXE_DEL][FXP_RSEND]);
+        mix_return(lr, FXE_DEL, returns_g[FXE_DEL]);
+    } else peak[FXE_DEL] = raw_pk[FXE_DEL] = 0;
     for (int i = 0; i < 2 * SND_BLOCK; i++) {            /* what the two sent on is the reverb's too */
         fx_send[FXE_REV][i] = clamp16(fx_send[FXE_REV][i] + chain[i]);
         if (chain[i]) sent |= 1u << FXE_REV;
     }
-    run_rev(); mix_return(lr, FXE_REV, prj.vol_rev);
+    if ((sent & (1u << FXE_REV)) || idle_left[FXE_REV] > 0) {
+        run_rev(); mix_return(lr, FXE_REV, returns_g[FXE_REV]);
+    } else {
+        peak[FXE_REV] = raw_pk[FXE_REV] = 0;
+        lfo_ph[1] += lfo_step[1] * SND_BLOCK;
+    }
+    return sent;
+}
+
+void fx_run(int32_t *lr)
+{
+    fx_check();
+    returns_g[FXE_MOD] = VOL_DB_Q16[prj.vol_cho];
+    returns_g[FXE_DEL] = VOL_DB_Q16[prj.vol_del];
+    returns_g[FXE_REV] = VOL_DB_Q16[prj.vol_rev];
+    uint32_t sent = PLAT_FAR(fx_blocks)(lr);
+    {
+        const int32_t hold[FXE_COUNT] = { FXM_LN + SND_BLOCK,
+                                          (d_n[0] > d_n[1] ? d_n[0] : d_n[1]) + 2 * SND_BLOCK,
+                                          RV_L7 + FXS_LN + 3 * SND_BLOCK };   /* (the longest line, the shimmer's) */
+        for (int e = 0; e < FXE_COUNT; e++) {
+            if ((sent & (1u << e)) || raw_pk[e] > 16) idle_left[e] = hold[e];
+            else if (idle_left[e] > 0) idle_left[e] -= SND_BLOCK;
+        }
+    }
 
     uint32_t a = 0;
     for (int e = 0; e < FXE_COUNT; e++) {                /* doing something: fed now, or still ringing */

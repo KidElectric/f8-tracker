@@ -78,6 +78,10 @@ typedef struct {
     uint32_t tick_frames_q8;            /* frames a tick, Q8 */
     uint16_t tempo;
     uint32_t cpu_us;                    /* the last half's time */
+    /* the most a half's stages took since player_cpu_reset (us): the voices, the send effects, the main EQ, the
+     * master stage (DJ filter, limiter, OTT, MIX, meters, scope, the output's hand-off), the rest (the ticks, the
+     * view) -- PROJECT's split of the CPU readout */
+    uint32_t st_max[5];
     /* the mix (the master meter, the scope) */
     uint8_t mix_l, mix_r;               /* the main output's peak, 0-255 (full scale 0x80; over it, the hump) */
     uint8_t mix_peak;                   /* the peak held: the loudest since it was cleared */
@@ -87,6 +91,7 @@ typedef struct {
     uint8_t scope_n;                    /* the entries filled so far (up to FM8_SCOPE) */
 } player_view_t;
 void player_view(player_view_t *v);
+void player_cpu_reset(void);            /* the split's maxima, cleared (with plat_cpu's MAX) */
 void player_peak_clear(void);           /* the meters' peak: the mixer's, started again */
 
 #endif

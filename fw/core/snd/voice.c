@@ -1071,15 +1071,20 @@ int snd_param(int vi, int cmd, int val)
     return 0;
 }
 
+uint32_t snd_us_voices, snd_us_fx;
 void snd_render(int32_t *lr, int frames)
 {
     /* A block at a time: the voices into the mix, then the three send effects, whose returns land in the same
      * block. So the effects hear exactly what the block just played, and the master's stage (seq/player.c) finds
      * the returns already in the mix it works on. */
     for (int at = 0; at + SND_BLOCK <= frames; at += SND_BLOCK) {
+        uint32_t t0 = plat_us();
         fx_send_clear();
         for (int i = 0; i < SND_VOICES; i++)
             if (vc[i].on) voice_block(&vc[i], lr + 2 * at);
+        uint32_t t1 = plat_us();
         fx_run(lr + 2 * at);
+        snd_us_voices += t1 - t0;
+        snd_us_fx += plat_us() - t1;
     }
 }

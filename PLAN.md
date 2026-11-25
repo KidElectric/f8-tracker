@@ -566,6 +566,26 @@ only the device reads:
   and filter off ~56%; HARMONICS X8's one filter ~10). So the shared 2x-oversampled filter is as much a lever as
   the saws: before cutting to one saw a tone, a cheaper filter (or the right channel's only when WIDTH > 0, step
   2) may bring it under 70%.
+- **The FM-1's reading (2026-11-24, build f56375d): HYPER X8 MAX 149%, HARMONICS X8 MAX 106%, LATE climbing
+  on both (500+).** The ratio, 1.41, is the host's 1.40: HYPERSYN costs what was estimated against MACROSYN.
+  What moved is the baseline: HARMONICS X8 was 56% on 11-13. Since then every block runs work that does not
+  depend on the voices -- the send effects (`fx_run` runs MOD / DELAY / REVERB whether or not anything is
+  sent), the main EQ, the master stage (DJ filter, limiter, OTT), the meters -- all on core 1 (nothing in
+  `core/` posts to core 2). Host: that fixed part is ~29% of HARMONICS X8's time today; on the device it is
+  unmeasured. **Next: separate the two** -- HARMONICS X8 on the pre-HYPERSYN build (3ba5819) to rule out this
+  step's refactor, and MAX stopped (no voices) for the fixed part. Hypersynth's shape is not decided until the
+  baseline is back: as things stand nothing, MACROSYN included, fits eight tracks.
+- **The split** (PROJECT shows each stage's worst % of a half since MAX's reset: VO FX EQ MS ETC), FM-1:
+  stopped 0 / 33 / 0 / 2 / 0 (MAX 37); HARMONICS X8 64 / 33 / 0 / 2 / 5 (MAX 106). The effects ran every block
+  with nothing sent. **Fixed:** an effect runs only while sent to or for a line's length after its wet last
+  passed -66 dB (its LFO keeps time meanwhile) -- stopped now MAX 7 (FX 3). Moving the effects' block code
+  into core 2's room (RAM, `fx_blocks`) changed nothing: HYPER X8 FX 32, VO 110, MAX 149. So the effects cost
+  a third of a core whenever they are in use, and code fetch from the flash is not why; the host's ratios have
+  matched the device each time (FX / HARMONICS 0.32 on both). Next: DELAY and REVERB onto core 2 (MOD FX stays
+  on core 1: a block's lag would move the flanger and comb the phaser against the dry). That frees at most ~30
+  points on core 1 while something is sent; it does not make HYPER X8 fit (VO alone 110%): the voices are the
+  larger term (the platform has a voice-job path for core 2, `PLAT_C2_VOICE_JOB`), and HYPERSYN's shape is
+  still open.
 
 **Step 2 -- the stereo voice path** (decision 5), with the mono bit-identity test, before the engine needs it.
 

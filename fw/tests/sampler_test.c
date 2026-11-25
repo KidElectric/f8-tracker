@@ -19,6 +19,8 @@
 #define S_KIT  13
 #define KICK_LEN 10800                  /* samples.h: KICK's frames at 24 kHz */
 
+uint32_t plat_us(void) { return 0; }   /* (snd_render times its stages for the CPU readout's split) */
+
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 

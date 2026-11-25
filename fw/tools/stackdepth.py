@@ -64,7 +64,7 @@ HOOKS = (
     ("PLAT_FAR: the voice job's time, core 2's timer read in its room (the job runs from the image)", ["plat_c2_us"],
      ["pl_v2_job"]),
     ("PLAT_FAR: core 1 runs a block's job, CUT's, the output stage or the half's effects, in core 2's room (RAM)",
-     ["pl_c2_job", "pl_cut_job", "pl_audio_c", "fx_blocks"], ["player_audio"]),
+     ["pl_c2_job", "pl_cut_job", "pl_audio_c", "fx_blocks"], ["player_audio", "fx_run"]),
     ("PLAT_FAR: a change to the effects' own state made at once (fx_ev, and its callers it is inlined into)",
      ["fx_ev_now"], ["fx_ev", "fx_click", "fx_punch", "fx_punch_stop", "fx_kill", "fx_empty", "fx_setup",
                      "fx_setup_keep", "fx_strip_noise"]),
