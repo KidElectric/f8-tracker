@@ -336,6 +336,23 @@ int main(int argc, char **argv)
         run(600);
         WANT(!snd_active(0), "the row's note did not end after its step");
         prj.vol_main = 0xFF;
+        /* SEL on a SAMPLER's and a DRUMSYN's row: heard too (a hit plays out) */
+        for (int k = 0; k < 2; k++) {
+            model_inst_default(&prj.insts[4], k ? IT_DRUMSYN : IT_SAMPLER);
+            run(50);
+            press(B_SEL); release(B_SEL); run(5);
+            WANT(snd_active(0), "SEL did not play a %s row (active %d)", k ? "DRUMSYN" : "SAMPLER", snd_active(0));
+            run(800);
+        }
+        /* ... and from the I column (a DRUMSYN kit is worked there): row 0, which names the instrument */
+        turn(K_SELECT, -20); turn(K_ALG, 2); run(20);
+        press(B_SEL); release(B_SEL); run(5);
+        WANT(snd_active(0), "SEL on the I column did not play the DRUMSYN row (active %d)", snd_active(0));
+        run(800);
+        turn(K_ALG, -2); turn(K_SELECT, 1);
+        model_inst_default(&prj.insts[4], IT_WAVSYNTH);
+        prj.insts[4].mod[0].dest = MD_OFF;
+        run(50);
         /* the song playing: K1's change is not previewed over it */
         player_play_song(0); run(100);
         turn(K_K1, 1);                           /* 62 -> 63 */

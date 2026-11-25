@@ -1977,9 +1977,11 @@ static void edit_fx(fm8_fx_t *f, int on_cmd, int delta, int type)
 
 /* ---- hearing a row: the instrument and velocity a phrase row plays with -- its own, else the nearest row above
  * that names one (as the player carries them down the phrase); no instrument above, the track's ---- */
-static int row_inst(int p, int row)
+static int row_inst(int p, int row)     /* (as inst_at_cursor reads it: the screen's and SEL's the same one) */
 {
     for (int r = row; r >= 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
+    for (int r = row + 1; r < FM8_STEPS; r++)    /* (above the first one named: that one) */
+        if (prj.phrases[p].s[r].inst != FM8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
     return track_inst();
 }
 static int row_vel(int p, int row)
@@ -1999,14 +2001,17 @@ static void knob_preview(int p, int row, int note)
     if (prj.insts[i].type == IT_NONE) return;
     player_play_row(cur_track, p, row, i, row_vel(p, row));
 }
-/* SEL on a filled cell of the phrase (not the I column: SEL SEL there makes a new instrument), the song stopped:
+/* SEL on a filled cell of the phrase (the I column too: SEL SEL there then makes a new instrument), the song stopped:
  * the cursor's row played in place -- its note, velocity, instrument and commands, for a step -- on the track */
 static void row_play(void)
 {
     int p = cur_phrase();
-    if (p == FM8_NONE || ph_col == 2 || pv.mode != PM_STOP) return;
+    if (p == FM8_NONE || pv.mode != PM_STOP) return;
     const fm8_step_t *s = &prj.phrases[p].s[ph_row];
-    int filled = ph_col == 0 ? s->note != FM8_NONE : ph_col == 1 ? s->vel != FM8_NONE : s->fx[(ph_col - 3) / 2].cmd != FX_NONE;
+    /* (the I column too: a DRUMSYN kit is worked from it; SEL SEL there still makes a new instrument, the first
+     * tap having played the row) */
+    int filled = ph_col == 0 ? s->note != FM8_NONE : ph_col == 1 ? s->vel != FM8_NONE :
+                 ph_col == 2 ? s->inst != FM8_NONE : s->fx[(ph_col - 3) / 2].cmd != FX_NONE;
     if (!filled) return;
     player_play_row(cur_track, p, ph_row, row_inst(p, ph_row), row_vel(p, ph_row));
 }
