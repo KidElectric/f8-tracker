@@ -1818,6 +1818,8 @@ static int meters_falling(void)
 
 static int pad_on(void);                /* (the keys' mode, and the I column's keys: below, with the pad) */
 static int key_window(void);
+static int key_bank(void);
+static int key_inst_of_row(void);
 static void draw_footer(void)
 {
     const char *h = "";
@@ -1827,10 +1829,10 @@ static void draw_footer(void)
     else if (view == V_PHRASE && p != FM8_NONE && ph_col == 2) {   /* the I column: the bank the keys play, and
                                                                        * what the cell names */
         static char ib[44];
-        int i = prj.phrases[p].s[ph_row].inst, b = (i != FM8_NONE ? i : last_inst) & 0x70;
+        int i = prj.phrases[p].s[ph_row].inst, b = key_bank();
         int lo = b + key_window(), hi = pad_on() ? lo + 9 : b + 15;   /* (the pad: ten keys, OCT moves them) */
         strcpy(ib, "KEYS "); strcat(ib, hex2(lo)); strcat(ib, "-"); strcat(ib, hex2(hi)); strcat(ib, "  ");
-        if (i == FM8_NONE) strcat(ib, "--: THE LAST GOES ON");
+        if (i == FM8_NONE) { strcat(ib, "-- PLAYS "); strcat(ib, hex2(key_inst_of_row())); }
         else {
             const fm8_inst_t *in = &prj.insts[i & 0x7F];
             strcat(ib, hex2(i & 0x7F)); strcat(ib, " ");
@@ -2664,11 +2666,14 @@ static int key16(int n)
 /* the phrase's I column: the sixteen keys are a bank's instruments (step 9), the bank the high digit of the
  * cursor's cell, or of the last instrument when the cell is empty */
 static int keys_inst(void) { return view == V_PHRASE && ph_col == 2 && cur_phrase() != FM8_NONE && !fx_help; }
-static int key_bank(void)
+/* the instrument the cursor's row plays: its own cell's, else the one it inherits (row_inst: from the rows above,
+ * as the song plays it) -- what the I column's keys light, and whose bank they pick from */
+static int key_inst_of_row(void)
 {
-    int c = prj.phrases[cur_phrase()].s[ph_row].inst;
-    return (c != FM8_NONE ? c : last_inst) & 0x70;
+    int p = cur_phrase(), c = prj.phrases[p].s[ph_row].inst;
+    return c != FM8_NONE ? c & 0x7F : row_inst(p, ph_row);
 }
+static int key_bank(void) { return key_inst_of_row() & 0x70; }
 int ui_key16(int n) { return key16(n); }
 static uint8_t pad_held[PK_COUNT];   /* (by function) */
 static uint32_t pad_sel_t;              /* when the pad's SEL went down */
@@ -3439,7 +3444,7 @@ static void key(int n, int down)
      * instrument alone plays nothing; a note or an OFF already there stays). Heard, then the cursor down. */
     if (view == V_PHRASE && p != FM8_NONE && ph_col == 2 && key16(n) >= 0) {
         fm8_step_t *s = &prj.phrases[p].s[row];
-        int c = s->inst != FM8_NONE ? s->inst : last_inst, i = ((c & 0x70) + key16(n)) & 0x7F;
+        int i = (key_bank() + key16(n)) & 0x7F;   /* (the bank of the instrument the row plays) */
         s->inst = (uint8_t)i; last_inst = i; inst_picked = 1;
         if (s->note == FM8_NONE) s->note = (uint8_t)last_note;
         changed();
@@ -3759,10 +3764,16 @@ static void leds(void)
             plat_led(LED_NOTE(n), a >= PK_EDIT && pad_held[a] ? 255 : 128);
             continue;
         }
-        if (keys_inst()) {              /* the I column: the bank's sixteen lit, the cell's own brightest, an empty
-                                           slot faint; any other note key (the pad off: 16 on) dark, as it is idle */
-            int d = key16(n), c = prj.phrases[cur_phrase()].s[ph_row].inst, i = key_bank() + d;
-            plat_led(LED_NOTE(n), d < 0 ? 0 : c == i ? 255 : prj.insts[i].type != IT_NONE ? 128 : 24);
+        if (keys_inst()) {              /* the I column: the bank's sixteen lit, the row's instrument brightest (its
+                                           own cell's full, an inherited one as the note column's cursor), an empty
+                                           slot faint; the row's off the pad's ten keys: the nearest end flashing, as
+                                           a note off the keys does. Any other note key dark, as it is idle */
+            int d = key16(n), c = prj.phrases[cur_phrase()].s[ph_row].inst, r = key_inst_of_row(),
+                i = key_bank() + d, rd = r & 15, w = key_window();
+            int edge = !pad_on() ? -1 : rd < w ? w : rd > w + 9 ? w + 9 : -1;   /* (the row's off the window) */
+            if (d >= 0 && d == edge) { plat_led(LED_NOTE(n), flash_on ? 160 : 0); continue; }
+            plat_led(LED_NOTE(n), d < 0 ? 0 : i == r ? (c != FM8_NONE ? 255 : 160) :
+                                  prj.insts[i].type != IT_NONE ? 128 : 24);
             continue;
         }
         if (n == cur_flash && !lit) { plat_led(LED_NOTE(n), flash_on ? 160 : 0); continue; }

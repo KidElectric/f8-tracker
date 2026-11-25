@@ -920,6 +920,14 @@ int main(int argc, char **argv)
         turn(K_SELECT, -200); turn(K_ALG, -20);
         tap(B_EDIT);
         turn(K_SELECT, -20); turn(K_ALG, -20); turn(K_ALG, 2); run(800);
+        /* SELECT down the I column: row 0's instrument 04 lit full, row 1 (no cell: it plays 04, inherited) the
+         * same key at the cursor's level (key 4: x4 at OCT 3, the pad's or the keys') */
+        prj.phrases[0].s[1].note = 55;
+        run(50);
+        WANT(led[LED_NOTE(4)] == 255, "I column, row 0: its instrument's key not lit (%d)", led[LED_NOTE(4)]);
+        turn(K_SELECT, 1); run(50);
+        WANT(led[LED_NOTE(4)] == 160, "I column, row 1 (inherited 04): its key not lit (%d)", led[LED_NOTE(4)]);
+        turn(K_SELECT, -1); run(50);
         turn(K_K1, 1); run(5);
         WANT(prj.phrases[0].s[0].inst == 5 && snd_active(0), "K1 on the I column: inst %02X, not heard (active %d)",
              prj.phrases[0].s[0].inst, snd_active(0));
