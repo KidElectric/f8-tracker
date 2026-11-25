@@ -13,7 +13,9 @@ static const char CMD_NAMES[][4] = {
     "PVB", "PVX", "SNG", "SED", "TBL", "THO", "TIC", "TBX", "TPO", "TSP", "OFF",
     "GGR", "RTO", "RMX", "ARC",
     "SCA", "SCG", "CHD", "ADD", "CRD",
-    "VMV", "VT1", "VT2", "VT3", "VT4", "VT5", "VT6", "VT7", "VT8", "VCH", "VDE", "VRE",
+    "VMV", "VT1", "VT2", "VT3", "VT4", "VT5", "VT6", "VT7", "VT8", "VMX", "VDE", "VRE",
+    "XMT", "XMM", "XMF", "XMW", "XMR", "XDT", "XDF", "XDW", "XDR",
+    "XRS", "XRD", "XRM", "XRF", "XRW", "XRZ", "DJC", "DJR", "DJT",
     "VOL", "PIT", "FIN", "CUT", "RES", "AMP", "LIM", "PAN", "DRY", "CHO", "DEL", "REV", "FLT",
 };
 /* one name (index == the command) up to the modulation slots, which MOD_CMD names instead. A command added
@@ -64,7 +66,11 @@ static const char *const CMD_FULL[] = {
     "GLOBAL GROOVE", "REPEAT TO", "REMIX", "ARP CONFIG",
     "TRACK SCALE", "SONG SCALE", "CHORD", "ADDED NOTE", "BANK CHORD",
     "MAIN VOLUME", "TRACK 1 VOL", "TRACK 2 VOL", "TRACK 3 VOL", "TRACK 4 VOL",
-    "TRACK 5 VOL", "TRACK 6 VOL", "TRACK 7 VOL", "TRACK 8 VOL", "CHORUS VOL", "DELAY VOL", "REVERB VOL",
+    "TRACK 5 VOL", "TRACK 6 VOL", "TRACK 7 VOL", "TRACK 8 VOL", "MOD FX VOL", "DELAY VOL", "REVERB VOL",
+    "MOD FX TYPE", "MOD FX DEPTH", "MOD FX FREQ", "MOD FX WIDTH", "MOD FX TO REVERB",
+    "DELAY TIME", "DELAY FEEDBACK", "DELAY WIDTH", "DELAY TO REVERB",
+    "REVERB SIZE", "REVERB DECAY", "REVERB MOD DEPTH", "REVERB MOD FREQ", "REVERB WIDTH", "REVERB FREEZE",
+    "DJ FILTER CUTOFF", "DJ FILTER RES", "DJ FILTER TYPE",
     "VOLUME", "PITCH", "FINE TUNE", "CUTOFF", "RESONANCE", "AMP", "LIMITER", "PAN", "DRY LEVEL",
     "CHORUS SEND", "DELAY SEND", "REVERB SEND", "FILTER TYPE",
 };
@@ -129,7 +135,14 @@ static const char *const CMD_DESC[] = {
     "THE MAIN MIX'S VOLUME", "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT",
     "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT",
     "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT", "THE MIXER'S VOLUME FOR IT",
-    "THE CHORUS RETURN'S VOLUME", "THE DELAY RETURN'S VOLUME", "THE REVERB RETURN'S VOLUME",
+    "THE MOD FX RETURN'S VOLUME", "THE DELAY RETURN'S VOLUME", "THE REVERB RETURN'S VOLUME",
+    "MOD FX: 0 CHORUS 1 FLANGER 2 PHASER", "THE MOD FX'S DEPTH", "THE MOD FX'S RATE", "THE MOD FX'S STEREO WIDTH",
+    "THE MOD FX'S WET SENT ON TO THE REVERB",
+    "TIME L X, R Y, IN BEATS", "THE DELAY'S FEEDBACK", "THE DELAY'S STEREO WIDTH",
+    "THE DELAY'S WET SENT ON TO THE REVERB",
+    "THE REVERB'S ROOM SIZE", "THE REVERB'S DECAY", "HOW FAR THE REVERB'S LINES SWING",
+    "HOW FAST THE REVERB'S LINES SWING", "THE REVERB'S STEREO WIDTH", "FREEZE THE REVERB: 00 OFF, ELSE ON",
+    "DJ FILTER: <80 LOW, 80 OFF, >80 HIGH", "THE DJ FILTER'S RESONANCE", "DJ FILTER: 0 LP/HP 1 LP/BS 2 BS/HP",
     "THE INSTRUMENT'S VOLUME", "PITCH XX SEMITONES", "FINE TUNE IN 1/256 SEMITONE", "THE FILTER'S CUTOFF",
     "THE FILTER'S RESONANCE", "AMP: CLIP SIN FOLD WRAP POST", "LIMIT: CLIP SIN FOLD WRAP POSTAD",
     "PAN BETWEEN THE CHANNELS", "THE INSTRUMENT'S DRY LEVEL", "THE INSTRUMENT'S CHORUS SEND",
@@ -242,7 +255,9 @@ static const uint8_t SEQ_CMDS[] = {
     FX_GGR, FX_RTO, FX_RMX, FX_ARC, FX_SCA, FX_SCG, FX_CHD, FX_ADD, FX_CRD,
 };
 static const uint8_t MIX_CMDS[] = {
-    FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VCH, FX_VDE, FX_VRE,
+    FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VMX, FX_VDE, FX_VRE,
+    FX_XMT, FX_XMM, FX_XMF, FX_XMW, FX_XMR, FX_XDT, FX_XDF, FX_XDW, FX_XDR,
+    FX_XRS, FX_XRD, FX_XRM, FX_XRF, FX_XRW, FX_XRZ, FX_DJC, FX_DJR, FX_DJT,
 };
 static const uint8_t INST_CMDS[] = {
     FX_VOL, FX_PIT, FX_FIN, FX_CUT, FX_RES, FX_AMP, FX_LIM, FX_PAN, FX_DRY, FX_CHO, FX_DEL_SEND, FX_REV, FX_FLT,
@@ -358,6 +373,11 @@ const char *fm8_lim_name(int l)
 {
     static const char *N[] = { "CLIP", "SIN", "FOLD", "WRAP", "POST", "POST:AD" };
     return l >= 0 && l < LIM_COUNT ? N[l] : "?";
+}
+const char *fm8_djt_name(int t)
+{
+    static const char *N[] = { "LP/HP", "LP/BS", "BS/HP" };
+    return t >= 0 && t < DJT_COUNT ? N[t] : "?";
 }
 const char *fm8_filter_name(int f)
 {
@@ -571,7 +591,8 @@ void model_new(void)
     prj.clock_out = 1;
     prj.vol_main = 0xFF;
     prj.vol_cho = prj.vol_del = prj.vol_rev = 0xFF;
-    prj.lim = 0; prj.djf = 0x80; prj.ott = 0;   /* (the limiter off, the DJ filter off, no OTT: the M8's defaults) */
+    prj.lim = 0; prj.djf = 0x80; prj.ott = 0;
+    prj.soft_clip = 0; prj.lim_atk = 0; prj.lim_rel = 0; prj.dj_res = 0x40; prj.dj_type = DJT_LPHP;   /* (the limiter off, the DJ filter off, no OTT: the M8's defaults) */
     /* the main mix's EQ: three bands that leave the sound alone -- a bell or a shelf at 0 dB passes it exactly
      * (and costs nothing: eq.c skips it). Not a LOWCUT: a cut is never flat, whatever its gain, and one at 50 hz,
      * Q 0x50, lifted a kick's peak to twice itself and pushed the mix past the limiter */

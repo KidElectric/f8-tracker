@@ -38,7 +38,9 @@ void player_ext_clock(uint32_t n, uint32_t at_ms, uint32_t per_us);
  * and how they share the notes, is the song's per-track MIDI settings). */
 void player_midi_note(int chan, int note, int vel, int on);
 void player_midi_program(int chan, int prog);
-void player_preview(int inst, int note, int on);    /* the keys: inst at note on the keys' voice */
+void player_preview(int inst, int note, int on);
+void player_master_block(int32_t *b);   /* (tests: the DJ filter and the limiter on one block of SND_BLOCK frames,
+                                         * stereo interleaved, in place, from the song's settings) */    /* the keys: inst at note on the keys' voice */
 /* the keys' chord (KEYS: CHORD): the CHD / ADD columns fx (null or none: single notes) the keys add to a root
  * when they play for track -- a key's preview, and a MIDI IN note that sounds that track. Kept until changed. */
 void player_keys_chord(int track, const fm8_fx_t *fx);

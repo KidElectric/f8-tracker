@@ -122,6 +122,9 @@ enum { DP_MODEL, DP_DECAY, DP_TONE, DP_EXTRA, DP_LEVEL, DP_COUNT };
 enum { HP_CHORD, HP_SHIFT, HP_SWARM, HP_WIDTH, HP_SUBOSC, HP_SCALE, HP_COUNT };
 #define HP_SCALE_TRACK 0x10
 
+/* The DJ filter's types (prj.dj_type): what it is below 80 / above 80 (the M8's three). */
+enum { DJT_LPHP, DJT_LPBS, DJT_BSHP, DJT_COUNT };
+
 /* The three send effects, in the order the mixer's returns are (MOD FX, DELAY, REVERB). */
 enum { FXE_MOD, FXE_DEL, FXE_REV, FXE_COUNT };
 /* An effect setting's row (prj.fx_p[effect][]). A byte no effect of the three uses is drawn nowhere, never shown
@@ -159,6 +162,10 @@ typedef struct {
     /* the master's own stage (the M8's mixer: after the tracks, before MIX): LIM's amount (00 off), the DJ
      * filter's cutoff (80 off: below it a low-pass, above a high-pass), OTT's amount (above 80, MIX fades out) */
     uint8_t lim, djf, ott;
+    /* ... and the rest of the M8's Limiter & Mix Scope view (FM-8's LIMITER page): SOFT CLIP (1: a gentle
+     * saturation after MIX, in place of the plain ceiling), the limiter's ATK (00-FF: 0-100 ms) and REL (00 AUTO,
+     * 100-900 ms by how hard it presses; else 4-1000 ms), the DJ filter's RES and TYPE (DJT_*) */
+    uint8_t soft_clip, lim_atk, lim_rel, dj_res, dj_type;
     /* The main mix's 3-band parametric EQ (the M8's EQ Editor; slice A: the mix only, no banks yet). The
      * bands are the screen's LOW, MID, HIGH. Gain is signed centi-dB (-1200..1200 = -12..+12 dB; a cut's
      * is its passband's makeup), FREQ is hertz, Q is 1..127 (q = value/32), and TYPE / MODE are the EQT_ /
@@ -222,7 +229,10 @@ enum {
      * signed byte add notes to the step's own -- seq/chord.h counts them) */
     FX_SCA, FX_SCG, FX_CHD, FX_ADD,
     FX_CRD,                             /* a bank chord (prj.chords) on the track's notes, until the next CRD */
-    FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VCH, FX_VDE, FX_VRE,
+    FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VMX, FX_VDE, FX_VRE,
+    /* the send effects' settings (prj.fx_p, the M8's X block: MOD FX, DELAY, REVERB) and the DJ filter's */
+    FX_XMT, FX_XMM, FX_XMF, FX_XMW, FX_XMR, FX_XDT, FX_XDF, FX_XDW, FX_XDR,
+    FX_XRS, FX_XRD, FX_XRM, FX_XRF, FX_XRW, FX_XRZ, FX_DJC, FX_DJR, FX_DJT,
     /* instrument, common */
     FX_VOL, FX_PIT, FX_FIN, FX_CUT, FX_RES, FX_AMP, FX_LIM, FX_PAN, FX_DRY, FX_CHO, FX_DEL_SEND, FX_REV, FX_FLT,
     /* the modulation slots: for slot n (0-3), FX_MOD0 + 8 n + k */
@@ -266,6 +276,7 @@ int fm8_mod_dest_index(int d);          /* and back: a destination's place in th
 const char *fm8_opmod_name(int v);      /* an FM operator's MOD slot: "OFF", "1 LEV" .. "4 FBK" */
 const char *fm8_shape_name(int s);
 const char *fm8_lim_name(int l);
+const char *fm8_djt_name(int t);        /* "LP/HP", "LP/BS", "BS/HP" */
 const char *fm8_filter_name(int f);
 const char *fm8_lfo_shape_name(int s);
 const char *fm8_lfo_trig_name(int t);

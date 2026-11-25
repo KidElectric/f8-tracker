@@ -11,6 +11,8 @@
 #include "seq/model.h"
 #include "seq/player.h"
 #include "snd/tables.h"
+#include "snd/voice.h"
+#include <math.h>
 
 static uint32_t now_ms;
 uint32_t plat_ms(void) { return now_ms; }
@@ -60,6 +62,88 @@ static int render_peak(int seconds)
     }
     free(buf);
     return peak;
+}
+
+/* ---- the master's stage measured directly (player_master_block): a sine in, its level out ---- */
+static int32_t mb[SND_BLOCK * 2];
+/* the gain in dB at hz through the stage as the song's settings have it: a second to settle, the next half
+ * second's peak */
+static double stage_db(double hz, int amp)
+{
+    double ph = 0, pk = 0;
+    for (int blk = 0; blk < 44100 * 3 / 2 / SND_BLOCK; blk++) {
+        for (int i = 0; i < SND_BLOCK; i++) {
+            int32_t x = (int32_t)(amp * sin(ph)); ph += 2 * M_PI * hz / 44100.0;
+            mb[2 * i] = mb[2 * i + 1] = x;
+        }
+        player_master_block(mb);
+        if (blk * SND_BLOCK > 44100)
+            for (int i = 0; i < SND_BLOCK * 2; i++) if (fabs((double)mb[i]) > pk) pk = fabs((double)mb[i]);
+    }
+    return 20 * log10(pk / amp + 1e-9);
+}
+static int stage_fails;
+#define STAGE(c, ...) do { if (!(c)) { stage_fails++; printf("FAIL master: "); printf(__VA_ARGS__); printf("\n"); } } while (0)
+static void stage_tests(void)
+{
+    prj.lim = 0; prj.dj_res = 0x40; prj.dj_type = DJT_LPHP;
+    /* the DJ filter. (It was a filter whose cutoff was a few hertz at any setting: the low-pass cut everything
+     * 24-50 dB and the high-pass did nothing -- 2026-11-25. These measure the response itself.) */
+    prj.djf = 0x40;                                 /* a low-pass at about 650 Hz */
+    double lp_lo = stage_db(100, 8000), lp_hi = stage_db(8000, 8000);
+    STAGE(lp_lo > -3 && lp_hi < -20, "LP 40: 100 Hz %.1f dB, 8 kHz %.1f dB", lp_lo, lp_hi);
+    prj.djf = 0xC0;                                 /* a high-pass at about 650 Hz */
+    double hp_lo = stage_db(100, 8000), hp_hi = stage_db(8000, 8000);
+    STAGE(hp_lo < -20 && hp_hi > -3, "HP C0: 100 Hz %.1f dB, 8 kHz %.1f dB", hp_lo, hp_hi);
+    prj.djf = 0x7F; double near_lo = stage_db(1000, 8000);
+    prj.djf = 0x81; double near_hi = stage_db(1000, 8000);
+    STAGE(fabs(near_lo) < 1 && fabs(near_hi) < 1, "beside 80 the sound is untouched: 7F %.1f dB, 81 %.1f dB at 1 kHz",
+          near_lo, near_hi);
+    prj.djf = 0x40; prj.dj_res = 0xFF; double res_pk = stage_db(651, 4000);
+    prj.dj_res = 0x00; double res_0 = stage_db(651, 4000);
+    STAGE(res_pk > 12 && res_0 < 0, "RES at the cutoff: FF %.1f dB, 00 %.1f dB", res_pk, res_0);
+    prj.dj_res = 0x40;
+    prj.dj_type = DJT_LPBS; prj.djf = 0xC0;         /* the upper half a band-stop at about 650 Hz */
+    double bs_c = stage_db(651, 8000), bs_lo = stage_db(100, 8000), bs_hi = stage_db(8000, 8000);
+    STAGE(bs_c < -20 && bs_lo > -3 && bs_hi > -3, "LP/BS C0: 651 Hz %.1f dB, 100 Hz %.1f, 8 kHz %.1f", bs_c, bs_lo, bs_hi);
+    prj.djf = 0x40; double lpbs_lo = stage_db(8000, 8000);
+    STAGE(lpbs_lo < -20, "LP/BS 40 is the low-pass: 8 kHz %.1f dB", lpbs_lo);
+    prj.dj_type = DJT_BSHP; prj.djf = 0x40;         /* the lower half a band-stop now */
+    double bh_c = stage_db(651, 8000), bh_hi = stage_db(8000, 8000);
+    STAGE(bh_c < -20 && bh_hi > -3, "BS/HP 40: 651 Hz %.1f dB, 8 kHz %.1f", bh_c, bh_hi);
+    prj.djf = 0xC0; double bshp_lo = stage_db(100, 8000);
+    STAGE(bshp_lo < -20, "BS/HP C0 is the high-pass: 100 Hz %.1f dB", bshp_lo);
+    for (int t = 0; t < DJT_COUNT; t++)             /* every setting, loud, at full resonance: bounded */
+        for (int v = 0; v < 256; v += 15) {
+            prj.dj_type = (uint8_t)t; prj.djf = (uint8_t)v; prj.dj_res = 0xFF;
+            double d = stage_db(v < 0x80 ? 300 : 3000, 30000);
+            STAGE(d < 30, "type %d DJF %02X RES FF: %.1f dB", t, v, d);
+        }
+    prj.djf = 0x80; prj.dj_type = DJT_LPHP; prj.dj_res = 0x40;
+
+    /* the limiter: ATK 00 catches a peak where it lands -- the output never over the level (LIM 20: 10,240) */
+    prj.lim = 0x20; prj.lim_atk = 0; prj.lim_rel = 0;
+    double l = stage_db(200, 24000);
+    int pk = (int)(24000 * pow(10, l / 20));
+    STAGE(pk <= 10300, "LIM 20 ATK 00: a peak of %d (the level is 10240)", pk);
+    /* REL: a loud second, then a quiet tone under the level: how far down is it 50 ms later? 4 ms lets it go,
+     * 1000 ms still holds it */
+    int quiet_after[2];
+    for (int k = 0; k < 2; k++) {
+        prj.lim_rel = k ? 0xFF : 0x01;
+        stage_db(200, 30000);
+        double ph = 0, qp = 0;
+        for (int blk = 0; blk < 44100 / 20 / SND_BLOCK + 8; blk++) {
+            for (int i = 0; i < SND_BLOCK; i++) { int32_t x = (int32_t)(4000 * sin(ph)); ph += 2 * M_PI * 200 / 44100.0; mb[2 * i] = mb[2 * i + 1] = x; }
+            player_master_block(mb);
+            if (blk * SND_BLOCK >= 44100 / 20 - SND_BLOCK * 4)
+                for (int i = 0; i < SND_BLOCK * 2; i++) if (fabs((double)mb[i]) > qp) qp = fabs((double)mb[i]);
+        }
+        quiet_after[k] = (int)qp;
+    }
+    STAGE(quiet_after[0] > 3900 && quiet_after[1] < 3000, "REL: 50 ms after, the quiet tone at %d (REL 01) and %d (REL FF) of 4000",
+          quiet_after[0], quiet_after[1]);
+    prj.lim = 0; prj.lim_rel = 0;
 }
 
 int main(void)
@@ -127,5 +211,18 @@ int main(void)
     prj.ott = 0;
     printf("ott off floor %d, on floor %d\n", ott0, ott1);
     if (!(ott1 != ott0)) return 1;
+
+    /* SOFT CLIP: loud, it shapes the peaks (the mix differs) and stays in range */
+    prj.vol_track[0] = 0xFF; prj.vol_main = 0xFF;
+    int sc0 = render_peak(1);
+    prj.soft_clip = 1;
+    int sc1 = render_peak(1);
+    prj.soft_clip = 0;
+    printf("soft clip: peak %d off, %d on\n", sc0, sc1);
+    if (!(sc1 != sc0 && sc1 <= 32767)) return 1;
+
+    stage_tests();
+    printf("master stage: %s\n", stage_fails ? "FAILED" : "DJ filter (3 types, RES), limiter ATK / REL all pass");
+    if (stage_fails) return 1;
     return 0;
 }

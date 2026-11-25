@@ -29,7 +29,7 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | Control | Does |
 |---|---|
 | SELECT / ALGORITHM | the cursor: rows / columns |
-| K1-K4 | on a page of settings (INST., MODS, PROJECT, MIDI, FX, EQ, SETTINGS, the mixer): **K1 is the setting at the cursor, K2-K4 the next three down** — move the cursor one row and all four move with it. Their labels turn green and the footer names them. Hold SEL for bigger steps |
+| K1-K4 | on a page of settings (INST., MODS, PROJECT, MIDI, FX, EQ, LIMITER, SETTINGS, the mixer): **K1 is the setting at the cursor, K2-K4 the next three down** — move the cursor one row and all four move with it. Their labels turn green and the footer names them. Hold SEL for bigger steps |
 | K1 / K2 | in SONG, CHAIN, PHRASE, TABLE and GROOVE: the value under the cursor, small / big steps (hold SEL for bigger) |
 | K3 / K4 | there: the previous / next item (phrase in the chain, chain in the song, table, groove) / the tempo |
 | PRESETS | the track, 1 to 8; on INST., MODS and the pool, the instrument (OPTION + LEFT / RIGHT too) |
@@ -43,6 +43,7 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | REC held (½ s) elsewhere | in TABLE: **empty** it (a phrase: select all and cut, below); in CHAIN: **delete** the row's phrase (emptied, its number free again; if another row or chain plays it, only taken out of this row); in SONG: delete the cell's chain and its phrases no other chain plays (if another cell plays it, only taken out) |
 | PLAY | play / stop what the view shows; **SEL + PLAY**: queue what the view shows — in SONG the song from this row, in CHAIN this chain, elsewhere this phrase (a chain or phrase alone on its track). Stopped: at once; playing: it takes over in time, where PROJECT's LIVE QUANT says — `00` at the end of the chain playing, else every that many steps (a queued song's row flashes in SONG until then) |
 | SEL + REC / SEL + HOME | mute / solo the track (on the mixer: the strip under the cursor) |
+| SEL on MIX / LIM / DJF / OTT | in the mixer: the **LIMITER** page — SOFT CLIP, the limiter's ATK and REL (00 AUTO), the DJ filter's TYPE (LP/HP, LP/BS, BS/HP) and RES. HOME goes back |
 | OPTION + REC / OPTION + SEL | **undo** / **redo** the last change (a run of K1 turns on one value is one step; loading a project or NEW forgets the history) |
 | REC + PLAY | live recording on / off (on: keys write where the phrase plays) |
 | SAVE / SAVE held | the project list: save / load (see below) |

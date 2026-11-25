@@ -1113,7 +1113,7 @@ int main(void)
     {
         for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = FX_NONE;
         memset(&prj.tables[0x81], 0, sizeof prj.tables[0x81]);
-        prj.tables[0x81].s[0].fx[0].cmd = FX_VCH;           /* (a send: readable in the project) */
+        prj.tables[0x81].s[0].fx[0].cmd = FX_VMX;           /* (a send: readable in the project) */
         prj.tables[0x81].s[0].fx[0].val = 0x11;
         st = &prj.phrases[0].s[0];
         st->note = 48; st->inst = 0;

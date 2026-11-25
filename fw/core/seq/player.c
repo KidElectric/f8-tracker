@@ -83,52 +83,112 @@ static uint32_t rng = 0x1234567u;
 static player_view_t view;
 
 #define meter_map(a) snd_meter_map(a)   /* (voice.h: the meters' scale, by the ear) */
-/* ---- the master's stage (the M8's mixer: the DJ filter, the limiter, OTT) ----
- * The DJ filter: its value is the cutoff (below 80 a low-pass, above it a high-pass, 80 off), one state-variable
- * filter a channel, integer only. The limiter: above its amount's level the mix is pressed toward that level with
- * a soft knee, a sample at a time from the peak's envelope. OTT: a parallel upward-then-downward squeeze, so what
- * is quiet comes up and what is loud is pressed, mixed in by its amount (the M8's band split is not here: one
- * band, but the same ear). */
-static int32_t dj_lp[2], dj_bp[2];
-static int32_t lim_env;                 /* the limiter's peak envelope */
+/* ---- the master's stage (the M8's mixer and its Limiter & Mix Scope view: the DJ filter, the limiter, OTT) ----
+ * The DJ filter: DJF is the cutoff, 80 off; TYPE says what each half is (LP/HP: a low-pass below 80, a high-pass
+ * above; LP/BS and BS/HP: one of the halves a band-stop instead), RES its resonance. One state-variable filter a
+ * channel, the trapezoidal kind (Zavalishin's / Simper's "zero-delay feedback" SVF): stable at any cutoff and
+ * resonance, and its coefficients may change every block without a click. Each half sweeps 20 Hz .. 20 kHz on
+ * a log scale (DJ_G), so both ends of the knob are near 80 open: the low-pass at 7F is at 20 kHz, the high-pass
+ * at 81 at 21 Hz, a band-stop's notch at the end of the range where nothing is heard.
+ * (It was a Chamberlin filter whose cutoff constants were a hundred times too small, 2026-11-25: the low-pass cut
+ * everything 24-50 dB at any setting and the high-pass did nothing. vol_test now measures the response.)
+ * The limiter: above its amount's level the mix is pressed toward that level, from a peak envelope that follows
+ * the louder channel with ATK's attack and REL's release; REL 00 is AUTO, longer the harder it presses. */
+static const int32_t DJ_G[128] = {      /* tan(pi fc / 44100), Q16, fc = 20 Hz x 1000^(i/127) */
+    93, 99, 104, 110, 116, 123, 129, 137, 144, 152,
+    161, 170, 179, 189, 200, 211, 223, 235, 249, 262,
+    277, 293, 309, 326, 344, 364, 384, 406, 428, 452,
+    477, 504, 532, 562, 593, 627, 662, 699, 738, 779,
+    822, 868, 917, 968, 1022, 1080, 1140, 1204, 1271, 1342,
+    1417, 1496, 1580, 1668, 1762, 1860, 1964, 2074, 2190, 2313,
+    2442, 2579, 2723, 2875, 3036, 3206, 3386, 3575, 3776, 3987,
+    4211, 4447, 4696, 4960, 5238, 5532, 5843, 6172, 6519, 6886,
+    7274, 7684, 8118, 8577, 9062, 9575, 10119, 10694, 11304, 11949,
+    12633, 13358, 14127, 14943, 15809, 16730, 17709, 18750, 19860, 21043,
+    22305, 23655, 25099, 26648, 28312, 30102, 32034, 34124, 36392, 38861,
+    41560, 44523, 47793, 51424, 55482, 60055, 65255, 71233, 78197, 86437,
+    96375, 108650, 124272, 144953, 173823, 217317, 291069, 445566,
+};
+static int32_t dj_s1[2], dj_s2[2];      /* the filter's two integrators' state, a channel (the input's scale << 4) */
+static int32_t lim_env;                 /* the limiter's peak envelope, Q8 of the sample scale */
+
+static inline int32_t clamp_s(int32_t v) { return v > (1 << 27) ? (1 << 27) : v < -(1 << 27) ? -(1 << 27) : v; }
+
+static void dj_filter(int32_t *b)
+{
+    int32_t djf = prj.djf;
+    if (djf == 0x80) { dj_s1[0] = dj_s1[1] = dj_s2[0] = dj_s2[1] = 0; return; }   /* (off: it starts clean) */
+    int hi = djf > 0x80, type = prj.dj_type < DJT_COUNT ? prj.dj_type : DJT_LPHP;
+    /* what this half is: 0 low-pass, 1 high-pass, 2 band-stop */
+    int kind = hi ? (type == DJT_LPBS ? 2 : 1) : (type == DJT_BSHP ? 2 : 0);
+    int32_t g = DJ_G[hi ? djf - 0x80 : djf];
+    /* RES: the damping k from 2 (no peak, Q 0.5) at 00 to 0.06 (a sharp one) at FF, Q16 */
+    int32_t k = 131072 - (int32_t)prj.dj_res * 498;
+    /* 1 / (1 + g (g + k)), Q16. A 32-bit divide (the device's 64-bit one is a bit at a time): den is at most
+     * about 3.9e6, at g's top (445,566) and k's (131,072) */
+    uint32_t den = 65536u + (uint32_t)(((int64_t)g * (g + k)) >> 16);
+    int32_t a1 = (int32_t)(0xFFFFFFFFu / den);
+    int32_t a2 = (int32_t)(((int64_t)g * a1) >> 16), a3 = (int32_t)(((int64_t)g * a2) >> 16);
+    for (int i = 0; i < SND_BLOCK * 2; i++) {
+        int ch = i & 1;
+        int32_t x = b[i] << 4, s1 = dj_s1[ch], s2 = dj_s2[ch];
+        int32_t v3 = x - s2;
+        int32_t v1 = (int32_t)(((int64_t)a1 * s1 + (int64_t)a2 * v3) >> 16);         /* band-pass */
+        int32_t v2 = s2 + (int32_t)(((int64_t)a2 * s1 + (int64_t)a3 * v3) >> 16);    /* low-pass */
+        dj_s1[ch] = clamp_s(2 * v1 - s1);
+        dj_s2[ch] = clamp_s(2 * v2 - s2);
+        int32_t kb = (int32_t)(((int64_t)k * v1) >> 16);
+        int32_t y = kind == 0 ? v2 : kind == 1 ? x - kb - v2 : x - kb;   /* (the band-stop: low + high) */
+        b[i] = clamp_s(y) >> 4;
+    }
+}
+
+static void limiter(int32_t *b)
+{
+    int32_t lim = prj.lim;
+    if (!lim) { lim_env = 0; return; }
+    /* the level it holds the mix under (00 off, 01 the hardest, FF the softest: about -12 dBFS .. full scale) */
+    int32_t ceil = 8192 + lim * 64;
+    /* ATK: 0-100 ms; the envelope sees both channels, 88,200 readings a second. Q16, the share of the way an
+     * envelope goes a reading (00: all of it, so a peak is caught where it lands) */
+    int32_t ca = (int32_t)(65536 / (1 + (int32_t)prj.lim_atk * 346 / 10));
+    /* REL: 4-1000 ms (01-FF); 00 AUTO, 100 ms pressing lightly to 900 ms pressing at twice the level or more.
+     * Q24: the share it falls a reading (a second's release is under one Q16 count) */
+    int32_t ms;
+    if (prj.lim_rel) ms = 4 + ((int32_t)prj.lim_rel - 1) * 996 / 254;
+    else {
+        int32_t over = (lim_env >> 8) - ceil, p = over <= 0 ? 0 : over >= ceil ? 256 : over * 256 / ceil;
+        ms = 100 + p * 800 / 256;
+    }
+    int32_t cr = (int32_t)((1 << 24) / (ms * 88));
+    const uint32_t cq = (uint32_t)ceil << 16;                   /* (at most 24,512 << 16: 32 bits) */
+    for (int i = 0; i < SND_BLOCK * 2; i++) {
+        int32_t x = b[i], a = (x < 0 ? -x : x) << 8;
+        if (a > lim_env) lim_env += (int32_t)(((int64_t)(a - lim_env) * ca) >> 16);
+        else lim_env -= (int32_t)(((int64_t)lim_env * cr) >> 24);
+        if ((lim_env >> 8) > ceil) {
+            int32_t g = (int32_t)(cq / (uint32_t)(lim_env >> 8));  /* (Q16; a 32-bit divide) */
+            b[i] = (int32_t)(((int64_t)x * g) >> 16);
+        }
+    }
+}
 
 static void master_stage(int32_t *b)
 {
-    int32_t djf = prj.djf, lim = prj.lim;
-    if (djf != 0x80) {
-        /* 80 is off; below it the low-pass, above it the high-pass, its cutoff from about 60 Hz to 16 kHz: a
-         * state-variable filter, a channel, its k a Q16 fraction of the sample rate's half */
-        int32_t q = djf < 0x80 ? 0x5000 : 0x6800;              /* (a little resonance; the high-pass's more) */
-        for (int i = 0; i < SND_BLOCK * 2; i++) {
-            int ch = i & 1;
-            int32_t f = djf < 0x80 ? 0x08 + djf : 0x120 - djf;  /* (Q16: a low-pass's k, or a high-pass's, so 80 is
-                                                                 * about 1 kHz and the ends 60 Hz and 16 kHz) */
-            int32_t x = b[i] << 4, lp = dj_lp[ch], bp = dj_bp[ch];
-            lp += (int32_t)(((int64_t)f * bp) >> 16);
-            int32_t hp = x - lp - (int32_t)(((int64_t)q * bp) >> 16);
-            bp += (int32_t)(((int64_t)f * hp) >> 16);
-            if (lp > (1 << 26)) lp = 1 << 26;
-            if (lp < -(1 << 26)) lp = -(1 << 26);
-            if (bp > (1 << 26)) bp = 1 << 26;
-            if (bp < -(1 << 26)) bp = -(1 << 26);
-            dj_lp[ch] = lp; dj_bp[ch] = bp;
-            b[i] = (djf < 0x80 ? lp : (x - lp)) >> 4;
-        }
-    }
-    if (lim) {
-        /* the limiter: the mix held under a level its amount sets (00 off, FF the softest, 01 the hardest: about
-         * -12 dBFS .. full scale), a sample's peak envelope with a fast attack and a slow release */
-        int32_t ceil = 8192 + (int32_t)lim * 64;              /* (0x01: about 8.2k, 0xFF: about 24.5k) */
-        for (int i = 0; i < SND_BLOCK * 2; i++) {
-            int32_t x = b[i], a = x < 0 ? -x : x;
-            if (a > lim_env) lim_env += (a - lim_env) >> 2;   /* (about 5 samples up) */
-            else lim_env -= lim_env >> 9;                     /* (about 12 ms down) */
-            if (lim_env > ceil) {
-                int32_t g = (int32_t)(((int64_t)ceil << 16) / lim_env);
-                b[i] = (int32_t)(((int64_t)x * g) >> 16);
-            }
-        }
-    }
+    dj_filter(b);
+    limiter(b);
+}
+void player_master_block(int32_t *b) { master_stage(b); }
+
+/* SOFT CLIP: a cubic, x - 4/27 x^3 on the full scale, so a small signal passes at unity and the curve meets full
+ * scale flat at 1.5 times it (its knee is the whole range: a gentle saturation that MIX, turned up, pushes into) */
+static inline int32_t soft_clip(int32_t x)
+{
+    if (x >= 49152) return 32767;
+    if (x <= -49152) return -32768;
+    int64_t x3 = ((int64_t)x * x >> 15) * x >> 15;              /* (x^3 on the full scale, Q15) */
+    int32_t y = x - (int32_t)(x3 * 4 / 27);
+    return y > 32767 ? 32767 : y < -32768 ? -32768 : y;
 }
 
 /* OTT's parallel path: the mix compressed (a soft knee above -18 dBFS, so what is loud is pressed down) and lifted
@@ -862,9 +922,31 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
     case FX_VT1: case FX_VT2: case FX_VT3: case FX_VT4: case FX_VT5: case FX_VT6: case FX_VT7: case FX_VT8:
         prj.vol_track[cmd - FX_VT1] = (uint8_t)val; break;
     case FX_VMV: prj.vol_main = (uint8_t)val; break;
-    case FX_VCH: prj.vol_cho = (uint8_t)val; break;
+    case FX_VMX: prj.vol_cho = (uint8_t)val; break;
     case FX_VDE: prj.vol_del = (uint8_t)val; break;
     case FX_VRE: prj.vol_rev = (uint8_t)val; break;
+    /* the send effects' settings, as their page's: the byte in the song changes (fx.c sees it at its next block) */
+    case FX_XMT: prj.fx_p[FXE_MOD][FXP_TYPE] = (uint8_t)(val < MX_COUNT ? val : MX_COUNT - 1); break;
+    case FX_XMM: prj.fx_p[FXE_MOD][FXP_DEPTH] = (uint8_t)val; break;
+    case FX_XMF: prj.fx_p[FXE_MOD][FXP_FREQ] = (uint8_t)val; break;
+    case FX_XMW: prj.fx_p[FXE_MOD][FXP_WIDTH] = (uint8_t)val; break;
+    case FX_XMR: prj.fx_p[FXE_MOD][FXP_RSEND] = (uint8_t)val; break;
+    case FX_XDT:                        /* (the M8's "large increments": X and Y whole beats, L and R) */
+        prj.fx_p[FXE_DEL][FXP_TIME_L] = (uint8_t)(val & 0xF0);
+        prj.fx_p[FXE_DEL][FXP_TIME_R] = (uint8_t)((val & 0x0F) << 4);
+        break;
+    case FX_XDF: prj.fx_p[FXE_DEL][FXP_FB] = (uint8_t)val; break;
+    case FX_XDW: prj.fx_p[FXE_DEL][FXP_WIDTH] = (uint8_t)val; break;
+    case FX_XDR: prj.fx_p[FXE_DEL][FXP_RSEND] = (uint8_t)val; break;
+    case FX_XRS: prj.fx_p[FXE_REV][FXP_SIZE] = (uint8_t)val; break;
+    case FX_XRD: prj.fx_p[FXE_REV][FXP_DECAY] = (uint8_t)val; break;
+    case FX_XRM: prj.fx_p[FXE_REV][FXP_DEPTH] = (uint8_t)val; break;
+    case FX_XRF: prj.fx_p[FXE_REV][FXP_FREQ] = (uint8_t)val; break;
+    case FX_XRW: prj.fx_p[FXE_REV][FXP_WIDTH] = (uint8_t)val; break;
+    case FX_XRZ: fx_freeze(val != 0); break;   /* (the playing's, not the song's: STOP lets it go) */
+    case FX_DJC: prj.djf = (uint8_t)val; break;
+    case FX_DJR: prj.dj_res = (uint8_t)val; break;
+    case FX_DJT: prj.dj_type = (uint8_t)(val < DJT_COUNT ? val : DJT_COUNT - 1); break;
     case FX_PIT: s->pit = (int8_t)val; apply_pitch(t); break;
     case FX_FIN: s->fine_q8 = (int8_t)val * 2; apply_pitch(t); break;
     /* (RND and RNL never reach here: play_step rewrites the row with what they rolled) */
@@ -1096,6 +1178,7 @@ static void stop_all(void)
     row_t = FM8_NONE;
     q_kind = PM_STOP; q_fire = 0;
     mode = PM_STOP;
+    fx_freeze(0);   /* (XRZ's: a frozen reverb does not outlive the playing) */
     scg_on = 0;   /* (the scales' state, as a track's SCA: a note entered stopped takes the project's scale, not
                    * the last phrase's; the commands that set them run again from their own phrases) */
 }
@@ -1364,16 +1447,19 @@ void player_audio(int16_t *lr, int frames)
         int32_t ott = prj.ott;
         if (ott > 0x80) g = g * (0x100 - ott) / 0x80;   /* (above 80: MIX fades the OTT's own up to nothing) */
         uint32_t pl = 0, pr = 0;
-        int clip_now = 0;
+        int clip_now = 0, sclip = prj.soft_clip;
         for (int i = 0; i < SND_BLOCK * 2; i++) {
             int32_t x = (b[i] * g) >> 8;
             if (ott) {                             /* (OTT, in parallel: its amount mixes the wet path in) */
                 int32_t wet = ott_makeup(b[i]);
                 x += ((wet - x) * ott) >> 8;
             }
-            if (x > 24576) x = 24576 + ((x - 24576) >> 2);
-            if (x < -24576) x = -24576 + ((x + 24576) >> 2);
-            x = x > 32767 ? 32767 : x < -32768 ? -32768 : x;
+            if (sclip) x = soft_clip(x);
+            else {                             /* (no SOFT CLIP: a 4:1 ceiling above -2.5 dBFS, then the clamp) */
+                if (x > 24576) x = 24576 + ((x - 24576) >> 2);
+                if (x < -24576) x = -24576 + ((x + 24576) >> 2);
+                x = x > 32767 ? 32767 : x < -32768 ? -32768 : x;
+            }
             b[i] = x;
             if (x > 32767 - 256 || x < -32768 + 256) clip_now = 1;
             uint32_t a = (uint32_t)(x < 0 ? -x : x);

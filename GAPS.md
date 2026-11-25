@@ -36,7 +36,7 @@ built. **Deferred** = needs a card the hardware does not have. **Blocked** = nee
 | 5 | Engines: **Hypersynth done 2026-11-25** (PLAN steps 1-4); WAVSYNTH has no wave tables/SCAN; FMSYNTH 10 of 12 op shapes | open | flash (the full wave-table set) |
 | 6 | EQ: the main mix's is done (2026-11-19: three bands, the EQ page right of the effects'); none yet on the instruments or the returns | open | nothing |
 | 7 | No render / export to WAV | blocked | gap 2 |
-| 8 | Tier two: DJ filter types, limiter ATK/REL, OTT bands, filter types, LFO tick shapes, effect & mixer FX commands, snapshots (undo done 2026-11-23) | open | snapshots: RAM (flash instead) |   (system settings + themes closed 2026-11-18 — the **System Settings View**)
+| 8 | Tier two: OTT TIME/COLOR, filter types, LFO tick shapes, `EQM`/`EQI`, snapshots (undo done 2026-11-23; DJ filter, limiter ATK/REL/SOFT CLIP, the X and DJ commands done 2026-11-25) | open | snapshots: RAM (flash instead); `EQM`/`EQI`: EQ banks |   (system settings + themes closed 2026-11-18 — the **System Settings View**)
 
 Plus two things that are **not gaps** but keep getting listed as ones, because the hardware cannot do
 them at all: any audio input (line-in, mic, USB audio in, External Instrument) and anything needing
@@ -250,7 +250,13 @@ Note this is also the gate on "selection to sample", since FM-8 has no selection
 
 Each of these is contained; none is blocked.
 
-- **DJ filter**: one type and fixed resonance. The M8 has three mixed types (LP/HP, LP/BS, BS/HP),
+- **Done 2026-11-25 — the DJ filter, the limiter's ATK / REL, SOFT CLIP, and the send effects' and DJ filter's
+  commands** (the LIMITER page, `V_LIMIT`, SEL on the mixer's master row; `XMT`..`XRZ`, `DJC` `DJR` `DJT`, and
+  `VCH` renamed `VMX`). The DJ filter was **broken** until then: its cutoff was a few hertz at every setting, so the
+  low-pass cut everything 24-50 dB and the high-pass did nothing; it is a trapezoidal SVF now, 20 Hz-20 kHz a half,
+  and `vol_test` measures its response. `XRZ` freezes the reverb (`fx_test`). Still open from this list: OTT's
+  TIME and COLOR, `EQM` / `EQI` (need EQ banks), filter types, LFO tick shapes, limiter POST:W1-W3.
+- ~~**DJ filter**: one type and fixed resonance.~~ The M8 has three mixed types (LP/HP, LP/BS, BS/HP),
   adjustable resonance, and the `DJC`/`DJR`/`DJT` commands. FM-8's is a single state-variable filter —
   low-pass below 80, high-pass above — with `q` hard-wired per side (`0x5000` / `0x6800`,
   `master_stage`, `fw/core/seq/player.c:71-91`) and no commands at all.

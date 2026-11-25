@@ -86,6 +86,8 @@ static int rv_len[8], rv_len_t[8];                      /* a line's length now a
 static int32_t rv_lp[8];                                /* the damping filter's state, a line */
 static int rv_fb;                                       /* the network's feedback, Q15, from DECAY */
 static int rv_shim;                                     /* SHIMMER's gain, Q15 */
+static volatile uint8_t rv_freeze;                      /* XRZ: 1 the tail held -- nothing in, the loop at unity,
+                                                         * no damping, no shimmer (fx_freeze; read by core 2) */
 static uint16_t sh_wp[2], sh_rp[2];                     /* a shimmer line's write head and its read position */
 /* shared */
 static const int16_t *SIN;                              /* snd_sin_tab(): a cycle of 1024, Q15 */
@@ -196,6 +198,7 @@ static void fx_derive(void)
 }
 
 void fx_settings(void) { derive_req = 1; }
+void fx_freeze(int on) { rv_freeze = (uint8_t)(on != 0); }
 
 /* The settings are the song's, and the song can change under the sound: a save loaded, a NEW, the page's knobs.
  * Rather than trusting every one of those paths to remember a hook, fx_run compares the bytes it works from with
@@ -225,6 +228,7 @@ void fx_init(void)
     for (int e = 0; e < FXE_COUNT; e++) raw_pk[e] = idle_left[e] = 0;
     memset(rev_in, 0, sizeof rev_in); memset(rev_out, 0, sizeof rev_out);   /* (at start-up: nothing is on core 2) */
     rev_posted = rev_sent_prev = 0;
+    rv_freeze = 0;
     fx_derive();
     memcpy(fx_cache, prj.fx_p, sizeof fx_cache);
     for (int i = 0; i < 8; i++) rv_len[i] = rv_len_t[i];
@@ -391,6 +395,9 @@ static PLAT_C2 void run_rev(void)
 {
     int w = prj.fx_p[FXE_REV][FXP_WIDTH];
     int dep = prj.fx_p[FXE_REV][FXP_DEPTH];
+    const int frz = rv_freeze;
+    const int32_t fb = frz ? 65536 : rv_fb;            /* (frozen: the Hadamard mix keeps the energy, and its
+                                                         * rounding down lets the held tail sink, never grow) */
     for (int i = 0; i < SND_BLOCK; i++) {
         int32_t lp[8], mx[8];
         int32_t v = lfo_par(1);
@@ -402,7 +409,8 @@ static PLAT_C2 void run_rev(void)
             int32_t mod = (n & 3) == 1 ? swing(dep, 6, v) : ((n & 3) == 3 ? swing(dep, 4, -v) : 0);
             int32_t d = rvl_read(n, ((int32_t)(rv_len[n] - RV_SWING_ROOM) << 8) + mod);   /* (inside the line) */
             /* the damping: a one-pole of about 3.5 kHz, so the top of the tail goes first, as a room's does */
-            rv_lp[n] += ((d - rv_lp[n]) * 112) >> 8;
+            if (frz) rv_lp[n] = d;
+            else rv_lp[n] += ((d - rv_lp[n]) * 112) >> 8;
             lp[n] = mx[n] = rv_lp[n];
         }
         /* 1/sqrt(8), so the mixing is lossless. Before the butterfly, not after: the sums are up to eight
@@ -428,7 +436,7 @@ static PLAT_C2 void run_rev(void)
          * first, `r += 2` subtracted from the head -- walks backwards through the tail at 1x: a reverse reverb.
          * It measures as louder-but-no-brighter, which is how it was caught. */
         int32_t sh[2] = { 0, 0 };
-        if (rv_shim) {
+        if (rv_shim && !frz) {
             for (int c = 0; c < 2; c++) {
                 shim[c][sh_wp[c]] = (int16_t)clamp16(lp[c * 4 + 3]);
                 int a = sh_rp[c], b = a + FXS_HALF; if (b >= FXS_LN) b -= FXS_LN;
@@ -440,7 +448,7 @@ static PLAT_C2 void run_rev(void)
                 if (++sh_wp[c] >= FXS_LN) sh_wp[c] = 0;
             }
         }
-        int32_t il = rev_in[2 * i], ir = rev_in[2 * i + 1];
+        int32_t il = frz ? 0 : rev_in[2 * i], ir = frz ? 0 : rev_in[2 * i + 1];
         /* which of the butterfly's outputs goes back into which line: each side two of its sums and two of its
          * differences. In order, the last stage put the left lines' plus the right's into lines 0-3 and their
          * minus into 4-7 -- and for a sound in the middle, where the two sides carry much the same, the left fed
@@ -451,7 +459,7 @@ static PLAT_C2 void run_rev(void)
             int32_t in = n < 4 ? il : ir;
             int32_t fed = mx[RV_FEED[n]] + sh[n < 4 ? 0 : 1] * 2;  /* (times two, not << 1: a shimmer read is negative) */
             if (fed > 32767) fed = 32767; else if (fed < -32768) fed = -32768;   /* (before the gain: no overflow) */
-            rv_mem[RV_BASE[n] + rv_wp[n]] = (int16_t)clamp16(in + q16(fed, rv_fb));
+            rv_mem[RV_BASE[n] + rv_wp[n]] = (int16_t)clamp16(in + q16(fed, fb));
             if (++rv_wp[n] >= rv_len[n]) rv_wp[n] = 0;
         }
         /* The two sides: all eight lines summed for the left, and the same through three all-passes for the
@@ -475,7 +483,7 @@ static PLAT_C2 void mix_return(int32_t *lr, int e, uint32_t g)   /* g: the retur
     int32_t pk = 0, rk = 0;
     for (int i = 0; i < 2 * SND_BLOCK; i++) {
         int32_t w = wet[i];
-        int32_t s = (int32_t)((w * (int32_t)g) >> 16);
+        int32_t s = (int32_t)(((int64_t)w * g) >> 16);   /* (64-bit: a wet past full scale at FF overflowed) */
         lr[i] += s;
         wet[i] = 0;
         int32_t a = s < 0 ? -s : s, b = w < 0 ? -w : w;
@@ -496,7 +504,7 @@ static PLAT_C2 void pl_c2_job(uint32_t j)
     int32_t pk = 0, rk = 0;
     for (int i = 0; i < 2 * SND_BLOCK; i++) {
         int32_t w = rev_out[i];
-        int32_t s = (int32_t)((w * (int32_t)rev_g) >> 16);
+        int32_t s = (int32_t)(((int64_t)w * rev_g) >> 16);   /* (64-bit: the tail can pass full scale -- UBSan, 2026-11-25) */
         rev_out[i] = s;
         int32_t a = s < 0 ? -s : s, b = w < 0 ? -w : w;
         if (a > pk) pk = a;

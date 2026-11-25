@@ -32,6 +32,7 @@ static void eq_fields(void);
 static void draw_eqpage(void);
 static const char *scale_slot_name(int i);
 static void scale_fields(void);
+static void limit_fields(void);
 static void draw_scale(void);
 static void go(int v);                     /* the view move (insert_value's way to the scale page) */
 #include "../store/settings.h"
@@ -49,8 +50,8 @@ static void go(int v);                     /* the view move (insert_value's way 
 #define PTFM_BUILD "--------"
 #endif
 
-enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_SCALE, V_CHORDS, V_COUNT };
-static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS", "GROOVE", "SCALE", "CHORDS" };
+enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_SCALE, V_CHORDS, V_LIMIT, V_COUNT };
+static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS", "GROOVE", "SCALE", "CHORDS", "LIMITER" };
 
 /* the mixer's cursor cells, in the page's order: the eight tracks' volumes, the three send returns, and the
  * master's block (MIX, LIM, DJF, OTT) */
@@ -70,7 +71,7 @@ static uint8_t ch_back = V_PROJECT;     /* the page CHORDS goes back to (HOME): 
 static int inst_num;                    /* the instrument INST., MODS and the pool edit: chosen on the way in (go),
                                          * then changed only on purpose (PRESETS, the pool) */
 static int inst_shown = -1;             /* the one their field cursors were last on (another: from TYPE) */
-static int inst_field, mods_field, proj_field, mixer_field, midi_field, fx_field, settings_field, scale_field, name_pos;
+static int inst_field, mods_field, proj_field, mixer_field, midi_field, fx_field, settings_field, scale_field, limit_field, name_pos;
 static uint8_t fx_sel;                      /* which send the FX page shows (the page's own state, not the song's) */
 static uint8_t eq_band;                       /* which band the EQ page shows (the page's own state) */
 static int fx_time_row[2];                  /* where TIME L and TIME R landed, for the milliseconds beside them */
@@ -108,7 +109,9 @@ static uint8_t about_open, erase_open, erase_busy;   /* erase_busy: the ERASING 
  * these have (ten a row would fill the screen edge to edge). */
 #define FXL_X0 2                        /* the first token's column (the headings sit at 0) */
 #define FXL_COLS 9
-#define FXL_ROW0 4                      /* the first heading's row (the banner and the help are above it) */
+#define FXL_ROW0 3                      /* the first heading's row, right under the banner and the help's two (it
+                                         * was 4, a blank row between: the mixer's X and DJ commands, 2026-11-25,
+                                         * took the grid to 21 rows. Ten a row is the next room, then a scroll) */
 static uint8_t fxl_row[FX_HELP_MAX], fxl_col[FX_HELP_MAX], fxl_head_at[FXC_COUNT], fxl_rows;
 static const char *const FXC_NAMES[FXC_COUNT] = { "SEQUENCER", "MIXER/FX", "CURRENT INST" };
 static int fx_help_col_of(int v);
@@ -188,11 +191,11 @@ static int nav_view(int v, int dir)
      * SHIFT + UP from PROJECT, the second with FX from the mixer, as the pool is from INST. Nor the settings'
      * page: two GLOs from anywhere (the second one from PROJECT, where the first leads) or SHIFT + RIGHT from
      * PROJECT, and GLO or LEFT comes back, as the M8's System Settings is from its Project.) */
-    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, V_SETTINGS, V_FX, -1, V_EQ, -1, -1, -1, -1, -1 };
-    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1, V_MIXER, V_FX, V_PROJECT, -1, -1, -1 };
-    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, V_GROOVE, -1, -1, V_INST, -1, V_MIDI, V_PHRASE, -1, V_MIXER, V_FX, -1, -1, -1, -1 };
-    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT, -1, -1, -1, V_PHRASE, -1, -1 };
-    _Static_assert(V_COUNT == 16, "a view added: give it its place in each of the four moves above");
+    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, V_SETTINGS, V_FX, -1, V_EQ, -1, -1, -1, -1, -1, -1 };
+    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1, V_MIXER, V_FX, V_PROJECT, -1, -1, -1, -1 };
+    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, V_GROOVE, -1, -1, V_INST, -1, V_MIDI, V_PHRASE, -1, V_MIXER, V_FX, -1, -1, -1, -1, -1 };
+    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT, -1, -1, -1, V_PHRASE, -1, -1, -1 };
+    _Static_assert(V_COUNT == 17, "a view added: give it its place in each of the four moves above");
     /* (indexes: V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX,
      * V_EQ, V_SETTINGS, V_GROOVE. UP from PHRASE is its GROOVE (the M8's place), DOWN comes back. RIGHT from the effects' page is the EQ's, and LEFT or SHIFT + UP comes back. UP from PROJECT is the MIDI page, RIGHT from the mixer its effects' settings, and RIGHT from
      * PROJECT the system's own; each comes back the way it came -- UP twice from SONG used to say it did while
@@ -221,14 +224,14 @@ _Static_assert(MM_Y + 3 * MM_DY + 6 <= 18 * 12, "the mini-map runs into the foot
 _Static_assert(MM_Y >= 14 * 12, "the mini-map runs into the pages' own rows");
 /* A view's place in the map: its column and row. The layout IS nav_view's graph - a neighbour is one step away in
  * the map - and ui_minimap_ok (below, which ui_test runs) fails if the two ever drift apart. */
-static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1, -1, -1, -1, 2, -1, -1 };
-static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1, -1, -1, -1, 0, -1, -1 };
+static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1, -1, -1, -1, 2, -1, -1, -1 };
+static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1, -1, -1, -1, 0, -1, -1, -1 };
 /* (V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX,
  * V_EQ, V_SETTINGS: those four have no place, as the map's; V_GROOVE over PHRASE) */
 /* the letter a view is drawn as. The M8's own set, which is why the mixer is X and the mods M (PHRASE and
  * PROJECT both begin with P, as they do on the M8's map). 0 where the view has no place. */
-static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X', 0, 0, 0, 0, 'G', 0, 0 };
-_Static_assert(V_COUNT == 16, "a view added: give it its mini-map place (or -1) in MM_COL, MM_ROW and MM_LET");
+static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X', 0, 0, 0, 0, 'G', 0, 0, 0 };
+_Static_assert(V_COUNT == 17, "a view added: give it its mini-map place (or -1) in MM_COL, MM_ROW and MM_LET");
 /* the mini-map's own check (ui_test): every move in the graph is one step in the map */
 int ui_minimap_ok(void)
 {
@@ -776,7 +779,7 @@ static void proj_fields(void)
                                                                   * the footer's) */
 }
 
-static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : v == V_MIDI ? &midi_field : v == V_FX ? &fx_field : v == V_SETTINGS ? &settings_field : v == V_SCALE ? &scale_field : &proj_field; }
+static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : v == V_MIDI ? &midi_field : v == V_FX ? &fx_field : v == V_SETTINGS ? &settings_field : v == V_SCALE ? &scale_field : v == V_LIMIT ? &limit_field : &proj_field; }
 static void midi_fields(void)
 {
     static const char *TRK[FM8_TRACKS] = { "TRK1", "TRK2", "TRK3", "TRK4", "TRK5", "TRK6", "TRK7", "TRK8" };
@@ -899,6 +902,7 @@ static void build_fields(void)
     else if (view == V_FX) fx_fields();
     else if (view == V_EQ) eq_fields();
     else if (view == V_SCALE) scale_fields();
+    else if (view == V_LIMIT) limit_fields();
     else if (view == V_SETTINGS) settings_fields();
     else if (view == V_MIXER) mixer_fields();
     else nfields = 0;
@@ -1492,7 +1496,7 @@ static int field_step(int from, int d)
 static int knob_page(int v)
 {
     return v == V_INST || v == V_MODS || v == V_PROJECT || v == V_MIDI || v == V_FX || v == V_EQ ||
-           v == V_SETTINGS || v == V_MIXER || v == V_SCALE;
+           v == V_SETTINGS || v == V_MIXER || v == V_SCALE || v == V_LIMIT;
 }
 /* The field knob ki (0-3) turns, or -1 (build_fields first). One rule on every page of fields: K1 the cursor's
  * field, K2-K4 the next three SELECT would reach going down -- so SELECT one row, and all four move one on. The
@@ -1658,6 +1662,46 @@ static void eq_fields(void)
     field_vc(8);                        /* (a one-letter label sits tight: lined up with the rest instead) */
     field("TYPE", 5, 0, FK_ENUM, &prj.eq_type[b], 0, EQT_COUNT - 1, eq_type_name, DEF_TYPE[b]);
     field("MODE", 6, 0, FK_ENUM, &prj.eq_mode[b], 0, EQM_COUNT - 1, eq_mode_name, EQM_STEREO);
+}
+
+/* The LIMITER page (V_LIMIT): the M8's Limiter & Mix Scope view without its scope -- the master's own settings,
+ * the mixer's four (MIX LIM DJF OTT) among them, and what the mixer has no room for: SOFT CLIP, the limiter's
+ * ATK and REL, the DJ filter's TYPE and RES. SEL on MIX, LIM, DJF or OTT in the mixer opens it, HOME goes back.
+ * (OTT's TIME and COLOR are not here: FM-8's OTT is one band, GAPS.md gap 8.) */
+static const char *lim_ms_name(int ms)
+{
+    static char b[2][8];
+    static int n;
+    char *p = b[n++ & 1];
+    strcpy(p, dec(ms)); strcat(p, " MS");
+    return p;
+}
+static const char *lim_atk_name(int v)   /* (tenths: a step is 0.4 ms) */
+{
+    static char b[12];
+    int t = v * 1000 / 255;
+    strcpy(b, dec(t / 10)); strcat(b, "."); strcat(b, dec(t % 10)); strcat(b, " MS");
+    return b;
+}
+static const char *lim_rel_name(int v) { return v ? lim_ms_name(4 + (v - 1) * 996 / 254) : "AUTO"; }
+static const char *djf_name(int v)
+{
+    if (v == 0x80) return "OFF";
+    int t = prj.dj_type < DJT_COUNT ? prj.dj_type : DJT_LPHP, hi = v > 0x80;
+    return hi ? (t == DJT_LPBS ? "BAND-STOP" : "HIGH-PASS") : (t == DJT_BSHP ? "BAND-STOP" : "LOW-PASS");
+}
+static void limit_fields(void)
+{
+    nfields = 0;
+    field("MIX", 2, 0, FK_HEX, &prj.vol_main, 0, 0xFF, 0, 0xFF); field_vc(11);
+    field("SOFT CLIP", 3, 0, FK_ONOFF, &prj.soft_clip, 0, 1, onoff_name, 0); field_vc(11);
+    field("LIM", 5, 0, FK_HEX, &prj.lim, 0, 0xFF, 0, 0); field_vc(11);
+    field("ATK", 6, 0, FK_HEX, &prj.lim_atk, 0, 0xFF, lim_atk_name, 0); field_vc(11);
+    field("REL", 7, 0, FK_HEX, &prj.lim_rel, 0, 0xFF, lim_rel_name, 0); field_vc(11);
+    field("DJF", 9, 0, FK_HEX, &prj.djf, 0, 0xFF, djf_name, 0x80); field_vc(11);
+    field("TYPE", 10, 0, FK_ENUM, &prj.dj_type, 0, DJT_COUNT - 1, fm8_djt_name, DJT_LPHP); field_vc(11);
+    field("RES", 11, 0, FK_HEX, &prj.dj_res, 0, 0xFF, 0, 0x40); field_vc(11);
+    field("OTT", 13, 0, FK_HEX, &prj.ott, 0, 0xFF, 0, 0); field_vc(11);
 }
 
 /* The scale view (V_SCALE): one scale a screen. 00 CHROMATIC is the default (all twelve intervals, no
@@ -1889,7 +1933,9 @@ static void draw_footer(void)
     else if (view == V_MIXER) {     /* 40 columns: the mini-map sits at rows 15-17, columns 35-39, so the footer's
                                      * own row is the whole width again -- and FX from here is where the returns'
                                      * settings are, which is worth saying rather than leaving to be found */
-        h = "SEL+REC: MUTE  SEL+HOME: SOLO  FX: SETUP"; }
+        h = mixer_field >= MIX_F_MAIN ? "SEL: LIMITER PAGE  FX: EFFECTS' SETUP"
+                                      : "SEL+REC: MUTE  SEL+HOME: SOLO  FX: SETUP"; }
+    else if (view == V_LIMIT) h = "SEL/U-D: ROW  K1/K2: VALUE  HOME: BACK";
     if (h) put(0, 18, h, C_DGREY);
     if (plat_ms() - toast_t < 2000 && toast[0]) put(0, 19, toast, C_YELLOW);
     else {
@@ -1951,6 +1997,7 @@ static void draw(void)
         case V_PROJECT: draw_fields(); break;
         case V_SCALE: draw_scale(); break;
         case V_CHORDS: draw_chords(); break;
+        case V_LIMIT: draw_fields(); break;
         case V_MIDI: draw_fields(); break;
         case V_FX: draw_fxpage(); break;
         case V_EQ: draw_eqpage(); break;
@@ -2232,6 +2279,7 @@ static void insert_value(void)
         break; }
     case V_GROOVE: if (prj.grooves[gr_num].t[gr_row] == FM8_NONE) edit_value(0, 0); break;
     case V_CHORDS: if (prj.chords[ch_num][ch_row] == FM8_CHORD_OFF) edit_value(0, 0); break;
+    case V_MIXER: if (mixer_field >= MIX_F_MAIN) go(V_LIMIT); break;   /* (MIX LIM DJF OTT: the LIMITER page) */
     case V_SETTINGS: {
         build_fields();
         int *fc = field_cursor();
@@ -3691,7 +3739,7 @@ static void tap(int b)
     case B_HOME:
         /* home is the song: every page goes there (a level at a time is SHIFT + arrows', the M8's map); SONG
          * and SETTINGS go on to PROJECT; V_SCALE goes to PROJECT too (its only exit) */
-        go(view == V_CHORDS ? ch_back : view == V_SONG || view == V_SETTINGS || view == V_SCALE ? V_PROJECT : V_SONG);
+        go(view == V_CHORDS ? ch_back : view == V_LIMIT ? V_MIXER : view == V_SONG || view == V_SETTINGS || view == V_SCALE ? V_PROJECT : V_SONG);
         break;
 
     case B_OPTION:   /* M8: FX helper/chooser */

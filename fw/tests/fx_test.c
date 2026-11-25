@@ -342,6 +342,52 @@ int main(void)
         OK(early > 0, "and it goes on after the input stops");
     }
 
+    /* ---- 6b. XRZ: a frozen reverb holds its tail, takes nothing new in, and lets go when unfrozen ----
+     * Runs: 0 frozen at block 200 with a second tone sent while frozen; 1 the same, unfrozen at 700; 2 never
+     * frozen; 3 frozen with no second tone (run 0 must match it sample for sample: nothing got in). DECAY 00, so
+     * anything left late is held. (Frozen, the lossless mix spreads what the lines hold: at so short a DECAY the
+     * held level is above what was heard -- about 11k against 1.7k here, 15k against 11k at DECAY 80 -- the
+     * energy kept, not grown.) */
+    {
+        static int32_t keep[2][1200 * SND_BLOCK * 2];
+        int32_t late[4], at_freeze = 0, early_max = 0, frozen_max = 0;
+        for (int k = 0; k < 4; k++) {
+            fx_start(); player_init();
+            prj.fx_p[FXE_REV][FXP_DECAY] = 0x00;
+            room(1200); cur = out; blocks = 1200;
+            memset(out, 0, (size_t)1200 * SND_BLOCK * 2 * 4);
+            for (int b = 0; b < 1200; b++) {
+                fx_send_clear();
+                if (b < 200 || (b >= 400 && b < 500 && k != 3))
+                    for (int i = 0; i < SND_BLOCK; i++) {
+                        long at = (long)b * SND_BLOCK + i;
+                        int32_t v = (int32_t)(12000 * sin(2.0 * 3.14159265358979 * 220 * at / PLAT_RATE));
+                        fx_send[FXE_REV][2 * i] = v; fx_send[FXE_REV][2 * i + 1] = v;
+                    }
+                if (b == 200 && k != 2) fx_freeze(1);
+                if (b == 700 && k == 1) fx_freeze(0);
+                fx_run(out + (size_t)b * SND_BLOCK * 2);
+            }
+            win(1100 * SND_BLOCK, 1200 * SND_BLOCK, &late[k], 0);
+            if (k == 0) {
+                win(190 * SND_BLOCK, 200 * SND_BLOCK, &at_freeze, 0);
+                win(300 * SND_BLOCK, 400 * SND_BLOCK, &early_max, 0);
+                win(400 * SND_BLOCK, 1200 * SND_BLOCK, &frozen_max, 0);
+                memcpy(keep[0], out, sizeof keep[0]);
+            }
+            if (k == 3) memcpy(keep[1], out, sizeof keep[1]);
+        }
+        printf("  freeze: %d heard as it froze, %d held 1.3 s later (never frozen: %d; unfrozen at 0.5 s: %d)\n",
+               (int)at_freeze, (int)late[0], (int)late[2], (int)late[1]);
+        OK(late[0] > at_freeze, "XRZ: the frozen tail is still there 1.3 s on");
+        OK(!memcmp(keep[0] + 400 * SND_BLOCK * 2, keep[1] + 400 * SND_BLOCK * 2,
+                   (size_t)800 * SND_BLOCK * 2 * sizeof keep[0][0]), "XRZ: a tone sent while frozen does not get in");
+        OK(frozen_max <= early_max * 2, "XRZ: the held tail does not grow (no runaway)");
+        OK(late[2] < 40, "without XRZ, DECAY 00's tail is long gone by then");
+        OK(late[1] < late[0] / 10, "XRZ 00: unfrozen, it decays again");
+        fx_freeze(0);
+    }
+
     /* ---- 7. WIDTH 00 is mono ---- */
     {
         fx_start(); player_init();

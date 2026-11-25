@@ -1214,6 +1214,24 @@ int main(void)
         shot("fx-active");
         tap(B_PLAY); run(60);                           /* (stopped: the tail rings out on the page's marks) */
     }
+    /* The LIMITER page (V_LIMIT, the M8's Limiter & Mix Scope view): SEL on the mixer's master row opens it, its
+     * fields write the song (ATK here), HOME goes back to the mixer. A track's cell does not open it. */
+    {
+        tap(B_GLO); tap(B_FX);                          /* the mixer */
+        WANT(ui_view() == 8, "the mixer: view %d", ui_view());
+        turn(K_SELECT, -5); run(400); tap(B_SEL);       /* (a track's row: SEL does not leave the mixer) */
+        WANT(ui_view() == 8, "SEL on a track's cell left the mixer (view %d)", ui_view());
+        turn(K_SELECT, 5); run(400); tap(B_SEL);        /* the master row: MIX LIM DJF OTT */
+        WANT(ui_view() == 16, "SEL on the master row: view %d, not the LIMITER page (16)", ui_view());
+        uint8_t atk = prj.lim_atk;
+        turn(K_SELECT, -9); turn(K_SELECT, 3);          /* MIX, SOFT CLIP, LIM, ATK */
+        turn(K_K1, 1);
+        WANT(prj.lim_atk == (uint8_t)(atk + 1), "K1 on ATK: %02X, not %02X", prj.lim_atk, (uint8_t)(atk + 1));
+        shot("limiter");
+        tap(B_HOME);
+        WANT(ui_view() == 8, "HOME from the LIMITER page: view %d, not the mixer (8)", ui_view());
+        prj.lim_atk = atk;
+    }
     /* The system settings (V_SETTINGS): the M8's page, as the FM-1 can give it. Two GLOs from anywhere (the
      * second one from PROJECT, where the first leads) reach it, and GLO comes back; the theme and the keys'
      * preview apply at once, the record settles to the flash a moment after the turn; ABOUT asks and shows,

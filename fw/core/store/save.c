@@ -28,7 +28,7 @@
 
 #define COPY_BYTES 0x4000u
 #define COPIES 23
-#define FORMAT 12                       /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14; 3: the mixer's master
+#define FORMAT 13                       /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14; 3: the mixer's master
                                          * stage's LIM, DJF and OTT bytes, 2026-11-15: a project grew 3 bytes;
                                          * 4: the FX command ids were reordered, 2026-11-16 -- FX_COUNT moved
                                          * last and the M8's sequencer commands into their block, so a command
@@ -51,12 +51,16 @@
                                          * 11: HYPERSYN, 2026-11-25 -- a new instrument type and its parameters
                                          * (HP_*) in a project's instruments;
                                          * 12: SONGROW CUE CH, 2026-11-25 -- prj.midi_cue_chan among MIDI IN's
-                                         * settings.) */
+                                         * settings;
+                                         * 13: the M8's X / DJ mixer commands, 2026-11-25 -- 18 ids in the
+                                         * mixer's block (every instrument command after them renumbered), and
+                                         * the LIMITER page's SOFT CLIP, ATK, REL, DJ RES and DJ TYPE bytes.) */
 /* the instrument library's own format number (it used to check the project's FORMAT, so every project change
  * retired every saved instrument although instruments did not change): it moves only when fm8_inst_t or
  * fm8_table_t does -- or what their bytes mean: 8, 2026-11-24, the commands a table's steps hold renumbered
- * (SCA..ADD moved); 9, the same day, CRD among them; 10, 2026-11-25, HYPERSYN (a type and its HP_ bytes). */
-#define IFORMAT 10
+ * (SCA..ADD moved); 9, the same day, CRD among them; 10, 2026-11-25, HYPERSYN (a type and its HP_ bytes); 11, the
+ * same day, the mixer's X / DJ commands (every instrument command after them renumbered). */
+#define IFORMAT 11
 
 static uint32_t copy_at(int c) { return c < 17 ? 0x93000u + (uint32_t)c * COPY_BYTES : 0xE5000u + (uint32_t)(c - 17) * COPY_BYTES; }
 

@@ -21,6 +21,8 @@ extern int32_t fx_send[FXE_COUNT][2 * SND_BLOCK];
 
 void fx_init(void);                       /* silent, the settings read (a song's start, a new song) */
 void fx_settings(void);                   /* prj.fx_p changed: re-derive what the parameters set (PLAT_COLD) */
+void fx_freeze(int on);                   /* XRZ: 1 holds the reverb's tail as it is (nothing more goes in), 0 lets
+                                           * it go on decaying; fx_init and the player's STOP let it go */
 void fx_tempo(uint32_t tick_frames_q8);   /* a tick's length, Q8: TIME's beats are measured in it */
 void fx_send_clear(void);                 /* a block's sends start empty */
 void fx_run(int32_t *lr);                 /* one block: the returns, added into the mix (stereo, 16-bit scale) */

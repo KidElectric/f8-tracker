@@ -6,7 +6,7 @@
  * shows every command that is offered and does nothing (mods_test's shape of bug, for the phrase's commands).
  *
  * The song gives every command something to act on: all eight tracks play (VT1-VT8), the instrument sends to the
- * three effects (VCH VDE VRE), has a filter part-way (CUT RES FLT), a table with notes in it (TBL TBX TIC THO),
+ * three effects (VMX VDE VRE, and the X block's settings), has a filter part-way (CUT RES FLT), a table with notes in it (TBL TBX TIC THO),
  * a second groove that differs from the first (GRV GGR), a second song row (SNG), and its modulation slot set to
  * the type the command speaks to (EA AT HO DE RT on an envelope; LA LF LT on an LFO), each with a destination,
  * some AMP (LIM), each FM operator routing one of MOD1-4 (FM1-FM4), and a SAMPLER looping a short region with
@@ -90,6 +90,7 @@ static void song(int type, int cmd, int val, int on)
     case FX_SED: p0->s[0].fx[1] = (fm8_fx_t){ FX_PIT, 0x02 }; p0->s[4].fx[0] = (fm8_fx_t){ FX_RND, 0x0C };
                  p0->s[8].fx[0] = (fm8_fx_t){ FX_RND, 0x0C }; break;
     case FX_ARC: p0->s[0].fx[1] = (fm8_fx_t){ FX_ARP, 0x37 }; break;
+    case FX_DJR: case FX_DJT: prj.djf = 0x40; break;   /* (the DJ filter on: its resonance and type have work) */
     default:                                                  /* ET: a retrigger, between notes (beside one, it */
         if (cmd >= FX_MOD0 && cmd < FX_MOD_END && (cmd - FX_MOD0) % 8 == FX_MOD_RETRIG) row = 2;   /* is the note's) */
     }
