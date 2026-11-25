@@ -586,6 +586,16 @@ only the device reads:
   points on core 1 while something is sent; it does not make HYPER X8 fit (VO alone 110%): the voices are the
   larger term (the platform has a voice-job path for core 2, `PLAT_C2_VOICE_JOB`), and HYPERSYN's shape is
   still open.
+- **The reverb on core 2** (2026-11-24): `pl_c2_job` in core 2's room, a block behind (its return mixed into
+  the next block; its input and return in `.c2_bss`, a NOLOAD section in the room above core 1's write limit);
+  MOD FX and DELAY stay on core 1 in their own block (a block's lag would move the flanger and comb the phaser).
+  Its LFO a parabola (core 2 reads no flash). PROJECT shows C2 (core 2's MAX) or why it is not running. FM-1,
+  new CPU TEST **HARM+FX X8** (HARMONICS X8, three sends at 40): **MAX 119 -> 94, C2 24**; HARMONICS X8 (no
+  sends) 75. Core 2 had been held (a crash ban, likely from the 149% runs) until a power cycle: after an
+  overload, power-cycle before reading C2. The split's figures are each stage's own worst half, so they add up
+  past MAX (VO 76 + FX 25 > 94): read MAX for the total.
+- Seen in the split: **the sends cost the voices ~12 points** (VO 64 without, 76 with, HARMONICS X8): each
+  voice's send loop (six products a sample, 64-bit gains). The next cheap lever, before HYPERSYN's shape.
 
 **Step 2 -- the stereo voice path** (decision 5), with the mono bit-identity test, before the engine needs it.
 

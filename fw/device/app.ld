@@ -64,7 +64,9 @@ SECTIONS
     .c2_top : { . += _c2_top_pad; _c2_top_start = .; KEEP(*(.c2_top*)) . = ALIGN(256); _c2_end = .; } > C2RAM AT > XIP
     _c2_load = LOADADDR(.c2_text);
     .c2_queue (NOLOAD) : { . = ALIGN(64); _c2_queue = .; KEEP(*(.c2_queue*)) . = ALIGN(4); } > C2RAM
-    .c2_keep (NOLOAD) : { _c2_keep = .; KEEP(*(.c2_keep*)) . = ALIGN(4); _c2_used = .; } > C2RAM
+    .c2_keep (NOLOAD) : { _c2_keep = .; KEEP(*(.c2_keep*)) . = ALIGN(4); } > C2RAM
+    .c2_bss (NOLOAD) : { KEEP(*(.c2_bss*)) . = ALIGN(4); _c2_used = .; } > C2RAM   /* (core 1's and the jobs' shared
+                                                                                * buffers: PLAT_C2_BSS) */
     .pool (NOLOAD) : {
         . = ALIGN(16); _pool_start = .;
         *core_fx_fx.o(.pool .pool.*)      /* the effects' lines and the punch-in buffer at the very bottom */

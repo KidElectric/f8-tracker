@@ -92,6 +92,14 @@ static const int16_t *SIN;                              /* snd_sin_tab(): a cycl
 static uint32_t lfo_ph[2], lfo_step[2];                 /* a phase a effect that swings: MOD FX, the reverb */
 static uint32_t beat_q8;                                /* a beat's frames, Q8: TIME's unit */
 static int32_t peak[FXE_COUNT];                         /* what an effect last put out (its meter, fx_active) */
+/* the reverb runs on core 2, a block behind (pl_c2_job): what core 1 hands it and what it hands back, in core 2's
+ * room (plat.h: PLAT_C2_BSS), outside what core 1 works on while it runs */
+static int32_t rev_in[2 * SND_BLOCK] PLAT_C2_BSS;       /* its send (the instruments', MOD FX's and DELAY's) */
+static int32_t rev_out[2 * SND_BLOCK] PLAT_C2_BSS;      /* its return, at the mixer's volume: the next block's */
+static uint32_t rev_g PLAT_C2_BSS;                      /* that volume, Q16 */
+static uint8_t rev_posted, rev_sent_prev;               /* (core 1's) a block handed over; it had a send */
+static volatile uint8_t derive_req;                     /* fx_settings: re-derive at the next block (the audio
+                                                         * context's: the reverb may be running on core 2 now) */
 static int32_t raw_pk[FXE_COUNT];                       /* ... before its return's volume (the idle test's) */
 static int32_t idle_left[FXE_COUNT];                    /* frames an effect still runs with nothing sent: a whole
                                                          * line's length after it last had or made sound */
@@ -124,6 +132,15 @@ static inline PLAT_C2 int32_t swing(int dep, int full, int32_t w)
     return ((w + 32768) * dep * full) >> 16;
 }
 
+/* the reverb's LFO without the table (it runs on core 2, which reads no flash): a sine's parabola, the same phase
+ * and period as lfo's, within 6% of it */
+static inline PLAT_C2 int32_t lfo_par(int which)
+{
+    lfo_ph[which] += lfo_step[which];
+    int32_t t = (int32_t)(lfo_ph[which] << 8) >> 16;    /* -32768 .. 32767: a cycle of the 2^24 phase */
+    int32_t y = (t * (32768 - (t < 0 ? -t : t))) >> 13;
+    return y > 32767 ? 32767 : y < -32768 ? -32768 : y;
+}
 static inline PLAT_C2 int32_t lfo(int which)
 {
     lfo_ph[which] += lfo_step[which];
@@ -178,7 +195,7 @@ static void fx_derive(void)
     lfo_step[1] = lfo_rate(prj.fx_p[FXE_REV][FXP_FREQ], 4);       /* .016 .. 3.3 Hz, the same curve */
 }
 
-void fx_settings(void) { fx_derive(); }
+void fx_settings(void) { derive_req = 1; }
 
 /* The settings are the song's, and the song can change under the sound: a save loaded, a NEW, the page's knobs.
  * Rather than trusting every one of those paths to remember a hook, fx_run compares the bytes it works from with
@@ -206,6 +223,8 @@ void fx_init(void)
     d_wp = m_wp = 0; d_dmp[0] = d_dmp[1] = 0; m_prev[0] = m_prev[1] = 0;
     lfo_ph[0] = lfo_ph[1] = 0; peak[0] = peak[1] = peak[2] = 0; active = 0;
     for (int e = 0; e < FXE_COUNT; e++) raw_pk[e] = idle_left[e] = 0;
+    memset(rev_in, 0, sizeof rev_in); memset(rev_out, 0, sizeof rev_out);   /* (at start-up: nothing is on core 2) */
+    rev_posted = rev_sent_prev = 0;
     fx_derive();
     memcpy(fx_cache, prj.fx_p, sizeof fx_cache);
     for (int i = 0; i < 8; i++) rv_len[i] = rv_len_t[i];
@@ -374,7 +393,7 @@ static PLAT_C2 void run_rev(void)
     int dep = prj.fx_p[FXE_REV][FXP_DEPTH];
     for (int i = 0; i < SND_BLOCK; i++) {
         int32_t lp[8], mx[8];
-        int32_t v = lfo(1);
+        int32_t v = lfo_par(1);
         for (int n = 0; n < 8; n++) {
             if (rv_len[n] < rv_len_t[n]) rv_len[n]++;
             else if (rv_len[n] > rv_len_t[n]) rv_len[n]--;
@@ -421,7 +440,7 @@ static PLAT_C2 void run_rev(void)
                 if (++sh_wp[c] >= FXS_LN) sh_wp[c] = 0;
             }
         }
-        int32_t il = fx_send[FXE_REV][2 * i], ir = fx_send[FXE_REV][2 * i + 1];
+        int32_t il = rev_in[2 * i], ir = rev_in[2 * i + 1];
         /* which of the butterfly's outputs goes back into which line: each side two of its sums and two of its
          * differences. In order, the last stage put the left lines' plus the right's into lines 0-3 and their
          * minus into 4-7 -- and for a sound in the middle, where the two sides carry much the same, the left fed
@@ -446,7 +465,7 @@ static PLAT_C2 void run_rev(void)
         int32_t r = rv_allpass(l);
         int32_t ol, or_;
         widen(l, r, w, &ol, &or_);
-        wet[2 * i] = ol; wet[2 * i + 1] = or_;
+        rev_out[2 * i] = ol; rev_out[2 * i + 1] = or_;   /* (its own: core 1 uses wet meanwhile) */
     }
 }
 
@@ -465,6 +484,26 @@ static PLAT_C2 void mix_return(int32_t *lr, int e, uint32_t g)   /* g: the retur
     }
     peak[e] = pk;
     raw_pk[e] = rk;
+}
+
+/* The reverb's block, on core 2 (plat_c2_post; or on core 1, at once, when core 2 is not taking the half): rev_in
+ * in, rev_out out at the return's volume, the peaks for core 1's bookkeeping. Core 1 adds rev_out into the next
+ * block (a block's lag, 1.45 ms, under a reverb's own predelay). */
+static PLAT_C2 void pl_c2_job(uint32_t j)
+{
+    (void)j;
+    run_rev();
+    int32_t pk = 0, rk = 0;
+    for (int i = 0; i < 2 * SND_BLOCK; i++) {
+        int32_t w = rev_out[i];
+        int32_t s = (int32_t)((w * (int32_t)rev_g) >> 16);
+        rev_out[i] = s;
+        int32_t a = s < 0 ? -s : s, b = w < 0 ? -w : w;
+        if (a > pk) pk = a;
+        if (b > rk) rk = b;
+    }
+    peak[FXE_REV] = pk;
+    raw_pk[FXE_REV] = rk;
 }
 
 /* One block of the three, in core 2's room (RAM, plat.h): run from the flash it took a third of the FM-1's core
@@ -494,39 +533,45 @@ static PLAT_C2 uint32_t fx_blocks(int32_t *lr)
         run_delay(prj.fx_p[FXE_DEL][FXP_WIDTH], prj.fx_p[FXE_DEL][FXP_RSEND]);
         mix_return(lr, FXE_DEL, returns_g[FXE_DEL]);
     } else peak[FXE_DEL] = raw_pk[FXE_DEL] = 0;
-    for (int i = 0; i < 2 * SND_BLOCK; i++) {            /* what the two sent on is the reverb's too */
-        fx_send[FXE_REV][i] = clamp16(fx_send[FXE_REV][i] + chain[i]);
+    for (int i = 0; i < 2 * SND_BLOCK; i++) {            /* what the two sent on is the reverb's too: its input */
+        rev_in[i] = clamp16(fx_send[FXE_REV][i] + chain[i]);
         if (chain[i]) sent |= 1u << FXE_REV;
-    }
-    if ((sent & (1u << FXE_REV)) || idle_left[FXE_REV] > 0) {
-        run_rev(); mix_return(lr, FXE_REV, returns_g[FXE_REV]);
-    } else {
-        peak[FXE_REV] = raw_pk[FXE_REV] = 0;
-        lfo_ph[1] += lfo_step[1] * SND_BLOCK;
     }
     return sent;
 }
 
 void fx_run(int32_t *lr)
 {
+    /* the reverb's block before this one: done (core 2), its return into this block, its bookkeeping. Only then
+     * may anything it reads change (the settings below) */
+    if (rev_posted) { plat_c2_wait(); rev_posted = 0; }
+    for (int i = 0; i < 2 * SND_BLOCK; i++) { lr[i] += rev_out[i]; rev_out[i] = 0; }
+    const int32_t rev_hold = RV_L7 + FXS_LN + 3 * SND_BLOCK;   /* (the longest line, the shimmer's) */
+    if (rev_sent_prev || raw_pk[FXE_REV] > 16) idle_left[FXE_REV] = rev_hold;
+    else if (idle_left[FXE_REV] > 0) idle_left[FXE_REV] -= SND_BLOCK;
+    uint32_t a = rev_sent_prev || peak[FXE_REV] > 16 ? 1u << FXE_REV : 0;
+    peak[FXE_REV] -= peak[FXE_REV] >> 4;
+
+    if (derive_req) { derive_req = 0; fx_derive(); }
     fx_check();
     returns_g[FXE_MOD] = VOL_DB_Q16[prj.vol_cho];
     returns_g[FXE_DEL] = VOL_DB_Q16[prj.vol_del];
-    returns_g[FXE_REV] = VOL_DB_Q16[prj.vol_rev];
-    uint32_t sent = PLAT_FAR(fx_blocks)(lr);
-    {
-        const int32_t hold[FXE_COUNT] = { FXM_LN + SND_BLOCK,
-                                          (d_n[0] > d_n[1] ? d_n[0] : d_n[1]) + 2 * SND_BLOCK,
-                                          RV_L7 + FXS_LN + 3 * SND_BLOCK };   /* (the longest line, the shimmer's) */
-        for (int e = 0; e < FXE_COUNT; e++) {
-            if ((sent & (1u << e)) || raw_pk[e] > 16) idle_left[e] = hold[e];
-            else if (idle_left[e] > 0) idle_left[e] -= SND_BLOCK;
-        }
+    rev_g = VOL_DB_Q16[prj.vol_rev];
+    uint32_t sent = PLAT_FAR(fx_blocks)(lr);            /* MOD FX and DELAY here; the reverb's input made */
+    rev_sent_prev = (sent >> FXE_REV) & 1;
+    if (rev_sent_prev || idle_left[FXE_REV] > 0) {
+        rev_posted = 1;
+        plat_c2_post(pl_c2_job, 0);
+    } else {
+        peak[FXE_REV] = raw_pk[FXE_REV] = 0;
+        lfo_ph[1] += lfo_step[1] * SND_BLOCK;
     }
 
-    uint32_t a = 0;
-    for (int e = 0; e < FXE_COUNT; e++) {                /* doing something: fed now, or still ringing */
-        if ((sent & (1u << e)) || peak[e] > 16) a |= 1u << e;
+    const int32_t hold[2] = { FXM_LN + SND_BLOCK, (d_n[0] > d_n[1] ? d_n[0] : d_n[1]) + 2 * SND_BLOCK };
+    for (int e = 0; e < 2; e++) {                        /* MOD FX, DELAY */
+        if ((sent & (1u << e)) || raw_pk[e] > 16) idle_left[e] = hold[e];
+        else if (idle_left[e] > 0) idle_left[e] -= SND_BLOCK;
+        if ((sent & (1u << e)) || peak[e] > 16) a |= 1u << e;   /* doing something: fed now, or still ringing */
         peak[e] -= peak[e] >> 4;                         /* the meter falls, in about a second */
     }
     active = a;

@@ -590,11 +590,11 @@ static void mods_fields(fm8_inst_t *in)
  * SEL on "-" resets MAX. ---- */
 static uint8_t cpu_test;
 static uint32_t cpu_drawn, cpu_reset_at;   /* (cpu_reset_at: MAX reset once the test has played half a second) */
-enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HYPER, CT_COUNT };
+enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HYPER, CT_HARM_FX, CT_COUNT };
 static const char *cpu_test_name(int t)
 {
     static const char *N[CT_COUNT] = { "SEL: RESET MAX", "HARMONICS X8", "MACRO HEAVY X8", "ENGINES MIX",
-                                       "HYPER X8" };
+                                       "HYPER X8", "HARM+FX X8" };
     return t >= 0 && t < CT_COUNT ? N[t] : "?";
 }
 static void cpu_test_load(int which)
@@ -616,7 +616,9 @@ static void cpu_test_load(int which)
         in->mod[0].dest = MD_OFF;       /* (no envelope closes a voice: every track sounds all the time) */
         in->filter = FLT_LP; in->cutoff = 0xA0; in->res = 0x40;
         if (type == IT_MACROSYN) {
-            in->p[XP_SHAPE] = which == CT_HARMONICS ? 24 : HEAVY[t];
+            in->p[XP_SHAPE] = which == CT_HARMONICS || which == CT_HARM_FX ? 24 : HEAVY[t];
+            if (which == CT_HARM_FX) in->cho = in->del = in->rev = 0x40;   /* (HARMONICS X8 with the three sends:
+                                                                         * the effects' share, the reverb's on core 2) */
             in->mod[2].dest = MD_ENGINE;    /* an LFO on TIMBRE */
             in->mod[2].amt = 0x40;
         }
@@ -1480,6 +1482,17 @@ static void draw_fields(void)
             uint32_t pc = pv.st_max[i] * 100 / h;
             put(SX[i], SY[i], SL[i], C_DGREY);
             put(SX[i] + (int)strlen(SL[i]) + 1, SY[i], dec((int)(pc > 999 ? 999 : pc)), C_LGREY);
+        }
+        /* core 2's own most (the reverb's blocks, handed over), or OFF when it is not running (held after a fault,
+         * kept off after a crash until a power-on, or SECOND CORE off) */
+        put(26, 9, "C2", C_DGREY);
+        if (c.c2_state == PLAT_C2_ON) {
+            uint32_t pc = c.c2_max_us * 100 / h;
+            put(29, 9, dec((int)(pc > 999 ? 999 : pc)), C_LGREY);
+        } else {                        /* why not: SECOND CORE off; starting; or stopped, and what stopped it */
+            static const char *WHY[6] = { "STOP", "NOANS", "MISRD", "STUCK", "FAULT", "CRASH" };
+            put(29, 9, c.c2_state == PLAT_C2_STARTING ? "..." : c.c2_state == PLAT_C2_OFF ? "OFF" :
+                       c.c2_why < 6 ? WHY[c.c2_why] : "STOP", C_LCYAN);
         }
     }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_MIDIOUT) {

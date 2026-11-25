@@ -98,6 +98,10 @@ enum { PLAT_C2_WHY_NONE, PLAT_C2_WHY_NO_ANSWER, PLAT_C2_WHY_MISREAD, PLAT_C2_WHY
 #ifndef PLAT_C2_RO
 #define PLAT_C2_RO
 #endif
+#ifndef PLAT_C2_BSS
+#define PLAT_C2_BSS __attribute__((section(".c2_bss")))   /* buffers core 1 and core 2's jobs share, in core 2's room
+                                         * (not loaded, not cleared: their owner clears them) */
+#endif
 void *c2_memset(void *d, int c, uint32_t n) PLAT_C2;
 void *c2_memcpy(void *d, const void *s, uint32_t n) PLAT_C2;
 uint32_t plat_c2_us(void) PLAT_C2;      /* plat_us, read by core 2's code */
@@ -109,6 +113,7 @@ uint32_t plat_c2_us(void) PLAT_C2;      /* plat_us, read by core 2's code */
 #define PLAT_WORK_TIMED 0
 #define PLAT_C2
 #define PLAT_C2_RO
+#define PLAT_C2_BSS
 #define PLAT_FAR(fn) fn
 #define c2_memset memset
 #define c2_memcpy memcpy

@@ -1263,6 +1263,7 @@ void player_audio(int16_t *lr, int frames)
 {
     uint32_t t0 = plat_us(), us_eq = 0, us_master = 0;
     snd_us_voices = snd_us_fx = 0;
+    plat_c2_half();                     /* (this half's reverb blocks to core 2, when it is running: fx.c) */
     snd_midi_frame(0);
     snd_midi_flush();                   /* (what waited, before anything new) */
     apply_requests();
