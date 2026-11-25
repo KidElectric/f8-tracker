@@ -33,6 +33,44 @@ void hyper_start(int v)
     int fresh;
     hyper_t *h = state(v, &fresh);
     if (fresh) hyper_init(h, v);        /* (else the saws run free from note to note, as an analog's) */
+    h->n = 1;
+    h->delta[0] = 0;
+}
+
+void hyper_chord(int v, const int16_t *delta_q8, int n)
+{
+    int fresh;
+    hyper_t *h = state(v, &fresh);
+    if (fresh) hyper_init(h, v);
+    if (n < 1) n = 1;
+    if (n > HYPER_TONES) n = HYPER_TONES;
+    h->delta[0] = 0;
+    for (int k = 1; k < n; k++) h->delta[k] = delta_q8[k];
+    h->n = (uint8_t)n;
+}
+
+/* one band-limited saw's next sample (the step, split over this sample and the next) */
+static inline int32_t saw_next(uint32_t *ph, int32_t *nx, uint32_t inc, uint32_t d)
+{
+    int32_t s = *nx, n = 0;
+    uint32_t p = *ph + inc;
+    if (p < inc) {                      /* it wrapped between the samples */
+        uint32_t t = p / d;
+        s -= blep_this(t);
+        n -= blep_next(t);
+    }
+    *nx = n + (int32_t)(p >> 17);
+    *ph = p;
+    return (s - 16384) * 2;             /* -32768 .. 32766 */
+}
+/* a tone's two saws' block, mono into l at c (Q14) each */
+static void pair_mono(uint32_t *ph, int32_t *nx, uint32_t ia, uint32_t ib, int32_t c, int32_t *l)
+{
+    uint32_t da = ia >> 16, db = ib >> 16;
+    if (!da) da = 1;
+    if (!db) db = 1;
+    for (int i = 0; i < SND_BLOCK; i++)
+        l[i] += ((saw_next(&ph[0], &nx[0], ia, da) + saw_next(&ph[1], &nx[1], ib, db)) * c) >> 14;
 }
 
 /* one band-limited saw's block into l and r, weighted cl and cr (Q14) */
@@ -58,16 +96,15 @@ static void saw_block(uint32_t *php, int32_t *nxp, uint32_t inc, int32_t cl, int
     *php = ph; *nxp = nx;
 }
 
-void hyper_render(int v, int32_t pq, const int16_t *delta_q8, int n, int shift, int swarm, int width, int sub,
-                  int32_t *l, int32_t *r)
+void hyper_render(int v, int32_t pq, int shift, int swarm, int width, int sub, int32_t *l, int32_t *r)
 {
     int fresh;
     hyper_t *h = state(v, &fresh);
-    if (fresh) hyper_init(h, v);
-    if (n < 1) n = 1;
-    if (n > HYPER_TONES) n = HYPER_TONES;
+    if (fresh) { hyper_init(h, v); h->n = 1; h->delta[0] = 0; }
+    int n = h->n < 1 ? 1 : h->n > HYPER_TONES ? HYPER_TONES : h->n;
+    const int16_t *delta_q8 = h->delta;
     memset(l, 0, SND_BLOCK * sizeof *l);
-    memset(r, 0, SND_BLOCK * sizeof *r);
+    if (r) memset(r, 0, SND_BLOCK * sizeof *r);
     /* a tone's level, Q14: the chord's sum kept near full scale (the pairs' phases apart, they rarely peak
      * together; the voice's AMP takes it further) */
     const int32_t base = 16384 * 2 / (n + 1);
@@ -82,8 +119,12 @@ void hyper_render(int v, int32_t pq, const int16_t *delta_q8, int n, int shift, 
          * before (so the pairs do not beat together) */
         int32_t dq = swarm * 4 * (8 + k) / 8;
         uint32_t det = ((inc >> 12) * (uint32_t)dq) >> 4;
-        saw_block(&h->ph[k][0], &h->nx[k][0], inc - det, ca, cb, l, r);
-        saw_block(&h->ph[k][1], &h->nx[k][1], inc + det, cb, ca, l, r);
+        if (r) {
+            saw_block(&h->ph[k][0], &h->nx[k][0], inc - det, ca, cb, l, r);
+            saw_block(&h->ph[k][1], &h->nx[k][1], inc + det, cb, ca, l, r);
+        } else {                        /* (WIDTH 00: both saws at g/2 on the one channel) */
+            pair_mono(h->ph[k], h->nx[k], inc - det, inc + det, g / 2, l);
+        }
     }
     /* the sub: a square an octave (SUBOSC 80 and up) or two (under 80) under the root, its level the value's
      * distance into its half (00 and 80 silent; provisional until checked against the M8) */
@@ -114,12 +155,11 @@ void hyper_render(int v, int32_t pq, const int16_t *delta_q8, int n, int shift, 
             s = (s - 16384) * 2;
             int32_t x = (s * g) >> 14;
             l[i] += x;
-            r[i] += x;
+            if (r) r[i] += x;
         }
         h->sph = ph; h->snx = nx; h->shi = (uint8_t)hi;
     }
-    for (int i = 0; i < SND_BLOCK; i++) {
-        l[i] = l[i] > 32767 ? 32767 : l[i] < -32768 ? -32768 : l[i];
-        r[i] = r[i] > 32767 ? 32767 : r[i] < -32768 ? -32768 : r[i];
-    }
+    for (int i = 0; i < SND_BLOCK; i++) l[i] = l[i] > 32767 ? 32767 : l[i] < -32768 ? -32768 : l[i];
+    if (r)
+        for (int i = 0; i < SND_BLOCK; i++) r[i] = r[i] > 32767 ? 32767 : r[i] < -32768 ? -32768 : r[i];
 }

@@ -16,6 +16,9 @@
 #include "seq/player.h"
 #include "snd/voice.h"
 #include "snd/macro.h"
+#include "snd/hyper.h"
+#include "seq/chord.h"
+#include "store/settings.h"
 #include "ui/ui.h"
 
 static uint32_t now_ms;
@@ -44,11 +47,14 @@ static int fails;
 #define BLOCKS 64
 static int32_t out[BLOCKS * SND_BLOCK * 2];
 
-/* a note of in on voice 0 from a fresh start, BLOCKS blocks of it into out */
+/* a note of in on voice 0 from a fresh start, BLOCKS blocks of it into out (a HYPERSYN a major triad, as the
+ * player would hand it: the voice alone gets only the root) */
 static void play(const fm8_inst_t *in, int note)
 {
+    static const int16_t TRIAD[3] = { 0, 4 * 256, 7 * 256 };
     snd_init();
     snd_note_on(0, in, 0, note, 0x7F);
+    snd_chord(0, TRIAD, 3);
     memset(out, 0, sizeof out);
     for (int b = 0; b < BLOCKS; b++) snd_render(out + b * SND_BLOCK * 2, SND_BLOCK);
 }
@@ -118,6 +124,131 @@ static void checks(void)
     }
 }
 
+/* the voice's chord as the player handed it (HYPERSYN's state) */
+static const hyper_t *hs(int v) { int fresh; return (const hyper_t *)snd_engine_mem(v, ENG_HYPER, &fresh); }
+static int16_t buf16[PLAT_HALF * 2];
+static void halves(int n) { for (int i = 0; i < n; i++) { app_audio(buf16, PLAT_HALF); now_ms += 6; app_poll(); } }
+/* the chord a note on track 0 got: its tones' deltas in semitones x 256, compared with want (n of them) */
+static int chord_is(int v, const int *want, int n)
+{
+    const hyper_t *h = hs(v);
+    if (h->n != n) return 0;
+    for (int i = 0; i < n; i++) if (h->delta[i] != want[i]) return 0;
+    return 1;
+}
+static void show(int v) { const hyper_t *h = hs(v); printf("  (got %d:", h->n); for (int i = 0; i < h->n; i++) printf(" %d", h->delta[i]); printf(")\n"); }
+/* C-4 (48) on track 0's phrase row 0, played; fx: the row's first FX column (cmd 0: none) */
+static void play_row(int note, int cmd, int val)
+{
+    player_stop(); halves(2);
+    fm8_step_t *st = &prj.phrases[0].s[0];
+    memset(&prj.phrases[0], 0xFF, sizeof prj.phrases[0]);
+    for (int i = 0; i < FM8_STEPS; i++) for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = 0;
+    st->note = (uint8_t)note; st->inst = 0; st->vel = 0x7F;
+    st->fx[0].cmd = (uint8_t)cmd; st->fx[0].val = (uint8_t)val;
+    player_play_phrase(0, 0); halves(4);
+}
+static void chord_layer(void)
+{
+    model_new();
+    hyper_inst(&prj.insts[0]);
+    prj.key = 0;
+    /* the root: A-4 at 440 Hz (one tone, the saws together, no sub; rising zero crossings over a second) */
+    {
+        fm8_inst_t in;
+        hyper_inst(&in);
+        in.p[HP_SWARM] = 0; in.p[HP_WIDTH] = 0; in.p[HP_SUBOSC] = 0;
+        snd_init();
+        snd_note_on(0, &in, 0, 57, 0x7F);
+        int32_t b[SND_BLOCK * 2], prev = 0;
+        int ups = 0, frames = 0, first = -1, last = -1;
+        for (int k = 0; k < PLAT_RATE / SND_BLOCK; k++) {
+            memset(b, 0, sizeof b);
+            snd_render(b, SND_BLOCK);
+            for (int i = 0; i < SND_BLOCK; i++, frames++) {
+                int32_t x = b[2 * i];
+                if (prev < 0 && x >= 0) { ups++; if (first < 0) first = frames; last = frames; }
+                prev = x;
+            }
+        }
+        double hz = (ups - 1) * (double)PLAT_RATE / (last - first);
+        printf("hyper: A-4 root %.2f Hz\n", hz);
+        WANT(hz > 439.0 && hz < 441.0, "A-4: %.2f Hz, not 440", hz);
+    }
+    /* the instrument's CHORD (00, the triad: steps 2 4) when the row names none: CHROMATIC counts semitones, MAJOR
+     * the key's steps (C E G) */
+    prj.scale = 0;
+    play_row(48, 0, 0);
+    { static const int W[3] = { 0, 2 * 256, 4 * 256 }; WANT(chord_is(0, W, 3), "CHROMATIC: CHORD 00 not 0 +2 +4"); if (!chord_is(0, W, 3)) show(0); }
+    prj.scale = 1;
+    play_row(48, 0, 0);
+    { static const int W[3] = { 0, 4 * 256, 7 * 256 }; WANT(chord_is(0, W, 3), "MAJOR: CHORD 00 not C E G"); if (!chord_is(0, W, 3)) show(0); }
+    /* the row's CRD over the instrument's (01, the seventh: C E G B) */
+    play_row(48, FX_CRD, 1);
+    { static const int W[4] = { 0, 4 * 256, 7 * 256, 11 * 256 }; WANT(chord_is(0, W, 4), "CRD 01: not C E G B"); if (!chord_is(0, W, 4)) show(0); }
+    /* the row's CHD with the instrument's CHORD after it (CHD 12: +1 +2 steps, then the triad's, D E deduplicated) */
+    play_row(48, FX_CHD, 0x12);
+    { static const int W[4] = { 0, 2 * 256, 4 * 256, 7 * 256 }; WANT(chord_is(0, W, 4), "CHD 12 + CHORD 00: not C D E G"); if (!chord_is(0, W, 4)) show(0); }
+    /* HP_SCALE: 00 (CHROMATIC) under a MAJOR project */
+    prj.insts[0].p[HP_SCALE] = 0;
+    play_row(48, 0, 0);
+    { static const int W[3] = { 0, 2 * 256, 4 * 256 }; WANT(chord_is(0, W, 3), "HP_SCALE 00: not 0 +2 +4"); if (!chord_is(0, W, 3)) show(0); }
+    prj.insts[0].p[HP_SCALE] = 0xFF;
+    /* TRANSP off: no scale, semitones */
+    prj.insts[0].transp = 0;
+    play_row(48, 0, 0);
+    { static const int W[3] = { 0, 2 * 256, 4 * 256 }; WANT(chord_is(0, W, 3), "TRANSP off: not 0 +2 +4"); if (!chord_is(0, W, 3)) show(0); }
+    prj.insts[0].transp = 1;
+    /* an interval's detune reaches its tone: MAJOR's E +50 cents */
+    prj.scales[1].det[4] = 50;
+    play_row(48, 0, 0);
+    { static const int W[3] = { 0, 4 * 256 + 128, 7 * 256 }; WANT(chord_is(0, W, 3), "E +50c: its tone not +4.5"); if (!chord_is(0, W, 3)) show(0); }
+    prj.scales[1].det[4] = 0;
+    /* every bank chord at notes 0 and 127 (the sanitizers watch) */
+    for (int c = 0; c < FM8_CHORDS; c++)
+        for (int n = 0; n <= 127; n += 127) {
+            prj.insts[0].p[HP_CHORD] = (uint8_t)c;
+            play_row(n, 0, 0);
+            WANT(hs(0)->n >= 1 && snd_active(0), "CHORD %X at %d: no voice", c, n);
+        }
+    prj.insts[0].p[HP_CHORD] = 0;
+    /* the keys: stopped, a key on the track's voice; playing, on the keys' own -- both the instrument's chord */
+    settings.keys_on = 1;
+    player_stop(); halves(2);
+    player_preview_on_track(0, 0, 48); halves(2);
+    { static const int W[3] = { 0, 4 * 256, 7 * 256 }; WANT(chord_is(0, W, 3), "a key, stopped: not C E G"); if (!chord_is(0, W, 3)) show(0); }
+    player_preview(0, 48, 0); halves(2);
+    play_row(50, 0, 0);
+    player_preview(0, 48, 1); halves(2);
+    { static const int W[3] = { 0, 4 * 256, 7 * 256 }; WANT(chord_is(SND_KEYS, W, 3), "a key, playing: not C E G"); if (!chord_is(SND_KEYS, W, 3)) show(SND_KEYS); }
+    player_preview(0, 48, 0);
+    player_stop(); halves(2);
+}
+
+/* the mono engines render as they did before HYPERSYN's stereo path (3ba5819): a note each, the filter and AMP on
+ * (both of the voice path's stages), no sends; their signatures then */
+static void mono_same(void)
+{
+    static const struct { int type, shape; uint32_t want[2]; } E[] = {   /* (want: 3ba5819's, both LIMs) */
+        { IT_WAVSYNTH, WS_SAW, { 0x97cbff8du, 0xbe50933bu } }, { IT_FMSYNTH, 0, { 0x9a83e089u, 0x9c6289adu } },
+        { IT_SAMPLER, 0, { 0xab293503u, 0x65785c23u } }, { IT_MACROSYN, 24, { 0x2c084253u, 0x2c47376fu } },
+        { IT_DRUMSYN, 0, { 0x1c94c42bu, 0x7ff08f39u } } };
+    for (unsigned i = 0; i < sizeof E / sizeof *E; i++)
+        for (int lim = 0; lim < 2; lim++) {
+            fm8_inst_t in;
+            model_inst_default(&in, E[i].type);
+            in.p[0] = (uint8_t)E[i].shape;
+            in.filter = FLT_LP; in.cutoff = 0x90; in.res = 0x60; in.amp = 0x40; in.lim = lim ? LIM_POSTAD : LIM_SIN;
+            in.cho = in.del = in.rev = 0;
+            snd_init();
+            snd_note_on(0, &in, 0, 57, 0x7F);
+            memset(out, 0, sizeof out);
+            for (int b = 0; b < BLOCKS; b++) snd_render(out + b * SND_BLOCK * 2, SND_BLOCK);
+            WANT(sig() == E[i].want[lim], "%s (LIM %d) renders otherwise than before the stereo path: %08x",
+                 fm8_inst_type_name(E[i].type), lim, sig());
+        }
+}
+
 static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 
 /* PROJECT's CPU TEST number which, played: the host's seconds of app_audio per second of audio */
@@ -163,6 +294,8 @@ int main(int argc, char **argv)
         return 0;
     }
     checks();
+    chord_layer();
+    mono_same();
     printf(fails ? "hyper: %d FAILED\n" : "hyper: all passed\n", fails);
     return fails ? 1 : 0;
 }

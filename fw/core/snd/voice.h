@@ -26,6 +26,10 @@ void snd_note_off(int v);               /* the ADSR envelopes release; a voice w
 void snd_kill(int v);                   /* silence now (a short fade) */
 void snd_retrig(int v, int vel);        /* RET: the note again from its start, at vel */
 void snd_pitch(int v, int32_t note_q8); /* the pitch to play: MIDI note in Q8 (transposes, bends, the arp in it) */
+/* a chord-playing voice's (HYPERSYN's) chord, set after snd_note_on: n tones as pitch deltas from the root, Q8
+ * semitones (delta[0] 0, the root); whatever moves the root's pitch (snd_pitch) moves them all. Other engines:
+ * nothing */
+void snd_chord(int v, const int16_t *delta_q8, int n);
 void snd_note_set(int v, int note);     /* the note it is playing, moved under it (MIDI IN's LEGATO: the pitch
                                          * moves and the voice is not re-struck, but the screens still read the note) */
 void snd_vol(int v, int vel, int tvel); /* the phrase's velocity (0-7F) and the table's (0-FF, FF = as is) */

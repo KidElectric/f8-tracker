@@ -4,9 +4,8 @@
  * saws (polyBLEP, integer: Braids' fixed-point step), detuned by SWARM and spread left / right by WIDTH, and a
  * square sub-oscillator under the root. Stereo. Its state lives in MACROSYN's per-voice scratch (macro.h:
  * snd_engine_mem): a voice runs one engine at a time.
- *
- * (Step 1 of the plan: the oscillator core and its cost. The chord a voice plays is fixed in voice.c until the
- * chord layer is handed to it, step 3.) */
+ * The chord: the player works it out (seq/player.c: the chord layer, scale steps) and hands the voice its tones
+ * as pitch deltas from the root (snd_chord), so whatever moves the root's pitch moves the whole chord. */
 #ifndef FM8_HYPER_H
 #define FM8_HYPER_H
 #include <stdint.h>
@@ -22,13 +21,16 @@ typedef struct {
     uint32_t sph;                       /* the sub's phase */
     int32_t snx;
     uint8_t shi;                        /* the sub's half: 1 high */
+    uint8_t n;                          /* the chord's tones (1: the root alone) */
+    int16_t delta[HYPER_TONES];         /* each tone's pitch from the root's, Q8 semitones (delta[0] 0) */
 } hyper_t;
 
-void hyper_start(int v);                /* a note on voice v: its state taken from another engine if it had it */
-/* SND_BLOCK frames of voice v into l and r (16-bit scale): the root's pitch pq (MIDI note, Q8), the tones' offsets
- * from it (Q8 semitones, delta[0] the root's own 0), n of them (1..HYPER_TONES); shift, swarm, width, sub 0-255 */
-void hyper_render(int v, int32_t pq, const int16_t *delta_q8, int n, int shift, int swarm, int width, int sub,
-                  int32_t *l, int32_t *r);
+void hyper_start(int v);                /* a note on voice v: its state taken from another engine if it had it; the
+                                         * chord the root alone until hyper_chord */
+void hyper_chord(int v, const int16_t *delta_q8, int n);   /* the note's chord: n tones' deltas (delta[0] 0) */
+/* SND_BLOCK frames of voice v into l and r (16-bit scale), its chord on the root's pitch pq (MIDI note, Q8);
+ * shift, swarm, width, sub 0-255. r null: mono into l (WIDTH 00: the two channels would be the same) */
+void hyper_render(int v, int32_t pq, int shift, int swarm, int width, int sub, int32_t *l, int32_t *r);
 
 uint32_t snd_note_inc(int32_t pq);      /* (voice.c) a MIDI note in Q8 -> a phase increment, 2^32 a cycle */
 

@@ -166,10 +166,12 @@ static keys_chord_t kc_buf[2] = { { .track = FM8_NONE }, { .track = FM8_NONE } }
 static volatile uint8_t kc_k;
 static chord_out_t keys_co;             /* the chord the keys' voice (SND_KEYS) is sounding, while the song plays */
 /* the keys' chord as offsets for track t (1: none, or the keys are not on t) */
-static int keys_steps(int t, int8_t *steps)
+static int keys_steps(int t, int8_t *steps, int *crd)   /* crd: 1 when a bank chord (CRD) is among them */
 {
     const keys_chord_t *c = &kc_buf[kc_k];
+    *crd = 0;
     if (c->track != t) { steps[0] = 0; return 1; }
+    for (int k = 0; k < 3; k++) *crd |= c->fx[k].cmd == FX_CRD && c->fx[k].val < FM8_CHORDS;
     return chord_steps(c->fx, steps);
 }
 
@@ -451,22 +453,63 @@ static void chord_retrig(int t, int vel)
     }
 }
 
+/* HYPERSYN's chord (PLAN.md's decisions 1-3), handed to voice vi after its snd_note_on: the root, the steps the
+ * caller read (the row's or the keys' CHD / ADD / CRD columns), and -- when no bank chord (CRD) was among them --
+ * the instrument's own CHORD's: a Hypersynth always plays a chord. Counted in the track's scale (or HP_SCALE's
+ * slot) under the TRANSP gate, as MIDI OUT's; each tone with its interval's detune, so a scale's microtuning
+ * reaches every voice; a tone already in it not doubled. t: the track whose scale counts (FM8_NONE: the
+ * project's). */
+static void hyper_chord_on(int vi, int t, const fm8_inst_t *in, int root, const int8_t *steps, int n, int crd)
+{
+    int8_t st[CHORD_MAX];
+    int m = 0;
+    for (; steps && m < n && m < CHORD_MAX; m++) st[m] = steps[m];
+    if (!m) st[m++] = 0;
+    if (!crd) {
+        const int8_t *bank = prj.chords[in->p[HP_CHORD] % FM8_CHORDS];
+        for (int i = 0; i < FM8_CHORD_N && m < CHORD_MAX; i++) if (bank[i] != FM8_CHORD_OFF) st[m++] = bank[i];
+    }
+    uint8_t key, scale;
+    if (t < FM8_TRACKS) sc_active(t, &key, &scale);
+    else { key = prj.key; scale = prj.scale; }
+    if (in->p[HP_SCALE] < 16) scale = in->p[HP_SCALE];   /* (one of the song's 16 scales; FF: the track's) */
+    uint8_t note[CHORD_MAX];
+    int16_t det[CHORD_MAX];
+    int got = chord_tones(root, st, m, key, in->transp ? &prj.scales[scale] : &SCALE_PLAIN, note, det);
+    int16_t d[CHORD_MAX];
+    uint8_t kept[CHORD_MAX];
+    int k = 1;
+    d[0] = 0; kept[0] = note[0];
+    for (int i = 1; i < got; i++) {
+        int seen = 0;
+        for (int j = 0; j < k; j++) if (kept[j] == note[i]) { seen = 1; break; }
+        if (seen) continue;
+        kept[k] = note[i];
+        /* (from the root as it sounds: its own detune is the voice's pitch already) */
+        d[k++] = (int16_t)(((int)note[i] - note[0]) * 256 + ((int)det[i] - det[0]) * 256 / 100);
+    }
+    snd_chord(vi, d, k);
+}
+
 /* a key on the keys' own voice (the song playing, or a view with no track to play on): the note, and on MIDI OUT
- * the keys' chord with it, counted in the scale of the track the keys play for */
+ * the keys' chord with it, counted in the scale of the track the keys play for; HYPERSYN its chord */
 static void keys_note_on(int i)
 {
     const fm8_inst_t *in = &prj.insts[i];
     snd_note_on(SND_KEYS, in, i, prev_note, prev_vel);
     int t = kc_buf[kc_k].track;
-    if (in->type != IT_MIDIOUT || t >= FM8_TRACKS) return;
     int8_t st[CHORD_MAX];
-    int sn = keys_steps(t, st);
+    int crd = 0, sn = t < FM8_TRACKS ? keys_steps(t, st, &crd) : 1;
+    if (t >= FM8_TRACKS) st[0] = 0;
+    if (in->type == IT_HYPERSYN) { hyper_chord_on(SND_KEYS, t, in, prev_note, st, sn, crd); return; }
+    if (in->type != IT_MIDIOUT || t >= FM8_TRACKS) return;
     if (sn > 1) chord_play(&keys_co, t, in, prev_note, st, sn, prev_vel);
 }
 
 /* chd / chd_n: the chord this step sounds (the root as written plus the row's CHD and ADD offsets, in order), or
- * null for a plain note. The keys and MIDI IN pass the keys' chord (player_keys_chord) in KEYS: CHORD. */
-static void trigger(int t, int note, int vel, const int8_t *chd, int chd_n)
+ * null for a plain note. The keys and MIDI IN pass the keys' chord (player_keys_chord) in KEYS: CHORD. crd: a
+ * bank chord (CRD) is among them (else HYPERSYN adds its own CHORD's) */
+static void trigger(int t, int note, int vel, const int8_t *chd, int chd_n, int crd)
 {
     track_t *s = &tr[t];
     const fm8_inst_t *in = &prj.insts[s->inst];
@@ -492,6 +535,7 @@ static void trigger(int t, int note, int vel, const int8_t *chd, int chd_n)
     if (!(s->mute || (solo != FM8_NONE && solo != t))) {
         snd_note_on(t, in, s->inst, n, vel);
         if (in->type == IT_MIDIOUT && chd_n > 1) chord_play(&s->co, t, in, n, chd, chd_n, vel);
+        if (in->type == IT_HYPERSYN) hyper_chord_on(t, t, in, n, chd, chd_n, crd);
     }
     /* the instrument's own table starts */
     s->table = s->inst; s->tpos = 0; s->ttic = in->tic; s->tcount = 0; s->thop_left = 0;
@@ -525,14 +569,15 @@ static void midi_note(int chan, int note, int vel, int on)
             if (on) {
                 midi_use_inst(t);
                 int8_t st[CHORD_MAX];
-                int sn = keys_steps(t, st);     /* (KEYS: CHORD on the keys' track: a note in is a root, as a key) */
+                int crd;
+                int sn = keys_steps(t, st, &crd);   /* (KEYS: CHORD on the keys' track: a note in is a root, as a key) */
                 if (prj.midi_tmode[t] == MM_LEGATO && held && sn < 2) {   /* (a chord has no legato: its tones
                                                                             * are the root's, struck again) */
                     tr[t].note = (uint8_t)note;     /* (no retrigger: the pitch moves under the note) */
                     apply_pitch(t);
                     snd_note_set(t, note);          /* (and what the note monitor shows follows it) */
                 } else {
-                    trigger(t, note, vel, st, sn);
+                    trigger(t, note, vel, st, sn, crd);
                 }
                 midi_hold[t] = (uint8_t)note;
                 midi_age[t] = ++midi_seq;
@@ -557,8 +602,9 @@ static void midi_note(int chan, int note, int vel, int on)
         if (best >= 0) {
             midi_use_inst(best);
             int8_t st[CHORD_MAX];
-            int sn = keys_steps(best, st);
-            trigger(best, note, vel, st, sn);
+            int crd;
+            int sn = keys_steps(best, st, &crd);
+            trigger(best, note, vel, st, sn, crd);
             midi_hold[best] = (uint8_t)note;
             midi_age[best] = ++midi_seq;
         }
@@ -659,12 +705,12 @@ static void play_step(int t, const fm8_step_t *st, int from_pending)
          * keeps ringing -- but the keys still read the row (ui.c), which is how a chord is chosen without
          * writing a note. */
         int8_t chd[CHORD_MAX] = { 0 };
-        int chd_n = 0;
+        int chd_n = 0, chd_crd = 0;     /* (chd_crd: a bank chord in it, the row's or the track's) */
         if (eff.note != FM8_NONE && eff.note != FM8_NOTE_OFF) {
             fm8_fx_t cmds[3];
-            int nc = chord_cmds(eff.fx, cmds), own_crd = 0;
-            for (int k = 0; k < nc; k++) own_crd |= cmds[k].cmd == FX_CRD;
-            if (!own_crd && s->crd < FM8_CHORDS && nc < 3) { cmds[nc].cmd = FX_CRD; cmds[nc].val = s->crd; nc++; }
+            int nc = chord_cmds(eff.fx, cmds);
+            for (int k = 0; k < nc; k++) chd_crd |= cmds[k].cmd == FX_CRD;
+            if (!chd_crd && s->crd < FM8_CHORDS && nc < 3) { cmds[nc].cmd = FX_CRD; cmds[nc].val = s->crd; nc++; chd_crd = 1; }
             chd_n = chord_steps(cmds, chd);
             if (chd_n > 1) memcpy(s->last_chd, cmds, sizeof cmds);   /* (what the keys play when the cursor's row
                                                                       * has no chord of its own) */
@@ -675,7 +721,7 @@ static void play_step(int t, const fm8_step_t *st, int from_pending)
                                  *  if (prj.insts[s->inst].transp) n += s->tsp + prj.transpose; */
             if (n < 0) n = 0;
             if (n > 127) n = 127;
-            trigger(t, n, s->vel, chd, chd_n);
+            trigger(t, n, s->vel, chd, chd_n, chd_crd);
         }
     }
     for (int k = 0; k < 3; k++) {
@@ -1129,13 +1175,17 @@ static void apply_requests(void)
                 track_t *s = &tr[prev_track];
                 if (!s->playing) {
                     int8_t st[CHORD_MAX];
-                    int sn = keys_steps(prev_track, st);
+                    int crd;
+                    int sn = keys_steps(prev_track, st, &crd);
                     s->inst = prev_inst;
-                    trigger(prev_track, prev_note, prev_vel, st, sn);
+                    trigger(prev_track, prev_note, prev_vel, st, sn, crd);
                 }
                 else keys_note_on(prev_inst);
-            } else if (prev_aud)
+            } else if (prev_aud) {          /* (an instrument heard from the library: a HYPERSYN its own chord) */
                 snd_note_on(SND_KEYS, &aud_buf[aud_k], FM8_INSTS, prev_note, prev_vel);
+                if (aud_buf[aud_k].type == IT_HYPERSYN)
+                    hyper_chord_on(SND_KEYS, FM8_NONE, &aud_buf[aud_k], prev_note, 0, 0, 0);
+            }
             else
                 keys_note_on(prev_inst);
         } else {

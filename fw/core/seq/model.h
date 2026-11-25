@@ -116,9 +116,8 @@ enum { XP_SHAPE, XP_TIMBRE, XP_COLOR, XP_REDUX, XP_DEGRADE, XP_COUNT };
  * the accent, as a drum machine's does. */
 enum { DP_MODEL, DP_DECAY, DP_TONE, DP_EXTRA, DP_LEVEL, DP_COUNT };
 /* HYPERSYN's parameters, over inst.p (the M8's Hypersynth, snd/hyper.h): the bank CHORD, then the four a
- * modulation slot reaches (SHIFT SWARM WIDTH SUBOSC), then the SCALE its offsets count in (FF: the track's).
- * (PLAN.md's step 1: the engine plays a fixed chord yet; CHORD and SCALE are read from step 3, and a song saved
- * with this layout is retired then.) */
+ * modulation slot reaches (SHIFT SWARM WIDTH SUBOSC), then the SCALE its offsets count in (FF: the track's,
+ * 00-0F one of the song's). CHORD is the bank chord a note plays when its row (or the keys) names none. */
 enum { HP_CHORD, HP_SHIFT, HP_SWARM, HP_WIDTH, HP_SUBOSC, HP_SCALE, HP_COUNT };
 
 /* The three send effects, in the order the mixer's returns are (MOD FX, DELAY, REVERB). */

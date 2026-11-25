@@ -604,12 +604,27 @@ only the device reads:
   per core): HYPERSYN is built as the M8 has it, two saws a tone.** Step 1 is done; step 2 next.
 
 **Step 2 -- the stereo voice path** (decision 5), with the mono bit-identity test, before the engine needs it.
+**Done 2026-11-25:** the path landed in step 1; now WIDTH 00 (as modulated) renders mono (one channel, one filter
+pass: `hyper_render`'s r null, `pair_mono`), and `run_hyper.sh` pins the five mono engines' renders (filter, AMP,
+both LIM kinds, no sends) to 3ba5819's, from before the stereo path -- built against that tree and this one, the
+same.
 
 **Step 3 -- the engine and the chord hand-off:** `IT_HYPERSYN` at the end of the instrument types; `inst.p`
 (`HP_CHORD` 0-F, `HP_SHIFT`, `HP_SWARM`, `HP_WIDTH`, `HP_SUBOSC`, `HP_SCALE` -- the four a modulation slot reaches
 at `p[1..4]`: SHIFT SWARM WIDTH SUBOSC); `snd_chord`; decisions 1-3 in `trigger()` and `keys_note_on`. MACROSYN's
 re-initialisation on a voice's change of engine (decision 4) lands here, with a test that plays MACROSYN, then
 HYPERSYN, then MACROSYN on one track and compares MACROSYN's render with a fresh one.
+**Done 2026-11-25:** `hyper_chord_on` in `player.c` (decisions 1-3): the caller's steps (the row's CHD / ADD /
+CRD, the track's sticky CRD, or the keys'), then `HP_CHORD`'s bank chord when no CRD was among them (`trigger`
+and `keys_steps` say so); `HP_SCALE` FF the track's active scale, 00-0F a song scale; TRANSP off: semitones;
+each tone its interval's detune; doubles dropped; handed to the voice by `snd_chord` (the deltas live in
+HYPERSYN's scratch, not `voice_t`: the data region has 144 B to spare). From `trigger` (rows, MIDI IN, a key
+on a stopped track), `keys_note_on` (the keys' voice, the song playing) and the library's audition. The fixed
+chord is gone; HYPER X8 plays bank chord 0F made six offsets. FORMAT 11 / IFORMAT 10 (old saves retired).
+Tests (`run_hyper.sh`): A-4's root 440 Hz; CHORD 00 under CHROMATIC (0 +2 +4) and MAJOR (C E G); a row's CRD
+over it; CHD with it (a doubled tone dropped); HP_SCALE; TRANSP off; an interval's detune reaching its tone;
+every bank chord at notes 0 and 127 (ASan); a key stopped (the track's voice) and playing (the keys' voice).
+MACROSYN after HYPERSYN: step 1's test. Next: step 4 (the page, the mods, the commands).
 
 **Step 4 -- the page, the mods, the commands:** INST. page fields (CHORD shows the bank's offsets beside it, e.g.
 `+02 +04 --` -- **not editable there**: SEL on it opens the CHORDS page at that chord, which already edits the

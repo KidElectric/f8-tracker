@@ -662,10 +662,6 @@ static void amp_post(int32_t *buf, int32_t g, int lim)
     }
 }
 
-/* HYPERSYN's chord until the chord layer hands it one (PLAN.md, step 3): seven tones, the root's major 13th
- * (0 4 7 11 14 17 21), the worst case the CPU test measures */
-static const int16_t HYPER_FIXED[HYPER_TONES] = { 0, 4 * 256, 7 * 256, 11 * 256, 14 * 256, 17 * 256, 21 * 256 };
-
 static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])   /* send: its core's sends */
 {
     const fm8_inst_t *in = &v->in;
@@ -741,10 +737,11 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
     } else if (in->type == IT_MACROSYN) {
         render_macro(v, buf, pq, ep);
     } else if (in->type == IT_HYPERSYN) {
-        /* SHIFT SWARM WIDTH SUBOSC (ep: p[1..4]) */
-        hyper_render((int)(v - vc), pq, HYPER_FIXED, HYPER_TONES, clampu8(ep[0]), clampu8(ep[1]), clampu8(ep[2]),
-                     clampu8(ep[3]), buf, bufr);
-        rbuf = bufr;
+        /* SHIFT SWARM WIDTH SUBOSC (ep: p[1..4]); WIDTH 00 (as modulated) mono: one channel, one filter */
+        int width = clampu8(ep[2]);
+        hyper_render((int)(v - vc), pq, clampu8(ep[0]), clampu8(ep[1]), width, clampu8(ep[3]), buf,
+                     width ? bufr : 0);
+        if (width) rbuf = bufr;
     } else if (in->type == IT_DRUMSYN) {
         if (!v->sdone) {
             int16_t db[SND_BLOCK];
@@ -973,6 +970,10 @@ void snd_retrig(int vi, int vel)
         if (v->in.mod[i].type != MT_LFO || v->in.mod[i].b == LFO_RETRIG) mod_start(v, i);
 }
 void snd_pitch(int vi, int32_t note_q8) { vc[vi].pitch_q8 = note_q8; }
+void snd_chord(int vi, const int16_t *delta_q8, int n)
+{
+    if (vc[vi].on && vc[vi].in.type == IT_HYPERSYN) hyper_chord(vi, delta_q8, n);
+}
 void snd_note_set(int vi, int note) { vc[vi].note = (uint8_t)note; }
 void snd_vol(int vi, int vel, int tvel) { vc[vi].vel = vel; vc[vi].tvel = tvel == 0xFF ? 255 : tvel; }
 int snd_active(int vi) { return vc[vi].on; }

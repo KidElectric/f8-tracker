@@ -607,6 +607,10 @@ static void cpu_test_load(int which)
     undo_clear();
     memcpy(prj.name, "CPU TEST", 8);
     prj.tempo = 140;
+    if (which == CT_HYPER) {            /* HYPERSYN's worst case: a bank chord of all six offsets */
+        static const int8_t SIX[FM8_CHORD_N] = { 2, 4, 6, 8, 10, 12 };
+        memcpy(prj.chords[0x0F], SIX, sizeof SIX);
+    }
     for (int t = 0; t < FM8_TRACKS; t++) {
         fm8_inst_t *in = &prj.insts[t];
         int type = which == CT_HYPER ? IT_HYPERSYN : which != CT_ENGINES ? IT_MACROSYN :
@@ -622,8 +626,9 @@ static void cpu_test_load(int which)
             in->mod[2].dest = MD_ENGINE;    /* an LFO on TIMBRE */
             in->mod[2].amt = 0x40;
         }
-        if (type == IT_HYPERSYN) {      /* HYPERSYN's worst case: seven tones (its fixed chord until step 3),
-                                         * all of them heard, both channels, the sub, and the sends on */
+        if (type == IT_HYPERSYN) {      /* HYPERSYN's worst case: seven tones, all of them heard, both channels,
+                                         * the sub, and the sends on */
+            in->p[HP_CHORD] = 0x0F;     /* bank chord 0F made six offsets below: seven tones */
             in->p[HP_SHIFT] = 0x80;
             in->p[HP_SWARM] = 0x80;
             in->p[HP_WIDTH] = 0xFF;
