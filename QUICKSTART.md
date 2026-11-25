@@ -139,7 +139,13 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   CH records the notes arriving on that channel into the phrase playing, on the step they land on (REC VELOCITY
   keeps their velocity). Each track can also answer notes on its own channel as a sound module: TRKn sets the
   channel, IN the instrument it plays, PG lets a program change pick the instrument, and MD how tracks sharing a
-  channel share the notes (MONO, LEGATO, or POLY: a note each).
+  channel share the notes (MONO, LEGATO, or POLY: a note each). SONGROW CUE CH: a note on it cues the song row of
+  its number (queued while playing).
+- **MIDI mappings**: a knob on a MIDI controller drives any setting. Put the cursor on the setting (INST., MODS, the
+  mixer, LIMITER, FX, EQ, PROJECT ...), hold OPTION and turn the knob: learned (CONTROL MAP CH, on the MIDI page,
+  is the channel they listen on; OFF, the first knob learned sets it). MAPPINGS on the MIDI page (SEL) lists them:
+  CC, MIN and MAX (the range the knob sweeps, backwards too) and the setting; K1 changes, REC deletes. Up to 128,
+  saved with the song.
 - **CLOCK OUT** (PROJECT, ON at first): MIDI clock (24 a quarter), START and STOP over USB-MIDI while FM-8 plays, so
   other gear can follow its tempo.
 - **LFO** opens its four modulation slots. Put the cursor on a slot's ATK and K1-K4 are ATK DEC SUS REL (an

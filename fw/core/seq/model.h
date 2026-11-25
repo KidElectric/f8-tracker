@@ -28,6 +28,7 @@
 #define FM8_NAME        12
 #define FM8_PPQ         24      /* ticks a quarter note; 6 a step by default */
 #define FM8_CHORDS      16      /* the song's chord banks (CRD 00-0F) */
+#define FM8_MAPS        128     /* MIDI mappings a song holds (the M8's) */
 #define FM8_CHORD_N     6       /* a bank chord's offsets: with the root, CHORD_MAX's seven */
 #define FM8_CHORD_OFF   (-128)  /* a bank chord's offset unused (not FM8_NONE: 0xFF is -1, one step down) */
 
@@ -151,6 +152,12 @@ enum { EQT_LOWCUT, EQT_LOWSHELF, EQT_BELL, EQT_BANDPASS, EQT_HISHELF, EQT_HICUT,
 enum { EQM_STEREO, EQM_MID, EQM_SIDE, EQM_LEFT, EQM_RIGHT, EQM_COUNT };
 #define EQ_BANDS 3
 
+/* A MIDI mapping: CC cc (its top bit: the byte is signed) sets the byte at offset off[0] | off[1] << 8 | off[2] << 16
+ * in prj to lo + (hi - lo) x value / 127 -- a range that may run backwards -- held inside flo..fhi, the parameter's
+ * own range as its page has it (an ENUM's last name, not 255). */
+typedef struct { uint8_t cc, lo, hi, flo, fhi, off[3]; } fm8_map_t;
+#define FM8_MAP_SIGNED 0x80
+
 typedef struct {
     char name[FM8_NAME];
     uint16_t tempo;                     /* BPM */
@@ -179,6 +186,7 @@ typedef struct {
     uint8_t midi_rec_chan;              /* the record-note channel: 0 off, else 1-16 */
     uint8_t midi_rec_vel;               /* 1: a recorded note keeps the velocity it came with */
     uint8_t midi_rec_del;               /* 1: a held note records DEL, a short one KIL */
+    uint8_t midi_map_chan;              /* CONTROL MAP CH: 0 off, else 1-16 -- the CCs the mappings (maps) answer */
     uint8_t midi_cue_chan;              /* SONGROW CUE CH: 0 off, else 1-16 -- a note on it cues the song row of
                                          * its number (playing: queued, in time; stopped: at once), and on that
                                          * channel does nothing else (no track, no recording) */
@@ -206,6 +214,10 @@ typedef struct {
     fm8_table_t tables[FM8_TABLES];
     fm8_groove_t grooves[FM8_GROOVES];
     fm8_inst_t insts[FM8_INSTS];
+    /* MIDI mappings (the M8's MIDI Mapping view): a CC on CONTROL MAP CH sets a song byte, its 0-127 spread over
+     * MIN..MAX. Packed: the first n_maps are used (a delete closes the gap), and only those are saved. */
+    fm8_map_t maps[FM8_MAPS];
+    uint8_t n_maps;
 } fm8_project_t;
 
 extern fm8_project_t prj;

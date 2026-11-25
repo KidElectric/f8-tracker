@@ -36,6 +36,14 @@ static void some_project(int seed)      /* a few of everything changed */
     prj.key = (uint8_t)(seed % 12); prj.scale = (uint8_t)(seed % 16);
     prj.scales[seed % 16].en[2] = 1; prj.scales[seed % 16].det[5] = (int16_t)(seed % 100);   /* (a scale moved) */
     prj.chords[seed % 16][1] = (int8_t)-(seed % 9); prj.chords[seed % 16][5] = FM8_CHORD_OFF;   /* (a chord moved) */
+    prj.midi_map_chan = (uint8_t)(1 + seed % 16);       /* (MIDI mappings: a few, saved as a count and those) */
+    prj.n_maps = (uint8_t)(1 + seed % 5);
+    for (int i = 0; i < prj.n_maps; i++) {
+        fm8_map_t *m = &prj.maps[i];
+        m->cc = (uint8_t)(rnd() & 0xFF); m->lo = (uint8_t)rnd(); m->hi = (uint8_t)rnd(); m->flo = 0; m->fhi = 0xFF;
+        uint32_t off = (uint32_t)(rnd() % (uint32_t)((uint8_t *)prj.maps - (uint8_t *)&prj));
+        m->off[0] = (uint8_t)off; m->off[1] = (uint8_t)(off >> 8); m->off[2] = (uint8_t)(off >> 16);
+    }
 }
 
 int main(void)

@@ -31,7 +31,7 @@ built. **Deferred** = needs a card the hardware does not have. **Blocked** = nee
 |---|---|---|---|
 | 1 | The three send effects (ModFX / Delay / Reverb) have no DSP | **done 2026-11-16** — DSP and their screen | per-send input EQ (§1) |
 | 2 | No filesystem (files, browser, bundles, templates, MSC, user samples) | **deferred — hardware** | no card slot |
-| 3 | MIDI IN: sync, sound module, note recording, SONGROW CUE CH (2026-11-25) | **done** | CC in / MIDI Mapping view + CONTROL MAP CHAN still open (gap 3) |
+| 3 | MIDI IN: sync, sound module, note recording, SONGROW CUE CH, MIDI mappings + CONTROL MAP CH (2026-11-25) | **done** | — |
 | 4 | Scales — no model, no view, no `SCA`/`SCG` | **closed** (step 3b, `458a8b3`) | the two open questions below, to check on an M8 |
 | 5 | Engines: **Hypersynth done 2026-11-25** (PLAN steps 1-4); WAVSYNTH has no wave tables/SCAN; FMSYNTH 10 of 12 op shapes | open | flash (the full wave-table set) |
 | 6 | EQ: the main mix's is done (2026-11-19: three bands, the EQ page right of the effects'); none yet on the instruments or the returns | open | nothing |
@@ -176,7 +176,11 @@ rather than following its tempo, which is what keeps the rows on the beat over m
 **SONGROW CUE CH added 2026-11-25** (`prj.midi_cue_chan`, FORMAT 12): a note on it cues the song row of its
 number — stopped at once, playing queued as SEL + PLAY does — and the channel does nothing else (`player_test`).
 
-Still open on this side, and deliberately so: **MIDI CC mapping** (the M8's MIDI Mapping view, up to 128
+**MIDI CC mapping added 2026-11-25** (the M8's MIDI Mapping view, and CONTROL MAP CH): OPTION + a CC learns it
+onto the cursor's setting; the MIDI MAPS page edits CC / MIN / MAX and deletes; 128 a song, saved as a count and the
+used ones (FORMAT 14). What follows is how it stood before.
+
+Formerly open on this side: **MIDI CC mapping** (the M8's MIDI Mapping view, up to 128
 CC-to-parameter mappings learned with OPTION) was not in this round. Note the shape of what is left: CC
 bytes arrive and are **dropped** — `midi_channel_msg` (`fw/core/app.c:15`) dispatches 0x90, 0x80 and 0xC0
 and has no `0xB0` case, so a controller does nothing at all, and nothing is learned. Program change in

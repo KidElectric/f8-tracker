@@ -905,6 +905,59 @@ int main(int argc, char **argv)
 #undef UUNDO
 #undef UREDO
     }
+    /* MIDI mappings (the M8's MIDI Mapping view): OPTION held and a CC moved learns it onto the cursor's setting
+     * (CONTROL MAP CH off: it takes the CC's channel); the CC then sets the byte over its range -- an ENUM's
+     * within its names, not to 255; learning a setting again moves it to the new CC; the MIDI MAPS page (SEL on
+     * the MIDI page's MAPPINGS) edits and deletes. (save_test: they outlive a save and a load) */
+    {
+        prj.midi_map_chan = 0; prj.n_maps = 0;
+        tap(B_HOME); tap(B_GLO); tap(B_FX);             /* the mixer */
+        WANT(ui_view() == 8, "mappings: not on the mixer (view %d)", ui_view());
+        turn(K_SELECT, -5); turn(K_ALG, -8); turn(K_ALG, 2);   /* TRK3's cell */
+        mi_n = mi_r = 0;
+        press(B_OPTION); mi_push(0xB3, 20, 64); run(60); release(B_OPTION);   /* CC 20 on channel 4 */
+        WANT(prj.n_maps == 1 && prj.midi_map_chan == 4, "learn: %d mapping(s), CONTROL MAP CH %d (want 1, 4)",
+             prj.n_maps, prj.midi_map_chan);
+        mi_push(0xB3, 20, 0); run(60);
+        WANT(prj.vol_track[2] == 0x00, "CC 20 at 0: TRK3 %02X, not 00", prj.vol_track[2]);
+        mi_push(0xB3, 20, 127); run(60);
+        WANT(prj.vol_track[2] == 0xFF, "CC 20 at 127: TRK3 %02X, not FF", prj.vol_track[2]);
+        mi_push(0xB4, 20, 0); run(60);                  /* (another channel: nothing) */
+        WANT(prj.vol_track[2] == 0xFF, "a CC on another channel moved TRK3 (%02X)", prj.vol_track[2]);
+        /* the LIMITER page's TYPE: three names, so 127 is the last of them */
+        turn(K_SELECT, 5); run(400); tap(B_SEL);
+        WANT(ui_view() == 16, "mappings: not on the LIMITER page (view %d)", ui_view());
+        turn(K_SELECT, -9); turn(K_SELECT, 6);          /* TYPE */
+        press(B_OPTION); mi_push(0xB3, 21, 0); run(60); release(B_OPTION);
+        mi_push(0xB3, 21, 127); run(60);
+        WANT(prj.dj_type == DJT_BSHP, "CC 21 at 127 on TYPE: %d, not %d (its last name)", prj.dj_type, DJT_BSHP);
+        mi_push(0xB3, 21, 64); run(60);
+        WANT(prj.dj_type == DJT_LPBS, "CC 21 at 64 on TYPE: %d, not %d", prj.dj_type, DJT_LPBS);
+        press(B_OPTION); mi_push(0xB3, 22, 0); run(60); release(B_OPTION);   /* TYPE again: moved to CC 22 */
+        WANT(prj.n_maps == 2 && (prj.maps[1].cc & 0x7F) == 22, "learned again: %d mappings, CC %d (want 2, 22)",
+             prj.n_maps, prj.maps[1].cc & 0x7F);
+        /* the page: MIDI, its MAPPINGS row, SEL */
+        tap(B_HOME); tap(B_HOME);                       /* (LIMITER -> mixer -> SONG) */
+        tap(B_GLO);
+        next_in.notes |= 1u << 16; run(30); key(10); next_in.notes &= ~(1u << 16); run(30);   /* SHIFT + UP */
+        WANT(ui_view() == 9, "mappings: not on the MIDI page (view %d)", ui_view());
+        WANT(ui_fields_dropped() == 0, "the MIDI page lost %d field(s)", ui_fields_dropped());
+        turn(K_SELECT, 60); run(400); tap(B_SEL);
+        WANT(ui_view() == 17, "SEL on MAPPINGS: view %d, not MIDI MAPS (17)", ui_view());
+        shot("midi-maps");
+        turn(K_ALG, 2);                                 /* row 0's MAX */
+        turn(K_K1, -0x1F);
+        WANT(prj.maps[0].hi == 0xE0, "K1 on MAX: %02X, not E0", prj.maps[0].hi);
+        mi_push(0xB3, 20, 127); run(60);
+        WANT(prj.vol_track[2] == 0xE0, "CC 20 at 127 with MAX E0: TRK3 %02X", prj.vol_track[2]);
+        turn(K_SELECT, 5);                              /* the last (TYPE's) */
+        tap(B_REC);
+        WANT(prj.n_maps == 1 && (prj.maps[0].cc & 0x7F) == 20, "REC deleted: %d left, CC %d", prj.n_maps, prj.maps[0].cc & 0x7F);
+        tap(B_HOME);
+        WANT(ui_view() == 9, "HOME from MIDI MAPS: view %d, not MIDI (9)", ui_view());
+        prj.n_maps = 0; prj.midi_map_chan = 0; memset(prj.maps, 0, sizeof prj.maps);
+        prj.vol_track[2] = 0xFF; prj.dj_type = 0;
+    }
     if (fails) printf("ui: %d FAILED\n", fails);
     /* K1 on a phrase's I column, the song stopped: the row heard on its new instrument (a kit's hit picked by ear),
      * as a note's change is. (Last: it leaves the instrument picked, which the UI's own NEW clears and model_new

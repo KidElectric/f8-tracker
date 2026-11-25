@@ -28,7 +28,7 @@
 
 #define COPY_BYTES 0x4000u
 #define COPIES 23
-#define FORMAT 13                       /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14; 3: the mixer's master
+#define FORMAT 14                       /* (2: FMSYNTH's operators 4 bytes apart, 2026-11-14; 3: the mixer's master
                                          * stage's LIM, DJF and OTT bytes, 2026-11-15: a project grew 3 bytes;
                                          * 4: the FX command ids were reordered, 2026-11-16 -- FX_COUNT moved
                                          * last and the M8's sequencer commands into their block, so a command
@@ -54,7 +54,9 @@
                                          * settings;
                                          * 13: the M8's X / DJ mixer commands, 2026-11-25 -- 18 ids in the
                                          * mixer's block (every instrument command after them renumbered), and
-                                         * the LIMITER page's SOFT CLIP, ATK, REL, DJ RES and DJ TYPE bytes.) */
+                                         * the LIMITER page's SOFT CLIP, ATK, REL, DJ RES and DJ TYPE bytes;
+                                         * 14: MIDI mappings, 2026-11-25 -- CONTROL MAP CH before the song, the
+                                         * mappings after the instruments, saved as a count and the used ones.) */
 /* the instrument library's own format number (it used to check the project's FORMAT, so every project change
  * retired every saved instrument although instruments did not change): it moves only when fm8_inst_t or
  * fm8_table_t does -- or what their bytes mean: 8, 2026-11-24, the commands a table's steps hold renumbered
@@ -91,7 +93,7 @@ static uint32_t layout(void)            /* the model's shape: a save of another 
     const uint32_t L[] = { PRE_SONG, FM8_SONG_ROWS, FM8_TRACKS,
                            sizeof(fm8_chain_t), FM8_CHAINS, sizeof(fm8_phrase_t), FM8_PHRASES,
                            sizeof(fm8_table_t), FM8_TABLES, sizeof(fm8_groove_t), FM8_GROOVES,
-                           sizeof(fm8_inst_t), FM8_INSTS };
+                           sizeof(fm8_inst_t), FM8_INSTS, sizeof(fm8_map_t), FM8_MAPS };
     return crc_upd(0, (const uint8_t *)L, sizeof L);
 }
 
@@ -185,6 +187,9 @@ static void put_project(void)
         w_put(bm, (uint32_t)(S_N[k] + 7) / 8);
         for (int i = 0; i < S_N[k]; i++) if (bm[i >> 3] >> (i & 7) & 1) put_item(k, i);
     }
+    uint8_t n = prj.n_maps > FM8_MAPS ? FM8_MAPS : prj.n_maps;   /* the MIDI mappings: a count, and the used ones */
+    w_put(&n, 1);
+    w_put(prj.maps, (uint32_t)n * sizeof(fm8_map_t));
 }
 uint32_t save_size(void)
 {
@@ -233,6 +238,11 @@ static int get_project(int apply)       /* (apply 0: a dry run (nothing changes)
         if (r.err) return -1;
         for (int i = 0; i < S_N[k]; i++) if (bm[i >> 3] >> (i & 7) & 1) get_item(k, i, apply);
     }
+    uint8_t n = 0;
+    r_get(&n, 1);
+    if (r.err || n > FM8_MAPS) return -1;
+    r_get(apply ? (void *)prj.maps : NULL, (uint32_t)n * sizeof(fm8_map_t));
+    if (apply) prj.n_maps = n;
     return r_end() ? 0 : -1;
 }
 

@@ -34,6 +34,9 @@ static const char *scale_slot_name(int i);
 static void scale_fields(void);
 static void limit_fields(void);
 static void draw_scale(void);
+static void draw_maps(void);
+static void map_edit(int delta, int coarse);
+static int map_delete(int i);
 static void go(int v);                     /* the view move (insert_value's way to the scale page) */
 #include "../store/settings.h"
 #include "../snd/voice.h"
@@ -50,8 +53,8 @@ static void go(int v);                     /* the view move (insert_value's way 
 #define PTFM_BUILD "--------"
 #endif
 
-enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_SCALE, V_CHORDS, V_LIMIT, V_COUNT };
-static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS", "GROOVE", "SCALE", "CHORDS", "LIMITER" };
+enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_SCALE, V_CHORDS, V_LIMIT, V_MAPS, V_COUNT };
+static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS", "GROOVE", "SCALE", "CHORDS", "LIMITER", "MIDI MAPS" };
 
 /* the mixer's cursor cells, in the page's order: the eight tracks' volumes, the three send returns, and the
  * master's block (MIX, LIM, DJF, OTT) */
@@ -191,11 +194,11 @@ static int nav_view(int v, int dir)
      * SHIFT + UP from PROJECT, the second with FX from the mixer, as the pool is from INST. Nor the settings'
      * page: two GLOs from anywhere (the second one from PROJECT, where the first leads) or SHIFT + RIGHT from
      * PROJECT, and GLO or LEFT comes back, as the M8's System Settings is from its Project.) */
-    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, V_SETTINGS, V_FX, -1, V_EQ, -1, -1, -1, -1, -1, -1 };
-    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1, V_MIXER, V_FX, V_PROJECT, -1, -1, -1, -1 };
-    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, V_GROOVE, -1, -1, V_INST, -1, V_MIDI, V_PHRASE, -1, V_MIXER, V_FX, -1, -1, -1, -1, -1 };
-    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT, -1, -1, -1, V_PHRASE, -1, -1, -1 };
-    _Static_assert(V_COUNT == 17, "a view added: give it its place in each of the four moves above");
+    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, V_SETTINGS, V_FX, -1, V_EQ, -1, -1, -1, -1, -1, -1, -1 };
+    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1, V_MIXER, V_FX, V_PROJECT, -1, -1, -1, -1, -1 };
+    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, V_GROOVE, -1, -1, V_INST, -1, V_MIDI, V_PHRASE, -1, V_MIXER, V_FX, -1, -1, -1, -1, -1, -1 };
+    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT, -1, -1, -1, V_PHRASE, -1, -1, -1, -1 };
+    _Static_assert(V_COUNT == 18, "a view added: give it its place in each of the four moves above");
     /* (indexes: V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX,
      * V_EQ, V_SETTINGS, V_GROOVE. UP from PHRASE is its GROOVE (the M8's place), DOWN comes back. RIGHT from the effects' page is the EQ's, and LEFT or SHIFT + UP comes back. UP from PROJECT is the MIDI page, RIGHT from the mixer its effects' settings, and RIGHT from
      * PROJECT the system's own; each comes back the way it came -- UP twice from SONG used to say it did while
@@ -224,14 +227,14 @@ _Static_assert(MM_Y + 3 * MM_DY + 6 <= 18 * 12, "the mini-map runs into the foot
 _Static_assert(MM_Y >= 14 * 12, "the mini-map runs into the pages' own rows");
 /* A view's place in the map: its column and row. The layout IS nav_view's graph - a neighbour is one step away in
  * the map - and ui_minimap_ok (below, which ui_test runs) fails if the two ever drift apart. */
-static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1, -1, -1, -1, 2, -1, -1, -1 };
-static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1, -1, -1, -1, 0, -1, -1, -1 };
+static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1, -1, -1, -1, 2, -1, -1, -1, -1 };
+static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1, -1, -1, -1, 0, -1, -1, -1, -1 };
 /* (V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX,
  * V_EQ, V_SETTINGS: those four have no place, as the map's; V_GROOVE over PHRASE) */
 /* the letter a view is drawn as. The M8's own set, which is why the mixer is X and the mods M (PHRASE and
  * PROJECT both begin with P, as they do on the M8's map). 0 where the view has no place. */
-static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X', 0, 0, 0, 0, 'G', 0, 0, 0 };
-_Static_assert(V_COUNT == 17, "a view added: give it its mini-map place (or -1) in MM_COL, MM_ROW and MM_LET");
+static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X', 0, 0, 0, 0, 'G', 0, 0, 0, 0 };
+_Static_assert(V_COUNT == 18, "a view added: give it its mini-map place (or -1) in MM_COL, MM_ROW and MM_LET");
 /* the mini-map's own check (ui_test): every move in the graph is one step in the map */
 int ui_minimap_ok(void)
 {
@@ -416,8 +419,10 @@ typedef struct {
     const char *(*name)(int);
     int def;
     int vc;                             /* the value's column; 0: after the label */
+    uint8_t name_only;                  /* 1: the value drawn as its name alone, no number (a tight row) */
 } field_t;
-#define MAXF 40
+#define MAXF 48                          /* (40 until 2026-11-25: FMSYNTH's page, its operators' MOD slots
+                                         * added, needed 43 and lost CHO, DEL and REV off its end) */
 static field_t fields[MAXF];
 static int nfields;
 static int fields_dropped;              /* a page past MAXF: its rows vanish silently, so the tests count them */
@@ -428,9 +433,10 @@ static void field(const char *label, int row, int col, int kind, void *p, int lo
     if (nfields >= MAXF) { fields_dropped++; return; }
     field_t *f = &fields[nfields++];
     f->label = label; f->row = row; f->col = col; f->kind = kind; f->p = p; f->lo = lo; f->hi = hi; f->name = name; f->def = def;
-    f->vc = 0;
+    f->vc = 0; f->name_only = 0;
 }
 static void field_vc(int vc) { if (nfields) fields[nfields - 1].vc = vc; }   /* the last field's value at vc */
+static void field_name_only(void) { if (nfields) fields[nfields - 1].name_only = 1; }   /* ... as its name alone */
 
 static const char *onoff_name(int v) { return v ? "ON" : "OFF"; }
 static const char *mod_dest_name_cur(int d) { return fm8_mod_dest_name(prj.insts[cur_inst()].type, d); }
@@ -780,25 +786,31 @@ static void proj_fields(void)
 }
 
 static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : v == V_MIDI ? &midi_field : v == V_FX ? &fx_field : v == V_SETTINGS ? &settings_field : v == V_SCALE ? &scale_field : v == V_LIMIT ? &limit_field : &proj_field; }
+static int maps_row, maps_col, maps_top; /* the MIDI MAPS page's cursor: the mapping, CC / MIN / MAX, the first shown */
+static uint8_t maps_go;                 /* (the MIDI page's MAPPINGS row: a way in, as PROJECT's CHORDS) */
+static const char *maps_go_name(int v);
 static void midi_fields(void)
 {
     static const char *TRK[FM8_TRACKS] = { "TRK1", "TRK2", "TRK3", "TRK4", "TRK5", "TRK6", "TRK7", "TRK8" };
     nfields = 0;
-    field("SYNC IN", 2, 0, FK_ENUM, &prj.midi_sync_in, 0, 7, fm8_sync_in_name, 0); field_vc(15);
-    field("REC NOTE CH", 3, 0, FK_ENUM, &prj.midi_rec_chan, 0, 16, fm8_midi_chan_name, 0); field_vc(15);
-    field("REC VELOCITY", 4, 0, FK_ONOFF, &prj.midi_rec_vel, 0, 1, onoff_name, 0); field_vc(15);
-    field("REC DEL/KIL", 5, 0, FK_ONOFF, &prj.midi_rec_del, 0, 1, onoff_name, 0); field_vc(15);
+    field("SYNC IN", 1, 0, FK_ENUM, &prj.midi_sync_in, 0, 7, fm8_sync_in_name, 0); field_vc(15);
+    field("REC NOTE CH", 2, 0, FK_ENUM, &prj.midi_rec_chan, 0, 16, fm8_midi_chan_name, 0); field_vc(15);
+    field("REC VELOCITY", 3, 0, FK_ONOFF, &prj.midi_rec_vel, 0, 1, onoff_name, 0); field_vc(15);
+    field("REC DEL/KIL", 4, 0, FK_ONOFF, &prj.midi_rec_del, 0, 1, onoff_name, 0); field_vc(15);
+    field("CONTROL MAP CH", 5, 0, FK_ENUM, &prj.midi_map_chan, 0, 16, fm8_midi_chan_name, 0); field_vc(15);
     field("SONGROW CUE CH", 6, 0, FK_ENUM, &prj.midi_cue_chan, 0, 16, fm8_midi_chan_name, 0); field_vc(15);
     field("CLOCK OUT", 7, 0, FK_ONOFF, &prj.clock_out, 0, 1, onoff_name, 1); field_vc(15);
     /* a track a row: the channel it answers on, the instrument it plays, whether a program change picks it,
      * and how the tracks sharing a channel share the notes */
     for (int t = 0; t < FM8_TRACKS; t++) {
         int r = 8 + t;
-        field(TRK[t], r, 0, FK_ENUM, &prj.midi_ch[t], 0, 16, fm8_midi_chan_name, 0); field_vc(5);
+        /* (TRK1 OFF  IN --  PG OFF  MD MONO: the names alone, the numbers beside them ran into the next label) */
+        field(TRK[t], r, 0, FK_ENUM, &prj.midi_ch[t], 0, 16, fm8_midi_chan_name, 0); field_vc(5); field_name_only();
         field("IN", r, 10, FK_HEX, &prj.midi_tinst[t], 0, 0xFF, 0, FM8_NONE); field_vc(13);
-        field("PG", r, 16, FK_ONOFF, &prj.midi_tpg[t], 0, 1, onoff_name, 0); field_vc(19);
-        field("MD", r, 23, FK_ENUM, &prj.midi_tmode[t], 0, MM_POLY, fm8_tmode_name, MM_MONO); field_vc(26);
+        field("PG", r, 17, FK_ONOFF, &prj.midi_tpg[t], 0, 1, onoff_name, 0); field_vc(20); field_name_only();
+        field("MD", r, 25, FK_ENUM, &prj.midi_tmode[t], 0, MM_POLY, fm8_tmode_name, MM_MONO); field_vc(28); field_name_only();
     }
+    field("MAPPINGS", 16, 0, FK_ONOFF, &maps_go, 0, 1, maps_go_name, 0); field_vc(15);   /* (SEL: V_MAPS) */
 }
 
 static const char *fxe_name(int e) { return e == FXE_DEL ? "DELAY" : e == FXE_REV ? "REVERB" : "MOD FX"; }
@@ -1014,6 +1026,7 @@ static void field_draw(field_t *f, int sel)
         if (sel) { char c[2] = { s[name_pos] ? s[name_pos] : ' ', 0 }; cell(vc + name_pos, f->row, c, C_WHITE, 1); }
         return;
     }
+    if (f->name_only && f->name) { cell(vc, f->row, f->name(*f->p), C_WHITE, sel); return; }
     const char *vs;
     switch (f->kind) {
     case FK_U16: case FK_HZ: vs = dec(*(uint16_t *)f->p); break;
@@ -1049,6 +1062,7 @@ static void draw_header(void)
     case V_TABLE: put(col, 0, hex2(cur_table()), C_LCYAN); break;
     case V_GROOVE: put(col, 0, hex2(gr_num), C_LCYAN); break;
     case V_CHORDS: put(col, 0, hex2(ch_num), C_LCYAN); break;
+    case V_MAPS: put(col, 0, dec(prj.n_maps), C_LCYAN); put(col + (prj.n_maps > 99 ? 4 : prj.n_maps > 9 ? 3 : 2), 0, "OF 128", C_DGREY); break;
     case V_INST: case V_MODS: put(col, 0, hex2(cur_inst()), C_LCYAN); break;
     }
     put(33, 0, pv.mode != PM_STOP ? ">" : " ", C_LGREEN);
@@ -1745,6 +1759,131 @@ static void draw_scale(void)
     draw_fields();
     put(0, 14, "PRESETS/OPT+LR: SCALE  EDIT+OPT: RESET", C_DGREY);
 }
+/* ---- MIDI mappings (the M8's MIDI Mapping view) ----
+ * A CC on CONTROL MAP CH sets a song byte (prj.maps, model.h). Learned on any page of the song's settings (INST.,
+ * MODS, the mixer, LIMITER, FX, EQ, PROJECT, MIDI, SCALE): the cursor on the parameter, OPTION held, the CC
+ * moved -- a parameter has one mapping (learning it again moves it to the new CC), a CC may drive many. The
+ * MIDI MAPS page (SEL on the MIDI page's MAPPINGS) lists them: CC, MIN, MAX and the parameter by name; K1 / K2
+ * change them, REC deletes. A byte is mappable when it is the song's and one byte wide (hex, names, on/off,
+ * signed hex); 16-bit ones (TEMPO, the EQ's) and modulation destinations are not. */
+static uint32_t map_off(const fm8_map_t *m) { return m->off[0] | (uint32_t)m->off[1] << 8 | (uint32_t)m->off[2] << 16; }
+static int map_find(uint32_t off)
+{
+    for (int i = 0; i < prj.n_maps; i++) if (map_off(&prj.maps[i]) == off) return i;
+    return -1;
+}
+static int map_delete(int i)
+{
+    if (i < 0 || i >= prj.n_maps) return 0;
+    for (int j = i; j + 1 < prj.n_maps; j++) prj.maps[j] = prj.maps[j + 1];
+    prj.n_maps--;
+    memset(&prj.maps[prj.n_maps], 0, sizeof prj.maps[0]);
+    if (maps_row >= prj.n_maps && maps_row > 0) maps_row = prj.n_maps - 1;
+    return 1;
+}
+/* the field's byte, if a mapping may drive it: the song's (not the maps themselves), one byte, a plain value */
+static int map_target(const field_t *f, uint32_t *off)
+{
+    const uint8_t *b = (const uint8_t *)&prj;
+    if (f->p < b || f->p >= (const uint8_t *)prj.maps) return 0;
+    if (f->kind != FK_HEX && f->kind != FK_ENUM && f->kind != FK_ONOFF && f->kind != FK_DEC && f->kind != FK_SHEX) return 0;
+    *off = (uint32_t)(f->p - b);
+    return 1;
+}
+/* a mapped byte's name, as its page shows it: "I05 CUTOFF", "TRK3", "DELAY FEEDBK" -- the pages' own fields
+ * looked through for the one that edits it (they are built into fields[]: never while a page's are in use) */
+static const char *map_name(uint32_t off)
+{
+    static char nm[28];
+    const uint8_t *p = (const uint8_t *)&prj + off;
+    const uint8_t *ib = (const uint8_t *)prj.insts;
+    nm[0] = 0;
+    if (p >= ib && p < ib + sizeof prj.insts) {
+        int i = (int)((p - ib) / sizeof prj.insts[0]);
+        strcpy(nm, "I"); strcat(nm, hex2(i)); strcat(nm, " ");
+        for (int pass = 0; pass < 2; pass++) {
+            if (pass) mods_fields(&prj.insts[i]); else inst_fields(&prj.insts[i]);
+            for (int f = 0; f < nfields; f++)
+                if (fields[f].p == p && fields[f].label && fields[f].label[0]) { strncat(nm, fields[f].label, 18); return nm; }
+        }
+        strcat(nm, "+"); strcat(nm, hex2((int)((p - ib) % sizeof prj.insts[0])));
+        return nm;
+    }
+    for (int f = 0; f < MIX_F_COUNT; f++)
+        if (mixer_cell(f) == p) {
+            static const char *const N[MIX_F_COUNT - FM8_TRACKS] = { "MODFX VOL", "DELAY VOL", "REVERB VOL", "MIX", "LIM", "DJF", "OTT" };
+            if (f < FM8_TRACKS) { strcpy(nm, "TRK"); strcat(nm, dec(f + 1)); strcat(nm, " VOL"); return nm; }
+            return N[f - FM8_TRACKS];
+        }
+    const uint8_t fs = fx_sel, eb = eq_band;
+    const char *pre = "";
+    int found = -1;
+    for (int pg = 0; pg < 9 && found < 0; pg++) {
+        switch (pg) {
+        case 0: limit_fields(); pre = ""; break;
+        case 1: midi_fields(); pre = "MIDI "; break;
+        case 2: proj_fields(); pre = ""; break;
+        case 3: case 4: case 5: fx_sel = (uint8_t)(pg - 3); fx_fields(); pre = pg == 3 ? "MODFX " : pg == 4 ? "DELAY " : "REVERB "; break;
+        case 6: case 7: case 8: eq_band = (uint8_t)(pg - 6); eq_fields(); pre = pg == 6 ? "EQ LOW " : pg == 7 ? "EQ MID " : "EQ HIGH "; break;
+        }
+        for (int f = 0; f < nfields; f++)
+            if (fields[f].p == p && fields[f].label && fields[f].label[0]) { found = f; break; }
+    }
+    fx_sel = fs; eq_band = eb;
+    if (found >= 0) { strcpy(nm, pre); strncat(nm, fields[found].label, 18); return nm; }
+    if (p >= (const uint8_t *)prj.scales && p < (const uint8_t *)prj.scales + sizeof prj.scales) {
+        strcpy(nm, "SCALE "); strcat(nm, hex2((int)((p - (const uint8_t *)prj.scales) / sizeof prj.scales[0])));
+        return nm;
+    }
+    strcpy(nm, "BYTE "); strcat(nm, hex2((int)(off >> 16))); strcat(nm, hex2((int)(off >> 8))); strcat(nm, hex2((int)off));
+    return nm;
+}
+static int map_signed(const fm8_map_t *m) { return (m->cc & FM8_MAP_SIGNED) != 0; }
+static int map_v(const fm8_map_t *m, uint8_t b) { return map_signed(m) ? (int8_t)b : b; }
+/* K1 / K2 on the page: the CC 0-127, MIN and MAX inside the parameter's own range */
+static void map_edit(int delta, int coarse)
+{
+    if (maps_row >= prj.n_maps) return;
+    fm8_map_t *m = &prj.maps[maps_row];
+    if (maps_col == 0) {
+        int cc = clampi((m->cc & 0x7F) + delta * (coarse ? 10 : 1), 0, 127);
+        m->cc = (uint8_t)((m->cc & FM8_MAP_SIGNED) | cc);
+    } else {
+        uint8_t *x = maps_col == 1 ? &m->lo : &m->hi;
+        int lo = map_v(m, m->flo), hi = map_v(m, m->fhi);
+        int v = clampi(map_v(m, *x) + delta * (coarse ? 16 : 1), lo < hi ? lo : hi, lo < hi ? hi : lo);
+        *x = (uint8_t)v;
+    }
+    changed();
+}
+static const char *maps_go_name(int v) { (void)v; static char b[16]; strcpy(b, "SEL: "); strcat(b, dec(prj.n_maps)); strcat(b, " SET"); return b; }
+static void draw_maps(void)
+{
+    if (prj.midi_map_chan) { put(0, 1, "CONTROL MAP CH", C_LGREY); put(15, 1, dec(prj.midi_map_chan), C_WHITE); }
+    else put(0, 1, "CONTROL MAP CH OFF (THE MIDI PAGE)", C_YELLOW);
+    if (!prj.n_maps) {
+        put(0, 4, "NO MAPPINGS YET. TO MAKE ONE:", C_LGREY);
+        put(0, 6, "PUT THE CURSOR ON A SETTING (INST.,", C_LGREY);
+        put(0, 7, "MODS, MIXER, LIMITER, FX, EQ ...),", C_LGREY);
+        put(0, 8, "HOLD OPTION AND MOVE A CC.", C_LGREY);
+        return;
+    }
+    put(3, 2, "CC  MIN MAX  PARAMETER", C_DGREY);
+    enum { ROWS = 14 };
+    if (maps_row < maps_top) maps_top = maps_row;
+    if (maps_row >= maps_top + ROWS) maps_top = maps_row - ROWS + 1;
+    for (int k = 0; k < ROWS && maps_top + k < prj.n_maps; k++) {
+        int i = maps_top + k, y = 3 + k, sel = i == maps_row;
+        const fm8_map_t *m = &prj.maps[i];
+        char cc[4] = { (char)('0' + (m->cc & 0x7F) / 100), (char)('0' + (m->cc & 0x7F) / 10 % 10), (char)('0' + (m->cc & 0x7F) % 10), 0 };
+        put(0, y, hex2(i), C_DGREY);
+        cell(3, y, cc, C_WHITE, sel && maps_col == 0);
+        cell(8, y, map_signed(m) ? shex(m->lo) : hex2(m->lo), C_WHITE, sel && maps_col == 1);
+        cell(12, y, map_signed(m) ? shex(m->hi) : hex2(m->hi), C_WHITE, sel && maps_col == 2);
+        put(16, y, map_name(map_off(m)), C_LCYAN);
+    }
+}
+
 const char *ui_scale_row_name(int i)   /* (the interval row's name, against the key: for ui_test) */
 {
     if (view != V_SCALE) return "";
@@ -1943,6 +2082,7 @@ static void draw_footer(void)
         h = mixer_field >= MIX_F_MAIN ? "SEL: LIMITER PAGE  FX: EFFECTS' SETUP"
                                       : "SEL+REC: MUTE  SEL+HOME: SOLO  FX: SETUP"; }
     else if (view == V_LIMIT) h = "SEL/U-D: ROW  K1/K2: VALUE  HOME: BACK";
+    else if (view == V_MAPS) h = "K1/K2: VALUE  REC: DELETE  HOME: BACK";
     if (h) put(0, 18, h, C_DGREY);
     if (plat_ms() - toast_t < 2000 && toast[0]) put(0, 19, toast, C_YELLOW);
     else {
@@ -2006,6 +2146,7 @@ static void draw(void)
         case V_SCALE: draw_scale(); break;
         case V_CHORDS: draw_chords(); break;
         case V_LIMIT: draw_fields(); break;
+        case V_MAPS: draw_maps(); break;
         case V_MIDI: draw_fields(); break;
         case V_FX: draw_fxpage(); break;
         case V_EQ: draw_eqpage(); break;
@@ -2138,6 +2279,7 @@ static void edit_value(int delta, int coarse)
         } else { edit_fx(&s->fx[(tb_col - 2) / 2], !((tb_col - 2) & 1), delta * (coarse ? 16 : 1), type); return; }
         changed();
         break; }
+    case V_MAPS: map_edit(delta, coarse); break;
     case V_CHORDS: {                    /* an offset in scale steps: K1 one, K2 seven (a seven-note scale's octave);
                                          * an unused one starts at 00 */
         int8_t *o = &prj.chords[ch_num][ch_row];
@@ -2211,6 +2353,7 @@ static void clear_value(void)
         changed(); break; }
     case V_GROOVE: prj.grooves[gr_num].t[gr_row] = FM8_NONE; changed(); break;   /* ("--": the groove ends there) */
     case V_CHORDS: prj.chords[ch_num][ch_row] = FM8_CHORD_OFF; changed(); break;   /* ("---": unused) */
+    case V_MAPS: if (map_delete(maps_row)) { changed(); say("MAPPING DELETED"); } break;
     case V_TABLE: { fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
         if (tb_col == 0) s->n = 0; else if (tb_col == 1) s->vel = FM8_NONE;
         else { fm8_fx_t *f = &s->fx[(tb_col - 2) / 2]; f->cmd = FX_NONE; f->val = 0; }
@@ -2288,6 +2431,11 @@ static void insert_value(void)
     case V_GROOVE: if (prj.grooves[gr_num].t[gr_row] == FM8_NONE) edit_value(0, 0); break;
     case V_CHORDS: if (prj.chords[ch_num][ch_row] == FM8_CHORD_OFF) edit_value(0, 0); break;
     case V_MIXER: if (mixer_field >= MIX_F_MAIN) go(V_LIMIT); break;   /* (MIX LIM DJF OTT: the LIMITER page) */
+    case V_MIDI: {
+        build_fields();
+        int *fc = field_cursor();
+        if (*fc < nfields && fields[*fc].p == &maps_go) { maps_row = maps_top = 0; go(V_MAPS); }
+        break; }
     case V_SETTINGS: {
         build_fields();
         int *fc = field_cursor();
@@ -2519,6 +2667,7 @@ static void move_row(int d)
     case V_TABLE: tb_row = clampi(tb_row + d, 0, 15); break;
     case V_GROOVE: gr_row = clampi(gr_row + d, 0, FM8_STEPS - 1); break;
     case V_CHORDS: ch_row = clampi(ch_row + d, 0, FM8_CHORD_N - 1); break;
+    case V_MAPS: maps_row = clampi(maps_row + d, 0, prj.n_maps ? prj.n_maps - 1 : 0); break;
     case V_MIXER: mixer_move(d, 0); break;
     case V_INST_POOL: inst_num = clampi(inst_num + d, 0, FM8_INSTS - 1); break;   /* (the page follows: draw) */
     default: {
@@ -2539,6 +2688,7 @@ static void move_col(int d)
     case V_PHRASE: ph_col = clampi(ph_col + d, 0, 8); break;
     case V_TABLE: tb_col = clampi(tb_col + d, 0, 7); break;
     case V_MIXER: mixer_move(d, 1); break;
+    case V_MAPS: maps_col = clampi(maps_col + d, 0, 2); break;   /* (CC, MIN, MAX) */
     case V_INST_POOL: inst_num = clampi(inst_num + d * POOL_ROWS, 0, FM8_INSTS - 1); break;   /* (a page: a bank) */
     default: {
         build_fields();
@@ -3634,6 +3784,56 @@ static void midi_record_note(int chan, int note, int vel, int on)
     rec_note = 0; rec_row = -1;
 }
 void ui_midi_record_note(int chan, int note, int vel, int on) { midi_record_note(chan, note, vel, on); }
+/* a CC on its way in (app.c): OPTION held, it is learned onto the cursor's setting; else, on CONTROL MAP CH, it
+ * moves every byte mapped to it. (With CONTROL MAP CH off, the first CC learned sets it to its own channel.) */
+void ui_midi_cc(int chan, int cc, int val)
+{
+    if (opt_held() && knob_page(view) && view != V_SETTINGS) {
+        if (!prj.midi_map_chan) prj.midi_map_chan = (uint8_t)chan;
+        if (chan != prj.midi_map_chan) return;
+        build_fields();
+        int *fc = field_cursor();
+        uint32_t off;
+        if (*fc >= nfields || !map_target(&fields[*fc], &off)) { say("THIS SETTING CANNOT BE MAPPED"); return; }
+        const field_t *f = &fields[*fc];
+        int i = map_find(off);
+        if (i < 0) {
+            if (prj.n_maps >= FM8_MAPS) { say("MAPPINGS FULL (128)"); return; }
+            i = prj.n_maps++;
+        }
+        fm8_map_t *m = &prj.maps[i];
+        int sg = f->kind == FK_SHEX;
+        int lo = sg ? -128 : f->lo, hi = sg ? 127 : f->hi;
+        if (f->kind == FK_DEC || f->kind == FK_HEX) { if (lo < 0) lo = 0; if (hi > 255) hi = 255; }
+        m->cc = (uint8_t)((cc & 0x7F) | (sg ? FM8_MAP_SIGNED : 0));
+        m->lo = m->flo = (uint8_t)lo; m->hi = m->fhi = (uint8_t)hi;
+        m->off[0] = (uint8_t)off; m->off[1] = (uint8_t)(off >> 8); m->off[2] = (uint8_t)(off >> 16);
+        unsaved++; dirty = 1;
+        char t[40];
+        strcpy(t, "CC "); strcat(t, dec(cc)); strcat(t, " -> "); strncat(t, map_name(off), 28);
+        say(t);
+        return;
+    }
+    if (!prj.midi_map_chan || chan != prj.midi_map_chan) return;
+    int hit = 0;
+    for (int i = 0; i < prj.n_maps; i++) {
+        const fm8_map_t *m = &prj.maps[i];
+        if ((m->cc & 0x7F) != cc) continue;
+        uint32_t off = map_off(m);
+        if (off >= (uint32_t)((const uint8_t *)prj.maps - (const uint8_t *)&prj)) continue;
+        int lo = map_v(m, m->lo), hi = map_v(m, m->hi), flo = map_v(m, m->flo), fhi = map_v(m, m->fhi);
+        int v = lo + ((hi - lo) * val + (hi >= lo ? 63 : -63)) / 127;
+        v = clampi(v, flo < fhi ? flo : fhi, flo < fhi ? fhi : flo);
+        uint8_t *p = (uint8_t *)&prj + off;
+        if (*p == (uint8_t)v) continue;
+        *p = (uint8_t)v;
+        hit = 1;
+        const uint8_t *ib = (const uint8_t *)prj.insts;
+        if (p >= ib && p < ib + sizeof prj.insts) player_inst_changed((int)((p - ib) / sizeof prj.insts[0]));
+    }
+    if (hit) { unsaved++; dirty = 1; }
+}
+
 
 /* ---- the input ---- */
 static void knob(int k, int steps, int coarse)
@@ -3747,7 +3947,7 @@ static void tap(int b)
     case B_HOME:
         /* home is the song: every page goes there (a level at a time is SHIFT + arrows', the M8's map); SONG
          * and SETTINGS go on to PROJECT; V_SCALE goes to PROJECT too (its only exit) */
-        go(view == V_CHORDS ? ch_back : view == V_LIMIT ? V_MIXER : view == V_SONG || view == V_SETTINGS || view == V_SCALE ? V_PROJECT : V_SONG);
+        go(view == V_CHORDS ? ch_back : view == V_LIMIT ? V_MIXER : view == V_MAPS ? V_MIDI : view == V_SONG || view == V_SETTINGS || view == V_SCALE ? V_PROJECT : V_SONG);
         break;
 
     case B_OPTION:   /* M8: FX helper/chooser */
@@ -3882,6 +4082,7 @@ static void undo_watch_view(void)
     case V_TABLE: undo_watch(&prj.tables[cur_table()], sizeof prj.tables[0]); break;
     case V_GROOVE: undo_watch(&prj.grooves[gr_num], sizeof prj.grooves[0]); break;
     case V_CHORDS: undo_watch(&prj.chords[ch_num], sizeof prj.chords[0]); break;
+    case V_MAPS: undo_watch(prj.maps, sizeof prj.maps); undo_watch(&prj.n_maps, 1); break;
     case V_INST: case V_MODS: case V_INST_POOL: {
         int i = cur_inst();
         undo_watch(&prj.insts[i], sizeof prj.insts[i]);
@@ -4058,6 +4259,7 @@ poll_tail:
             case V_TABLE: r = tb_row; c = tb_col; break;
             case V_GROOVE: r = gr_row; break;
             case V_CHORDS: r = ch_row; c = ch_num; break;
+            case V_MAPS: r = maps_row; c = maps_col; break;
             case V_MIXER: r = mixer_field; break;
             default: r = *field_cursor(); c = cur_inst();
             }

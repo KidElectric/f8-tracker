@@ -29,6 +29,9 @@ static void midi_channel_msg(uint8_t st, uint8_t d1, uint8_t d2)
         player_midi_note(chan, d1, 0, 0);
         ui_midi_record_note(chan, d1, 0, 0);
         break;
+    case 0xB0u:                                 /* a CC: the MIDI mappings' (ui.c: learned and applied there) */
+        ui_midi_cc(chan, d1 & 0x7F, d2 & 0x7F);
+        break;
     case 0xC0u:
         player_midi_program(chan, d1);
         break;

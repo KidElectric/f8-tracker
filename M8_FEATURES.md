@@ -53,7 +53,7 @@ the same graph the SHIFT+arrows walk (`ui_minimap_ok` asserts the two agree).
 - [x] MIDI page - `V_MIDI`, UP from PROJECT: SYNC IN (clock / transport / song position), the record channel, REC VELOCITY, REC DEL/KIL, CLOCK OUT, and per track the channel, the instrument it answers, PG and MODE
 
 ### Missing ✗
-- [ ] MIDI Mapping View - CC assignments. Nothing is learned and nothing is mapped: `midi_channel_msg` (`fw/core/app.c:15`) dispatches note on, note off and program change and **has no `0xB0` case**, so an incoming controller is dropped on the floor
+- [x] MIDI Mapping View - CC assignments (2026-11-25): OPTION + a CC learns onto the cursor's setting, CONTROL MAP CH, the MIDI MAPS page (CC / MIN / MAX / the setting by name; REC deletes), 128 a song, saved with it (`ui.c` `ui_midi_cc`; `ui_test`, `save_test`). No touchscreen axis: the FM-1 has none
 - [ ] Live Mode - independent track control. FM-8 has the first piece only: LIVE REC, mute/solo, and SEL + PLAY queueing the song, a chain or a phrase to take over in time (LIVE QUANTIZE says where). Per-track start/stop, and cueing several tracks against each other, are not there
 
 ## FX Commands
