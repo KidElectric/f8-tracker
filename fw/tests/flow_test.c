@@ -1313,6 +1313,22 @@ int main(void)
              "and a power-on after the wipe: factory (%d %d %02X %d)",
              settings.theme, settings.keys_on, settings.keys_vol, settings.keys_oct);
     }
+    /* the big step on a knob: SEL held, or the pad's SHIFT (as EDIT + UP / DOWN on the pad): K1 on a phrase's note
+     * moves it an octave */
+    {
+        model_new();
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        prj.phrases[0].s[0].note = 48;
+        while (ui_keys_mode() != 0) key(25);             /* (the pad on) */
+        tap(B_SEQ); tap(B_EDIT);
+        turn(K_SELECT, -20); turn(K_ALG, -20);
+        khold(P_SHIFT); turn(K_K1, 1); krel(P_SHIFT);
+        WANT(prj.phrases[0].s[0].note == 60, "SHIFT + K1 on a note: %d, not an octave up (60)", prj.phrases[0].s[0].note);
+        press(B_SEL); turn(K_K1, -1); release(B_SEL); run(60);
+        WANT(prj.phrases[0].s[0].note == 48, "SEL + K1 on a note: %d, not an octave down (48)", prj.phrases[0].s[0].note);
+        turn(K_K1, 1);
+        WANT(prj.phrases[0].s[0].note == 49, "K1 alone: %d, not a semitone up (49)", prj.phrases[0].s[0].note);
+    }
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

@@ -4,15 +4,17 @@
  *
  * The FM-1's controls on the M8's grammar:
  *   SELECT / ALGORITHM   the cursor, rows and columns          PRESETS   the track (1-8)
- *   K1-K4                on a page of settings (knob_page): K1 the cursor's setting, K2-K4 the next three down
+ *   K1-K4                on a page of settings (knob_page): K1 the cursor's setting, K2-K4 the next three down;
+ *                        any knob with SEL or the pad's SHIFT held: the big step (as EDIT + UP / DOWN on the pad)
  *   K1 / K2              in SONG, CHAIN, PHRASE, TABLE, GROOVE: the value at the cursor, small / big steps
  *   K3 / K4              there: the previous / next item (phrase in the chain, chain in the song, table) / tempo
  *   SEQ ARP EDIT FX ENV LFO GLO   SONG, CHAIN, PHRASE, TABLE, INSTRUMENT, MODS, PROJECT
  *   HOME                 to the song, from any page (SONG: PROJECT; SHIFT + arrows step a level at a time)
- *   SEL                  insert the last value (the M8's EDIT); twice: a new unused chain / phrase / instrument
+ *   SEL                  insert the last value (the M8's EDIT); twice: a new unused chain / phrase / instrument;
+ *                        in PHRASE, the song stopped: the row heard, from any column
  *   REC                  clear the value (an empty note becomes OFF)
- *   PLAY                 play / stop what the view shows; SEL + PLAY: what the view shows queued (SONG: the song
- *                        from the row; CHAIN: the chain; else the phrase), starting when the playing phrase ends
+ *   PLAY                 play / stop what the view shows; SEL + PLAY, from any view: the song from the song
+ *                        cursor's row (playing: queued, taking over when the playing phrase ends)
  *   OCT- / OCT+          the keys' octave; the keys write notes in the PHRASE view and play the instrument */
 #include <string.h>
 #include "ui.h"
@@ -3903,7 +3905,8 @@ void ui_poll(void)
     for (int k = 0; k < K_COUNT; k++)
         if (in.knob[k]) {
             if (fx_help) fx_help_knob(k, in.knob[k]);   /* the help is modal: its cursor, and nothing else */
-            else knob(k, in.knob[k], sel_held);
+            else knob(k, in.knob[k], sel_held || (pad_on() && pad_held[PK_SHIFT]));   /* (the big step: SEL held,
+                                         * or the pad's SHIFT -- as EDIT + UP / DOWN's on the pad) */
             if (sel_held) btn_used[B_SEL] = 1;
             dirty = 1;
         }
