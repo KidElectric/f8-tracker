@@ -46,7 +46,7 @@ typedef struct { uint8_t t[FM8_STEPS]; } fm8_groove_t;
 typedef struct { char name[FM8_NAME]; uint8_t en[12]; int16_t det[12]; } fm8_scale_t;   /* 48 B */
 
 /* instrument types */
-enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN, IT_MIDIOUT, IT_COUNT };
+enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN, IT_MIDIOUT, IT_HYPERSYN, IT_COUNT };
 
 /* modulation slots */
 enum { MT_OFF, MT_AHD, MT_ADSR, MT_DRUM, MT_LFO, MT_TRIG, MT_TRACK, MT_COUNT };
@@ -115,6 +115,11 @@ enum { XP_SHAPE, XP_TIMBRE, XP_COLOR, XP_REDUX, XP_DEGRADE, XP_COUNT };
  * -- DECAY, TONE and the type's own fourth control (EXTRA), and LEVEL. The note picks the pitch and the velocity
  * the accent, as a drum machine's does. */
 enum { DP_MODEL, DP_DECAY, DP_TONE, DP_EXTRA, DP_LEVEL, DP_COUNT };
+/* HYPERSYN's parameters, over inst.p (the M8's Hypersynth, snd/hyper.h): the bank CHORD, then the four a
+ * modulation slot reaches (SHIFT SWARM WIDTH SUBOSC), then the SCALE its offsets count in (FF: the track's).
+ * (PLAN.md's step 1: the engine plays a fixed chord yet; CHORD and SCALE are read from step 3, and a song saved
+ * with this layout is retired then.) */
+enum { HP_CHORD, HP_SHIFT, HP_SWARM, HP_WIDTH, HP_SUBOSC, HP_SCALE, HP_COUNT };
 
 /* The three send effects, in the order the mixer's returns are (MOD FX, DELAY, REVERB). */
 enum { FXE_MOD, FXE_DEL, FXE_REV, FXE_COUNT };

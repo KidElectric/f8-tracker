@@ -7,6 +7,7 @@
 #include "braids/macro_oscillator.h"
 #include "stmlib/utils/random.h"
 #include "macro.h"
+#include "hyper.h"
 #include "voice.h"
 extern "C" {
 #include "../plat.h"
@@ -15,7 +16,32 @@ extern "C" {
 using braids::MacroOscillator;
 
 static uint8_t osc_mem[SND_VOICES][sizeof(MacroOscillator)] __attribute__((aligned(8))) PLAT_POOL;
-static MacroOscillator *osc(int v) { return reinterpret_cast<MacroOscillator *>(osc_mem[v]); }
+static uint8_t owner[SND_VOICES];      /* who has each voice's osc_mem (ENG_*) */
+static_assert(sizeof(hyper_t) <= sizeof(MacroOscillator), "HYPERSYN's state must fit MACROSYN's scratch");
+
+static void osc_make(int v)             /* MACROSYN's oscillator, made in voice v's scratch */
+{
+    /* (zeroed first: placement new runs no initialiser for Braids' plain members, and Init leaves some of its
+     * models' state as the memory had it -- the last song's, another engine's, or the pool's power-on contents) */
+    for (unsigned i = 0; i < sizeof osc_mem[v]; i++) osc_mem[v][i] = 0;
+    new (osc_mem[v]) MacroOscillator();
+    reinterpret_cast<MacroOscillator *>(osc_mem[v])->Init();
+    owner[v] = ENG_MACRO;
+}
+/* MACROSYN's oscillator for voice v: made again if another engine had the memory since (a voice that went
+ * MACROSYN -> HYPERSYN -> MACROSYN would otherwise run on HYPERSYN's bytes) */
+static MacroOscillator *osc(int v)
+{
+    if (owner[v] != ENG_MACRO) osc_make(v);
+    return reinterpret_cast<MacroOscillator *>(osc_mem[v]);
+}
+
+extern "C" void *snd_engine_mem(int v, int who, int *fresh)
+{
+    *fresh = owner[v] != who;
+    owner[v] = (uint8_t)who;
+    return osc_mem[v];
+}
 
 static const char SHAPE_NAMES[MACRO_SHAPES][10] = {
     "CSAW", "MORPH", "SAW/SQR", "SIN/TRI", "BUZZ", "SQR SUB", "SAW SUB", "SQR SYNC", "SAW SYNC",
@@ -31,13 +57,7 @@ extern "C" void macro_init(int voices)
     /* Braids' noise (stmlib's Random) is one state for every oscillator, and nothing else sets it: seeded here,
      * every init starts the same stream -- the same song renders the same twice (cmds_test compares renders) */
     stmlib::Random::Seed(0x21);
-    for (int v = 0; v < voices && v < SND_VOICES; v++) {
-        /* (zeroed first: placement new runs no initialiser for Braids' plain members, and Init leaves some of
-         * its models' state as the memory had it -- the last song's, or the pool's power-on contents) */
-        for (unsigned i = 0; i < sizeof osc_mem[v]; i++) osc_mem[v][i] = 0;
-        new (osc_mem[v]) MacroOscillator();
-        osc(v)->Init();
-    }
+    for (int v = 0; v < voices && v < SND_VOICES; v++) osc_make(v);
 }
 
 extern "C" void macro_strike(int v) { osc(v)->Strike(); }

@@ -1108,7 +1108,7 @@ int main(void)
      * must be able to hold them: it caps the list, and a cap below this silently drops the engine's own. */
     {
         static const int T[] = { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN,
-                                 IT_MIDIOUT };
+                                 IT_MIDIOUT, IT_HYPERSYN };
         int most = 0, holes = 0;
         for (unsigned ti = 0; ti < sizeof T / sizeof *T; ti++) {
             int n = 0, ended = 0;

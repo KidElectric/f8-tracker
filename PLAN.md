@@ -29,7 +29,7 @@ Still open:
 
 ## Before more instruments
 
-1. **Flash the FM-1 and measure** the audio interrupt's load. Nothing has run on hardware yet.
+1. **Flash the FM-1 and measure** the audio interrupt's load. (Done for MACROSYN, 2026-11-13: see its section; HYPER X8 waits, HYPERSYN step 1.)
    `build/fw/install.html` in Chrome (MIDI + SysEx allowed); recovery: OCT- held at power-on (update mode),
    `../firmware-backups/`, the m-flasher `.deb`. Then PROJECT (GLO): the readout top right is CPU (the last half),
    MAX (the most since reset) and LATE (dropouts), against the 5.8 ms half. CPU TEST: K1 picks HARMONICS X8, MACRO
@@ -532,6 +532,40 @@ only the device reads:
   70% with the effects on, build it as the M8 has it (two saws a tone)**; over, one saw a tone with SWARM as a
   fixed per-tone detune (8 oscillators), and if that is still over, a limit on sounding Hypersynth voices (said on
   the INST. page). Record the reading here before going on.
+
+**Step 1 built (2026-11-24), waiting for the FM-1's reading:**
+- `snd/hyper.c`: integer polyBLEP (Braids' fixed-point step: the FPU stays off, so stmlib's float `polyblep.h`
+  is not used), per tone two saws (SWARM: up to about +-27 cents, each tone's spread a little wider), WIDTH as
+  each pair's left / right weights (00: L == R exactly), SHIFT as decision 6, the sub a band-limited square
+  (SUBOSC's level is provisional: the value's distance into its half, 00 and 80 silent). The voice plays a
+  **fixed seven-tone chord** (0 4 7 11 14 17 21, `HYPER_FIXED` in `voice.c`) until step 3.
+- State in MACROSYN's scratch with the **owner tag** (decision 4, brought forward from step 3: without it HYPER
+  X8 then HARMONICS X8 in one session would have measured MACROSYN on clobbered state): `snd_engine_mem` in
+  `macro.cc`, the `static_assert` there; MACROSYN makes its oscillator again when it takes the scratch back.
+- The stereo path, in its minimal form (most of step 2): `voice_block`'s AMP / LIM / filter loops became
+  `amp_pre` / `filter_block` / `amp_post`, run a second time on the right channel (`lp2` / `bp2` in `voice_t`)
+  for a stereo engine; the mix takes `rbuf[i]` for the right. **Mono renders bit-identical** (`run_render.sh`'s
+  WAV before / after: `cmp` equal). Left for step 2: the permanent before / after test, WIDTH 00 skipping the
+  second channel.
+- `IT_HYPERSYN` (type 7, "HYPERSYN"), the `HP_*` layout of decision 3's step 3, defaults; no page fields, mod
+  names or commands yet (step 4). **Saves made with a HYPERSYN on this build are retired at step 3** (FORMAT /
+  IFORMAT bump as the rule says).
+- PROJECT's CPU TEST **HYPER X8**: 8 tracks, seven tones each, SHIFT 80 (all heard), SWARM 80, WIDTH FF, SUBOSC
+  40, filter LP, the three sends at 40.
+- Tests: `fw/tests/run_hyper.sh` (ASan / UBSan: it sounds; WIDTH 00 L == R, 80 not; each of the four knobs
+  changes the render; notes 0 / 127 with the knobs at 00 / FF in range; MACROSYN CSAW and HARMONICS after
+  HYPERSYN on one voice render as fresh -- the CSAW case fails with the owner check taken out).
+  `run_player.sh` / `run_vol.sh` lacked `-lm` (failing at HEAD before this); added.
+- Device build: all checks pass; RAM's spare zone 224 B over its minimum (was 320); interrupts' stack worst case
+  2584 B of 12032.
+- **Host estimate** (`run_hyper.sh bench`, -O2, 20 s of each test, scaled by HARMONICS X8's measured 56%; the
+  same scaling gives MACRO HEAVY 51-52% against 50% measured and ENGINES MIX 41% against 44%): **HYPER X8
+  ~78-82% with the sends, ~77% without** -- over the 70% line, so expect the device to say one saw a tone
+  unless the FM-1 does better than the host's ratio. An estimate only: the device's MAX decides.
+  Where it goes (host, same scaling): the sends ~3 points; **the filter, run twice, ~19** (HYPER X8 with sends
+  and filter off ~56%; HARMONICS X8's one filter ~10). So the shared 2x-oversampled filter is as much a lever as
+  the saws: before cutting to one saw a tone, a cheaper filter (or the right channel's only when WIDTH > 0, step
+  2) may bring it under 70%.
 
 **Step 2 -- the stereo voice path** (decision 5), with the mono bit-identity test, before the engine needs it.
 

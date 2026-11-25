@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* HYPERSYN's oscillators (the M8's Hypersynth, PLAN.md): a chord of up to HYPER_TONES tones, each two band-limited
+ * saws (polyBLEP, integer: Braids' fixed-point step), detuned by SWARM and spread left / right by WIDTH, and a
+ * square sub-oscillator under the root. Stereo. Its state lives in MACROSYN's per-voice scratch (macro.h:
+ * snd_engine_mem): a voice runs one engine at a time.
+ *
+ * (Step 1 of the plan: the oscillator core and its cost. The chord a voice plays is fixed in voice.c until the
+ * chord layer is handed to it, step 3.) */
+#ifndef FM8_HYPER_H
+#define FM8_HYPER_H
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define HYPER_TONES 7                   /* the root and six offsets (the chord layer's CHORD_MAX) */
+
+typedef struct {
+    uint32_t ph[HYPER_TONES][2];        /* each tone's two saws: phase, 2^32 a cycle */
+    int32_t nx[HYPER_TONES][2];         /* ... and the next sample's start (the step's second half, polyBLEP) */
+    uint32_t sph;                       /* the sub's phase */
+    int32_t snx;
+    uint8_t shi;                        /* the sub's half: 1 high */
+} hyper_t;
+
+void hyper_start(int v);                /* a note on voice v: its state taken from another engine if it had it */
+/* SND_BLOCK frames of voice v into l and r (16-bit scale): the root's pitch pq (MIDI note, Q8), the tones' offsets
+ * from it (Q8 semitones, delta[0] the root's own 0), n of them (1..HYPER_TONES); shift, swarm, width, sub 0-255 */
+void hyper_render(int v, int32_t pq, const int16_t *delta_q8, int n, int shift, int swarm, int width, int sub,
+                  int32_t *l, int32_t *r);
+
+uint32_t snd_note_inc(int32_t pq);      /* (voice.c) a MIDI note in Q8 -> a phase increment, 2^32 a cycle */
+
+#ifdef __cplusplus
+}
+#endif
+#endif

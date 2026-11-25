@@ -1,0 +1,125 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* HYPERSYN's oscillators (hyper.h). Integer only, no 64-bit divide: the saws are Braids' (analog_oscillator.cc's
+ * RenderSaw: a ramp with a two-sample polynomial step at the wrap), the sub its RenderSquare's two steps. */
+#include <string.h>
+#include "hyper.h"
+#include "macro.h"
+#include "voice.h"
+
+/* the polynomial band-limited step's two halves (Braids' ThisBlepSample / NextBlepSample), t the step's place
+ * between the samples, 0..65535; for a step of the ramp's full 0..32767 */
+static inline int32_t blep_this(uint32_t t) { if (t > 65535) t = 65535; return (int32_t)(t * t >> 18); }
+static inline int32_t blep_next(uint32_t t)
+{
+    if (t > 65535) t = 65535;
+    t = 65535 - t;
+    return -(int32_t)(t * t >> 18);
+}
+
+static hyper_t *state(int v, int *fresh) { return (hyper_t *)snd_engine_mem(v, ENG_HYPER, fresh); }
+
+static void hyper_init(hyper_t *h, int v) /* the state, taken from another engine: started over */
+{
+    memset(h, 0, sizeof *h);
+    /* the saws' phases spread (all at 0 the fourteen start in step: a click, then a sweep as they drift apart) */
+    uint32_t x = 0x9E3779B9u * (uint32_t)(v + 1);
+    for (int k = 0; k < HYPER_TONES; k++)
+        for (int j = 0; j < 2; j++) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; h->ph[k][j] = x; }
+}
+
+void hyper_start(int v)
+{
+    int fresh;
+    hyper_t *h = state(v, &fresh);
+    if (fresh) hyper_init(h, v);        /* (else the saws run free from note to note, as an analog's) */
+}
+
+/* one band-limited saw's block into l and r, weighted cl and cr (Q14) */
+static void saw_block(uint32_t *php, int32_t *nxp, uint32_t inc, int32_t cl, int32_t cr, int32_t *l, int32_t *r)
+{
+    uint32_t ph = *php, d = inc >> 16;
+    int32_t nx = *nxp;
+    if (!d) d = 1;
+    for (int i = 0; i < SND_BLOCK; i++) {
+        int32_t s = nx;
+        nx = 0;
+        ph += inc;
+        if (ph < inc) {                 /* it wrapped between the samples: the step, split over the two */
+            uint32_t t = ph / d;
+            s -= blep_this(t);
+            nx -= blep_next(t);
+        }
+        nx += (int32_t)(ph >> 17);
+        s = (s - 16384) * 2;            /* -32768 .. 32766 */
+        l[i] += (s * cl) >> 14;
+        r[i] += (s * cr) >> 14;
+    }
+    *php = ph; *nxp = nx;
+}
+
+void hyper_render(int v, int32_t pq, const int16_t *delta_q8, int n, int shift, int swarm, int width, int sub,
+                  int32_t *l, int32_t *r)
+{
+    int fresh;
+    hyper_t *h = state(v, &fresh);
+    if (fresh) hyper_init(h, v);
+    if (n < 1) n = 1;
+    if (n > HYPER_TONES) n = HYPER_TONES;
+    memset(l, 0, SND_BLOCK * sizeof *l);
+    memset(r, 0, SND_BLOCK * sizeof *r);
+    /* a tone's level, Q14: the chord's sum kept near full scale (the pairs' phases apart, they rarely peak
+     * together; the voice's AMP takes it further) */
+    const int32_t base = 16384 * 2 / (n + 1);
+    for (int k = 0; k < n; k++) {
+        /* SHIFT: offsets 1-3 at 255 - SHIFT, 4-6 at SHIFT; the root at full */
+        int32_t g = k == 0 ? base : k <= 3 ? base * (255 - shift) / 255 : base * shift / 255;
+        /* WIDTH: the pair's first saw to the left, the second to the right, by width/255 of the way */
+        int32_t ca = g * (255 + width) / 510, cb = g * (255 - width) / 510;
+        int32_t p = pq + delta_q8[k];
+        uint32_t inc = snd_note_inc(p);
+        /* SWARM: the two a little apart, about +-27 cents at FF, each tone's spread a little wider than the one
+         * before (so the pairs do not beat together) */
+        int32_t dq = swarm * 4 * (8 + k) / 8;
+        uint32_t det = ((inc >> 12) * (uint32_t)dq) >> 4;
+        saw_block(&h->ph[k][0], &h->nx[k][0], inc - det, ca, cb, l, r);
+        saw_block(&h->ph[k][1], &h->nx[k][1], inc + det, cb, ca, l, r);
+    }
+    /* the sub: a square an octave (SUBOSC 80 and up) or two (under 80) under the root, its level the value's
+     * distance into its half (00 and 80 silent; provisional until checked against the M8) */
+    {
+        uint32_t inc = snd_note_inc(pq) >> (sub >= 0x80 ? 1 : 2), d = inc >> 16;
+        int32_t g = base * ((sub & 0x7F) * 2) / 254;
+        uint32_t ph = h->sph;
+        int32_t nx = h->snx;
+        int hi = h->shi;
+        if (!d) d = 1;
+        for (int i = 0; i < SND_BLOCK; i++) {
+            int32_t s = nx;
+            nx = 0;
+            ph += inc;
+            if (!hi && ph >= 0x80000000u) {        /* up, halfway through the cycle */
+                uint32_t t = (ph - 0x80000000u) / d;
+                s += blep_this(t);
+                nx += blep_next(t);
+                hi = 1;
+            }
+            if (ph < inc) {                        /* down, at the wrap */
+                uint32_t t = ph / d;
+                s -= blep_this(t);
+                nx -= blep_next(t);
+                hi = 0;
+            }
+            nx += hi ? 32767 : 0;
+            s = (s - 16384) * 2;
+            int32_t x = (s * g) >> 14;
+            l[i] += x;
+            r[i] += x;
+        }
+        h->sph = ph; h->snx = nx; h->shi = (uint8_t)hi;
+    }
+    for (int i = 0; i < SND_BLOCK; i++) {
+        l[i] = l[i] > 32767 ? 32767 : l[i] < -32768 ? -32768 : l[i];
+        r[i] = r[i] > 32767 ? 32767 : r[i] < -32768 ? -32768 : r[i];
+    }
+}

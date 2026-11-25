@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 FM-8 contributors */
-/* The voices (voice.h): WAVSYNTH, FMSYNTH, SAMPLER, DRUMSYN and MIDI OUT, the modulation slots, the filter, the mix. Integer only. */
+/* The voices (voice.h): WAVSYNTH, FMSYNTH, SAMPLER, MACROSYN, HYPERSYN, DRUMSYN and MIDI OUT, the modulation slots, the filter, the mix. Integer only. */
 #include <string.h>
 #include "voice.h"
 #include "tables.h"
 #include "samples.h"
 #include "macro.h"
+#include "hyper.h"
 #include "drum.h"
 #include "../fx/fx.h"
 #include "../plat.h"
@@ -52,8 +53,9 @@ typedef struct {
     uint8_t scue;                       /* SLI's slice, or FM8_NONE */
     uint8_t shold;                      /* DEGRADE: frames left to hold sheld */
     int32_t sheld;
-    /* the filter */
+    /* the filter (lp2, bp2: the right channel's, for a stereo engine: HYPERSYN) */
     int32_t lp, bp;
+    int32_t lp2, bp2;
     /* the modulators */
     mod_state_t m[4];
     /* the output */
@@ -462,6 +464,7 @@ static uint32_t note_inc(int32_t pq)
     if (pq > 127 * 256) pq = 127 * 256;
     return (uint32_t)(((uint64_t)NOTE_INC[pq >> 8] * FINE_Q16[pq & 255]) >> 16);
 }
+uint32_t snd_note_inc(int32_t pq) { return note_inc(pq); }
 
 /* the region a note plays (frames into the sample): its start, loop start and end (exclusive); start < end, and
  * start <= loop < end */
@@ -601,6 +604,68 @@ static void render_macro(voice_t *v, int32_t *out, int32_t pq, const int *ep)
 #define meter_map(a) snd_meter_map(a)   /* (voice.h: the meters' scale, by the ear) */
 
 
+/* AMP and LIM before the filter (CLIP, SIN, FOLD, WRAP), g its gain (Q8) */
+static void amp_pre(int32_t *buf, int32_t g, int lim)
+{
+    for (int i = 0; i < SND_BLOCK; i++) {
+        int32_t x = (buf[i] * g) >> 8;
+        switch (lim) {
+        case LIM_SIN: x = SIN_Q15[((uint32_t)(x + 32768) >> 6) & 1023]; break;
+        case LIM_FOLD: while (x > 32767 || x < -32768) x = x > 32767 ? 65534 - x : -65536 - x; break;
+        case LIM_WRAP: x = (int16_t)x; break;
+        default: x = clamp16(x);
+        }
+        buf[i] = x;
+    }
+}
+/* the filter: a 2x oversampled state-variable filter, its state *lpp and *bpp */
+static void filter_block(int32_t *buf, int type, int cutoff, int res, int32_t *lpp, int32_t *bpp)
+{
+    int32_t f = CUTOFF_F[cutoff];       /* Q16 */
+    int32_t q = 65536 - res * 250;      /* Q16 damping: 1 .. ~0.03 */
+    if (q < 1500) q = 1500;
+    int32_t lp = *lpp, bp = *bpp;
+    for (int i = 0; i < SND_BLOCK; i++) {
+        int32_t x = buf[i] << 8, hp = 0, o = 0;    /* Q8 inside */
+        for (int k = 0; k < 2; k++) {
+            lp += (int32_t)(((int64_t)f * bp) >> 16);
+            hp = x - lp - (int32_t)(((int64_t)q * bp) >> 16);
+            bp += (int32_t)(((int64_t)f * hp) >> 16);
+            if (lp > (1 << 26)) lp = 1 << 26;
+            if (lp < -(1 << 26)) lp = -(1 << 26);
+            if (bp > (1 << 26)) bp = 1 << 26;
+            if (bp < -(1 << 26)) bp = -(1 << 26);
+        }
+        switch (type) {
+        case FLT_LP: o = lp; break;
+        case FLT_HP: o = hp; break;
+        case FLT_BP: o = bp; break;
+        default: o = x - bp;
+        }
+        buf[i] = o >> 8;
+    }
+    *lpp = lp; *bpp = bp;
+}
+/* AMP after the filter (POST, POST:AD) */
+static void amp_post(int32_t *buf, int32_t g, int lim)
+{
+    for (int i = 0; i < SND_BLOCK; i++) {
+        int32_t x = (buf[i] * g) >> 8;
+        if (lim == LIM_POSTAD) {        /* soft: x - x^3 / 3 on a 1.5x range */
+            int32_t y = x * 2 / 3;
+            if (y > 32767) y = 32767;
+            if (y < -32768) y = -32768;
+            x = y - (int32_t)(((int64_t)y * y >> 15) * y / 3 >> 15);
+            x = x * 3 / 2;
+        }
+        buf[i] = clamp16(x);
+    }
+}
+
+/* HYPERSYN's chord until the chord layer hands it one (PLAN.md, step 3): seven tones, the root's major 13th
+ * (0 4 7 11 14 17 21), the worst case the CPU test measures */
+static const int16_t HYPER_FIXED[HYPER_TONES] = { 0, 4 * 256, 7 * 256, 11 * 256, 14 * 256, 17 * 256, 21 * 256 };
+
 static void voice_block(voice_t *v, int32_t *lr)
 {
     const fm8_inst_t *in = &v->in;
@@ -662,7 +727,8 @@ static void voice_block(voice_t *v, int32_t *lr)
     if (pq > 127 * 256) pq = 127 * 256;
     uint32_t inc = (uint32_t)(((uint64_t)NOTE_INC[pq >> 8] * FINE_Q16[pq & 255]) >> 16);
 
-    int32_t buf[SND_BLOCK];
+    int32_t buf[SND_BLOCK], bufr[SND_BLOCK];
+    int32_t *rbuf = buf;                /* the right channel: buf itself (a mono engine), or bufr (a stereo one) */
     if (in->type == IT_WAVSYNTH) {
         uint8_t key[5] = { in->p[0], (uint8_t)clampu8(ep[0]), (uint8_t)clampu8(ep[1]), (uint8_t)clampu8(ep[2]),
                            (uint8_t)clampu8(ep[3]) };
@@ -674,6 +740,11 @@ static void voice_block(voice_t *v, int32_t *lr)
         render_smp(v, buf, v->pitch_q8 + pit_q8, ep);
     } else if (in->type == IT_MACROSYN) {
         render_macro(v, buf, pq, ep);
+    } else if (in->type == IT_HYPERSYN) {
+        /* SHIFT SWARM WIDTH SUBOSC (ep: p[1..4]) */
+        hyper_render((int)(v - vc), pq, HYPER_FIXED, HYPER_TONES, clampu8(ep[0]), clampu8(ep[1]), clampu8(ep[2]),
+                     clampu8(ep[3]), buf, bufr);
+        rbuf = bufr;
     } else if (in->type == IT_DRUMSYN) {
         if (!v->sdone) {
             int16_t db[SND_BLOCK];
@@ -689,60 +760,21 @@ static void voice_block(voice_t *v, int32_t *lr)
         memset(buf, 0, sizeof buf);
     }
 
-    /* AMP and LIM before the filter (CLIP, SIN, FOLD, WRAP), or after (POST, POST:AD) */
+    /* AMP and LIM before the filter (CLIP, SIN, FOLD, WRAP), or after (POST, POST:AD); a stereo engine's right
+     * channel the same, through its own filter state */
     int32_t g = 256 + amp * 8;          /* Q8: 1x .. 9x */
-    int post = in->lim >= LIM_POST;
+    int post = in->lim >= LIM_POST, stereo = rbuf != buf;
     if (!post && amp) {
-        for (int i = 0; i < SND_BLOCK; i++) {
-            int32_t x = (buf[i] * g) >> 8;
-            switch (in->lim) {
-            case LIM_SIN: x = SIN_Q15[((uint32_t)(x + 32768) >> 6) & 1023]; break;
-            case LIM_FOLD: while (x > 32767 || x < -32768) x = x > 32767 ? 65534 - x : -65536 - x; break;
-            case LIM_WRAP: x = (int16_t)x; break;
-            default: x = clamp16(x);
-            }
-            buf[i] = x;
-        }
+        amp_pre(buf, g, in->lim);
+        if (stereo) amp_pre(rbuf, g, in->lim);
     }
-    /* the filter: a 2x oversampled state-variable filter */
     if (in->filter != FLT_OFF) {
-        int32_t f = CUTOFF_F[cutoff];   /* Q16 */
-        int32_t q = 65536 - res * 250;  /* Q16 damping: 1 .. ~0.03 */
-        if (q < 1500) q = 1500;
-        int32_t lp = v->lp, bp = v->bp;
-        for (int i = 0; i < SND_BLOCK; i++) {
-            int32_t x = buf[i] << 8, hp = 0, o = 0;    /* Q8 inside */
-            for (int k = 0; k < 2; k++) {
-                lp += (int32_t)(((int64_t)f * bp) >> 16);
-                hp = x - lp - (int32_t)(((int64_t)q * bp) >> 16);
-                bp += (int32_t)(((int64_t)f * hp) >> 16);
-                if (lp > (1 << 26)) lp = 1 << 26;
-                if (lp < -(1 << 26)) lp = -(1 << 26);
-                if (bp > (1 << 26)) bp = 1 << 26;
-                if (bp < -(1 << 26)) bp = -(1 << 26);
-            }
-            switch (in->filter) {
-            case FLT_LP: o = lp; break;
-            case FLT_HP: o = hp; break;
-            case FLT_BP: o = bp; break;
-            default: o = x - bp;
-            }
-            buf[i] = o >> 8;
-        }
-        v->lp = lp; v->bp = bp;
+        filter_block(buf, in->filter, cutoff, res, &v->lp, &v->bp);
+        if (stereo) filter_block(rbuf, in->filter, cutoff, res, &v->lp2, &v->bp2);
     }
     if (post && amp) {
-        for (int i = 0; i < SND_BLOCK; i++) {
-            int32_t x = (buf[i] * g) >> 8;
-            if (in->lim == LIM_POSTAD) {        /* soft: x - x^3 / 3 on a 1.5x range */
-                int32_t y = x * 2 / 3;
-                if (y > 32767) y = 32767;
-                if (y < -32768) y = -32768;
-                x = y - (int32_t)(((int64_t)y * y >> 15) * y / 3 >> 15);
-                x = x * 3 / 2;
-            }
-            buf[i] = clamp16(x);
-        }
+        amp_post(buf, g, in->lim);
+        if (stereo) amp_post(rbuf, g, in->lim);
     }
 
     /* the gains: velocity, the table's, the modulated volume, pan, the track's; slewed over the block. DRY takes
@@ -781,13 +813,13 @@ static void voice_block(voice_t *v, int32_t *lr)
     for (int i = 0; i < SND_BLOCK; i++) {
         cl = v->gl + dl * (i + 1) / SND_BLOCK;   /* (SND_BLOCK a power of two: a shift) */
         cr = v->gr + dr * (i + 1) / SND_BLOCK;
-        int32_t s = buf[i];
-        int32_t l = (int32_t)(((int64_t)s * cl) >> 15), r = (int32_t)(((int64_t)s * cr) >> 15);
+        int32_t s = buf[i], s2 = rbuf[i];
+        int32_t l = (int32_t)(((int64_t)s * cl) >> 15), r = (int32_t)(((int64_t)s2 * cr) >> 15);
         lr[2 * i] += l;
         lr[2 * i + 1] += r;
         if (sends) {                    /* (before DRY: its own gains, slewed as the dry's) */
             int32_t ql = v->sgl + dsl * (i + 1) / SND_BLOCK, qr = v->sgr + dsr * (i + 1) / SND_BLOCK;
-            int32_t xl = (int32_t)(((int64_t)s * ql) >> 15), xr = (int32_t)(((int64_t)s * qr) >> 15);
+            int32_t xl = (int32_t)(((int64_t)s * ql) >> 15), xr = (int32_t)(((int64_t)s2 * qr) >> 15);
             fx_send[FXE_MOD][2 * i] += (xl * s_mo) >> 8;
             fx_send[FXE_DEL][2 * i] += (xl * s_de) >> 8;
             fx_send[FXE_REV][2 * i] += (xl * s_re) >> 8;
@@ -795,8 +827,9 @@ static void voice_block(voice_t *v, int32_t *lr)
             fx_send[FXE_DEL][2 * i + 1] += (xr * s_de) >> 8;
             fx_send[FXE_REV][2 * i + 1] += (xr * s_re) >> 8;
         }
-        uint32_t a = (uint32_t)(s < 0 ? -s : s);
+        uint32_t a = (uint32_t)(s < 0 ? -s : s), a2 = (uint32_t)(s2 < 0 ? -s2 : s2);
         if (a > peak) peak = a;
+        if (a2 > peak) peak = a2;
         uint32_t al = (uint32_t)(l < 0 ? -l : l), ar = (uint32_t)(r < 0 ? -r : r);
         if (al > peakl) peakl = al;
         if (ar > peakr) peakr = ar;
@@ -855,11 +888,12 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
     v->note = note; v->vel = vel; v->tvel = 255;
     v->pitch_q8 = note * 256;
     v->on = 1; v->killing = 0;
-    v->phase = 0; v->lp = v->bp = 0;
+    v->phase = 0; v->lp = v->bp = 0; v->lp2 = v->bp2 = 0;
     memset(v->fph, 0, sizeof v->fph); memset(v->fprev, 0, sizeof v->fprev);
     v->wave_key[0] = 0xFF;              /* (rebuilt at the first block) */
     v->sseek = 1; v->sdone = 0; v->sended = 0; v->soff = 0; v->scue = FM8_NONE; v->shold = 0; v->eended = 0;
     if (in->type == IT_MACROSYN) macro_strike(vi);
+    if (in->type == IT_HYPERSYN) hyper_start(vi);
     /* DRUMSYN: MODEL picks the drum, the note its pitch, the velocity the accent, then DECAY TONE EXTRA LEVEL */
     if (in->type == IT_DRUMSYN)
         drum_strike(vi, v->in.p[DP_MODEL], v->note, vel, v->in.p[DP_DECAY], v->in.p[DP_TONE],

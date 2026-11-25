@@ -230,7 +230,7 @@ int main(int argc, char **argv)
      * earliest version listed ten in a scroll window and cut the rest off entirely). */
     {
         static const int T[] = { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN,
-                                 IT_MIDIOUT };
+                                 IT_MIDIOUT, IT_HYPERSYN };
         int worst = 0, bad = 0;
         for (unsigned i = 0; i < sizeof T / sizeof *T; i++) {
             int r = ui_fx_help_rows(T[i]);

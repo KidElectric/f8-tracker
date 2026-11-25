@@ -590,10 +590,11 @@ static void mods_fields(fm8_inst_t *in)
  * SEL on "-" resets MAX. ---- */
 static uint8_t cpu_test;
 static uint32_t cpu_drawn, cpu_reset_at;   /* (cpu_reset_at: MAX reset once the test has played half a second) */
-enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_COUNT };
+enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HYPER, CT_COUNT };
 static const char *cpu_test_name(int t)
 {
-    static const char *N[CT_COUNT] = { "SEL: RESET MAX", "HARMONICS X8", "MACRO HEAVY X8", "ENGINES MIX" };
+    static const char *N[CT_COUNT] = { "SEL: RESET MAX", "HARMONICS X8", "MACRO HEAVY X8", "ENGINES MIX",
+                                       "HYPER X8" };
     return t >= 0 && t < CT_COUNT ? N[t] : "?";
 }
 static void cpu_test_load(int which)
@@ -608,7 +609,7 @@ static void cpu_test_load(int which)
     prj.tempo = 140;
     for (int t = 0; t < FM8_TRACKS; t++) {
         fm8_inst_t *in = &prj.insts[t];
-        int type = which != CT_ENGINES ? IT_MACROSYN :
+        int type = which == CT_HYPER ? IT_HYPERSYN : which != CT_ENGINES ? IT_MACROSYN :
                    t < 3 ? IT_SAMPLER : t < 5 ? IT_FMSYNTH : t < 7 ? IT_WAVSYNTH : IT_MACROSYN;
         model_inst_default(in, type);
         memcpy(in->name, "CPU TEST", 8);
@@ -618,6 +619,14 @@ static void cpu_test_load(int which)
             in->p[XP_SHAPE] = which == CT_HARMONICS ? 24 : HEAVY[t];
             in->mod[2].dest = MD_ENGINE;    /* an LFO on TIMBRE */
             in->mod[2].amt = 0x40;
+        }
+        if (type == IT_HYPERSYN) {      /* HYPERSYN's worst case: seven tones (its fixed chord until step 3),
+                                         * all of them heard, both channels, the sub, and the sends on */
+            in->p[HP_SHIFT] = 0x80;
+            in->p[HP_SWARM] = 0x80;
+            in->p[HP_WIDTH] = 0xFF;
+            in->p[HP_SUBOSC] = 0x40;
+            in->cho = in->del = in->rev = 0x40;
         }
         if (type == IT_FMSYNTH) in->p[FP_OP + FP_OP_FB] = 0x40;
         if (type == IT_WAVSYNTH) in->p[WP_SHAPE] = WS_SAW;
@@ -631,6 +640,10 @@ static void cpu_test_load(int which)
     cpu_reset_at = plat_ms() + 500u;
     if (!cpu_reset_at) cpu_reset_at = 1;
     say("CPU TEST PLAYING: READ MAX");
+}
+void ui_cpu_test(int which)             /* (ui.h: for the tests) */
+{
+    if (which > CT_NONE && which < CT_COUNT) cpu_test_load(which);
 }
 
 static uint8_t new_go;                  /* (the PROJECT page's NEW row: nothing reads it) */

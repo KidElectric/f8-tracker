@@ -287,7 +287,8 @@ int fm8_cmd_section(int i)
 
 const char *fm8_inst_type_name(int t)
 {
-    static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH", "SAMPLER", "MACROSYN", "DRUMSYN", "MIDI OUT" };
+    static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH", "SAMPLER", "MACROSYN", "DRUMSYN", "MIDI OUT",
+                               "HYPERSYN" };
     return t >= 0 && t < IT_COUNT ? N[t] : "?";
 }
 const char *fm8_mod_type_name(int t)
@@ -418,6 +419,13 @@ void model_inst_default(fm8_inst_t *in, int type)
         in->p[DP_EXTRA] = 0x80;         /* the type's fourth control (the kick's DRIVE here) */
         in->p[DP_LEVEL] = 0x80;
         in->mod[0].dest = MD_OFF;       /* no envelope closes a drum hit */
+    } else if (type == IT_HYPERSYN) {
+        in->p[HP_CHORD] = 0;
+        in->p[HP_SHIFT] = 0;            /* (offsets 1-3: the bank chord's first triad) */
+        in->p[HP_SWARM] = 0x40;
+        in->p[HP_WIDTH] = 0x80;
+        in->p[HP_SUBOSC] = 0;           /* (off) */
+        in->p[HP_SCALE] = 0xFF;         /* the track's scale */
     } else if (type == IT_MIDIOUT) {
         const uint8_t *CC = MIDI_CC_DEFAULT;
         in->p[MP_CHAN] = 1;
