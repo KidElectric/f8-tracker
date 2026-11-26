@@ -639,6 +639,8 @@ MACROSYN after HYPERSYN: step 1's test. Next: step 4 (the page, the mods, the co
 **FM-1 reading, 2026-11-25 (after the master stage's rewrite: the DJ filter's ZDF SVF, the limiter's ATK / REL,
 SOFT CLIP; screen in four bands):** RUN ALL, HYPER x8: MAX 89 %, C2 77 %, LATE 0, VO 71, FX 8. The GUI felt
 responsive with the frame drawn four times.
+After tier two (two-band OTT, the ZDF filters, LFO T shapes), RUN ALL: HYPER x8 MAX 90 %, the rest well under; a song
+saved before save REVISION 2 (its LFOs converted to T shapes) loaded sounding the same.
 
 **Step 4 done 2026-11-25:** INST. fields CHORD (its bank chord's offsets beside it; SEL opens CHORDS at it, HOME
 back to INST.), SHIFT SWARM WIDTH SUBOSC (K1-K4 from SHIFT), SCALE (00-0F a song scale; **`HP_SCALE_TRACK` 10**,
