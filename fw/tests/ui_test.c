@@ -794,6 +794,25 @@ int main(int argc, char **argv)
         key(25);                                         /* (the pad back) */
         player_stop(); run(50);
         tap(B_HOME);
+        /* HYPERSYN in KEYS: CHORD writes its chord into the row too (FX1: CRD, its CHORD), so the phrase plays the
+         * same on a MIDI OUT */
+        player_init(); run(20);
+        model_new();
+        model_inst_default(&prj.insts[0], IT_HYPERSYN); prj.insts[0].p[HP_CHORD] = 0x03;
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        s[0].note = 60; s[0].inst = 0;
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_EDIT);
+        key(25); key(25);
+        WANT(ui_keys_mode() == 2, "HYPERSYN: KEYS: CHORD not reached (mode %d)", ui_keys_mode());
+        turn(K_SELECT, -20); turn(K_SELECT, 1);
+        key(0);
+        WANT(s[1].fx[0].cmd == FX_CRD && s[1].fx[0].val == 0x03, "HYPERSYN, KEYS: CHORD: row 1 FX1 %s %02X, not CRD 03 (its CHORD)",
+             fm8_cmd_name(s[1].fx[0].cmd), s[1].fx[0].val);
+        key(25);
+        player_stop(); run(50);
+        tap(B_HOME);
         /* the same as a user does it: a new song, a chain and a phrase made with SEL, the track's instrument made
          * MIDI OUT on its page (TYPE: MIDI OUT is the last), back to the phrase, the keys to CHORD, a key */
         player_init(); run(20);

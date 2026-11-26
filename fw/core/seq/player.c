@@ -513,7 +513,7 @@ static void chord_play(chord_out_t *co, int t, const fm8_inst_t *in, int root, i
     uint8_t key, scale;
     if (t < FM8_TRACKS) sc_active(t, &key, &scale);
     else { key = prj.key; scale = prj.scale; }
-    if (in->p[MP_SCALE] < 16) scale = in->p[MP_SCALE];
+    if (in->p[MP_SCALE] >= 1 && in->p[MP_SCALE] <= HP_SCALE_SLOTS) scale = (uint8_t)(in->p[MP_SCALE] - 1);
     int got = chord_tones(shape, steps, n, key, in->transp ? &prj.scales[scale] : &SCALE_PLAIN,
                           note, NULL);
     for (int i = 0; i < got; i++) {     /* (moved whole: the shape's notes, at the root sounding) */
@@ -567,7 +567,7 @@ static void hyper_chord_on(int vi, int t, const fm8_inst_t *in, int root, const 
     uint8_t key, scale;
     if (t < FM8_TRACKS) sc_active(t, &key, &scale);
     else { key = prj.key; scale = prj.scale; }
-    if (in->p[HP_SCALE] < 16) scale = in->p[HP_SCALE];   /* (one of the song's 16 scales; HP_SCALE_TRACK: the
+    if (in->p[HP_SCALE] >= 1 && in->p[HP_SCALE] <= HP_SCALE_SLOTS) scale = (uint8_t)(in->p[HP_SCALE] - 1);   /* (01-10 the song's 16; 00: the
                                                          * track's) */
     uint8_t note[CHORD_MAX];
     int16_t det[CHORD_MAX];

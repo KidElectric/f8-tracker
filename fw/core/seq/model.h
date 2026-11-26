@@ -127,9 +127,8 @@ enum { SM_FWD, SM_REV, SM_FWDLOOP, SM_REVLOOP, SM_FWDPP, SM_REVPP, SM_OSC, SM_OS
 /* MIDI OUT's parameters, over inst.p: the channel (1-16), BANK and PROGRAM (MIDI_OFF: not sent), then the ten CC
  * slots A-J: their controller numbers, then their values (MIDI_OFF: not sent with a note). Over USB-MIDI. */
 enum { MP_CHAN, MP_BANK, MP_PROG, MP_CC = 3, MP_CCV = 13,
-       MP_SCALE = 23,                   /* the scale its chords count in, as HYPERSYN's SCALE: 00-0F a song scale,
-                                         * HP_SCALE_TRACK (10) the track's (before save REVISION 3: always the
-                                         * track's -- a load converts to 10) */
+       MP_SCALE = 23,                   /* the scale its chords count in, as HYPERSYN's SCALE (HP_SCALE_TRACK 00:
+                                         * the track's; 01-10 the song's scales 00-0F) */
        MP_COUNT = 24 };
 #define MIDI_OFF 0x80                   /* (one past 7F: a knob turns from 7F to OFF) */
 #define MIDI_CCS 10
@@ -141,11 +140,13 @@ enum { XP_SHAPE, XP_TIMBRE, XP_COLOR, XP_REDUX, XP_DEGRADE, XP_COUNT };
  * the accent, as a drum machine's does. */
 enum { DP_MODEL, DP_DECAY, DP_TONE, DP_EXTRA, DP_LEVEL, DP_COUNT };
 /* HYPERSYN's parameters, over inst.p (the M8's Hypersynth, snd/hyper.h): the bank CHORD, then the four a
- * modulation slot reaches (SHIFT SWARM WIDTH SUBOSC), then the SCALE its offsets count in (00-0F one of the
- * song's; HP_SCALE_TRACK, one past them as MIDI OUT's OFF is, and up: the track's). CHORD is the bank chord a note
+ * modulation slot reaches (SHIFT SWARM WIDTH SUBOSC), then the SCALE its offsets count in (the M8's: 00 the
+ * track's, 01-10 one of the song's sixteen). CHORD is the bank chord a note
  * plays when its row (or the keys) names none. */
 enum { HP_CHORD, HP_SHIFT, HP_SWARM, HP_WIDTH, HP_SUBOSC, HP_SCALE, HP_COUNT };
-#define HP_SCALE_TRACK 0x10
+#define HP_SCALE_TRACK 0x00             /* SCALE 00: the track's (its SCA, else the song's SCG, else the project's) */
+#define HP_SCALE_SLOTS 0x10             /* SCALE 01-10: the song's scales 00-0F (the M8's numbering: save REVISION 4 on;
+                                         * before it 00-0F were the slots and 10 the track's) */
 
 /* The DJ filter's types (prj.dj_type): what it is below 80 / above 80 (the M8's three). */
 enum { DJT_LPHP, DJT_LPBS, DJT_BSHP, DJT_COUNT };

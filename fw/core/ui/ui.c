@@ -505,7 +505,7 @@ static const char *hyper_chord_name(int c)
     b[n - 1] = 0;
     return b;
 }
-static const char *hyper_scale_name(int v) { return v < 16 ? prj.scales[v].name : "TRACK'S"; }
+static const char *hyper_scale_name(int v) { return v >= 1 && v <= HP_SCALE_SLOTS ? prj.scales[v - 1].name : "TRACK'S"; }
 
 static uint8_t kit_go;                  /* (DRUMSYN's KIT row: a trigger, nothing reads it) */
 static const char *kit_name(int v) { (void)v; return "SEL: MAKE"; }   /* (ends at 19: CHO is at 21) */
@@ -537,7 +537,7 @@ static void inst_fields(fm8_inst_t *in)
         field("SWARM", 8, 0, FK_HEX, &in->p[HP_SWARM], 0, 255, 0, 0x40);
         field("WIDTH", 9, 0, FK_HEX, &in->p[HP_WIDTH], 0, 255, 0, 0x80);
         field("SUBOSC", 10, 0, FK_HEX, &in->p[HP_SUBOSC], 0, 255, 0, 0);
-        field("SCALE", 11, 0, FK_HEX, &in->p[HP_SCALE], 0, HP_SCALE_TRACK, hyper_scale_name, 0x01);
+        field("SCALE", 11, 0, FK_HEX, &in->p[HP_SCALE], 0, HP_SCALE_SLOTS, hyper_scale_name, HP_SCALE_TRACK);
     } else if (in->type == IT_DRUMSYN) {
         field("MODEL", 6, 0, FK_ENUM, &in->p[DP_MODEL], 0, DRUM_MODES - 1, drum_model_name, 0);
         field("DECAY", 7, 0, FK_HEX, &in->p[DP_DECAY], 0, 255, 0, 0x80);
@@ -558,7 +558,7 @@ static void inst_fields(fm8_inst_t *in)
         field("CHANNEL", 5, 0, FK_DEC, &in->p[MP_CHAN], 1, 16, 0, 1);
         field("BANK", 6, 0, FK_HEX, &in->p[MP_BANK], 0, MIDI_OFF, midi_off_name, MIDI_OFF);
         field("PROGRAM", 7, 0, FK_HEX, &in->p[MP_PROG], 0, MIDI_OFF, midi_off_name, MIDI_OFF);
-        field("SCALE", 8, 0, FK_HEX, &in->p[MP_SCALE], 0, HP_SCALE_TRACK, hyper_scale_name, 0x01);   /* (its chords',
+        field("SCALE", 8, 0, FK_HEX, &in->p[MP_SCALE], 0, HP_SCALE_SLOTS, hyper_scale_name, HP_SCALE_TRACK);   /* (its chords',
                                                                      * as HYPERSYN's SCALE) */
         for (int i = 0; i < MIDI_CCS; i++) {
             int row = 10 + i % 5, col = i < 5 ? 0 : 21;
@@ -3694,6 +3694,7 @@ static void save_input(void)
  * track's last, 0: none -- single notes. out is the commands, compacted. */
 static fm8_fx_t keys_last[3] = { { FX_CRD, 0 } };   /* the chord KEYS: CHORD falls back on (keys_chord_of) */
 static uint8_t keys_last_set;           /* 1: keys_last is a row's (else MIDI OUT's CRD 00, HYPERSYN's CHORD) */
+static int keys_last_phrase = -1;       /* the phrase it was seen in (HYPERSYN takes it there only) */
 static int keys_chord_of(int row, fm8_fx_t *out)
 {
     memset(out, 0, 3 * sizeof *out);
@@ -3707,7 +3708,7 @@ static int keys_chord_of(int row, fm8_fx_t *out)
     int p = cur_phrase();
     if (view == V_PHRASE && p != FM8_NONE && row >= 0 && chord_cmds(prj.phrases[p].s[row].fx, out) > 0) {
         memcpy(keys_last, out, sizeof keys_last);   /* (the row's chord: the one the next empty row's key writes) */
-        keys_last_set = 1;
+        keys_last_set = 1; keys_last_phrase = p;
         return 1;
     }
     if (chord_cmds(pv.last_chd[cur_track], out) > 0) return 2;
@@ -3716,11 +3717,18 @@ static int keys_chord_of(int row, fm8_fx_t *out)
      * is that chord already, and nothing need be written.) It played the root alone, and wrote nothing */
     int i = cur_inst();
     if (i >= 0 && i < FM8_INSTS && prj.insts[i].type == IT_MIDIOUT) { memcpy(out, keys_last, 3 * sizeof *out); return 2; }
-    /* HYPERSYN: the chord it plays with none named -- its CHORD -- written as CRD (else the last one seen), so the
+    /* HYPERSYN: the chord it plays with none named -- its CHORD -- written as CRD (else the last one seen on this
+     * phrase's rows: a new phrase starts from the instrument's CHORD), so the
      * row carries it, and the phrase plays the same chords on a MIDI OUT (it wrote nothing: on MIDI OUT, single
      * notes) */
     if (i >= 0 && i < FM8_INSTS && prj.insts[i].type == IT_HYPERSYN) {
-        if (keys_last_set) memcpy(out, keys_last, 3 * sizeof *out);
+        int here = 0;                   /* (the last seen, if a row of this phrase still has it) */
+        if (keys_last_set && keys_last_phrase == p && p != FM8_NONE)
+            for (int r = 0; r < FM8_STEPS && !here; r++) {
+                fm8_fx_t c[3];
+                here = chord_cmds(prj.phrases[p].s[r].fx, c) > 0 && !memcmp(c, keys_last, sizeof c);
+            }
+        if (here) memcpy(out, keys_last, 3 * sizeof *out);
         else { memset(out, 0, 3 * sizeof *out); out[0].cmd = FX_CRD; out[0].val = prj.insts[i].p[HP_CHORD] % FM8_CHORDS; }
         return 2;
     }

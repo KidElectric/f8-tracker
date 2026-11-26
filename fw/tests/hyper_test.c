@@ -178,10 +178,12 @@ static void chord_layer(void)
         printf("hyper: A-4 root %.2f Hz\n", hz);
         WANT(hz > 439.0 && hz < 441.0, "A-4: %.2f Hz, not 440", hz);
     }
-    /* a new HYPERSYN on a new song (CHROMATIC): its SCALE MAJOR, so CHORD 00 is C E G, not a cluster */
+    /* a new HYPERSYN follows the track's scale (the M8's SCALE 00): on a CHROMATIC song CHORD 00's steps 2 4 are
+     * semitones */
     prj.scale = 0;
+    WANT(prj.insts[0].p[HP_SCALE] == HP_SCALE_TRACK, "a new HYPERSYN's SCALE %02X, not 00 (the track's)", prj.insts[0].p[HP_SCALE]);
     play_row(48, 0, 0);
-    { static const int W[3] = { 0, 4 * 256, 7 * 256 }; WANT(chord_is(0, W, 3), "a new HYPERSYN on CHROMATIC: not C E G"); if (!chord_is(0, W, 3)) show(0); }
+    { static const int W[3] = { 0, 2 * 256, 4 * 256 }; WANT(chord_is(0, W, 3), "a new HYPERSYN on CHROMATIC: not 0 +2 +4"); if (!chord_is(0, W, 3)) show(0); }
     /* SCALE the track's: CHORD 00 (the triad: steps 2 4) when the row names none -- CHROMATIC counts semitones,
      * MAJOR the key's steps (C E G) */
     prj.insts[0].p[HP_SCALE] = HP_SCALE_TRACK;
@@ -205,7 +207,7 @@ static void chord_layer(void)
      * itself the scale's (snapped), the chord stays the scale's own: D F A at +2 in C major. */
     {
         uint8_t ks = prj.scale, kh = prj.insts[0].p[HP_SCALE];
-        prj.scale = 0; prj.insts[0].p[HP_SCALE] = 1;     /* (a CHROMATIC song, the instrument's SCALE MAJOR) */
+        prj.scale = 0; prj.insts[0].p[HP_SCALE] = 2;     /* (a CHROMATIC song, the instrument's SCALE 02: slot 01, MAJOR) */
         static const int W[3] = { 0, 4 * 256, 7 * 256 };
         int bad = 0;
         for (int tp = 0; tp <= 12; tp++) {
@@ -254,10 +256,10 @@ static void chord_layer(void)
         prj.scale = ks; prj.transpose = 0;
         hyper_inst(&prj.insts[0]);
     }
-    /* HP_SCALE: 00 (CHROMATIC) under a MAJOR project */
-    prj.insts[0].p[HP_SCALE] = 0;
+    /* HP_SCALE: 01 (slot 00, CHROMATIC) under a MAJOR project */
+    prj.insts[0].p[HP_SCALE] = 1;
     play_row(48, 0, 0);
-    { static const int W[3] = { 0, 2 * 256, 4 * 256 }; WANT(chord_is(0, W, 3), "HP_SCALE 00: not 0 +2 +4"); if (!chord_is(0, W, 3)) show(0); }
+    { static const int W[3] = { 0, 2 * 256, 4 * 256 }; WANT(chord_is(0, W, 3), "HP_SCALE 01 (CHROMATIC): not 0 +2 +4"); if (!chord_is(0, W, 3)) show(0); }
     prj.insts[0].p[HP_SCALE] = HP_SCALE_TRACK;
     /* TRANSP off: no scale, semitones */
     prj.insts[0].transp = 0;

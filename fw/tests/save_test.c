@@ -176,8 +176,8 @@ static void golden_tests(void)
     model_new();
     CHECK(save_decode_mem(gbuf, gn) == SAVE_OK && !memcmp(&prj, &gwant, sizeof prj), "the golden project does not round-trip");
     /* the golden file is a REVISION 1 save: what it means now is the project above with every conversion since
-     * applied -- REVISION 2, its LFOs' plain shapes (in ticks, then) their T shapes; REVISION 3, MIDI OUT's
-     * SCALE the track's */
+     * applied -- REVISION 2, its LFOs' plain shapes (in ticks, then) their T shapes; REVISION 3 and 4, MIDI OUT's
+     * and HYPERSYN's SCALE the track's (00 in the M8's numbering: the builder's HP_SCALE_TRACK, 10 then) */
     #define GOLDEN_REV 1
     fm8_project_t *gconv = malloc(sizeof *gconv);
     memcpy(gconv, &gwant, sizeof *gconv);
@@ -199,7 +199,7 @@ static void golden_tests(void)
         model_new();
         save_decode_rev = GOLDEN_REV;
         int rc = save_decode_mem(gbuf2, (uint32_t)n);
-        save_decode_rev = 3;
+        save_decode_rev = 4;
         int same = !memcmp(&prj, gconv, sizeof prj);
         if (!same) {
             const uint8_t *a = (const uint8_t *)gconv, *b = (const uint8_t *)&prj;

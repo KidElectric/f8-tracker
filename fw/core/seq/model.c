@@ -459,15 +459,14 @@ void model_inst_default(fm8_inst_t *in, int type)
         in->p[HP_SWARM] = 0x40;
         in->p[HP_WIDTH] = 0x80;
         in->p[HP_SUBOSC] = 0;           /* (off) */
-        in->p[HP_SCALE] = 0x01;         /* MAJOR: CHORD 00 a major triad on any song, a CHROMATIC one too (whose
-                                         * steps are semitones: the triad's 2 4 a cluster); HP_SCALE_TRACK follows
-                                         * the track's scale */
+        in->p[HP_SCALE] = HP_SCALE_TRACK;   /* the track's, the M8's 00: a song in a scale plays its chords (a
+                                             * CHROMATIC one counts the steps as semitones) */
     } else if (type == IT_MIDIOUT) {
         const uint8_t *CC = MIDI_CC_DEFAULT;
         in->p[MP_CHAN] = 1;
         in->p[MP_BANK] = in->p[MP_PROG] = MIDI_OFF;
         for (int i = 0; i < MIDI_CCS; i++) { in->p[MP_CC + i] = CC[i]; in->p[MP_CCV + i] = MIDI_OFF; }
-        in->p[MP_SCALE] = 0x01;         /* MAJOR, as HYPERSYN's: CRD 00 the same triad on either */
+        in->p[MP_SCALE] = HP_SCALE_TRACK;   /* the track's, as HYPERSYN's: a CRD the same chord on either */
         for (int m = 0; m < 4; m++) in->mod[m].type = MT_OFF;
     }
 }
