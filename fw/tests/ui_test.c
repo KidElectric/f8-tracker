@@ -1082,17 +1082,46 @@ int main(int argc, char **argv)
              prj.phrases[0].s[0].inst, snd_active(0));
         run(800);
         /* the keys in the I column: a key whose instrument exists writes it (the kit's hit); one whose slot is
-         * empty writes nothing and makes nothing */
+         * empty is a note -- the note column written, the instrument inherited, nothing made */
         key(25);                                         /* (the pad -> notes: the keys are the bank's slots) */
         turn(K_SELECT, 2);                               /* row 2: no instrument */
-        key(7);                                          /* slot 07: empty */
-        WANT(prj.phrases[0].s[2].inst == FM8_NONE && prj.insts[7].type == IT_NONE,
-             "an empty slot's key in the I column: row 2 inst %02X, slot 07 %s (want nothing written or made)",
-             prj.phrases[0].s[2].inst, fm8_inst_type_name(prj.insts[7].type));
-        key(4);                                          /* slot 04: the DRUMSYN */
-        WANT(prj.phrases[0].s[2].inst == 4, "a kit slot's key in the I column: row 2 inst %02X, not 04", prj.phrases[0].s[2].inst);
+        key(7);                                          /* slot 07: empty -- a note, the instrument inherited */
+        WANT(prj.phrases[0].s[2].inst == FM8_NONE && prj.phrases[0].s[2].note < FM8_NOTE_OFF && prj.insts[7].type == IT_NONE,
+             "an empty slot's key in the I column: row 2 inst %02X note %02X, slot 07 %s (want a note, nothing else)",
+             prj.phrases[0].s[2].inst, prj.phrases[0].s[2].note, fm8_inst_type_name(prj.insts[7].type));
+        key(4);                                          /* row 3, slot 04: the DRUMSYN */
+        WANT(prj.phrases[0].s[3].inst == 4, "a kit slot's key in the I column: row 3 inst %02X, not 04", prj.phrases[0].s[3].inst);
         key(25);                                         /* (notes -> the pad: CHORD is skipped on a DRUMSYN) */
         run(800);
+    }
+    /* No key makes an instrument: with every slot empty, the keys on a phrase's note and I columns (REC on and
+     * off), on SONG, and a MIDI note recorded write notes or nothing -- never a WAVSYNTH nobody asked for (they
+     * each made one where the slot was empty) */
+    {
+        player_stop(); run(50);
+        model_new(); undo_clear();
+        for (int i = 0; i < FM8_INSTS; i++) prj.insts[i].type = IT_NONE;
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        key(0); key(13);                                 /* (SONG: the keys preview) */
+        tap(B_EDIT);
+        turn(K_SELECT, -20); turn(K_ALG, -20);
+        key(0); key(13); key(14);                        /* the note column */
+        turn(K_ALG, 2); key(0); key(4);                  /* the I column */
+        key(25);                                         /* (notes) */
+        key(2); key(3);
+        press(B_REC); run(600); release(B_REC);          /* REC off */
+        key(0); turn(K_ALG, -2); key(1);
+        press(B_REC); run(600); release(B_REC);
+        key(25); key(25);
+        prj.midi_rec_chan = 1;                           /* a MIDI note recorded into the phrase */
+        mi_n = mi_r = 0; mi_push(0x90, 64, 0x60); run(100); mi_push(0x80, 64, 0); run(100);
+        prj.midi_rec_chan = 0;
+        int made = 0; for (int i = 0; i < FM8_INSTS; i++) made += prj.insts[i].type != IT_NONE;
+        WANT(made == 0, "keys and a MIDI note on an empty project made %d instrument(s)", made);
+        WANT(prj.phrases[0].s[0].note != FM8_NONE, "the note column wrote no note with no instrument to take (%02X)",
+             prj.phrases[0].s[0].note);
     }
     return fails || !cpu_ok ? 1 : 0;
 }

@@ -978,6 +978,8 @@ static void inst_retype(fm8_inst_t *in, int delta)
     if (at >= IT_COUNT) at = IT_COUNT - 1;
     int v = TYPE_ORDER[at];
     if (v == in->type) return;
+    int idx = (int)(in - prj.insts);    /* (the instrument made or retyped is the most recent: the next notes take it) */
+    if (idx >= 0 && idx < FM8_INSTS && v != IT_NONE) last_inst = idx;
     char name[FM8_NAME];
     memcpy(name, in->name, FM8_NAME);
     model_inst_default(in, v);
@@ -3731,6 +3733,16 @@ static void keys_chord_write(fm8_step_t *s, const fm8_fx_t *fx)
     for (int k = 0, i = 0; k < 3 && i < need; k++) if (s->fx[k].cmd == FX_NONE) s->fx[k] = fx[i++];
 }
 
+/* The instrument a note takes when nothing above it on the phrase names one: the most recent instrument written
+ * (last_inst), else the track's own -- whichever EXISTS. None: -1, and the note is written without one. No
+ * instrument is ever made for a note: they are made by TYPE, MAKE KIT and SEL SEL on an empty I cell only (a key,
+ * a MIDI note and a preview each made a WAVSYNTH where the slot was empty -- instruments nobody asked for). */
+static int note_inst(void)
+{
+    if (last_inst >= 0 && last_inst < FM8_INSTS && prj.insts[last_inst].type != IT_NONE) return last_inst;
+    int i = track_inst();
+    return i >= 0 && i < FM8_INSTS && prj.insts[i].type != IT_NONE ? i : -1;
+}
 static void key(int n, int down)
 {
     if (n == KEY_MODE) { if (down) pad_switch(); return; }   /* (always: never a note) */
@@ -3776,11 +3788,11 @@ static void key(int n, int down)
         if (n == KEY_REST) return;
         fm8_step_t *s = &prj.phrases[p].s[row];
         int i = -1, nn = note;
-        if (ph_col == 2) {
-            if (key16(n) < 0) return;
+        if (ph_col == 2 && key16(n) >= 0 && prj.insts[(((s->inst != FM8_NONE ? s->inst : last_inst) & 0x70) + key16(n)) & 0x7F].type != IT_NONE) {
             i = (((s->inst != FM8_NONE ? s->inst : last_inst) & 0x70) + key16(n)) & 0x7F;
             nn = s->note < FM8_NOTE_OFF ? s->note : last_note;   /* (the pitch it would be written at) */
-        } else
+        } else if (ph_col == 2 && key16(n) < 0) return;
+        else                            /* (the note column, or an empty slot's key: a note, the row's instrument) */
             for (int r = row; r >= 0 && i < 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) i = prj.phrases[p].s[r].inst & 0x7F;
         if (i < 0) i = track_inst();
         if (prj.insts[i].type == IT_NONE) return;
@@ -3791,16 +3803,13 @@ static void key(int n, int down)
     /* The I column: a key is an instrument of the bank (key16), not a note -- a kit made by MAKE KIT, or any bank
      * of patches, played into the track. The row takes the instrument; a row with no note takes the last one (an
      * instrument alone plays nothing; a note or an OFF already there stays). Heard, then the cursor down. */
-    if (view == V_PHRASE && p != FM8_NONE && ph_col == 2 && key16(n) >= 0) {
+    /* An empty slot's key is a note, the cursor's column notwithstanding: written in the note column, the row's
+     * instrument left to inherit, nothing made (it wrote the empty slot's number into the row: a silent step) */
+    int slot_note = view == V_PHRASE && p != FM8_NONE && ph_col == 2 && key16(n) >= 0 &&
+                    prj.insts[(key_bank() + key16(n)) & 0x7F].type == IT_NONE;
+    if (view == V_PHRASE && p != FM8_NONE && ph_col == 2 && key16(n) >= 0 && !slot_note) {
         fm8_step_t *s = &prj.phrases[p].s[row];
         int i = (key_bank() + key16(n)) & 0x7F;   /* (the bank of the instrument the row plays) */
-        if (prj.insts[i].type == IT_NONE) {   /* an empty slot: nothing written, nothing made (it wrote the empty
-                                               * one's number into the row, a silent step) */
-            char t[20];
-            strcpy(t, "INST "); strcat(t, hex2(i)); strcat(t, " - EMPTY");
-            say(t);
-            return;
-        }
         s->inst = (uint8_t)i; last_inst = i; inst_picked = 1;
         if (s->note == FM8_NONE) s->note = (uint8_t)last_note;
         changed();
@@ -3818,11 +3827,12 @@ static void key(int n, int down)
         ph_row = live >= 0 ? row : (ph_row + 1) & 15;
         return;
     }
-    if (view == V_PHRASE && p != FM8_NONE && ph_col == 2 && !pad_here(n)) return;   /* (the I column's other keys:
+    if (view == V_PHRASE && p != FM8_NONE && ph_col == 2 && !pad_here(n) && !slot_note) return;   /* (the I column's other keys:
                                                                                    * the gaps and the dead keys
                                                                                    * among the pad's, or past x0-xF
                                                                                    * -- nothing written) */
-    if (view == V_PHRASE && p != FM8_NONE && !pad_here(n)) {   /* (the pad's own keys never write: they navigate) */
+    if (view == V_PHRASE && p != FM8_NONE && (!pad_here(n) || slot_note)) {   /* (the pad's own keys never write: they
+                                                 * navigate -- but in the I column they are the bank's slots) */
         fm8_step_t *s = &prj.phrases[p].s[row];
         int nn = note_entry(p, row, note, NULL);   /* (the scale the note will take, as it is written) */
         s->note = (uint8_t)nn;
@@ -3830,9 +3840,21 @@ static void key(int n, int down)
         if (kc_src == 2) keys_chord_write(s, kc);   /* (KEYS: CHORD: the step plays what was heard) */
         int inst = -1;
         for (int r = row; r >= 0 && inst < 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
-        if (inst < 0) {                 /* the track's own instrument; a new track's own new one */
-            int i = track_inst();
-            if (prj.insts[i].type == IT_NONE) { model_inst_default(&prj.insts[i], IT_WAVSYNTH); say("INSTRUMENT MADE"); }
+        if (inst < 0 && slot_note) {    /* (an empty slot's note: none above it -- none made, the row has none) */
+            changed();
+            preview_note = -1;
+            ph_row = live >= 0 ? row : (ph_row + 1) & 15;
+            return;
+        }
+        if (inst < 0) {                 /* none above: the most recent instrument written, if it exists */
+            int i = note_inst();
+            if (i < 0) {                /* (none at all: the note alone, nothing made) */
+                say("NO INSTRUMENT");
+                changed();
+                preview_note = -1;
+                ph_row = live >= 0 ? row : (ph_row + 1) & 15;
+                return;
+            }
             s->inst = (uint8_t)i;
             last_inst = i;
             inst = i;
@@ -3845,11 +3867,7 @@ static void key(int n, int down)
         return;
     }
     int inst = cur_inst();
-    if (prj.insts[inst].type == IT_NONE) {
-        model_inst_default(&prj.insts[inst], IT_WAVSYNTH);
-        say("INSTRUMENT MADE");
-        changed();
-    }
+    if (prj.insts[inst].type == IT_NONE) { say("NO INSTRUMENT"); return; }   /* (a preview makes none) */
     player_preview(inst, note, 1);
     preview_note = note;
 }
@@ -3897,12 +3915,8 @@ static void midi_record_note(int chan, int note, int vel, int on)
             int inst = -1;
             for (int r = row; r >= 0 && inst < 0; r--)
                 if (prj.phrases[p].s[r].inst != FM8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
-            if (inst < 0) {
-                int i = track_inst();
-                if (prj.insts[i].type == IT_NONE) { model_inst_default(&prj.insts[i], IT_WAVSYNTH); say("INSTRUMENT MADE"); }
-                inst = i;
-            }
-            s->inst = (uint8_t)inst;
+            if (inst < 0) inst = note_inst();   /* (none above: the most recent written; none at all: none made) */
+            if (inst >= 0) s->inst = (uint8_t)inst;
         }
         last_note = s->note;
         rec_row = row; rec_ms = (int)plat_ms(); rec_note = note;   /* (rec_note the MIDI's: its release matches it) */

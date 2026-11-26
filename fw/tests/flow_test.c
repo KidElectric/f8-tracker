@@ -91,7 +91,7 @@ int main(void)
     app_init(); run(50);
     /* track 1: SEL (chain), ARP (chain view), SEL (phrase), EDIT (phrase view), four notes */
     tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);
-    key(0); key(4); key(13); key(14);           /* four notes written, the instrument made: keys the pad does not own */
+    key(0); key(4); key(13); key(14);           /* four notes written on instrument 00 (a new song's INIT): keys the pad does not own */
     tap(B_SEQ);
     /* track 2: one slot right, the same, then make its instrument a SAMPLER (drums) */
     turn(K_ALG, 1);
@@ -109,10 +109,12 @@ int main(void)
     WANT(c0 != FM8_NONE && c1 != FM8_NONE && c0 != c1, "the tracks share chain %02X", c0);
     int p0 = prj.chains[c0].phrase[0], p1 = prj.chains[c1].phrase[0];
     WANT(p0 != FM8_NONE && p1 != FM8_NONE && p0 != p1, "the tracks share phrase %02X", p0);
+    /* no instrument is made for a note: both tracks' notes take the one there is (00), as the M8's; track 2's TYPE
+     * change is 00's, so both play the SAMPLER (a track's own is made on purpose: SEL SEL, or ENV then TYPE) */
     int i0 = model_track_inst(0), i1 = model_track_inst(1);
-    WANT(i0 >= 0 && i1 >= 0 && i0 != i1, "the tracks share instrument %02X", i0);
-    WANT(prj.insts[i0].type == IT_WAVSYNTH, "track 1's instrument became %s", fm8_inst_type_name(prj.insts[i0].type));
-    WANT(prj.insts[i1].type == IT_SAMPLER, "track 2's instrument is %s", fm8_inst_type_name(prj.insts[i1].type));
+    int made = 0; for (int i = 0; i < FM8_INSTS; i++) made += prj.insts[i].type != IT_NONE;
+    WANT(i0 == 0 && i1 == 0 && made == 1, "notes made instruments: tracks on %02X and %02X, %d instruments", i0, i1, made);
+    WANT(prj.insts[0].type == IT_SAMPLER, "instrument 00 is %s, not the SAMPLER track 2 made it", fm8_inst_type_name(prj.insts[0].type));
     player_view_t v; player_view(&v);
     WANT(v.mode == PM_SONG && v.step[0] > 0 && v.step[1] > 0, "not both tracks play (steps %d %d)", v.step[0], v.step[1]);
     /* SEL SEL in the song view: the last chain (reuse on purpose) */
@@ -120,7 +122,7 @@ int main(void)
     tap(B_SEL); next_in.buttons |= 1u << B_SEL; run(30); next_in.buttons &= ~(1u << B_SEL); run(30);
     WANT(prj.song[0][2] == c1, "SEL SEL put chain %02X, not the last (%02X)", prj.song[0][2], c1);
     /* all eight: tracks 3-8 built the same way (track 3's SEL SEL cell cleared first), the song played: eight
-     * chains, eight phrases, eight instruments, each track on its own and playing */
+     * chains and eight phrases, each track on its own and playing -- on the one instrument (none made) */
     tap(B_PLAY); run(100);
     turn(K_ALG, -20);
     turn(K_ALG, 2);
@@ -144,9 +146,10 @@ int main(void)
         for (int b = 0; b < a; b++) {
             WANT(prj.song[0][b] != ca, "tracks %d and %d share chain %02X", b + 1, a + 1, ca);
             WANT(prj.chains[prj.song[0][b]].phrase[0] != pa, "tracks %d and %d share phrase %02X", b + 1, a + 1, pa);
-            WANT(model_track_inst(b) != ia, "tracks %d and %d share instrument %02X", b + 1, a + 1, ia);
         }
     }
+    {   int made = 0; for (int i = 0; i < FM8_INSTS; i++) made += prj.insts[i].type != IT_NONE;
+        WANT(made == 1, "eight tracks' notes made instruments: %d exist, want the one (00)", made); }
     printf("eight tracks:");
     for (int a = 0; a < FM8_TRACKS; a++)
         printf(" %d:%02X/%02X/%02X", a + 1, prj.song[0][a], prj.chains[prj.song[0][a]].phrase[0], model_track_inst(a));
@@ -862,6 +865,8 @@ int main(void)
         WANT(ui_view() == 4 && ui_inst() == 8, "SEL in the pool: view %d on %02X, want INST. 08", ui_view(), ui_inst());
         tap(B_ENV);                      /* the pool again: still 08 */
         int pick = 0x09;
+        if (prj.insts[pick].type == IT_NONE) model_inst_default(&prj.insts[pick], IT_WAVSYNTH);   /* (an instrument
+                                                          * there: a note takes it, none is made for it) */
         turn(K_SELECT, pick - 8);
         PADK(16); key(11); PADR(16);     /* SHIFT + RIGHT: INST. */
         WANT(ui_view() == 4 && ui_inst() == pick, "SHIFT + RIGHT in the pool: view %d on %02X", ui_view(), ui_inst());
@@ -935,7 +940,8 @@ int main(void)
         WANT(b2 != b, "the kit's bank %02X still counts as free", b);
 
         /* step 9: the I column's keys play the kit's bank (the default since MAKE KIT); a row with no note takes
-         * the last one; the cursor goes down; an empty slot is written but not made */
+         * the last one; the cursor goes down; an empty slot's key is a note: written in the note column, the
+         * row's instrument left to inherit, nothing made, the cursor down as a note's */
         tap(B_EDIT);
         for (int r = 0; r < FM8_STEPS; r++) { prj.phrases[p].s[r].inst = FM8_NONE; prj.phrases[p].s[r].note = FM8_NONE; }
         turn(K_SELECT, -20); turn(K_ALG, -10); turn(K_ALG, 2);   /* row 0's I */
@@ -944,21 +950,22 @@ int main(void)
         key(2);                                          /* pad mode, key 2: x2, the snare */
         key(21);                                         /* key 21, the second above the pad: x7, the conga */
         tap(B_OCTP);                                     /* OCT 4: the ten keys are x6-xF */
-        key(21);                                         /* x7 + 6: xD, an empty slot of the bank */
+        key(21);                                         /* x7 + 6: xD, an empty slot of the bank: a note */
         tap(B_OCTM);
+        WANT(s[2].inst == FM8_NONE && s[2].note != FM8_NONE && s[2].note < FM8_NOTE_OFF && prj.insts[b + 13].type == IT_NONE,
+             "OCT 4, key 21 (an empty slot): row 2 inst %02X note %02X, slot %d (want a note, no instrument written or made)",
+             s[2].inst, s[2].note, prj.insts[b + 13].type);
         key(6);                                          /* B-4, the gap below the pad: nothing */
         key(8);                                          /* C#5, a dead key among the pad's: nothing */
         WANT(s[0].inst == b + 2 && s[0].note == 0x30, "pad mode, key 2: row 0 inst %02X note %02X, want %02X, note 30 kept",
              s[0].inst, s[0].note, b + 2);
         WANT(s[1].inst == b + 7 && s[1].note != FM8_NONE && s[1].note < FM8_NOTE_OFF,
              "pad mode, key 21: row 1 inst %02X note %02X, want %02X and the last note", s[1].inst, s[1].note, b + 7);
-        WANT(s[2].inst == b + 13 && prj.insts[b + 13].type == IT_NONE,
-             "OCT 4, key 21: row 2 inst %02X, type %d (want %02X, still empty)", s[2].inst, prj.insts[b + 13].type, b + 13);
         WANT(s[3].inst == FM8_NONE && s[3].note == FM8_NONE, "a gap or dead key wrote row 3 (%02X %02X)", s[3].inst,
              s[3].note);
         key(25);                                         /* the mode key: the keyboard */
         key(11);                                         /* keyboard mode, key 11: xB, the cymbal */
-        WANT(s[3].inst == b + 11 && s[3].note == s[1].note, "keyboard mode, key 11: row 3 inst %02X note %02X, want %02X",
+        WANT(s[3].inst == b + 11 && s[3].note == s[2].note, "keyboard mode, key 11: row 3 inst %02X note %02X, want %02X (and row 2's note, the last written)",
              s[3].inst, s[3].note, b + 11);
         WANT(ui_key16(7) == 7 && ui_key16(15) == 15 && ui_key16(16) == -1, "keyboard mode's keys: 7 %d 15 %d 16 %d",
              ui_key16(7), ui_key16(15), ui_key16(16));
