@@ -263,7 +263,8 @@ Each of these is contained; none is blocked.
   `VCH` renamed `VMX`). The DJ filter was **broken** until then: its cutoff was a few hertz at every setting, so the
   low-pass cut everything 24-50 dB and the high-pass did nothing; it is a trapezoidal SVF now, 20 Hz-20 kHz a half,
   and `vol_test` measures its response. `XRZ` freezes the reverb (`fx_test`). Still open from this list: OTT's
-  TIME and COLOR, `EQM` / `EQI` (need EQ banks), filter types, LFO tick shapes, limiter POST:W1-W3.
+  `EQM` / `EQI` (need EQ banks). **Done later the same day:** OTT TIME and COLOR (two bands), the filter types
+  LP>HP / ZDF LP / ZDF HP, LIM POST:W1-W3, FMSYNTH SW6 and NOISE, the LFO's T shapes, Tracking's VEL TAKEOVER.
 - ~~**DJ filter**: one type and fixed resonance.~~ The M8 has three mixed types (LP/HP, LP/BS, BS/HP),
   adjustable resonance, and the `DJC`/`DJR`/`DJT` commands. FM-8's is a single state-variable filter —
   low-pass below 80, high-pass above — with `q` hard-wired per side (`0x5000` / `0x6800`,

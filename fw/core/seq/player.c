@@ -191,19 +191,43 @@ static inline int32_t soft_clip(int32_t x)
     return y > 32767 ? 32767 : y < -32768 ? -32768 : y;
 }
 
-/* OTT's parallel path: the mix compressed (a soft knee above -18 dBFS, so what is loud is pressed down) and lifted
- * back up, so mixed in under the dry signal it thickens what is quiet and tames what is loud (the M8's, in one band:
- * its band split is not here, but its ear is) */
-static int32_t ott_env;
-static int32_t ott_makeup(int32_t x)
+/* OTT's parallel path: the mix split in two bands at a one-pole crossover, each compressed on its own (a soft
+ * knee above -18 dBFS, 3:1, so what is loud is pressed down) and lifted back up, so mixed in under the dry signal it
+ * thickens what is quiet and tames what is loud. TIME scales the envelopes (10 % .. 1000 %), COLOR moves the
+ * crossover (about 50 Hz .. 1.2 kHz) and tilts the bands' gains toward the bass (below 80) or the treble (above).
+ * (It was one band, its envelopes fixed: TIME 80 and COLOR 80 are those envelopes, now on two bands.) */
+static int32_t ott_lp[2];               /* the crossover's low band, a channel */
+static int32_t ott_env[2];              /* the bands' envelopes (low, high), Q8 of the sample scale */
+static const uint16_t OTT_TIME_Q8[17] = { 26, 34, 46, 61, 81, 108, 144, 192, 256, 341, 455, 607, 810, 1080, 1440,
+                                          1920, 2560 };   /* 10^((v - 128) / 128), Q8, v = 0, 16 .. 256 */
+static inline int32_t ott_band(int32_t x, int32_t *env, int32_t ca, int32_t cr)
 {
-    int32_t a = x < 0 ? -x : x;
-    if (a > ott_env) ott_env += (a - ott_env) >> 2;
-    else ott_env -= ott_env >> 10;
-    const int32_t knee = 4096;           /* (-18 dBFS) */
-    if (ott_env <= knee) return x * 2;   /* (under the knee: the parallel path's gain makes it up) */
-    int32_t g = (int32_t)(((int64_t)(knee + ((ott_env - knee) >> 2)) << 16) / ott_env);   /* (3:1 above the knee) */
-    return (int32_t)(((int64_t)x * g) >> 16) * 2;
+    int32_t a = (x < 0 ? -x : x) << 8;
+    if (a > *env) *env += (int32_t)(((int64_t)(a - *env) * ca) >> 16);
+    else *env -= (int32_t)(((int64_t)*env * cr) >> 16);
+    int32_t e = *env >> 8;
+    const int32_t knee = 4096;          /* (-18 dBFS) */
+    if (e <= knee) return x * 2;        /* (under the knee: the parallel path's gain makes it up) */
+    uint32_t g = ((uint32_t)(knee + ((e - knee) >> 2)) << 12) / (uint32_t)e;   /* (3:1 above the knee; Q12, 32 bits) */
+    return (int32_t)(((int64_t)x * g) >> 12) * 2;
+}
+static struct { int32_t ca, cr, ax, glo, ghi; } ott_k;   /* a block's: attack, release (Q16), crossover (Q16), gains (Q8) */
+static void ott_block(void)
+{
+    int t = prj.ott_time, i = t >> 4;
+    int32_t m = OTT_TIME_Q8[i] + ((OTT_TIME_Q8[i + 1] - OTT_TIME_Q8[i]) * (t & 15)) / 16;   /* Q8 */
+    ott_k.ca = (int32_t)((16384u * 256u) / (uint32_t)m); if (ott_k.ca > 65536) ott_k.ca = 65536;
+    ott_k.cr = (int32_t)((64u * 256u) / (uint32_t)m); if (ott_k.cr < 1) ott_k.cr = 1;
+    int c = prj.ott_color;
+    int idx = 87 + (c - 0x80) / 2;      /* (CUTOFF's curve: 87 is about 200 Hz) */
+    ott_k.ax = CUTOFF_F[idx < 0 ? 0 : idx > 255 ? 255 : idx] * 2;
+    ott_k.glo = 256 + (0x80 - c); ott_k.ghi = 256 + (c - 0x80);   /* (+-50 %: a full tilt clipped at FF) */
+}
+static inline int32_t ott_wet(int32_t x, int ch)
+{
+    int32_t lo = ott_lp[ch] += (int32_t)(((int64_t)(x - ott_lp[ch]) * ott_k.ax) >> 16);
+    int32_t hi = x - lo;
+    return (ott_band(lo, &ott_env[0], ott_k.ca, ott_k.cr) * ott_k.glo + ott_band(hi, &ott_env[1], ott_k.ca, ott_k.cr) * ott_k.ghi) >> 8;
 }
 
 static int32_t mix[PLAT_HALF * 2];
@@ -1467,10 +1491,11 @@ void player_audio(int16_t *lr, int frames)
         if (ott > 0x80) g = g * (0x100 - ott) / 0x80;   /* (above 80: MIX fades the OTT's own up to nothing) */
         uint32_t pl = 0, pr = 0;
         int clip_now = 0, sclip = prj.soft_clip;
+        if (ott) ott_block();
         for (int i = 0; i < SND_BLOCK * 2; i++) {
             int32_t x = (b[i] * g) >> 8;
             if (ott) {                             /* (OTT, in parallel: its amount mixes the wet path in) */
-                int32_t wet = ott_makeup(b[i]);
+                int32_t wet = ott_wet(b[i], i & 1);
                 x += ((wet - x) * ott) >> 8;
             }
             if (sclip) x = soft_clip(x);

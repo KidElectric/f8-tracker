@@ -600,7 +600,8 @@ void model_new(void)
     prj.vol_main = 0xFF;
     prj.vol_cho = prj.vol_del = prj.vol_rev = 0xFF;
     prj.lim = 0; prj.djf = 0x80; prj.ott = 0;
-    prj.soft_clip = 0; prj.lim_atk = 0; prj.lim_rel = 0; prj.dj_res = 0x40; prj.dj_type = DJT_LPHP;   /* (the limiter off, the DJ filter off, no OTT: the M8's defaults) */
+    prj.soft_clip = 0; prj.lim_atk = 0; prj.lim_rel = 0; prj.dj_res = 0x40; prj.dj_type = DJT_LPHP;
+    prj.ott_time = 0x80; prj.ott_color = 0x80;   /* (the limiter off, the DJ filter off, no OTT: the M8's defaults) */
     /* the main mix's EQ: three bands that leave the sound alone -- a bell or a shelf at 0 dB passes it exactly
      * (and costs nothing: eq.c skips it). Not a LOWCUT: a cut is never flat, whatever its gain, and one at 50 hz,
      * Q 0x50, lifted a kick's peak to twice itself and pushed the mix past the limiter */

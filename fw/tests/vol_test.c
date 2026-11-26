@@ -336,6 +336,22 @@ int main(void)
     printf("ott off floor %d, on floor %d\n", ott0, ott1);
     if (!(ott1 != ott0)) return 1;
 
+    /* OTT's TIME and COLOR: each moves what OTT does (its floor), at both ends, and nothing runs away */
+    {
+        prj.ott = 0xFF;
+        int f[4];
+        prj.ott_time = 0x00; f[0] = render_floor(1);
+        prj.ott_time = 0xFF; f[1] = render_floor(1);
+        prj.ott_time = 0x80;
+        prj.ott_color = 0x00; f[2] = render_floor(1);
+        prj.ott_color = 0xFF; f[3] = render_floor(1);
+        prj.ott_color = 0x80;
+        int pk = render_peak(1);
+        prj.ott = 0;
+        printf("ott: TIME 00 / FF floor %d / %d, COLOR 00 / FF %d / %d, peak %d\n", f[0], f[1], f[2], f[3], pk);
+        if (!(f[0] != f[1] && f[2] != f[3] && pk > 0 && pk <= 32767)) return 1;
+    }
+
     /* SOFT CLIP: loud, it shapes the peaks (the mix differs) and stays in range */
     prj.vol_track[0] = 0xFF; prj.vol_main = 0xFF;
     int sc0 = render_peak(1);

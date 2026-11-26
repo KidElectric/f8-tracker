@@ -1688,7 +1688,7 @@ static void eq_fields(void)
 /* The LIMITER page (V_LIMIT): the M8's Limiter & Mix Scope view without its scope -- the master's own settings,
  * the mixer's four (MIX LIM DJF OTT) among them, and what the mixer has no room for: SOFT CLIP, the limiter's
  * ATK and REL, the DJ filter's TYPE and RES. SEL on MIX, LIM, DJF or OTT in the mixer opens it, HOME goes back.
- * (OTT's TIME and COLOR are not here: FM-8's OTT is one band, GAPS.md gap 8.) */
+ * OTT's TIME and COLOR are under it. */
 static const char *lim_ms_name(int ms)
 {
     static char b[2][8];
@@ -1711,6 +1711,16 @@ static const char *djf_name(int v)
     int t = prj.dj_type < DJT_COUNT ? prj.dj_type : DJT_LPHP, hi = v > 0x80;
     return hi ? (t == DJT_LPBS ? "BAND-STOP" : "HIGH-PASS") : (t == DJT_BSHP ? "BAND-STOP" : "LOW-PASS");
 }
+static const char *ott_time_name(int v)   /* its envelopes' speed as the M8 shows it: 10 % .. 1000 % */
+{
+    static char b[8];
+    /* 10^((v - 128) / 128) x 100, from the same table's curve: 10 x 100^(v / 256), near enough on a screen */
+    static const uint16_t P[17] = { 10, 13, 18, 24, 32, 42, 56, 75, 100, 133, 178, 237, 316, 422, 562, 750, 1000 };
+    int i = v >> 4, p = P[i] + ((P[i + 1] - P[i]) * (v & 15)) / 16;
+    strcpy(b, dec(p)); strcat(b, "%");
+    return b;
+}
+static const char *ott_color_name(int v) { return v < 0x80 ? "BASS" : v > 0x80 ? "TREBLE" : "EVEN"; }
 static void limit_fields(void)
 {
     nfields = 0;
@@ -1723,6 +1733,8 @@ static void limit_fields(void)
     field("TYPE", 10, 0, FK_ENUM, &prj.dj_type, 0, DJT_COUNT - 1, fm8_djt_name, DJT_LPHP); field_vc(11);
     field("RES", 11, 0, FK_HEX, &prj.dj_res, 0, 0xFF, 0, 0x40); field_vc(11);
     field("OTT", 13, 0, FK_HEX, &prj.ott, 0, 0xFF, 0, 0); field_vc(11);
+    field("TIME", 14, 0, FK_HEX, &prj.ott_time, 0, 0xFF, ott_time_name, 0x80); field_vc(11);
+    field("COLOR", 15, 0, FK_HEX, &prj.ott_color, 0, 0xFF, ott_color_name, 0x80); field_vc(11);
 }
 
 /* The scale view (V_SCALE): one scale a screen. 00 CHROMATIC is the default (all twelve intervals, no

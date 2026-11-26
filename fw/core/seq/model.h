@@ -193,6 +193,9 @@ typedef struct {
      * saturation after MIX, in place of the plain ceiling), the limiter's ATK (00-FF: 0-100 ms) and REL (00 AUTO,
      * 100-900 ms by how hard it presses; else 4-1000 ms), the DJ filter's RES and TYPE (DJT_*) */
     uint8_t soft_clip, lim_atk, lim_rel, dj_res, dj_type;
+    /* OTT's TIME (its envelopes' speed: 00 10 %, 80 100 %, FF about 1000 %) and COLOR (its two bands: below 80 the
+     * crossover lower and the low band lifted, above 80 higher and the high band; 80 even) */
+    uint8_t ott_time, ott_color;
     /* The main mix's 3-band parametric EQ (the M8's EQ Editor; slice A: the mix only, no banks yet). The
      * bands are the screen's LOW, MID, HIGH. Gain is signed centi-dB (-1200..1200 = -12..+12 dB; a cut's
      * is its passband's makeup), FREQ is hertz, Q is 1..127 (q = value/32), and TYPE / MODE are the EQT_ /
