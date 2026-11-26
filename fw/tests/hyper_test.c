@@ -124,6 +124,9 @@ static void checks(void)
     }
 }
 
+/* MIDI OUT's note-ons, captured (the platform's is weak) */
+static uint8_t mo_note[256]; static int mo_n;
+int plat_midi_tx(const uint8_t m[3]) { if ((m[0] & 0xF0) == 0x90 && m[2] && mo_n < 256) mo_note[mo_n++] = m[1]; return 0; }
 /* the voice's chord as the player handed it (HYPERSYN's state) */
 static const hyper_t *hs(int v) { int fresh; return (const hyper_t *)snd_engine_mem(v, ENG_HYPER, &fresh); }
 static int16_t buf16[PLAT_HALF * 2];
@@ -217,6 +220,39 @@ static void chord_layer(void)
         prj.transpose = 2; play_row(48, 0, 0);
         WANT(chord_is(0, DM, 3), "+2 on a track in C major: not D F A"); if (!chord_is(0, DM, 3)) show(0);
         prj.transpose = 0; prj.scale = ks; prj.insts[0].p[HP_SCALE] = kh;
+    }
+    /* HYPERSYN and MIDI OUT are interchangeable on a phrase: a row's CRD sounds the same notes on either -- a new
+     * one of each counts it in MAJOR (their SCALE, 01) and a transpose moves it whole -- on a CHROMATIC song and a
+     * C major one, at transposes 00-0B, for bank chords 00 and 03 (it was C D E on MIDI OUT, C E G here) */
+    {
+        uint8_t ks = prj.scale;
+        int bad = 0;
+        for (int sc = 0; sc < 2; sc++)
+            for (int tp = 0; tp < 12; tp++)
+                for (int ch = 0; ch < 2; ch++) {
+                    prj.scale = (uint8_t)sc; prj.transpose = (int8_t)tp;
+                    int crd = ch ? 3 : 0, set_h[128] = { 0 }, set_m[128] = { 0 };
+                    model_inst_default(&prj.insts[0], IT_HYPERSYN);
+                    play_row(48, FX_CRD, crd);
+                    { player_view_t v; player_view(&v); const hyper_t *h = hs(0);
+                      for (int i = 0; i < h->n; i++) { int x = v.note[0] + h->delta[i] / 256; if (x >= 0 && x < 128) set_h[x] = 1; } }
+                    model_inst_default(&prj.insts[0], IT_MIDIOUT);
+                    mo_n = 0;
+                    play_row(48, FX_CRD, crd);
+                    for (int i = 0; i < mo_n; i++) set_m[mo_note[i] & 127] = 1;
+                    if (memcmp(set_h, set_m, sizeof set_h)) {
+                        bad++;
+                        if (bad <= 4) {
+                            printf("  %s, transpose %02X, CRD %02X: HYPERSYN", sc ? "MAJOR" : "CHROMATIC", tp, crd);
+                            for (int x = 0; x < 128; x++) if (set_h[x]) printf(" %d", x);
+                            printf(" / MIDI OUT"); for (int x = 0; x < 128; x++) if (set_m[x]) printf(" %d", x);
+                            printf("\n");
+                        }
+                    }
+                }
+        WANT(!bad, "HYPERSYN and MIDI OUT: %d of 48 rows sounded different notes", bad);
+        prj.scale = ks; prj.transpose = 0;
+        hyper_inst(&prj.insts[0]);
     }
     /* HP_SCALE: 00 (CHROMATIC) under a MAJOR project */
     prj.insts[0].p[HP_SCALE] = 0;

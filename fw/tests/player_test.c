@@ -381,6 +381,8 @@ static void chords(void)
     model_inst_default(&prj.insts[5], IT_MIDIOUT); prj.insts[5].p[MP_CHAN] = 12;    /* 0x9B / 0x8B */
     prj.insts[5].transp = 0;
     prj.insts[4].tic = prj.insts[5].tic = 0;
+    prj.insts[4].p[MP_SCALE] = prj.insts[5].p[MP_SCALE] = HP_SCALE_TRACK;   /* (their chords in the track's scale:
+                                                     * what these check -- C major's steps, CHROMATIC's semitones) */
     for (int i = 0; i < 2; i++) {
         memset(&prj.tables[4 + i], 0, sizeof prj.tables[4 + i]);
         for (int r = 0; r < 16; r++) prj.tables[4 + i].s[r].vel = FM8_NONE;

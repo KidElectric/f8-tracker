@@ -467,6 +467,7 @@ void model_inst_default(fm8_inst_t *in, int type)
         in->p[MP_CHAN] = 1;
         in->p[MP_BANK] = in->p[MP_PROG] = MIDI_OFF;
         for (int i = 0; i < MIDI_CCS; i++) { in->p[MP_CC + i] = CC[i]; in->p[MP_CCV + i] = MIDI_OFF; }
+        in->p[MP_SCALE] = 0x01;         /* MAJOR, as HYPERSYN's: CRD 00 the same triad on either */
         for (int m = 0; m < 4; m++) in->mod[m].type = MT_OFF;
     }
 }

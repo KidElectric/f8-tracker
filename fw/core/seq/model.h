@@ -126,7 +126,11 @@ enum { SM_FWD, SM_REV, SM_FWDLOOP, SM_REVLOOP, SM_FWDPP, SM_REVPP, SM_OSC, SM_OS
        SM_REPPP, SM_REPBPM, SM_BPMREV, SM_BPMPP, SM_MODES };
 /* MIDI OUT's parameters, over inst.p: the channel (1-16), BANK and PROGRAM (MIDI_OFF: not sent), then the ten CC
  * slots A-J: their controller numbers, then their values (MIDI_OFF: not sent with a note). Over USB-MIDI. */
-enum { MP_CHAN, MP_BANK, MP_PROG, MP_CC = 3, MP_CCV = 13, MP_COUNT = 23 };
+enum { MP_CHAN, MP_BANK, MP_PROG, MP_CC = 3, MP_CCV = 13,
+       MP_SCALE = 23,                   /* the scale its chords count in, as HYPERSYN's SCALE: 00-0F a song scale,
+                                         * HP_SCALE_TRACK (10) the track's (before save REVISION 3: always the
+                                         * track's -- a load converts to 10) */
+       MP_COUNT = 24 };
 #define MIDI_OFF 0x80                   /* (one past 7F: a knob turns from 7F to OFF) */
 #define MIDI_CCS 10
 /* MACROSYN's parameters, over inst.p (Braids' oscillators, snd/macro.h): the SHAPE, then the four a modulation slot

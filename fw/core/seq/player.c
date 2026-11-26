@@ -502,13 +502,24 @@ static const fm8_scale_t SCALE_PLAIN = { { 0 }, { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 
 /* the chord's extra voices, out as their own notes and kept so whatever ends the note ends them with it. A tone
  * already sounding is not sent twice: a note-on on a note already held opens a second one on some receivers and
  * a single note-off cannot end both, which is how a stuck note is made. */
-static void chord_play(chord_out_t *co, int t, const fm8_inst_t *in, int root, const int8_t *steps, int n, int vel)
+/* MIDI OUT's chord, as HYPERSYN's (hyper_chord_on): counted in its SCALE (MP_SCALE: a song scale, or the track's)
+ * from `shape` -- the note its shape is the written note's, or the one sounding (hyper_root) -- and moved whole to
+ * `root`, the note sounding. So a phrase plays the same chords on either instrument. (It counted in the track's
+ * scale from the note sounding: a CHROMATIC song's CRD 00 was C D E here and C E G on HYPERSYN, and a transpose
+ * re-voiced it.) */
+static void chord_play(chord_out_t *co, int t, const fm8_inst_t *in, int root, int shape, const int8_t *steps, int n, int vel)
 {
     uint8_t note[CHORD_MAX];
     uint8_t key, scale;
-    sc_active(t, &key, &scale);
-    int got = chord_tones(root, steps, n, key, in->transp ? &prj.scales[scale] : &SCALE_PLAIN,
+    if (t < FM8_TRACKS) sc_active(t, &key, &scale);
+    else { key = prj.key; scale = prj.scale; }
+    if (in->p[MP_SCALE] < 16) scale = in->p[MP_SCALE];
+    int got = chord_tones(shape, steps, n, key, in->transp ? &prj.scales[scale] : &SCALE_PLAIN,
                           note, NULL);
+    for (int i = 0; i < got; i++) {     /* (moved whole: the shape's notes, at the root sounding) */
+        int x = note[i] + (root - shape);
+        note[i] = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
+    }
     int ch = (in->p[MP_CHAN] - 1) & 15;       /* (the instrument's channel, exactly as the voice takes it: voice.c) */
     int v = vel < 1 ? 1 : vel > 127 ? 127 : vel;
     co->note[0] = (uint8_t)root;
@@ -619,7 +630,7 @@ static void keys_note_on(int i)
     if (t >= FM8_TRACKS) st[0] = 0;
     if (in->type == IT_HYPERSYN) { hyper_chord_on(SND_KEYS, t, in, prev_note, st, sn, crd); return; }
     if (in->type != IT_MIDIOUT || t >= FM8_TRACKS) return;
-    if (sn > 1) chord_play(&keys_co, t, in, prev_note, st, sn, prev_vel);
+    if (sn > 1) chord_play(&keys_co, t, in, prev_note, prev_note, st, sn, prev_vel);
 }
 
 /* chd / chd_n: the chord this step sounds (the root as written plus the row's CHD and ADD offsets, in order), or
@@ -650,7 +661,7 @@ static void trigger(int t, int note, int vel, const int8_t *chd, int chd_n, int 
                                            * place is a new chord or none, and the old voices cannot be left out) */
     if (!(s->mute || (solo != FM8_NONE && solo != t))) {
         snd_note_on(t, in, s->inst, n, vel);
-        if (in->type == IT_MIDIOUT && chd_n > 1) chord_play(&s->co, t, in, n, chd, chd_n, vel);
+        if (in->type == IT_MIDIOUT && chd_n > 1) chord_play(&s->co, t, in, n, hyper_root(t, n), chd, chd_n, vel);
         if (in->type == IT_HYPERSYN) hyper_chord_on(t, t, in, hyper_root(t, n), chd, chd_n, crd);
     }
     /* the instrument's own table starts */

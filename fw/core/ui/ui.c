@@ -558,6 +558,8 @@ static void inst_fields(fm8_inst_t *in)
         field("CHANNEL", 5, 0, FK_DEC, &in->p[MP_CHAN], 1, 16, 0, 1);
         field("BANK", 6, 0, FK_HEX, &in->p[MP_BANK], 0, MIDI_OFF, midi_off_name, MIDI_OFF);
         field("PROGRAM", 7, 0, FK_HEX, &in->p[MP_PROG], 0, MIDI_OFF, midi_off_name, MIDI_OFF);
+        field("SCALE", 8, 0, FK_HEX, &in->p[MP_SCALE], 0, HP_SCALE_TRACK, hyper_scale_name, 0x01);   /* (its chords',
+                                                                     * as HYPERSYN's SCALE) */
         for (int i = 0; i < MIDI_CCS; i++) {
             int row = 10 + i % 5, col = i < 5 ? 0 : 21;
             field(CCN[i], row, col, FK_HEX, &in->p[MP_CC + i], 0, 127, 0, MIDI_CC_DEFAULT[i]);
@@ -3691,6 +3693,7 @@ static void save_input(void)
  * writes to), else the track's last (what it last played a chord from), else none. 1: the row's, 2: the
  * track's last, 0: none -- single notes. out is the commands, compacted. */
 static fm8_fx_t keys_last[3] = { { FX_CRD, 0 } };   /* the chord KEYS: CHORD falls back on (keys_chord_of) */
+static uint8_t keys_last_set;           /* 1: keys_last is a row's (else MIDI OUT's CRD 00, HYPERSYN's CHORD) */
 static int keys_chord_of(int row, fm8_fx_t *out)
 {
     memset(out, 0, 3 * sizeof *out);
@@ -3704,6 +3707,7 @@ static int keys_chord_of(int row, fm8_fx_t *out)
     int p = cur_phrase();
     if (view == V_PHRASE && p != FM8_NONE && row >= 0 && chord_cmds(prj.phrases[p].s[row].fx, out) > 0) {
         memcpy(keys_last, out, sizeof keys_last);   /* (the row's chord: the one the next empty row's key writes) */
+        keys_last_set = 1;
         return 1;
     }
     if (chord_cmds(pv.last_chd[cur_track], out) > 0) return 2;
@@ -3712,6 +3716,14 @@ static int keys_chord_of(int row, fm8_fx_t *out)
      * is that chord already, and nothing need be written.) It played the root alone, and wrote nothing */
     int i = cur_inst();
     if (i >= 0 && i < FM8_INSTS && prj.insts[i].type == IT_MIDIOUT) { memcpy(out, keys_last, 3 * sizeof *out); return 2; }
+    /* HYPERSYN: the chord it plays with none named -- its CHORD -- written as CRD (else the last one seen), so the
+     * row carries it, and the phrase plays the same chords on a MIDI OUT (it wrote nothing: on MIDI OUT, single
+     * notes) */
+    if (i >= 0 && i < FM8_INSTS && prj.insts[i].type == IT_HYPERSYN) {
+        if (keys_last_set) memcpy(out, keys_last, 3 * sizeof *out);
+        else { memset(out, 0, 3 * sizeof *out); out[0].cmd = FX_CRD; out[0].val = prj.insts[i].p[HP_CHORD] % FM8_CHORDS; }
+        return 2;
+    }
     return 0;
 }
 /* what the player plays a key (and a MIDI IN note on the cursor's track) as: kept current every poll, and set

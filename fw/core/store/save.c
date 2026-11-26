@@ -39,12 +39,14 @@
 #define COPY_BYTES 0x4000u
 #define COPIES 23
 #define FORMAT 15                       /* the tagged stream (1-14: the RAM's image, a layout hash; retired) */
-#define REVISION 2                      /* what the stream's bytes mean: moves only with a converter (hdr.rsv[0]):
+#define REVISION 3                      /* what the stream's bytes mean: moves only with a converter (hdr.rsv[0]):
                                          * 2, 2026-11-25: the LFO's ten shapes count FREQ in steps, the T ones
-                                         * (new) in ticks -- a REVISION 1 save's LFOs become their T shapes */
+                                         * (new) in ticks -- a REVISION 1 save's LFOs become their T shapes;
+                                         * 3, 2026-11-26: MIDI OUT's p[MP_SCALE] (it was unused) is its chords'
+                                         * scale -- an older one's becomes the track's, as it counted then */
 /* the instrument library: 12 on, an entry the same tagged records (11 and before: the RAM's image) */
 #define IFORMAT 12
-#define IREVISION 2                     /* the library's REVISION (ih.rsv[0]; 0 reads as 1): as REVISION */
+#define IREVISION 3                     /* the library's REVISION (ih.rsv[0]; 0 reads as 1): as REVISION */
 
 static uint32_t copy_at(int c) { return c < 17 ? 0x93000u + (uint32_t)c * COPY_BYTES : 0xE5000u + (uint32_t)(c - 17) * COPY_BYTES; }
 
@@ -413,6 +415,8 @@ static void inst_convert(fm8_inst_t *in)    /* an instrument from an older REVIS
     if (load_rev < 2)                   /* (2: the LFO's plain shapes count in steps; they counted in ticks) */
         for (int s = 0; s < 4; s++)
             if (in->mod[s].type == MT_LFO && in->mod[s].a < LFO_TICK) in->mod[s].a = (uint8_t)(in->mod[s].a + LFO_TICK);
+    if (load_rev < 3 && in->type == IT_MIDIOUT) in->p[MP_SCALE] = HP_SCALE_TRACK;   /* (3: its own SCALE; the
+                                                                                     * track's, as it was) */
 }
 static void dec_inst(cur_t *c, fm8_inst_t *in)      /* its type's defaults first: what an older save lacks */
 {
