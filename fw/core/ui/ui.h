@@ -21,7 +21,9 @@ int ui_fx_help_cmd(void);               /* (the tests) the command it highlights
 void ui_say(const char *s);             /* the toast (app.c's MIDI poll says CLOCK LOST, and the like) */
 void ui_midi_record_note(int chan, int note, int vel, int on);   /* a MIDI note into the playing phrase */
 void ui_midi_cc(int chan, int cc, int val);   /* a CC: learned (OPTION held) or moving its mappings (CONTROL MAP CH) */
-int ui_fields_dropped(void);            /* (the tests) fields a page asked for past the table's room */
+int ui_fields_dropped(void);
+int ui_field_at(int *row, int *col);   /* (the tests) the cursor's field on a page of fields: its index, row, column */
+int ui_inst_set(int i);            /* (the tests) fields a page asked for past the table's room */
 int ui_inst(void);                      /* (the tests) the instrument in hand: INST./MODS/pool's, else the cursor's */
 int ui_key16(int n);                    /* (the tests) the hex digit key n is in the I column, or -1 */
 const char *ui_cents_str(int c);        /* (the tests) the cents' figure, as the scale page's DET draws it */

@@ -566,13 +566,16 @@ static void inst_fields(fm8_inst_t *in)
     field("FILTER", 13, 0, FK_ENUM, &in->filter, 0, FLT_COUNT - 1, fm8_filter_name, 0);
     field("CUTOFF", 14, 0, FK_HEX, &in->cutoff, 0, 255, 0, 255);
     field("RES", 15, 0, FK_HEX, &in->res, 0, 255, 0, 0);
-    field("AMP", 7, 21, FK_HEX, &in->amp, 0, 255, 0, 0);
-    field("LIM", 8, 21, FK_ENUM, &in->lim, 0, LIM_COUNT - 1, fm8_lim_name, 0);
-    field("PAN", 9, 21, FK_HEX, &in->pan, 0, 255, 0, 0x80);
-    field("DRY", 10, 21, FK_HEX, &in->dry, 0, 255, 0, 0xC0);
-    field("CHO", 11, 21, FK_HEX, &in->cho, 0, 255, 0, 0);
-    field("DEL", 12, 21, FK_HEX, &in->del, 0, 255, 0, 0);
-    field("REV", 13, 21, FK_HEX, &in->rev, 0, 255, 0, 0);
+    /* the mixer's column, on the right: beside the engine's rows -- FMSYNTH's under its grid, whose MOD A / B
+     * columns take the right half of rows 7-10 (they were drawn over each other there) */
+    const int mr = in->type == IT_FMSYNTH ? 11 : 7;
+    field("AMP", mr, 21, FK_HEX, &in->amp, 0, 255, 0, 0);
+    field("LIM", mr + 1, 21, FK_ENUM, &in->lim, 0, LIM_COUNT - 1, fm8_lim_name, 0);
+    field("PAN", mr + 2, 21, FK_HEX, &in->pan, 0, 255, 0, 0x80);
+    field("DRY", mr + 3, 21, FK_HEX, &in->dry, 0, 255, 0, 0xC0);
+    field("CHO", mr + 4, 21, FK_HEX, &in->cho, 0, 255, 0, 0);
+    field("DEL", mr + 5, 21, FK_HEX, &in->del, 0, 255, 0, 0);
+    field("REV", mr + 6, 21, FK_HEX, &in->rev, 0, 255, 0, 0);
 }
 
 static void mods_fields(fm8_inst_t *in)
@@ -930,16 +933,31 @@ static int *field_cursor(void) { return field_cursor_of(view); }
 static const char NAME_CHARS[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.";
 /* An instrument's TYPE stepped by delta (held at NONE and the last): a new type starts from its defaults, the
  * name kept. INST.'s TYPE field and the pool's K1 both. */
+/* the order TYPE steps through: the sound engines, then MIDI OUT last (the M8's: its non-synths at the end). The
+ * types' numbers are saved, so the enum stays as it is; this is the knob's order alone */
+static const uint8_t TYPE_ORDER[IT_COUNT] = { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN,
+                                              IT_HYPERSYN, IT_MIDIOUT };
 static void inst_retype(fm8_inst_t *in, int delta)
 {
-    int v = in->type + delta;
-    if (v < 0) v = 0;
-    if (v >= IT_COUNT) v = IT_COUNT - 1;
+    int at = 0;
+    for (int k = 0; k < IT_COUNT; k++) if (TYPE_ORDER[k] == in->type) at = k;
+    at += delta;
+    if (at < 0) at = 0;
+    if (at >= IT_COUNT) at = IT_COUNT - 1;
+    int v = TYPE_ORDER[at];
     if (v == in->type) return;
     char name[FM8_NAME];
     memcpy(name, in->name, FM8_NAME);
     model_inst_default(in, v);
     memcpy(in->name, name, FM8_NAME);
+}
+int ui_field_at(int *row, int *col)
+{
+    build_fields();
+    int *fc = field_cursor();
+    if (*fc >= nfields) return -1;
+    *row = fields[*fc].row; *col = fields[*fc].col;
+    return *fc;
 }
 static void field_edit(field_t *f, int delta)
 {
@@ -1495,9 +1513,47 @@ static int fm_grid_col(int f)           /* field f's column in the grid (0-3), o
 /* The field SELECT reaches from field `from`, d rows on (+1 down, -1 up): the nearest row that way, and on it the
  * field nearest the column (no column is remembered: down then up comes back only when the rows line up). -1:
  * none that way. (build_fields first.) */
+/* INST.: its two columns walked one after the other. Down the left (the engine's rows, then FILTER CUTOFF RES), on
+ * from its foot to the right's head (AMP .. REV), and up the same way back: a column's gap -- WAVSYNTH ends at row
+ * 10 and FILTER is at 13, beside CHO and DEL -- no longer pulls the cursor across, and down then up retrace each
+ * other. (It went to the nearest row of either column: down from MIRROR landed on CHO, up from FILTER on DEL.) */
+#define INST_RIGHT 20                   /* (a field at this column or past it is the right column's) */
+static int field_step_inst(int from, int d)
+{
+    const field_t *c = &fields[from];
+    const int side = c->col >= INST_RIGHT;
+    int row = -1, bd = 1000;
+    for (int i = 0; i < nfields; i++) {
+        if ((fields[i].col >= INST_RIGHT) != side) continue;
+        int dr = (fields[i].row - c->row) * d;
+        if (dr > 0 && dr < bd) { bd = dr; row = fields[i].row; }
+    }
+    int best = -1;
+    if (row >= 0) {                     /* the next row of this column: the field nearest the column */
+        int bx = 1000;
+        for (int i = 0; i < nfields; i++) {
+            if (fields[i].row != row || (fields[i].col >= INST_RIGHT) != side) continue;
+            int dx = fields[i].col - c->col; if (dx < 0) dx = -dx;
+            if (dx < bx) { bx = dx; best = i; }
+        }
+        return best;
+    }
+    if (side == (d > 0)) return -1;     /* (the right's foot going down, the left's head going up: the end) */
+    /* across: down from the left's foot to the right's head, up from the right's head to the left's foot (its
+     * row's first field) */
+    for (int i = 0; i < nfields; i++) {
+        if ((fields[i].col >= INST_RIGHT) == side) continue;
+        if (best < 0) { best = i; continue; }
+        const field_t *f = &fields[i], *b = &fields[best];
+        if (d > 0 ? (f->row < b->row || (f->row == b->row && f->col < b->col))
+                  : (f->row > b->row || (f->row == b->row && f->col < b->col))) best = i;
+    }
+    return best;
+}
 static int field_step(int from, int d)
 {
     if (from < 0 || from >= nfields) return -1;
+    if (view == V_INST) return field_step_inst(from, d);
     const field_t *c = &fields[from];
     int row = -1, bd = 1000;
     for (int i = 0; i < nfields; i++) {

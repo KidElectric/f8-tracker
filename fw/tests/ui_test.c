@@ -625,7 +625,44 @@ int main(int argc, char **argv)
         turn(K_SELECT, -200); turn(K_ALG, -20);
         tap(B_EDIT); tap(B_ENV);
         fm8_inst_t *ki = &prj.insts[0];
-        turn(K_SELECT, 30); turn(K_SELECT, -1);   /* (the left column's foot is RES: one up, CUTOFF) */
+        /* SELECT on INST.: the left column down, then on into the right; up retraces it exactly, and the cursor
+         * never goes back to the left once across -- for every engine (a gap in the left column, WAVSYNTH's rows
+         * 11-12, used to pull it across to CHO and DEL and back) */
+        {
+            static const int TY[6] = { IT_WAVSYNTH, IT_MACROSYN, IT_DRUMSYN, IT_HYPERSYN, IT_FMSYNTH, IT_SAMPLER };
+            for (int k = 0; k < 6; k++) {
+                model_inst_default(ki, TY[k]); run(60);
+                int down[48], up[48], nd = 0, nu = 0, r, c, crossed = 0, back = 0;
+                turn(K_SELECT, -60);
+                for (int s = 0; s < 48; s++) {
+                    int f = ui_field_at(&r, &c);
+                    if (nd && down[nd - 1] == f) break;
+                    down[nd++] = f;
+                    if (c >= 20) crossed = 1; else if (crossed) back = 1;
+                    turn(K_SELECT, 1);
+                }
+                for (int s = 0; s < 48; s++) {
+                    int f = ui_field_at(&r, &c);
+                    if (nu && up[nu - 1] == f) break;
+                    up[nu++] = f;
+                    turn(K_SELECT, -1);
+                }
+                int same = nd == nu;
+                for (int i = 0; same && i < nd; i++) same = down[i] == up[nu - 1 - i];
+                WANT(same && crossed && !back, "%s: SELECT down (%d fields) and up (%d) not one path, or back across (%d)",
+                     fm8_inst_type_name(TY[k]), nd, nu, back);
+            }
+            /* TYPE's order: the engines, then MIDI OUT last (after HYPERSYN; the saved numbers are not the order) */
+            model_inst_default(ki, IT_DRUMSYN); run(60);
+            turn(K_SELECT, -60);
+            turn(K_K1, 1); int t1 = ki->type;
+            turn(K_K1, 1); int t2 = ki->type;
+            turn(K_K1, 1); int t3 = ki->type;
+            WANT(t1 == IT_HYPERSYN && t2 == IT_MIDIOUT && t3 == IT_MIDIOUT, "TYPE after DRUMSYN: %s, %s, %s (want HYPERSYN, MIDI OUT, MIDI OUT)",
+                 fm8_inst_type_name(t1), fm8_inst_type_name(t2), fm8_inst_type_name(t3));
+            model_inst_default(ki, IT_WAVSYNTH); run(60);
+        }
+        turn(K_SELECT, -30); turn(K_SELECT, 9);   /* (TYPE NAME SCALE+TRP, SHAPE .. MIRROR, FILTER: the ninth, CUTOFF) */
         const uint8_t c0 = ki->cutoff, r0 = ki->res;
         turn(K_K1, -2); turn(K_K2, 3);
         WANT(ki->cutoff == (uint8_t)(c0 - 2) && ki->res == (uint8_t)(r0 + 3),

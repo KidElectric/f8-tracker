@@ -753,7 +753,7 @@ int main(void)
                  x->p[FP_MOD]);
             #undef OPS
             #undef WOPS
-            turn(K_SELECT, 30); turn(K_SELECT, -2);      /* RES (the last row), up to FILTER */
+            turn(K_SELECT, -30); turn(K_SELECT, 10);     /* TYPE NAME SCALE+TRP ALGO, A-D, MOD1 MOD3: the tenth, FILTER */
             w = *x;
             turn(K_K2, -3); turn(K_K3, 2);
             WANT(x->cutoff == (uint8_t)(w.cutoff - 3) && x->res == (uint8_t)(w.res + 2) && x->filter == w.filter,
