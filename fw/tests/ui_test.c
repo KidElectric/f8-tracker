@@ -768,6 +768,32 @@ int main(int argc, char **argv)
         player_stop(); run(50);
         prj.scale = 0;
         tap(B_HOME);
+        /* a phrase on a track that has never played a chord (MIDI OUT): a key still writes a chord -- the last the
+         * keys wrote or saw -- and a row's own CRD, once a key has been on it, is what the next empty row gets.
+         * (It played the root alone and wrote nothing: there was no "last chord" to take) */
+        player_init(); run(20);
+        model_new();
+        model_inst_default(&prj.insts[0], IT_MIDIOUT);
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        s[0].note = 60; s[0].inst = 0;
+        s[3].note = 62; s[3].fx[1].cmd = FX_CRD; s[3].fx[1].val = 0x05;
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_EDIT);
+        key(25); key(25);                                /* (the pad -> notes -> KEYS: CHORD) */
+        WANT(ui_keys_mode() == 2, "a fresh MIDI OUT phrase: KEYS: CHORD not reached (mode %d)", ui_keys_mode());
+        turn(K_SELECT, -20); turn(K_SELECT, 1);          /* row 1: no chord, none played */
+        key(0);
+        int any = 0; for (int k = 0; k < 3; k++) any |= s[1].fx[k].cmd == FX_CRD || s[1].fx[k].cmd == FX_CHD;
+        WANT(s[1].note == 53 && any, "a fresh MIDI OUT phrase: row 1 wrote %d with %s, not a note and a chord", s[1].note,
+             fm8_cmd_name(s[1].fx[0].cmd));
+        turn(K_SELECT, 1); key(2);                       /* (the key moved the cursor to row 2) row 3: its own CRD 05 */
+        key(0);                                          /* row 4: empty -- CRD 05, the one last seen */
+        WANT(s[4].fx[0].cmd == FX_CRD && s[4].fx[0].val == 0x05, "after a row with CRD 05: row 4 wrote %s %02X, not CRD 05",
+             fm8_cmd_name(s[4].fx[0].cmd), s[4].fx[0].val);
+        key(25);                                         /* (the pad back) */
+        player_stop(); run(50);
+        tap(B_HOME);
     }
     /* The CHORDS page (V_CHORDS, the song's bank chords): SEL on PROJECT's CHORDS opens it and HOME comes back; K3
      * the chord, SELECT the offset, K1 one step, K2 seven; REC clears an offset, SEL starts an empty one at 00, REC

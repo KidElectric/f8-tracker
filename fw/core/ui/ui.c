@@ -3688,6 +3688,7 @@ static void save_input(void)
  * The chord in force on the cursor's track: the row's own CHD / ADD (the phrase view; row the one the key
  * writes to), else the track's last (what it last played a chord from), else none. 1: the row's, 2: the
  * track's last, 0: none -- single notes. out is the commands, compacted. */
+static fm8_fx_t keys_last[3] = { { FX_CRD, 0 } };   /* the chord KEYS: CHORD falls back on (keys_chord_of) */
 static int keys_chord_of(int row, fm8_fx_t *out)
 {
     memset(out, 0, 3 * sizeof *out);
@@ -3699,8 +3700,17 @@ static int keys_chord_of(int row, fm8_fx_t *out)
     }
     if (keys_mode != KM_CHORD || !keys_chord_ok()) return 0;
     int p = cur_phrase();
-    if (view == V_PHRASE && p != FM8_NONE && row >= 0 && chord_cmds(prj.phrases[p].s[row].fx, out) > 0) return 1;
-    return chord_cmds(pv.last_chd[cur_track], out) > 0 ? 2 : 0;
+    if (view == V_PHRASE && p != FM8_NONE && row >= 0 && chord_cmds(prj.phrases[p].s[row].fx, out) > 0) {
+        memcpy(keys_last, out, sizeof keys_last);   /* (the row's chord: the one the next empty row's key writes) */
+        return 1;
+    }
+    if (chord_cmds(pv.last_chd[cur_track], out) > 0) return 2;
+    /* none on the row, none played yet on the track: the last chord the keys wrote or saw (bank chord 00 at
+     * first) -- on MIDI OUT, which has no chord of its own. (HYPERSYN plays its CHORD with no CRD: a key there
+     * is that chord already, and nothing need be written.) It played the root alone, and wrote nothing */
+    int i = cur_inst();
+    if (i >= 0 && i < FM8_INSTS && prj.insts[i].type == IT_MIDIOUT) { memcpy(out, keys_last, 3 * sizeof *out); return 2; }
+    return 0;
 }
 /* what the player plays a key (and a MIDI IN note on the cursor's track) as: kept current every poll, and set
  * again for the row a key is about to write */
