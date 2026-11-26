@@ -3979,6 +3979,14 @@ void ui_midi_cc(int chan, int cc, int val)
 static void knob(int k, int steps, int coarse)
 {
     if (!steps) return;
+    /* the pad's EDIT held: ALG and SELECT edit, as EDIT + the arrows do -- ALG LEFT / RIGHT's small step, SELECT
+     * UP / DOWN's big one (they moved the cursor whatever was held) */
+    if (pad_on() && pad_held[PK_EDIT] && (k == K_ALG || k == K_SELECT)) {
+        pad_edit_used = 1;
+        edit_value(steps, k == K_SELECT);
+        dirty = 1;
+        return;
+    }
     /* The mixer: K1 and K2 edit the value AT THE CURSOR, as they do on every other page, so all fifteen cells
      * are reachable -- the tracks, the sends and the master's block alike. (They used to be the bank's four
      * tracks wherever the cursor was, and they moved the cursor onto one: the seven cells below the tracks

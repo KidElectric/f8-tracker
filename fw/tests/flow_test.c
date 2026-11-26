@@ -237,6 +237,11 @@ int main(void)
     prj.vol_track[0] = 0x80;
     khold(P_EDIT); key(P_LEFT); key(P_DOWN); krel(P_EDIT);
     WANT(prj.vol_track[0] == 0x80 - 1 - 16, "EDIT + arrows: TRACK 1 %02X, not 6F", prj.vol_track[0]);
+    /* EDIT + the knobs, as EDIT + the arrows: ALG the small step, SELECT the big one -- and the cursor stays */
+    khold(P_EDIT); turn(K_ALG, -2); turn(K_SELECT, 1); krel(P_EDIT);
+    WANT(prj.vol_track[0] == 0x6F - 2 + 16, "EDIT + ALG -2, EDIT + SELECT +1: TRACK 1 %02X, not 7D", prj.vol_track[0]);
+    turn(K_K1, 1);
+    WANT(prj.vol_track[0] == 0x7E, "after EDIT + the knobs the cursor moved: K1 did not turn TRACK 1 (%02X)", prj.vol_track[0]);
     khold(P_SHIFT); key(P_DOWN); key(P_RIGHT); key(P_RIGHT); krel(P_SHIFT);
     /* in the phrase view: notes (key 0 writes); OCT- + OCT+: the pad (D-5 moves down, key 0 does not write);
      * again: notes */
