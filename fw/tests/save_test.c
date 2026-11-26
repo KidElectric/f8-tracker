@@ -148,7 +148,7 @@ static void golden_project(void)
         m->off[0] = (uint8_t)mo[i]; m->off[1] = (uint8_t)(mo[i] >> 8); m->off[2] = (uint8_t)(mo[i] >> 16);
     }
 }
-static uint8_t gbuf[SAVE_ROOM], gbuf2[SAVE_ROOM + 512];
+static uint8_t gbuf[SAVE_ROOM], gbuf2[SAVE_ROOM + 512], gbuf3[SAVE_ROOM];
 static fm8_project_t gwant;
 static void golden_tests(void)
 {
@@ -194,6 +194,34 @@ static void golden_tests(void)
                 if (a[i] != b[i]) { printf("  golden: byte %zu of prj is %02X, was %02X\n", i, b[i], a[i]); k++; }
         }
         CHECK(rc == SAVE_OK && same, "THE GOLDEN SAVE (2026-11-25) NO LONGER LOADS AS IT WAS: a saved byte's meaning changed");
+    }
+    /* every byte the positional records carry, off its default: an instrument of each type, a phrase's and a
+     * table's every step, a chain, a groove -- all back whole (a field the records forgot would come back as its
+     * default and fail here) */
+    {
+        model_new();
+        uint32_t x = 99;
+        #define XR() (x ^= x << 13, x ^= x >> 17, x ^= x << 5, x)
+        for (int i = 0; i < IT_COUNT; i++) {
+            uint8_t *b = (uint8_t *)&prj.insts[20 + i];
+            for (unsigned k = 0; k < sizeof(fm8_inst_t); k++) b[k] = (uint8_t)XR();
+            prj.insts[20 + i].type = (uint8_t)i;
+        }
+        for (int j = 0; j < FM8_STEPS; j++) {
+            fm8_step_t *s = &prj.phrases[70].s[j]; fm8_tstep_t *u = &prj.tables[0x90].s[j];
+            s->note = (uint8_t)XR(); s->vel = (uint8_t)XR(); s->inst = (uint8_t)XR(); u->n = (uint8_t)XR(); u->vel = (uint8_t)XR();
+            for (int c = 0; c < 3; c++) {
+                s->fx[c].cmd = (uint8_t)(1 + XR() % (FX_COUNT - 1)); s->fx[c].val = (uint8_t)XR();
+                u->fx[c].cmd = (uint8_t)(1 + XR() % (FX_COUNT - 1)); u->fx[c].val = (uint8_t)XR();
+            }
+            prj.chains[60].phrase[j] = (uint8_t)XR(); prj.chains[60].tsp[j] = (int8_t)XR(); prj.grooves[9].t[j] = (uint8_t)XR();
+        }
+        #undef XR
+        memcpy(&want, &prj, sizeof prj);
+        uint32_t n = save_encode_mem(gbuf3, sizeof gbuf3);
+        model_new();
+        CHECK(n && save_decode_mem(gbuf3, n) == SAVE_OK && !memcmp(&prj, &want, sizeof prj),
+              "an instrument, step, chain or groove with every byte set did not come back whole: a field not saved");
     }
     /* a newer save: a record this firmware does not know, and records longer than it knows (their ends ignored) */
     {

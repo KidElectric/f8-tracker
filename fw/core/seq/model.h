@@ -323,7 +323,9 @@ extern const uint8_t MIDI_CC_DEFAULT[];   /* MIDI OUT's ten CC slots' numbers, n
 void model_scales(void);                   /* the sixteen factory scales + the key/scale defaults (model_new's part) */
 void model_scale_at(int i);                /* slot i to its factory scale (the scale page's reset, EDIT+OPTION) */
 void model_chords(void);                   /* the sixteen factory bank chords (model_new's part) */
-void model_chord_at(int i);                /* bank chord i to its factory one (the CHORDS page's reset, REC held) */
+void model_chord_at(int i);
+void model_scale_factory(int i, fm8_scale_t *out);   /* slot i's factory scale into out (the song's untouched) */
+void model_chord_factory(int i, int8_t *out);        /* bank chord i's factory offsets into out (FM8_CHORD_N) */                /* bank chord i to its factory one (the CHORDS page's reset, REC held) */
 int scale_nearest(int r, const fm8_scale_t *s);   /* the enabled interval nearest the pitch class r (0-11), -1 if
                                                  * none are enabled (a scale with no intervals passes its notes
                                                  * through); a halfway tie goes up */

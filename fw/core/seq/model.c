@@ -506,6 +506,7 @@ void model_scale_at(int i)
 {
     if (i >= 0 && i < 16) factory_at(i, &prj.scales[i]);
 }
+void model_scale_factory(int i, fm8_scale_t *out) { if (i >= 0 && i < 16) factory_at(i, out); }
 void model_scales(void)
 {
     prj.key = 0; prj.scale = 0;                       /* C, the default scale */
@@ -533,13 +534,14 @@ static const int8_t CHORD_FACTORY[FM8_CHORDS][FM8_CHORD_N + 1] = {
     { -3, -5, 99 },                     /* 0E triad below: the root on top */
     { -7, 2, 4, 99 },                   /* 0F triad over the octave below */
 };
-void model_chord_at(int i)
+void model_chord_factory(int i, int8_t *out)
 {
     if (i < 0 || i >= FM8_CHORDS) return;
     int k = 0;
-    for (; k < FM8_CHORD_N && CHORD_FACTORY[i][k] != 99; k++) prj.chords[i][k] = CHORD_FACTORY[i][k];
-    for (; k < FM8_CHORD_N; k++) prj.chords[i][k] = FM8_CHORD_OFF;
+    for (; k < FM8_CHORD_N && CHORD_FACTORY[i][k] != 99; k++) out[k] = CHORD_FACTORY[i][k];
+    for (; k < FM8_CHORD_N; k++) out[k] = FM8_CHORD_OFF;
 }
+void model_chord_at(int i) { if (i >= 0 && i < FM8_CHORDS) model_chord_factory(i, prj.chords[i]); }
 void model_chords(void) { for (int i = 0; i < FM8_CHORDS; i++) model_chord_at(i); }
 
 int floormod(int a, int b) { int r = a % b; if (r < 0) r += b; return r; }

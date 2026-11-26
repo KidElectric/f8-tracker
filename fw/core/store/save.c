@@ -42,6 +42,7 @@
 #define REVISION 1                      /* what the stream's bytes mean: moves only with a converter (hdr.rsv[0]) */
 /* the instrument library: 12 on, an entry the same tagged records (11 and before: the RAM's image) */
 #define IFORMAT 12
+#define IREVISION 1                     /* the library's REVISION (ih.rsv[0]; 0 reads as 1) */
 
 static uint32_t copy_at(int c) { return c < 17 ? 0x93000u + (uint32_t)c * COPY_BYTES : 0xE5000u + (uint32_t)(c - 17) * COPY_BYTES; }
 
@@ -200,6 +201,14 @@ static const pfield_t INST_F[] = {
 static const pfield_t SCALE_F[] = { SF(1, name), SF(2, en), SF(3, det) };
 const uint8_t *save_prj_covered(uint32_t *n);   /* (save_test: the bytes before the song PRJ_F and the rest cover) */
 
+/* The records below write these structs a field at a time, in order. A field added to one of them is LOST from
+ * every save until it is written too: these sizes are the reminder -- add the field at the END of its record
+ * (enc_ and dec_ alike), then the size here. */
+#define SAVED_AS(t, n) _Static_assert(sizeof(t) == (n), #t " changed: add the new field at the END of its record in " \
+                                      "save.c (its enc_ and dec_), then this size -- or it is not saved")
+SAVED_AS(fm8_inst_t, 89); SAVED_AS(fm8_mod_t, 8); SAVED_AS(fm8_step_t, 9); SAVED_AS(fm8_tstep_t, 8);
+SAVED_AS(fm8_scale_t, 48); SAVED_AS(fm8_chain_t, 32); SAVED_AS(fm8_groove_t, 16); SAVED_AS(fm8_map_t, 8);
+
 /* ---- a record, built in rec[] and then written ---- */
 static uint8_t rec[320];
 static uint32_t rn;
@@ -264,21 +273,18 @@ static void put_project(void)
     for (unsigned f = 0; f < N_PRJ_F; f++) { bn((const uint8_t *)&prj + PRJ_F[f].off, PRJ_F[f].size); rec_put(T_PRJ + PRJ_F[f].id); }
     /* the scales and the chords that differ from the factory's (a load starts from those: model_new) */
     for (int i = 0; i < 16; i++) {
-        static fm8_scale_t keep;
-        keep = prj.scales[i]; model_scale_at(i);
-        int same = !memcmp(&keep, &prj.scales[i], sizeof keep);
-        prj.scales[i] = keep;
-        if (same) continue;
+        static fm8_scale_t fac;                   /* (compared with a copy: the song plays on while it saves --
+                                                  * the audio reads the scales and chords, never altered here) */
+        memset(&fac, 0, sizeof fac); model_scale_factory(i, &fac);
+        if (!memcmp(&fac, &prj.scales[i], sizeof fac)) continue;
         const fm8_scale_t *sc = &prj.scales[i];
         b1((uint32_t)i); barr(sc->name, FM8_NAME); barr(sc->en, 12); barr(sc->det, sizeof sc->det);
         rec_put(T_SCALE);
     }
     for (int i = 0; i < FM8_CHORDS; i++) {
-        int8_t keep[FM8_CHORD_N];
-        memcpy(keep, prj.chords[i], sizeof keep); model_chord_at(i);
-        int same = !memcmp(keep, prj.chords[i], sizeof keep);
-        memcpy(prj.chords[i], keep, sizeof keep);
-        if (same) continue;
+        int8_t fac[FM8_CHORD_N];
+        model_chord_factory(i, fac);
+        if (!memcmp(fac, prj.chords[i], sizeof fac)) continue;
         b1((uint32_t)i); barr(prj.chords[i], FM8_CHORD_N); rec_put(T_CHORD);
     }
     int rows = 0;
@@ -694,7 +700,7 @@ static ihdr_t ih;
 static int ib_read_hdr(int b)           /* 1: block b whole and right (ih) */
 {
     if (plat_flash_read(ib_at(b), &ih, sizeof ih)) return 0;
-    if (memcmp(ih.magic, "FM8I", 4) || ih.group >= IB_GROUPS || ih.format != IFORMAT) return 0;
+    if (memcmp(ih.magic, "FM8I", 4) || ih.group >= IB_GROUPS || ih.format != IFORMAT || ih.rsv[0] > IREVISION) return 0;
     if (crc_upd(0, (const uint8_t *)&ih, offsetof(ihdr_t, hcrc)) != ih.hcrc) return 0;
     uint32_t crc = 0;
     for (int j = 1; j <= IB_PER; j++) {
@@ -796,7 +802,7 @@ int inst_lib_write(int slot, int inst)  /* (inst -1: the slot emptied) */
     }
     memset(&ih, 0, sizeof ih);
     memcpy(ih.magic, "FM8I", 4);
-    ih.format = IFORMAT; ih.group = (uint8_t)g; ih.seq = seq + 1; ih.crc = crc;
+    ih.format = IFORMAT; ih.rsv[0] = IREVISION; ih.group = (uint8_t)g; ih.seq = seq + 1; ih.crc = crc;
     ih.hcrc = crc_upd(0, (const uint8_t *)&ih, offsetof(ihdr_t, hcrc));
     memcpy(pg, &ih, sizeof ih);
     if (plat_flash_prog(ib_at(to), pg, sizeof ih) || !ib_read_hdr(to) || ih.seq != seq + 1) return SAVE_E_FLASH;
