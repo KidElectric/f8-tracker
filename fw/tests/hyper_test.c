@@ -196,6 +196,28 @@ static void chord_layer(void)
     /* the row's CHD with the instrument's CHORD after it (CHD 12: +1 +2 steps, then the triad's, D E deduplicated) */
     play_row(48, FX_CHD, 0x12);
     { static const int W[4] = { 0, 2 * 256, 4 * 256, 7 * 256 }; WANT(chord_is(0, W, 4), "CHD 12 + CHORD 00: not C D E G"); if (!chord_is(0, W, 4)) show(0); }
+    /* a transpose (chain TSP, song TRANSPOSE) moves the chord whole: on a CHROMATIC track the shape the written
+     * note has in the instrument's SCALE, moved in parallel -- C E G at +1 is C# F G#, not C# E G (the transposed
+     * root counted in C major, which sounded wrong from 01 to 0B). On a track in a scale, where the transpose is
+     * itself the scale's (snapped), the chord stays the scale's own: D F A at +2 in C major. */
+    {
+        uint8_t ks = prj.scale, kh = prj.insts[0].p[HP_SCALE];
+        prj.scale = 0; prj.insts[0].p[HP_SCALE] = 1;     /* (a CHROMATIC song, the instrument's SCALE MAJOR) */
+        static const int W[3] = { 0, 4 * 256, 7 * 256 };
+        int bad = 0;
+        for (int tp = 0; tp <= 12; tp++) {
+            prj.transpose = (int8_t)tp;
+            play_row(48, 0, 0);
+            player_view_t v; player_view(&v);
+            if (!chord_is(0, W, 3) || v.note[0] != 48 + tp) { bad++; printf("  transpose %02X: root %d", tp, v.note[0]); show(0); }
+        }
+        WANT(!bad, "a transpose on a CHROMATIC track: %d of 13 did not move C E G whole", bad);
+        prj.scale = 1; prj.insts[0].p[HP_SCALE] = HP_SCALE_TRACK;   /* (a song in C major: the transpose snapped) */
+        static const int DM[3] = { 0, 3 * 256, 7 * 256 };
+        prj.transpose = 2; play_row(48, 0, 0);
+        WANT(chord_is(0, DM, 3), "+2 on a track in C major: not D F A"); if (!chord_is(0, DM, 3)) show(0);
+        prj.transpose = 0; prj.scale = ks; prj.insts[0].p[HP_SCALE] = kh;
+    }
     /* HP_SCALE: 00 (CHROMATIC) under a MAJOR project */
     prj.insts[0].p[HP_SCALE] = 0;
     play_row(48, 0, 0);

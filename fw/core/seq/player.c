@@ -552,6 +552,25 @@ static void hyper_chord_on(int vi, int t, const fm8_inst_t *in, int root, const 
     snd_chord(vi, d, k);
     snd_chord_keep(vi, steps ? steps : st, steps ? n : 1, crd, t);   /* (an edit to CHORD or SCALE: again, below) */
 }
+/* The note a HYPERSYN's chord is counted from, on track t sounding the note `sounding`. A transpose moves the chord
+ * whole, as it moves the root. Where the track's scale snaps it (SCALE+TRP on, a scale of fewer than twelve) the
+ * transpose is the scale's, and so is the chord: counted from the note sounding (+2 in C major: D F A). Anywhere
+ * else it is chromatic, and the chord keeps the shape the written note has, moved in parallel (+1: C# F G#). It
+ * was counted from the note sounding everywhere: a transpose off the instrument's scale's notes re-voiced the
+ * chord there (+1 under MAJOR: C# E G; +3: D# F A), which is what a chain's TSP from 01 to 0B sounded like. */
+static int hyper_root(int t, int sounding)
+{
+    if (t >= FM8_TRACKS || tr[t].note == FM8_NONE || tr[t].note == FM8_NOTE_OFF) return sounding;
+    const track_t *s = &tr[t];
+    if (prj.insts[s->inst].transp) {
+        uint8_t key, scale;
+        sc_active(t, &key, &scale);
+        int n = 0;
+        for (int i = 0; i < 12; i++) n += prj.scales[scale].en[i] != 0;
+        if (n > 0 && n < 12) return sounding;    /* (the transpose snapped: the scale's own) */
+    }
+    return s->note;                             /* (chromatic: the written note's shape, moved whole) */
+}
 /* an edited HYPERSYN's held notes: their chords worked out again from what they were made of (CHORD or SCALE
  * turned is heard on the note held, as any knob) */
 static void hyper_rechord(int inst)
@@ -560,7 +579,7 @@ static void hyper_rechord(int inst)
         if (snd_inst(vi) != inst || prj.insts[inst].type != IT_HYPERSYN) continue;
         int8_t st[CHORD_MAX];
         int crd, t, n = snd_chord_kept(vi, st, &crd, &t);
-        if (n > 0) hyper_chord_on(vi, t, &prj.insts[inst], snd_note(vi), st, n, crd);
+        if (n > 0) hyper_chord_on(vi, t, &prj.insts[inst], hyper_root(t < FM8_TRACKS && vi == t ? t : FM8_NONE, snd_note(vi)), st, n, crd);
     }
 }
 
@@ -608,7 +627,7 @@ static void trigger(int t, int note, int vel, const int8_t *chd, int chd_n, int 
     if (!(s->mute || (solo != FM8_NONE && solo != t))) {
         snd_note_on(t, in, s->inst, n, vel);
         if (in->type == IT_MIDIOUT && chd_n > 1) chord_play(&s->co, t, in, n, chd, chd_n, vel);
-        if (in->type == IT_HYPERSYN) hyper_chord_on(t, t, in, n, chd, chd_n, crd);
+        if (in->type == IT_HYPERSYN) hyper_chord_on(t, t, in, hyper_root(t, n), chd, chd_n, crd);
     }
     /* the instrument's own table starts */
     s->table = s->inst; s->tpos = 0; s->ttic = in->tic; s->tcount = 0; s->thop_left = 0;
