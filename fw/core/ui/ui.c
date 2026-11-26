@@ -3794,6 +3794,13 @@ static void key(int n, int down)
     if (view == V_PHRASE && p != FM8_NONE && ph_col == 2 && key16(n) >= 0) {
         fm8_step_t *s = &prj.phrases[p].s[row];
         int i = (key_bank() + key16(n)) & 0x7F;   /* (the bank of the instrument the row plays) */
+        if (prj.insts[i].type == IT_NONE) {   /* an empty slot: nothing written, nothing made (it wrote the empty
+                                               * one's number into the row, a silent step) */
+            char t[20];
+            strcpy(t, "INST "); strcat(t, hex2(i)); strcat(t, " - EMPTY");
+            say(t);
+            return;
+        }
         s->inst = (uint8_t)i; last_inst = i; inst_picked = 1;
         if (s->note == FM8_NONE) s->note = (uint8_t)last_note;
         changed();

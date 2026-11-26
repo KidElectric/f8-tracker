@@ -794,6 +794,39 @@ int main(int argc, char **argv)
         key(25);                                         /* (the pad back) */
         player_stop(); run(50);
         tap(B_HOME);
+        /* the same as a user does it: a new song, a chain and a phrase made with SEL, the track's instrument made
+         * MIDI OUT on its page (TYPE: MIDI OUT is the last), back to the phrase, the keys to CHORD, a key */
+        player_init(); run(20);
+        model_new(); undo_clear();
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);    /* chain, its view, a phrase, the phrase view */
+        WANT(ui_view() == 2, "user path: not in a phrase (view %d)", ui_view());
+        key(0);                                          /* (a first note: the track's instrument made) */
+        tap(B_ENV);
+        WANT(ui_view() == 4, "user path: ENV not INST. (view %d)", ui_view());
+        turn(K_SELECT, -60); turn(K_K1, 20);             /* TYPE: to the last, MIDI OUT */
+        int ui_i = ui_inst();
+        WANT(prj.insts[ui_i].type == IT_MIDIOUT, "user path: TYPE not MIDI OUT (%s)", fm8_inst_type_name(prj.insts[ui_i].type));
+        tap(B_EDIT);
+        WANT(ui_view() == 2, "user path: EDIT not back to the phrase (view %d)", ui_view());
+        key(25); key(25);
+        WANT(ui_keys_mode() == 2, "user path: KEYS: CHORD not reached (mode %d)", ui_keys_mode());
+        {
+            int up = prj.song[0][0] == FM8_NONE ? FM8_NONE : prj.chains[prj.song[0][0]].phrase[0];
+            int rowc = -1;
+            turn(K_SELECT, -20); turn(K_SELECT, 1);      /* row 1 */
+            key(4);
+            if (up != FM8_NONE) {
+                fm8_step_t *us = &prj.phrases[up].s[1];
+                for (int k = 0; k < 3; k++) if (us->fx[k].cmd == FX_CRD || us->fx[k].cmd == FX_CHD) rowc = k;
+                WANT(us->note != FM8_NONE && rowc >= 0, "user path: row 1 note %d, FX1 %s %02X -- no chord written",
+                     us->note, fm8_cmd_name(us->fx[0].cmd), us->fx[0].val);
+            }
+        }
+        key(25);
+        player_stop(); run(50);
+        tap(B_HOME);
     }
     /* The CHORDS page (V_CHORDS, the song's bank chords): SEL on PROJECT's CHORDS opens it and HOME comes back; K3
      * the chord, SELECT the offset, K1 one step, K2 seven; REC clears an offset, SEL starts an empty one at 00, REC
@@ -1047,6 +1080,18 @@ int main(int argc, char **argv)
         turn(K_K1, 1); run(5);
         WANT(prj.phrases[0].s[0].inst == 5 && snd_active(0), "K1 on the I column: inst %02X, not heard (active %d)",
              prj.phrases[0].s[0].inst, snd_active(0));
+        run(800);
+        /* the keys in the I column: a key whose instrument exists writes it (the kit's hit); one whose slot is
+         * empty writes nothing and makes nothing */
+        key(25);                                         /* (the pad -> notes: the keys are the bank's slots) */
+        turn(K_SELECT, 2);                               /* row 2: no instrument */
+        key(7);                                          /* slot 07: empty */
+        WANT(prj.phrases[0].s[2].inst == FM8_NONE && prj.insts[7].type == IT_NONE,
+             "an empty slot's key in the I column: row 2 inst %02X, slot 07 %s (want nothing written or made)",
+             prj.phrases[0].s[2].inst, fm8_inst_type_name(prj.insts[7].type));
+        key(4);                                          /* slot 04: the DRUMSYN */
+        WANT(prj.phrases[0].s[2].inst == 4, "a kit slot's key in the I column: row 2 inst %02X, not 04", prj.phrases[0].s[2].inst);
+        key(25);                                         /* (notes -> the pad: CHORD is skipped on a DRUMSYN) */
         run(800);
     }
     return fails || !cpu_ok ? 1 : 0;
