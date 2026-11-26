@@ -64,8 +64,15 @@ enum { MT_OFF, MT_AHD, MT_ADSR, MT_DRUM, MT_LFO, MT_TRIG, MT_TRACK, MT_COUNT };
 enum { MD_OFF, MD_VOL, MD_PIT, MD_FINE, MD_CUTOFF, MD_RES, MD_AMP, MD_PAN, MD_MOD_AMT, MD_MOD_RATE, MD_ENGINE,
        MD_MOD_BOTH = MD_ENGINE + 8, MD_MOD_BINV, MD_COUNT };
 #define MD_OFFERED 16                   /* the MODS page's list: OFF to PAN, the engine's four, the four MOD ones */
+/* the LFO's shapes: the ten, FREQ counted in steps, then the same ten with FREQ in ticks (the M8's "T" ones: six
+ * times as fast at the default groove). Before save REVISION 2 the ten counted in ticks: a load converts them. */
 enum { LFO_TRI, LFO_SIN, LFO_RAMPDN, LFO_RAMPUP, LFO_EXPDN, LFO_EXPUP, LFO_SQUDN, LFO_SQUUP, LFO_RANDOM, LFO_DRUNK,
-       LFO_SHAPES };
+       LFO_TRI_T, LFO_SIN_T, LFO_RAMPDN_T, LFO_RAMPUP_T, LFO_EXPDN_T, LFO_EXPUP_T, LFO_SQUDN_T, LFO_SQUUP_T,
+       LFO_RANDOM_T, LFO_DRUNK_T, LFO_SHAPES };
+#define LFO_TICK LFO_TRI_T              /* (a shape from here on: FREQ in ticks; its form is shape - LFO_TICK's) */
+/* Tracking's source (mod.src): the note, the velocity, or the velocity taking over -- the M8's VELOCITY TAKEOVER:
+ * velocity drives the destination and no longer the volume */
+enum { TRK_NOTE, TRK_VEL, TRK_VELTO, TRK_SRCS };
 enum { LFO_FREE, LFO_RETRIG, LFO_HOLD, LFO_ONCE, LFO_TRIGS };
 typedef struct {
     uint8_t type, dest, amt;
@@ -75,8 +82,14 @@ typedef struct {
 } fm8_mod_t;
 
 /* an instrument: the common part, then 32 bytes the engine lays out (the WP_, FP_, SP_ and MP_ layouts over p) */
-enum { LIM_CLIP, LIM_SIN, LIM_FOLD, LIM_WRAP, LIM_POST, LIM_POSTAD, LIM_COUNT };
-enum { FLT_OFF, FLT_LP, FLT_HP, FLT_BP, FLT_BS, FLT_COUNT };
+enum { LIM_CLIP, LIM_SIN, LIM_FOLD, LIM_WRAP, LIM_POST, LIM_POSTAD,
+       LIM_POSTW1, LIM_POSTW2, LIM_POSTW3,     /* (after the filter: a fold, a sine fold, a double fold -- FM-8's own
+                                                * curves for the M8's POST:W1-W3, which its manual does not draw) */
+       LIM_COUNT };
+enum { FLT_OFF, FLT_LP, FLT_HP, FLT_BP, FLT_BS,
+       FLT_LPHP,                        /* LP>HP: a low-pass, RES the cutoff of a one-pole high-pass after it */
+       FLT_ZLP, FLT_ZHP,                /* ZDF LP / HP: the trapezoidal SVF (no oversampling, no drift at the top) */
+       FLT_COUNT };
 typedef struct {
     uint8_t type;
     char name[FM8_NAME];
@@ -299,6 +312,7 @@ const char *fm8_djt_name(int t);        /* "LP/HP", "LP/BS", "BS/HP" */
 const char *fm8_filter_name(int f);
 const char *fm8_lfo_shape_name(int s);
 const char *fm8_lfo_trig_name(int t);
+const char *fm8_track_src_name(int s);  /* "NOTE", "VELOCITY", "VEL TAKEOVER" */
 const char *fm8_play_name(int m);       /* SAMPLER's PLAY */
 const char *drum_model_name(int m);     /* DRUMSYN's MODEL */
 

@@ -144,9 +144,9 @@ static const char *const CMD_DESC[] = {
     "HOW FAST THE REVERB'S LINES SWING", "THE REVERB'S STEREO WIDTH", "FREEZE THE REVERB: 00 OFF, ELSE ON",
     "DJ FILTER: <80 LOW, 80 OFF, >80 HIGH", "THE DJ FILTER'S RESONANCE", "DJ FILTER: 0 LP/HP 1 LP/BS 2 BS/HP",
     "THE INSTRUMENT'S VOLUME", "PITCH XX SEMITONES", "FINE TUNE IN 1/256 SEMITONE", "THE FILTER'S CUTOFF",
-    "THE FILTER'S RESONANCE", "AMP: CLIP SIN FOLD WRAP POST", "LIMIT: CLIP SIN FOLD WRAP POSTAD",
+    "THE FILTER'S RESONANCE", "AMP: CLIP SIN FOLD WRAP POST", "LIMIT 0-8: CLIP SIN FOLD WRAP POST.. W3",
     "PAN BETWEEN THE CHANNELS", "THE INSTRUMENT'S DRY LEVEL", "THE INSTRUMENT'S CHORUS SEND",
-    "THE INSTRUMENT'S DELAY SEND", "THE INSTRUMENT'S REVERB SEND", "FILTER: OFF LP HP BP BS",
+    "THE INSTRUMENT'S DELAY SEND", "THE INSTRUMENT'S REVERB SEND", "FILTER: OFF LP HP BP BS LP>HP ZLP ZHP",
 };
 _Static_assert(sizeof CMD_DESC / sizeof CMD_DESC[0] == FX_MOD0, "CMD_DESC must match CMD_NAMES");
 static const char *const MOD_DESC[8] = {
@@ -371,7 +371,7 @@ const char *fm8_play_name(int m)
 }
 const char *fm8_lim_name(int l)
 {
-    static const char *N[] = { "CLIP", "SIN", "FOLD", "WRAP", "POST", "POST:AD" };
+    static const char *N[] = { "CLIP", "SIN", "FOLD", "WRAP", "POST", "POST:AD", "POST:W1", "POST:W2", "POST:W3" };
     return l >= 0 && l < LIM_COUNT ? N[l] : "?";
 }
 const char *fm8_djt_name(int t)
@@ -381,13 +381,19 @@ const char *fm8_djt_name(int t)
 }
 const char *fm8_filter_name(int f)
 {
-    static const char *N[] = { "OFF", "LOWPASS", "HIGHPASS", "BANDPASS", "BANDSTOP" };
+    static const char *N[] = { "OFF", "LOWPASS", "HIGHPASS", "BANDPASS", "BANDSTOP", "LP>HP", "ZDF LP", "ZDF HP" };
     return f >= 0 && f < FLT_COUNT ? N[f] : "?";
+}
+const char *fm8_track_src_name(int s)
+{
+    static const char *N[] = { "NOTE", "VELOCITY", "VEL TAKEOVER" };
+    return s >= 0 && s < TRK_SRCS ? N[s] : "?";
 }
 const char *fm8_lfo_shape_name(int s)
 {
     static const char *N[] = { "TRI", "SIN", "RAMP DN", "RAMP UP", "EXP DN", "EXP UP", "SQU DN", "SQU UP", "RANDOM",
-                               "DRUNK" };
+                               "DRUNK", "TRI T", "SIN T", "RAMP DN T", "RAMP UP T", "EXP DN T", "EXP UP T", "SQU DN T",
+                               "SQU UP T", "RANDOM T", "DRUNK T" };
     return s >= 0 && s < LFO_SHAPES ? N[s] : "?";
 }
 const char *fm8_lfo_trig_name(int t)

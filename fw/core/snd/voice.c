@@ -54,8 +54,8 @@ typedef struct {
     uint8_t shold;                      /* DEGRADE: frames left to hold sheld */
     int32_t sheld;
     /* the filter (lp2, bp2: the right channel's, for a stereo engine: HYPERSYN) */
-    int32_t lp, bp;
-    int32_t lp2, bp2;
+    int32_t lp, bp, hp1;                /* (hp1: LP>HP's one-pole) */
+    int32_t lp2, bp2, hp12;
     /* the modulators */
     mod_state_t m[4];
     /* the output */
@@ -203,7 +203,7 @@ static void mod_start(voice_t *v, int i)
         s->stage = 0;                   /* waits for its source */
         break;
     case MT_TRACK: {
-        int src = m->src ? v->vel * 2 : v->note;
+        int src = m->src == TRK_VEL || m->src == TRK_VELTO ? v->vel * 2 : v->note;
         int lo = m->b, hi = m->c ? m->c : 255;
         int32_t x = ((src - lo) * Q15) / (hi - lo ? hi - lo : 1);
         s->v = x < 0 ? 0 : x > Q15 ? Q15 : x;
@@ -231,7 +231,7 @@ static int32_t lfo_shape(mod_state_t *s, int shape)
 {
     uint32_t p = s->ph;
     int32_t x = (int32_t)(p >> 16);     /* 0..65535 */
-    switch (shape) {
+    switch (shape >= LFO_TICK ? shape - LFO_TICK : shape) {   /* (a T shape: its form is the plain one's) */
     case LFO_TRI: return x < 32768 ? x * 2 - 32767 : 32767 - (x - 32768) * 2;
     case LFO_SIN: return SIN_Q15[p >> 22];
     case LFO_RAMPDN: return 32767 - x;
@@ -285,8 +285,10 @@ static int32_t mod_block(voice_t *v, int i)
         }
         return s->v;
     case MT_LFO: {
-        /* FREQ: cycles a tick = c / 256 */
+        /* FREQ: cycles a step = c / 256 (a T shape: a tick, the M8's tick rate -- six times as fast at six ticks
+         * a step) */
         uint32_t inc = (uint32_t)(((uint64_t)m->c * tick_recip) >> 8);   /* (c << 32) / tick frames: a frame, 2^32 a cycle */
+        if (m->a < LFO_TICK) inc /= 6;
         uint32_t was = s->ph;
         uint64_t adv = ((uint64_t)inc * SND_BLOCK * rate) >> 8;
         s->ph += (uint32_t)(adv > 0xFFFFFFF0u ? 0xFFFFFFF0u : adv);   /* (at most a cycle a block: one wrap seen) */
@@ -363,11 +365,12 @@ static void render_wav(voice_t *v, int32_t *out, uint32_t inc, int noise)
     v->phase = ph;
 }
 
-/* the FM operators' shapes: phase -> Q15 */
-static inline int32_t op_wave(int shape, uint32_t ph)
+/* the FM operators' shapes: phase -> Q15 (saved by number: append only -- SW6 and NOISE came after IMP) */
+#define FM_SHAPES 12
+static inline int32_t op_wave(int shape, uint32_t ph, uint32_t *rng)
 {
     int32_t s = SIN_Q15[ph >> 22];
-    switch (shape % 10) {
+    switch (shape % FM_SHAPES) {
     case 0: return s;
     case 1: return s < 0 ? -s : s;                          /* SW2: rectified */
     case 2: return (int32_t)(((int64_t)s * (s < 0 ? -s : s)) >> 15);   /* SW3 */
@@ -377,7 +380,13 @@ static inline int32_t op_wave(int shape, uint32_t ph)
     case 6: return (int32_t)(ph >> 16) - 32768;              /* SAW */
     case 7: return ph < 0x80000000u ? 32767 : -32767;        /* SQU */
     case 8: return ph < 0x40000000u ? 32767 : -32767;        /* PUL */
-    default: return ph < 0x08000000u ? 32767 : 0;            /* IMP */
+    case 9: return ph < 0x08000000u ? 32767 : 0;             /* IMP */
+    case 10: return ph < 0x80000000u ? SIN_Q15[(ph >> 21) & 1023] : 0;   /* SW6: a sine at twice the rate, its
+                                                              * first half-cycle only (the classic FM W5) */
+    default: {                                               /* NOISE: white, a sample a draw (the phase unheard) */
+        uint32_t x = *rng ? *rng : 0xBEEFu;
+        x ^= x << 13; x ^= x >> 17; x ^= x << 5; *rng = x;
+        return (int32_t)(x >> 16) - 32768; }
     }
 }
 
@@ -432,7 +441,7 @@ static void render_fm(voice_t *v, int32_t *out, int32_t pq, const int *mods)
                 if (ALG_MOD[alg][o] & (1 << k)) m += (int64_t)y[k] * lev[k];
             m *= 256;
             m += ((int64_t)v->fprev[o] * fb[o]) * 64;
-            int32_t s = op_wave(op[FP_OP_SHAPE], v->fph[o] + (uint32_t)m);
+            int32_t s = op_wave(op[FP_OP_SHAPE], v->fph[o] + (uint32_t)m, &v->lfsr);
             v->fprev[o] = s;
             v->fph[o] += oinc[o];
             y[o] = s;
@@ -618,12 +627,42 @@ static void amp_pre(int32_t *buf, int32_t g, int lim)
         buf[i] = x;
     }
 }
-/* the filter: a 2x oversampled state-variable filter, its state *lpp and *bpp */
-static void filter_block(int32_t *buf, int type, int cutoff, int res, int32_t *lpp, int32_t *bpp)
+/* ZDF LP / HP: the trapezoidal state-variable filter (Zavalishin's / Simper's), stable at any cutoff and resonance
+ * without oversampling; its two integrators' state in *lpp and *bpp, as the other kind's */
+static void filter_zdf(int32_t *buf, int hp, int cutoff, int res, int32_t *lpp, int32_t *bpp)
 {
+    int32_t g = (int32_t)CUTOFF_G[cutoff];
+    int32_t k = 65536 - res * 250;      /* Q16 damping, as the other kind's: 1 .. ~0.03 */
+    if (k < 1500) k = 1500;
+    uint32_t den = 65536u + (uint32_t)(((int64_t)g * (g + k)) >> 16);   /* (at most ~0.5e6: 32 bits) */
+    int32_t a1 = (int32_t)(0xFFFFFFFFu / den), a2 = (int32_t)(((int64_t)g * a1) >> 16), a3 = (int32_t)(((int64_t)g * a2) >> 16);
+    int32_t s1 = *bpp, s2 = *lpp;
+    for (int i = 0; i < SND_BLOCK; i++) {
+        int32_t x = buf[i] << 8;        /* Q8 inside */
+        int32_t v3 = x - s2;
+        int32_t v1 = (int32_t)(((int64_t)a1 * s1 + (int64_t)a2 * v3) >> 16);
+        int32_t v2 = s2 + (int32_t)(((int64_t)a2 * s1 + (int64_t)a3 * v3) >> 16);
+        s1 = 2 * v1 - s1; s2 = 2 * v2 - s2;
+        if (s1 > (1 << 27)) s1 = 1 << 27;
+        if (s1 < -(1 << 27)) s1 = -(1 << 27);
+        if (s2 > (1 << 27)) s2 = 1 << 27;
+        if (s2 < -(1 << 27)) s2 = -(1 << 27);
+        int32_t o = hp ? x - (int32_t)(((int64_t)k * v1) >> 16) - v2 : v2;
+        buf[i] = o >> 8;
+    }
+    *bpp = s1; *lpp = s2;
+}
+/* the filter: a 2x oversampled state-variable filter, its state *lpp and *bpp (and LP>HP's one-pole, *hpp) */
+static void filter_block(int32_t *buf, int type, int cutoff, int res, int32_t *lpp, int32_t *bpp, int32_t *hpp)
+{
+    if (type == FLT_ZLP || type == FLT_ZHP) { filter_zdf(buf, type == FLT_ZHP, cutoff, res, lpp, bpp); return; }
     int32_t f = CUTOFF_F[cutoff];       /* Q16 */
     int32_t q = 65536 - res * 250;      /* Q16 damping: 1 .. ~0.03 */
     if (q < 1500) q = 1500;
+    /* LP>HP: the low-pass without resonance, RES the one-pole high-pass's cutoff after it (CUTOFF's curve, its
+     * coefficient a share of the way a sample: under one, so it stays a filter at the top) */
+    int32_t ha = 0, h1 = hpp ? *hpp : 0;
+    if (type == FLT_LPHP) { q = 65536; ha = CUTOFF_F[res] * 2; if (ha > 58000) ha = 58000; }
     int32_t lp = *lpp, bp = *bpp;
     for (int i = 0; i < SND_BLOCK; i++) {
         int32_t x = buf[i] << 8, hp = 0, o = 0;    /* Q8 inside */
@@ -640,23 +679,37 @@ static void filter_block(int32_t *buf, int type, int cutoff, int res, int32_t *l
         case FLT_LP: o = lp; break;
         case FLT_HP: o = hp; break;
         case FLT_BP: o = bp; break;
+        case FLT_LPHP: h1 += (int32_t)(((int64_t)(lp - h1) * ha) >> 16); o = lp - h1; break;
         default: o = x - bp;
         }
         buf[i] = o >> 8;
     }
     *lpp = lp; *bpp = bp;
+    if (hpp) *hpp = h1;
 }
 /* AMP after the filter (POST, POST:AD) */
 static void amp_post(int32_t *buf, int32_t g, int lim)
 {
     for (int i = 0; i < SND_BLOCK; i++) {
         int32_t x = (buf[i] * g) >> 8;
-        if (lim == LIM_POSTAD) {        /* soft: x - x^3 / 3 on a 1.5x range */
+        switch (lim) {
+        case LIM_POSTAD: {              /* soft: x - x^3 / 3 on a 1.5x range */
             int32_t y = x * 2 / 3;
             if (y > 32767) y = 32767;
             if (y < -32768) y = -32768;
             x = y - (int32_t)(((int64_t)y * y >> 15) * y / 3 >> 15);
             x = x * 3 / 2;
+            break; }
+        case LIM_POSTW1:                /* a fold at full scale (the reflection, as FOLD's before the filter) */
+            while (x > 32767 || x < -32768) x = x > 32767 ? 65534 - x : -65536 - x;
+            break;
+        case LIM_POSTW2:                /* a sine fold: full scale a quarter of the sine, more gain more folds */
+            x = SIN_Q15[(uint32_t)(x >> 7) & 1023];
+            break;
+        case LIM_POSTW3:                /* a double fold: the reflections at half scale, twice as dense, then up */
+            while (x > 16383 || x < -16384) x = x > 16383 ? 32766 - x : -32768 - x;
+            x *= 2;
+            break;
         }
         buf[i] = clamp16(x);
     }
@@ -671,7 +724,9 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
         return;
     }
     int32_t mc[4];
-    int32_t volmod = -1, pit_q8 = 0;
+    int32_t volmod = 0, pit_q8 = 0;
+    int volmodded = 0;                  /* (a slot on VOL: the volume is theirs. It was volmod -1 for "none", so a
+                                         * sum below zero -- an LFO or a TRIG pulling down -- read as none: full) */
     int cutoff = in->cutoff, res = in->res, amp = in->amp, pan = in->pan;
     int ep[4] = { in->p[1], in->p[2], in->p[3], in->p[4] };    /* the engine's modulated parameters */
     if (in->type == IT_FMSYNTH)         /* (FMSYNTH's four are MOD1-4, which its operators' MOD slots read) */
@@ -703,7 +758,7 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
         const fm8_mod_t *m = &in->mod[i];
         const int32_t c = mc[i];
         switch (m->dest) {
-        case MD_VOL: volmod = (volmod < 0 ? 0 : volmod) + c; break;
+        case MD_VOL: volmod += c; volmodded = 1; break;
         case MD_PIT: pit_q8 += c * 16; break;
         case MD_FINE: pit_q8 += c; break;
         case MD_CUTOFF: cutoff += c; break;
@@ -714,7 +769,7 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
             if (m->dest >= MD_ENGINE && m->dest < MD_ENGINE + 4) ep[m->dest - MD_ENGINE] += c;
         }
     }
-    int32_t vol = volmod < 0 ? 255 : volmod > 255 ? 255 : volmod;
+    int32_t vol = !volmodded ? 255 : volmod < 0 ? 0 : volmod > 255 ? 255 : volmod;
     cutoff = clampu8(cutoff); res = clampu8(res); amp = clampu8(amp); pan = clampu8(pan);
 
     /* the pitch: note Q8 -> phase increment */
@@ -766,8 +821,8 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
         if (stereo) amp_pre(rbuf, g, in->lim);
     }
     if (in->filter != FLT_OFF) {
-        filter_block(buf, in->filter, cutoff, res, &v->lp, &v->bp);
-        if (stereo) filter_block(rbuf, in->filter, cutoff, res, &v->lp2, &v->bp2);
+        filter_block(buf, in->filter, cutoff, res, &v->lp, &v->bp, &v->hp1);
+        if (stereo) filter_block(rbuf, in->filter, cutoff, res, &v->lp2, &v->bp2, &v->hp12);
     }
     if (post && amp) {
         amp_post(buf, g, in->lim);
@@ -777,7 +832,9 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
     /* the gains: velocity, the table's, the modulated volume, pan, the track's; slewed over the block. DRY takes
      * the dry's share of it only: the sends are taken before DRY (as the M8's: DRY 00 and a send is the effect
      * alone -- they were taken after it, so DRY 00 silenced every send and C0, the default, cut them a quarter) */
-    int32_t gain = (int32_t)((uint32_t)v->vel * (uint32_t)v->tvel * (uint32_t)vol / (127u * 255u));
+    int gvel = v->vel;                  /* (VEL TAKEOVER: a Tracking slot has the velocity, the volume does not) */
+    for (int k = 0; k < 4; k++) if (in->mod[k].type == MT_TRACK && in->mod[k].src == TRK_VELTO) gvel = 127;
+    int32_t gain = (int32_t)((uint32_t)gvel * (uint32_t)v->tvel * (uint32_t)vol / (127u * 255u));
                                         /* 0..255 */
     int vi = (int)(v - vc);             /* the voice's track (a track or the keys) */
     /* the mixer's track volume: its value through the fader's taper (tables.h: 0 dB at FF, a quarter dB a step),
@@ -885,7 +942,7 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
     v->note = note; v->vel = vel; v->tvel = 255;
     v->pitch_q8 = note * 256;
     v->on = 1; v->killing = 0;
-    v->phase = 0; v->lp = v->bp = 0; v->lp2 = v->bp2 = 0;
+    v->phase = 0; v->lp = v->bp = 0; v->lp2 = v->bp2 = 0; v->hp1 = v->hp12 = 0;
     memset(v->fph, 0, sizeof v->fph); memset(v->fprev, 0, sizeof v->fprev);
     v->wave_key[0] = 0xFF;              /* (rebuilt at the first block) */
     v->sseek = 1; v->sdone = 0; v->sended = 0; v->soff = 0; v->scue = FM8_NONE; v->shold = 0; v->eended = 0;

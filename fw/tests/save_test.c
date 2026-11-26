@@ -175,6 +175,14 @@ static void golden_tests(void)
     CHECK(gn > 0, "the golden project does not encode");
     model_new();
     CHECK(save_decode_mem(gbuf, gn) == SAVE_OK && !memcmp(&prj, &gwant, sizeof prj), "the golden project does not round-trip");
+    /* the golden file is a REVISION 1 save: what it means now is the project above with every conversion since
+     * applied -- REVISION 2, its LFOs' plain shapes (in ticks, then) their T shapes */
+    #define GOLDEN_REV 1
+    fm8_project_t *gconv = malloc(sizeof *gconv);
+    memcpy(gconv, &gwant, sizeof *gconv);
+    for (int i = 0; i < 8; i++)                      /* (the eight it sets: the rest are not in the save) */
+        for (int s = 0; s < 4; s++)
+            if (gconv->insts[i].mod[s].type == MT_LFO && gconv->insts[i].mod[s].a < LFO_TICK) gconv->insts[i].mod[s].a += LFO_TICK;
     FILE *f = fopen("fw/tests/save_golden.bin", "rb");
     if (!f && getenv("SAVE_GOLDEN_WRITE")) {
         f = fopen("fw/tests/save_golden.bin", "wb");
@@ -186,15 +194,18 @@ static void golden_tests(void)
     if (f) {
         size_t n = fread(gbuf2, 1, sizeof gbuf2, f); fclose(f);
         model_new();
+        save_decode_rev = GOLDEN_REV;
         int rc = save_decode_mem(gbuf2, (uint32_t)n);
-        int same = !memcmp(&prj, &gwant, sizeof prj);
+        save_decode_rev = 2;
+        int same = !memcmp(&prj, gconv, sizeof prj);
         if (!same) {
-            const uint8_t *a = (const uint8_t *)&gwant, *b = (const uint8_t *)&prj;
+            const uint8_t *a = (const uint8_t *)gconv, *b = (const uint8_t *)&prj;
             for (size_t i = 0, k = 0; i < sizeof prj && k < 8; i++)
                 if (a[i] != b[i]) { printf("  golden: byte %zu of prj is %02X, was %02X\n", i, b[i], a[i]); k++; }
         }
         CHECK(rc == SAVE_OK && same, "THE GOLDEN SAVE (2026-11-25) NO LONGER LOADS AS IT WAS: a saved byte's meaning changed");
     }
+    free(gconv);
     /* every byte the positional records carry, off its default: an instrument of each type, a phrase's and a
      * table's every step, a chain, a groove -- all back whole (a field the records forgot would come back as its
      * default and fail here) */

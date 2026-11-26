@@ -39,10 +39,12 @@
 #define COPY_BYTES 0x4000u
 #define COPIES 23
 #define FORMAT 15                       /* the tagged stream (1-14: the RAM's image, a layout hash; retired) */
-#define REVISION 1                      /* what the stream's bytes mean: moves only with a converter (hdr.rsv[0]) */
+#define REVISION 2                      /* what the stream's bytes mean: moves only with a converter (hdr.rsv[0]):
+                                         * 2, 2026-11-25: the LFO's ten shapes count FREQ in steps, the T ones
+                                         * (new) in ticks -- a REVISION 1 save's LFOs become their T shapes */
 /* the instrument library: 12 on, an entry the same tagged records (11 and before: the RAM's image) */
 #define IFORMAT 12
-#define IREVISION 1                     /* the library's REVISION (ih.rsv[0]; 0 reads as 1) */
+#define IREVISION 2                     /* the library's REVISION (ih.rsv[0]; 0 reads as 1): as REVISION */
 
 static uint32_t copy_at(int c) { return c < 17 ? 0x93000u + (uint32_t)c * COPY_BYTES : 0xE5000u + (uint32_t)(c - 17) * COPY_BYTES; }
 
@@ -405,6 +407,13 @@ static void dec_steps(cur_t *c, int k, void *dst)   /* into a phrase or table (d
         }
     }
 }
+static uint8_t load_rev = REVISION;    /* the revision of the stream being read (dec_ converts from it) */
+static void inst_convert(fm8_inst_t *in)    /* an instrument from an older REVISION, as this one means it */
+{
+    if (load_rev < 2)                   /* (2: the LFO's plain shapes count in steps; they counted in ticks) */
+        for (int s = 0; s < 4; s++)
+            if (in->mod[s].type == MT_LFO && in->mod[s].a < LFO_TICK) in->mod[s].a = (uint8_t)(in->mod[s].a + LFO_TICK);
+}
 static void dec_inst(cur_t *c, fm8_inst_t *in)      /* its type's defaults first: what an older save lacks */
 {
     uint8_t t;
@@ -430,6 +439,7 @@ static void dec_inst(cur_t *c, fm8_inst_t *in)      /* its type's defaults first
         gn(c, 0, ms - take);
         if (s < 4) memcpy(&in->mod[s], b, take < sizeof(fm8_mod_t) ? take : sizeof(fm8_mod_t));
     }
+    inst_convert(in);
 }
 static int map_find_off(uint8_t area, uint8_t num, uint16_t id, uint16_t el, uint32_t *off)
 {
@@ -508,13 +518,17 @@ uint32_t save_encode_mem(uint8_t *out, uint32_t cap)    /* prj's stream into out
     put_project();
     return w.err ? 0 : w.n;
 }
+int save_decode_rev = REVISION;         /* (save_test: the revision save_decode_mem reads as) */
 int save_decode_mem(const uint8_t *in, uint32_t n)      /* a stream into prj, over model_new: SAVE_OK or SAVE_E_BAD */
 {
+    load_rev = (uint8_t)save_decode_rev;
     memset(&r, 0, sizeof r); r.mem = in; r.left = n;
     if (get_project(0)) return SAVE_E_BAD;
     model_new();
     memset(&r, 0, sizeof r); r.mem = in; r.left = n;
-    return get_project(1) ? SAVE_E_BAD : SAVE_OK;
+    int rc = get_project(1) ? SAVE_E_BAD : SAVE_OK;
+    load_rev = REVISION;
+    return rc;
 }
 const uint8_t *save_prj_covered(uint32_t *n)    /* the bytes before the song the stream writes (1) or not (0) */
 {
@@ -652,7 +666,10 @@ int save_load(int slot)
     if (get_project(0)) return SAVE_E_BAD;
     model_new();
     r_start(base, len);
-    if (get_project(1)) { model_new(); return SAVE_E_BAD; }   /* (cannot be: the dry run passed) */
+    load_rev = hdr.rsv[0] ? hdr.rsv[0] : 1;   /* (what the save's bytes mean: converted to this firmware's) */
+    int bad = get_project(1);
+    load_rev = REVISION;
+    if (bad) { model_new(); return SAVE_E_BAD; }   /* (cannot be: the dry run passed) */
     cur_slot = slot;
     return SAVE_OK;
 }
@@ -696,6 +713,7 @@ _Static_assert(0x93000u + 17u * COPY_BYTES <= IB_AT && IB_AT + IB_BLOCKS * 4096u
 static uint32_t ib_at(int b) { return IB_AT + (uint32_t)b * 4096u; }
 static int8_t ib_group[IB_BLOCKS];      /* a whole block's group, or -1 */
 static uint32_t ib_seq[IB_BLOCKS];
+static uint8_t ib_rev[IB_BLOCKS];       /* its IREVISION (0 read as 1) */
 static ihdr_t ih;
 static int ib_read_hdr(int b)           /* 1: block b whole and right (ih) */
 {
@@ -713,7 +731,7 @@ static void ib_scan(void)
 {
     for (int b = 0; b < IB_BLOCKS; b++) {
         ib_group[b] = -1;
-        if (ib_read_hdr(b)) { ib_group[b] = (int8_t)ih.group; ib_seq[b] = ih.seq; }
+        if (ib_read_hdr(b)) { ib_group[b] = (int8_t)ih.group; ib_seq[b] = ih.seq; ib_rev[b] = ih.rsv[0] ? ih.rsv[0] : 1; }
     }
 }
 static int ib_newest(int g)
@@ -728,6 +746,7 @@ static int ib_entry(int slot)           /* slot's entry decoded into ie: 1 used 
     int b = ib_newest(slot / IB_PER);
     if (b < 0 || plat_flash_read(ib_at(b) + (uint32_t)(slot % IB_PER + 1) * 256u, pg, 256u) || pg[0] != 1) return 0;
     model_inst_default(&ie.inst, IT_NONE);
+    load_rev = ib_rev[b];
     memcpy(&ie.table, fresh(S_TABLE, 0), sizeof ie.table);
     uint32_t at = 1;
     while (at + 4 <= 256u) {
@@ -739,6 +758,7 @@ static int ib_entry(int slot)           /* slot's entry decoded into ie: 1 used 
         else if (tag == T_TABLE && g1(&c, &i)) dec_steps(&c, S_TABLE, &ie.table);
         at += 4 + len;
     }
+    load_rev = REVISION;
     return 1;
 }
 static uint32_t ib_encode(int inst)     /* instrument inst and its table into pg: the bytes (over 256: too big) */

@@ -442,7 +442,7 @@ static const char *onoff_name(int v) { return v ? "ON" : "OFF"; }
 static const char *mod_dest_name_cur(int d) { return fm8_mod_dest_name(prj.insts[cur_inst()].type, d); }
 static const char *fm_shape_name(int s)
 {
-    static const char *N[] = { "SIN", "SW2", "SW3", "SW4", "SW5", "TRI", "SAW", "SQU", "PUL", "IMP" };
+    static const char *N[] = { "SIN", "SW2", "SW3", "SW4", "SW5", "TRI", "SAW", "SQU", "PUL", "IMP", "SW6", "NOI" };
     return N[s % 10];
 }
 static const char *fm_algo_name(int a)
@@ -548,7 +548,7 @@ static void inst_fields(fm8_inst_t *in)
         static const char *OPN[4] = { "A", "B", "C", "D" };
         for (int o = 0; o < 4; o++) {
             uint8_t *op = &in->p[FP_OP + o * FP_OP_SIZE];
-            field(OPN[o], 7 + o, 0, FK_ENUM, &op[FP_OP_SHAPE], 0, 9, fm_shape_name, 0);
+            field(OPN[o], 7 + o, 0, FK_ENUM, &op[FP_OP_SHAPE], 0, 11, fm_shape_name, 0);
             field("", 7 + o, 9, FK_HEX, &op[FP_OP_RATIO], 1, 255, 0, 0x10);
             field("", 7 + o, 13, FK_HEX, &op[FP_OP_LEVEL], 0, 255, 0, 0x80);
             field("", 7 + o, 17, FK_HEX, &op[FP_OP_FB], 0, 255, 0, 0);
@@ -619,7 +619,7 @@ static void mods_fields(fm8_inst_t *in)
             break;
         case MT_TRACK:
             field("AMT", row + 2, col, FK_HEX, &m->amt, 0, 255, 0, 255);
-            field("SRC", row + 3, col, FK_ENUM, &m->src, 0, 1, onoff_name, 0);
+            field("SRC", row + 3, col, FK_ENUM, &m->src, 0, TRK_SRCS - 1, fm8_track_src_name, TRK_NOTE);
             field("LVAL", row + 4, col, FK_HEX, &m->b, 0, 255, 0, 0);
             field("HVAL", row + 5, col, FK_HEX, &m->c, 0, 255, 0, 255);
             break;

@@ -146,6 +146,130 @@ static void stage_tests(void)
     prj.lim = 0; prj.lim_rel = 0;
 }
 
+/* ---- the instrument's filter types and LIM's post-filter folds, on a WAVSYNTH sine (snd_render directly) ---- */
+static int32_t vb[SND_BLOCK * 2];
+/* a voice's level in dB against the same note with the filter off: a sine at note, the filter as given */
+static int32_t voice_peak(int filter, int cutoff, int res, int lim, int amp, int note)
+{
+    fm8_inst_t in;
+    model_inst_default(&in, IT_WAVSYNTH);
+    in.p[WP_SHAPE] = WS_SINE; in.filter = (uint8_t)filter; in.cutoff = (uint8_t)cutoff; in.res = (uint8_t)res;
+    in.lim = (uint8_t)lim; in.amp = (uint8_t)amp; in.cho = in.del = in.rev = 0;
+    in.mod[0].type = MT_ADSR; in.mod[0].dest = MD_VOL; in.mod[0].amt = 0xFF;   /* (held: full sustain, no decay) */
+    in.mod[0].a = 0; in.mod[0].b = 0; in.mod[0].c = 0xFF; in.mod[0].d = 0;
+    snd_init();
+    snd_note_on(0, &in, 0, note, 0x7F);
+    int32_t pk = 0;
+    for (int b = 0; b < 44100 / 2 / SND_BLOCK; b++) {
+        memset(vb, 0, sizeof vb);
+        snd_render(vb, SND_BLOCK);
+        if (b > 44100 / 4 / SND_BLOCK) for (int i = 0; i < SND_BLOCK * 2; i++) { int32_t a = vb[i] < 0 ? -vb[i] : vb[i]; if (a > pk) pk = a; }
+    }
+    return pk;
+}
+static double rel_db(int filter, int cutoff, int res, int note)
+{
+    int32_t off = voice_peak(FLT_OFF, cutoff, res, LIM_CLIP, 0, note), on = voice_peak(filter, cutoff, res, LIM_CLIP, 0, note);
+    return 20 * log10((on + 1e-9) / (off + 1e-9));
+}
+static void filter_tests(void)
+{
+
+    /* CUTOFF 80 is about 580 Hz; notes 36 (65 Hz) and 108 (4.2 kHz) are three octaves either side */
+    double zl_lo = rel_db(FLT_ZLP, 0x80, 0x00, 36), zl_hi = rel_db(FLT_ZLP, 0x80, 0x00, 108);
+    STAGE(zl_lo > -3 && zl_hi < -20, "ZDF LP 80: 65 Hz %.1f dB, 4.2 kHz %.1f dB", zl_lo, zl_hi);
+    double zh_lo = rel_db(FLT_ZHP, 0x80, 0x00, 36), zh_hi = rel_db(FLT_ZHP, 0x80, 0x00, 108);
+    STAGE(zh_lo < -20 && zh_hi > -3, "ZDF HP 80: 65 Hz %.1f dB, 4.2 kHz %.1f dB", zh_lo, zh_hi);
+    double zr = rel_db(FLT_ZLP, 0x80, 0xFF, 74);    /* (note 74: 587 Hz, at the cutoff: the peak) */
+    STAGE(zr > 6, "ZDF LP RES FF near the cutoff: %.1f dB, not a peak", zr);
+    int32_t top = voice_peak(FLT_ZLP, 0xFF, 0xFF, LIM_CLIP, 0, 120);
+    STAGE(top > 0 && top < 32768 * 8, "ZDF LP at CUTOFF FF, RES FF: %d (silent or running away)", top);
+    /* LP>HP: RES is the high-pass's cutoff -- 00 leaves the bass, C0 takes it */
+    double lh0 = rel_db(FLT_LPHP, 0xE0, 0x00, 36), lh1 = rel_db(FLT_LPHP, 0xE0, 0xC0, 36), lhh = rel_db(FLT_LPHP, 0x60, 0x00, 108);
+    STAGE(lh0 > -3 && lh1 < -15 && lhh < -15, "LP>HP: 65 Hz %.1f dB at RES 00, %.1f at C0; 4.2 kHz under CUTOFF 60 %.1f",
+          lh0, lh1, lhh);
+    /* POST:W1-W3: loud, each its own shape, none past full scale */
+    int32_t p0 = voice_peak(FLT_LP, 0xFF, 0, LIM_POST, 0xFF, 48);
+    int32_t w[3];
+    for (int k = 0; k < 3; k++) w[k] = voice_peak(FLT_LP, 0xFF, 0, LIM_POSTW1 + k, 0xFF, 48);
+    uint32_t sig[4] = { 0 };
+    for (int k = 0; k < 4; k++) {                   /* (a render's signature: the shapes differ, not just the peaks) */
+        fm8_inst_t in; model_inst_default(&in, IT_WAVSYNTH);
+        in.p[WP_SHAPE] = WS_SINE; in.filter = FLT_LP; in.cutoff = 0xFF; in.amp = 0xFF; in.cho = in.del = in.rev = 0;
+        in.mod[0].type = MT_ADSR; in.mod[0].dest = MD_VOL; in.mod[0].amt = 0xFF; in.mod[0].a = 0; in.mod[0].b = 0; in.mod[0].c = 0xFF; in.mod[0].d = 0;
+        in.lim = (uint8_t)(k ? LIM_POSTW1 + k - 1 : LIM_POST);
+        snd_init(); snd_note_on(0, &in, 0, 48, 0x7F);
+        for (int b = 0; b < 40; b++) { memset(vb, 0, sizeof vb); snd_render(vb, SND_BLOCK); for (int i = 0; i < SND_BLOCK * 2; i++) sig[k] = sig[k] * 31u + (uint32_t)vb[i]; }
+    }
+    STAGE(sig[0] != sig[1] && sig[1] != sig[2] && sig[2] != sig[3] && sig[1] != sig[3] && sig[0] != sig[2] && sig[0] != sig[3],
+          "POST, POST:W1, W2, W3: two of them render the same");
+    STAGE(p0 > 0 && w[0] > 0 && w[1] > 0 && w[2] > 0, "a POST LIM silent: %d %d %d %d", p0, w[0], w[1], w[2]);
+    /* the LFO: a plain shape's FREQ counts in steps, its T shape's in ticks -- six times as many cycles at six
+     * ticks a step (a square on the volume, counted as the level's flips over a second) */
+    {
+        int flips[2];
+        for (int k = 0; k < 2; k++) {
+            fm8_inst_t in; model_inst_default(&in, IT_WAVSYNTH);
+            in.p[WP_SHAPE] = WS_SINE; in.cho = in.del = in.rev = 0;
+            in.mod[0].type = MT_ADSR; in.mod[0].dest = MD_VOL; in.mod[0].amt = 0x80; in.mod[0].a = 0; in.mod[0].b = 0; in.mod[0].c = 0xFF; in.mod[0].d = 0;
+            in.mod[1].type = MT_OFF;
+            in.mod[2].type = MT_LFO; in.mod[2].dest = MD_VOL; in.mod[2].amt = 0x7F; in.mod[2].a = k ? LFO_SQUUP_T : LFO_SQUUP;
+            in.mod[2].b = LFO_FREE; in.mod[2].c = 0x40;
+            in.mod[3].type = MT_OFF;
+            snd_init(); snd_note_on(0, &in, 0, 69, 0x7F);
+            int hi = -1; flips[k] = 0;
+            for (int b = 0; b < 44100 / SND_BLOCK; b++) {
+                memset(vb, 0, sizeof vb); snd_render(vb, SND_BLOCK);
+                int32_t pk = 0; for (int i = 0; i < SND_BLOCK * 2; i++) { int32_t a = vb[i] < 0 ? -vb[i] : vb[i]; if (a > pk) pk = a; }
+                int h = pk > 6000;
+                if (hi >= 0 && h != hi) flips[k]++;
+                hi = h;
+            }
+        }
+        STAGE(flips[0] >= 2 && flips[1] >= flips[0] * 4, "LFO FREQ 40: %d flips a second in steps, %d in ticks (want ~6x)",
+              flips[0], flips[1]);
+    }
+    /* Tracking's VEL TAKEOVER: the velocity no longer sets the volume (VELOCITY still does) */
+    {
+        int32_t lv[2][2];
+        for (int src = 0; src < 2; src++)
+            for (int vel = 0; vel < 2; vel++) {
+                fm8_inst_t in; model_inst_default(&in, IT_WAVSYNTH);
+                in.p[WP_SHAPE] = WS_SINE; in.cho = in.del = in.rev = 0;
+                in.mod[0].type = MT_ADSR; in.mod[0].dest = MD_VOL; in.mod[0].amt = 0xFF; in.mod[0].a = 0; in.mod[0].b = 0; in.mod[0].c = 0xFF; in.mod[0].d = 0;
+                in.mod[1].type = MT_TRACK; in.mod[1].dest = MD_PAN; in.mod[1].src = (uint8_t)(src ? TRK_VELTO : TRK_VEL);
+                in.mod[1].amt = 0; in.mod[1].b = 0; in.mod[1].c = 0xFF;
+                in.mod[2].type = in.mod[3].type = MT_OFF;
+                snd_init(); snd_note_on(0, &in, 0, 69, vel ? 0x7F : 0x20);
+                int32_t pk = 0;
+                for (int b = 0; b < 100; b++) { memset(vb, 0, sizeof vb); snd_render(vb, SND_BLOCK); if (b > 50) for (int i = 0; i < SND_BLOCK * 2; i++) { int32_t a = vb[i] < 0 ? -vb[i] : vb[i]; if (a > pk) pk = a; } }
+                lv[src][vel] = pk;
+            }
+        STAGE(lv[0][0] * 2 < lv[0][1] && lv[1][0] == lv[1][1], "velocity 20 vs 7F: VELOCITY %d / %d, VEL TAKEOVER %d / %d",
+              lv[0][0], lv[0][1], lv[1][0], lv[1][1]);
+    }
+    /* FMSYNTH's twelve operator shapes (SW6 and NOISE the last two): each sounds, and each its own */
+    {
+        uint32_t fs[12]; int quiet = 0, same = 0;
+        for (int sh = 0; sh < 12; sh++) {
+            fm8_inst_t in; model_inst_default(&in, IT_FMSYNTH);
+            in.p[FP_ALGO] = 10;                     /* (A+B+C+D: each operator heard as its own shape) */
+            for (int o = 0; o < 4; o++) { in.p[FP_OP + o * FP_OP_SIZE + FP_OP_SHAPE] = (uint8_t)sh; in.p[FP_OP + o * FP_OP_SIZE + FP_OP_FB] = 0; }
+            in.cho = in.del = in.rev = 0;
+            in.mod[0].type = MT_ADSR; in.mod[0].dest = MD_VOL; in.mod[0].amt = 0xFF; in.mod[0].a = 0; in.mod[0].b = 0; in.mod[0].c = 0xFF; in.mod[0].d = 0;
+            snd_init(); snd_note_on(0, &in, 0, 48, 0x7F);
+            fs[sh] = 0; int32_t pk = 0;
+            for (int b = 0; b < 60; b++) {
+                memset(vb, 0, sizeof vb); snd_render(vb, SND_BLOCK);
+                for (int i = 0; i < SND_BLOCK * 2; i++) { fs[sh] = fs[sh] * 31u + (uint32_t)vb[i]; int32_t a = vb[i] < 0 ? -vb[i] : vb[i]; if (a > pk) pk = a; }
+            }
+            if (pk < 200) { quiet++; printf("  FM shape %d: peak %d\n", sh, pk); }
+            for (int k = 0; k < sh; k++) if (fs[k] == fs[sh]) { same++; printf("  FM shapes %d and %d render the same\n", k, sh); }
+        }
+        STAGE(!quiet && !same, "FMSYNTH's shapes: %d silent, %d the same as another", quiet, same);
+    }
+}
+
 int main(void)
 {
     app_init();
@@ -222,7 +346,8 @@ int main(void)
     if (!(sc1 != sc0 && sc1 <= 32767)) return 1;
 
     stage_tests();
-    printf("master stage: %s\n", stage_fails ? "FAILED" : "DJ filter (3 types, RES), limiter ATK / REL all pass");
+    filter_tests();
+    printf("master stage: %s\n", stage_fails ? "FAILED" : "DJ filter (3 types, RES), limiter ATK / REL all pass; the instrument's ZDF LP / HP, LP>HP, POST:W1-W3 too");
     if (stage_fails) return 1;
     return 0;
 }
