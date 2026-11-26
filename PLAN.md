@@ -3,6 +3,16 @@
 State at 2026-11-12. `main` is at `1032dc4` (the FM-1 build passes `fw/build.sh`'s checks). The work below under
 "Uncommitted" is in the working tree, built and host-tested, not committed.
 
+## Saves: they outlive firmware changes (2026-11-25)
+
+From FORMAT 15 / IFORMAT 12 a save is a stream of tagged records (`fw/core/store/save.c`): a setting added, an array
+grown or a field dropped no longer retires anybody's songs or instruments, and an older firmware loads a newer save
+less what it does not know. The rules every change keeps: a new setting a new `PRJ_F` id; a new instrument field
+at the END of its record; a new FX command at the END of `CMD_OF_ID`; the saved enums append-only (`model.h`'s
+header lists them); a byte whose meaning changes moves `REVISION` and gets a converter in the load. The older
+plans below that say "bump FORMAT, retire old saves" are history: that is not done any more.
+`fw/tests/save_golden.bin` (2026-11-25) must load to `save_test`'s golden project in every build.
+
 ## Uncommitted (commit next)
 
 - **Own identity:** package `FM-1_7108` (PT/FM is `FM-1_7101`); USB names "FM-1 FM-8", manufacturer "FM-8",
@@ -625,6 +635,10 @@ Tests (`run_hyper.sh`): A-4's root 440 Hz; CHORD 00 under CHROMATIC (0 +2 +4) an
 over it; CHD with it (a doubled tone dropped); HP_SCALE; TRANSP off; an interval's detune reaching its tone;
 every bank chord at notes 0 and 127 (ASan); a key stopped (the track's voice) and playing (the keys' voice).
 MACROSYN after HYPERSYN: step 1's test. Next: step 4 (the page, the mods, the commands).
+
+**FM-1 reading, 2026-11-25 (after the master stage's rewrite: the DJ filter's ZDF SVF, the limiter's ATK / REL,
+SOFT CLIP; screen in four bands):** RUN ALL, HYPER x8: MAX 89 %, C2 77 %, LATE 0, VO 71, FX 8. The GUI felt
+responsive with the frame drawn four times.
 
 **Step 4 done 2026-11-25:** INST. fields CHORD (its bank chord's offsets beside it; SEL opens CHORDS at it, HOME
 back to INST.), SHIFT SWARM WIDTH SUBOSC (K1-K4 from SHIFT), SCALE (00-0F a song scale; **`HP_SCALE_TRACK` 10**,

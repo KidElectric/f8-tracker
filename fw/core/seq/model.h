@@ -9,7 +9,14 @@
  *   groove    16 tick counts a step (FM8_NONE: end, loops)
  *   inst      128 instruments: a type, its parameters, mixer sends and four modulation slots
  *
- * Numbers are hex on the screens, as on the M8. Everything is bytes so a project can be saved as is. */
+ * Numbers are hex on the screens, as on the M8.
+ *
+ * SAVED BY NUMBER -- APPEND ONLY. A save (store/save.c) keeps these enums' values as bytes, so a value keeps its
+ * number for good: a new one goes at the end (before the _COUNT), none is reordered or removed. IT_ MT_ MD_ LFO_
+ * (shapes and triggers) LIM_ FLT_ WS_ SM_ FMT_ MX_ DJT_ EQT_ EQM_ MS_ MM_, the per-type layouts over inst.p (WP_
+ * FP_ SP_ MP_ XP_ DP_ HP_) and FXE_ / FXP_ (fx_p's rows and columns). The FX commands are the exception: their
+ * enum may be reordered, save.c's CMD_OF_ID numbers them (a new one at ITS end). save_test's golden save fails on
+ * a renumbering. The structs may grow or shrink: a save is tagged records, not their image. */
 #ifndef FM8_MODEL_H
 #define FM8_MODEL_H
 #include <stdint.h>
@@ -267,9 +274,9 @@ enum {
     FX_HSF, FX_HSW, FX_HWD, FX_HSB,
     FX_COUNT,                           /* the number of commands (the name tables' length; keep it last) */
 };
-/* (A step stores a command as its plain number, so moving one changes what a saved song or instrument means:
- * a renumbering bumps save.c's FORMAT and IFORMAT, which retire the old saves rather than convert them -- there
- * is no release yet, and so nothing out in the world to keep loading.) */
+/* (A save stores a command by its id in save.c's CMD_OF_ID, not by its place here: this enum's order is the
+ * help's and free to change. A NEW COMMAND MUST ALSO BE ADDED TO THE END OF CMD_OF_ID -- save_test fails until it
+ * is.) */
 const char *fm8_cmd_name(int cmd);      /* "ARP"; "---" for none */
 /* the help's list one instrument's commands are read into: fm8_cmd_for offers each command at most once, so
  * every command is the most it can ever hold. (It was 64, which silently dropped a synth's last 22.) */

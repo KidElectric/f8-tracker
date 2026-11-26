@@ -3,6 +3,7 @@
 /* Projects in the flash (fw/core/store/save.c) on a fake flash with the FM-1's rules: a save loads back byte for
  * byte; a save cut off at any write leaves the slot's last save; the copies cycle; garbage is free room; a project
  * too big is refused with nothing written.   sh fw/tests/run_save.sh */
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,8 +42,216 @@ static void some_project(int seed)      /* a few of everything changed */
     for (int i = 0; i < prj.n_maps; i++) {
         fm8_map_t *m = &prj.maps[i];
         m->cc = (uint8_t)(rnd() & 0xFF); m->lo = (uint8_t)rnd(); m->hi = (uint8_t)rnd(); m->flo = 0; m->fhi = 0xFF;
-        uint32_t off = (uint32_t)(rnd() % (uint32_t)((uint8_t *)prj.maps - (uint8_t *)&prj));
+        /* (a setting a mapping can name: the mixer's TRK n, an instrument's CUTOFF or p[k], a scale's EN) */
+        uint32_t k = rnd() % 3, off = k == 0 ? (uint32_t)offsetof(fm8_project_t, vol_track) + rnd() % 8
+                   : k == 1 ? (uint32_t)offsetof(fm8_project_t, insts) + (rnd() % 8) * (uint32_t)sizeof(fm8_inst_t)
+                              + (uint32_t)(rnd() & 1 ? offsetof(fm8_inst_t, cutoff) : offsetof(fm8_inst_t, p) + rnd() % 32)
+                   : (uint32_t)offsetof(fm8_project_t, scales) + (rnd() % 16) * (uint32_t)sizeof(fm8_scale_t)
+                     + (uint32_t)offsetof(fm8_scale_t, en) + rnd() % 12;
         m->off[0] = (uint8_t)off; m->off[1] = (uint8_t)(off >> 8); m->off[2] = (uint8_t)(off >> 16);
+    }
+}
+
+
+/* ---- the golden save (2026-11-25): what a save made then must load to, in every later build ----
+ * NEVER EDIT golden_project or GOLDEN_CMDS: fw/tests/save_golden.bin was written from them, and the test is that
+ * today's firmware still reads that file as this project. If it fails, a change has altered what a saved byte means
+ * (a command's id, a setting's id, an enum's numbers, a layout over inst.p): put the meaning back, or move REVISION
+ * and convert -- do not rewrite the file. (SAVE_GOLDEN_WRITE=1 writes it, once, when it is missing.) */
+static const uint8_t GOLDEN_CMDS[] = {   /* every command as it stood, by name, in its id's place */
+    FX_NONE, FX_ARP, FX_CHA, FX_DEL, FX_GRV, FX_HOP, FX_KIL, FX_RND, FX_RNL, FX_RET, FX_REP, FX_NTH, FX_PSL, FX_PBN,
+    FX_PVB, FX_PVX, FX_SNG, FX_SED, FX_TBL, FX_THO, FX_TIC, FX_TBX, FX_TPO, FX_TSP, FX_OFF, FX_GGR, FX_RTO, FX_RMX,
+    FX_ARC, FX_SCA, FX_SCG, FX_CHD, FX_ADD, FX_CRD, FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7,
+    FX_VT8, FX_VMX, FX_VDE, FX_VRE, FX_XMT, FX_XMM, FX_XMF, FX_XMW, FX_XMR, FX_XDT, FX_XDF, FX_XDW, FX_XDR, FX_XRS,
+    FX_XRD, FX_XRM, FX_XRF, FX_XRW, FX_XRZ, FX_DJC, FX_DJR, FX_DJT, FX_VOL, FX_PIT, FX_FIN, FX_CUT, FX_RES, FX_AMP,
+    FX_LIM, FX_PAN, FX_DRY, FX_CHO, FX_DEL_SEND, FX_REV, FX_FLT, FX_MOD0, FX_MOD0 + 1, FX_MOD0 + 2, FX_MOD0 + 3,
+    FX_MOD0 + 4, FX_MOD0 + 5, FX_MOD0 + 6, FX_MOD0 + 7, FX_MOD0 + 8, FX_MOD0 + 9, FX_MOD0 + 10, FX_MOD0 + 11,
+    FX_MOD0 + 12, FX_MOD0 + 13, FX_MOD0 + 14, FX_MOD0 + 15, FX_MOD0 + 16, FX_MOD0 + 17, FX_MOD0 + 18, FX_MOD0 + 19,
+    FX_MOD0 + 20, FX_MOD0 + 21, FX_MOD0 + 22, FX_MOD0 + 23, FX_MOD0 + 24, FX_MOD0 + 25, FX_MOD0 + 26, FX_MOD0 + 27,
+    FX_MOD0 + 28, FX_MOD0 + 29, FX_MOD0 + 30, FX_MOD0 + 31, FX_SHP, FX_SIZ, FX_MUL, FX_WRP, FX_MIR, FX_ALG, FX_FM1,
+    FX_FM2, FX_FM3, FX_FM4, FX_FMA, FX_FMB, FX_FMC, FX_FMD, FX_PLY, FX_STA, FX_LOP, FX_LEN, FX_SLI, FX_DEG, FX_CCA,
+    FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ, FX_PGM, FX_MSH, FX_TIM, FX_COL, FX_RDX,
+    FX_DMD, FX_DDC, FX_DTN, FX_DEX, FX_DLV, FX_HSF, FX_HSW, FX_HWD, FX_HSB,
+};
+static void golden_project(void)
+{
+    model_new();
+    memcpy(prj.name, "GOLDEN\0\0\0\0\0", FM8_NAME);
+    prj.tempo = 133; prj.transpose = -3; prj.quantize = 4; prj.clock_out = 0;
+    prj.vol_main = 0xE0; for (int i = 0; i < FM8_TRACKS; i++) prj.vol_track[i] = (uint8_t)(0x80 + i);
+    prj.vol_cho = 0x11; prj.vol_del = 0x22; prj.vol_rev = 0x33;
+    prj.lim = 0x30; prj.djf = 0x60; prj.ott = 0x20;
+    prj.soft_clip = 1; prj.lim_atk = 5; prj.lim_rel = 0x40; prj.dj_res = 0x90; prj.dj_type = DJT_BSHP;
+    prj.eq_gain[1] = -450; prj.eq_freq[2] = 8000; prj.eq_q[0] = 0x30; prj.eq_type[1] = EQT_LOWSHELF; prj.eq_mode[2] = EQM_SIDE;
+    prj.midi_sync_in = MS_CLOCK | MS_TRANSPORT; prj.midi_rec_chan = 2; prj.midi_rec_vel = 1; prj.midi_rec_del = 1;
+    prj.midi_map_chan = 9; prj.midi_cue_chan = 10;
+    static const uint8_t MODES[3] = { MM_MONO, MM_LEGATO, MM_POLY };
+    for (int t = 0; t < FM8_TRACKS; t++) { prj.midi_ch[t] = (uint8_t)(t + 1); prj.midi_tinst[t] = (uint8_t)t; prj.midi_tpg[t] = (uint8_t)(t & 1); prj.midi_tmode[t] = MODES[t % 3]; }
+    for (int e = 0; e < FXE_COUNT; e++) for (int k = 0; k < FXP_COUNT; k++) prj.fx_p[e][k] = (uint8_t)(0x10 * e + k + 1);
+    /* (by name, so a renumbered enum shows: every value below that is an enum's is set by its name) */
+    prj.fx_p[FXE_MOD][FXP_TYPE] = MX_PHASER; prj.fx_p[FXE_DEL][FXP_FB] = 0xA1; prj.fx_p[FXE_REV][FXP_SHIM] = 0xA2;
+    prj.fx_p[FXE_REV][FXP_DECAY] = 0xA3; prj.fx_p[FXE_MOD][FXP_RSEND] = 0xA4; prj.fx_p[FXE_DEL][FXP_TIME_R] = 0xA5;
+    prj.key = 2; prj.scale = 3;
+    memcpy(prj.scales[5].name, "GOLD", 4); prj.scales[5].en[2] = (uint8_t)!prj.scales[5].en[2]; prj.scales[5].det[7] = -150;
+    prj.chords[3][0] = 2; prj.chords[3][1] = -5; prj.chords[3][5] = FM8_CHORD_OFF;
+    for (int r = 0; r < 40; r++) prj.song[r][r % FM8_TRACKS] = (uint8_t)(r % 4);   /* (past 32 rows: two records) */
+    prj.song[255][7] = 3;                                                        /* (the last row) */
+    for (int c = 0; c < 4; c++) for (int i = 0; i < FM8_STEPS; i++) { prj.chains[c].phrase[i] = (uint8_t)(c * 16 + i); prj.chains[c].tsp[i] = (int8_t)(i - 8); }
+    /* every command, its id's place: phrases 10 on, three a step */
+    for (unsigned i = 1; i < sizeof GOLDEN_CMDS; i++) {
+        unsigned at = i - 1;
+        fm8_step_t *s = &prj.phrases[10 + at / 48].s[at / 3 % 16];
+        s->note = (uint8_t)(36 + at % 48); s->vel = (uint8_t)at; s->inst = (uint8_t)(at % 8);
+        s->fx[at % 3].cmd = GOLDEN_CMDS[i]; s->fx[at % 3].val = (uint8_t)(i * 7);
+    }
+    prj.phrases[0].s[15].note = FM8_NOTE_OFF;
+    for (int j = 0; j < FM8_STEPS; j++) {
+        fm8_tstep_t *s = &prj.tables[0x81].s[j];
+        s->n = (uint8_t)(int8_t)(j - 8); s->vel = (uint8_t)(j * 9); s->fx[j % 3].cmd = GOLDEN_CMDS[1 + j * 9]; s->fx[j % 3].val = (uint8_t)j;
+    }
+    prj.tables[5].s[2].fx[1].cmd = FX_VOL; prj.tables[5].s[2].fx[1].val = 0x44;
+    prj.grooves[2].t[0] = 7; prj.grooves[2].t[1] = 5; prj.grooves[2].t[2] = 9;
+    static const uint8_t TY[8] = { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN, IT_MIDIOUT, IT_HYPERSYN };
+    static const uint8_t FL[5] = { FLT_OFF, FLT_LP, FLT_HP, FLT_BP, FLT_BS };
+    static const uint8_t LI[6] = { LIM_CLIP, LIM_SIN, LIM_FOLD, LIM_WRAP, LIM_POST, LIM_POSTAD };
+    static const uint8_t MTY[4] = { MT_AHD, MT_ADSR, MT_LFO, MT_TRACK }, MDE[4] = { MD_CUTOFF, MD_PAN, MD_MOD_BOTH, MD_ENGINE + 2 };
+    for (int i = 0; i < 8; i++) {                    /* every instrument type, set off its defaults */
+        fm8_inst_t *in = &prj.insts[i];
+        model_inst_default(in, TY[i]);
+        memcpy(in->name, "GOLD-", 5); in->name[5] = (char)('0' + i);
+        in->transp = (uint8_t)(i & 1); in->tic = (uint8_t)i;
+        for (int k = 0; k < 32; k++) in->p[k] = (uint8_t)(k * 3 + i);
+        in->filter = FL[i % 5]; in->cutoff = (uint8_t)(0x40 + i); in->res = 0x21; in->amp = 0x22;
+        in->lim = LI[i % 6]; in->pan = 0x70; in->dry = 0xC0; in->cho = 0x10; in->del = 0x20; in->rev = 0x30;
+        for (int s = 0; s < 4; s++) {
+            fm8_mod_t *m = &in->mod[s];
+            m->type = MTY[(i + s) % 4]; m->dest = MDE[(i + s) % 4]; m->amt = (uint8_t)(0x30 + s);
+            m->a = m->type == MT_LFO ? LFO_DRUNK : 1; m->b = m->type == MT_LFO ? LFO_ONCE : 2; m->c = 3; m->d = 4; m->src = (uint8_t)(0x80 + s);
+        }
+    }
+    /* each engine's parameters by their names (a layout over inst.p moved shows) */
+    prj.insts[1].p[WP_SHAPE] = WS_OVERFLOW; prj.insts[1].p[WP_MIRROR] = 0x9A;
+    prj.insts[2].p[FP_ALGO] = 7; prj.insts[2].p[FP_OP + 2 * FP_OP_SIZE + FP_OP_FB] = 0x9B;
+    prj.insts[2].p[FP_OPMOD + 3] = (uint8_t)(1 + 2 * FMT_COUNT + FMT_PIT); prj.insts[2].p[FP_MOD + 1] = 0x9C;
+    prj.insts[3].p[SP_PLAY] = SM_BPMPP; prj.insts[3].p[SP_SLICE] = 0x9D; prj.insts[3].p[SP_DETUNE] = 0x9E;
+    prj.insts[4].p[XP_SHAPE] = 0x21; prj.insts[4].p[XP_DEGRADE] = 0x9F;
+    prj.insts[5].p[DP_MODEL] = 0x0A; prj.insts[5].p[DP_LEVEL] = 0xA0;
+    prj.insts[6].p[MP_CHAN] = 0x0C; prj.insts[6].p[MP_CC + 4] = 0x4A; prj.insts[6].p[MP_CCV + 9] = MIDI_OFF;
+    prj.insts[7].p[HP_SCALE] = HP_SCALE_TRACK; prj.insts[7].p[HP_SUBOSC] = 0xA1;
+    prj.n_maps = 3;                                  /* a setting before the song, an instrument's, a scale's */
+    const uint32_t mo[3] = { (uint32_t)offsetof(fm8_project_t, vol_track) + 3,
+                             (uint32_t)offsetof(fm8_project_t, insts) + 4 * (uint32_t)sizeof(fm8_inst_t) + (uint32_t)offsetof(fm8_inst_t, cutoff),
+                             (uint32_t)offsetof(fm8_project_t, scales) + 5 * (uint32_t)sizeof(fm8_scale_t) + (uint32_t)offsetof(fm8_scale_t, en) + 2 };
+    for (int i = 0; i < 3; i++) {
+        fm8_map_t *m = &prj.maps[i];
+        m->cc = (uint8_t)(20 + i); m->lo = 0x10; m->hi = 0xE0; m->flo = 0; m->fhi = i == 2 ? 1 : 0xFF;
+        m->off[0] = (uint8_t)mo[i]; m->off[1] = (uint8_t)(mo[i] >> 8); m->off[2] = (uint8_t)(mo[i] >> 16);
+    }
+}
+static uint8_t gbuf[SAVE_ROOM], gbuf2[SAVE_ROOM + 512];
+static fm8_project_t gwant;
+static void golden_tests(void)
+{
+    /* the command ids: every command one, none twice */
+    {
+        int bad = 0, seen[256] = { 0 };
+        for (int c = 1; c < FX_COUNT; c++) {
+            int id = save_cmd_id(c);
+            if (!id || seen[id]++ || save_cmd_of(id) != c) { bad++; printf("  command %d (%s): id %d\n", c, fm8_cmd_name(c), id); }
+        }
+        CHECK(!bad, "%d command(s) without one id of their own: add them to the END of save.c's CMD_OF_ID", bad);
+    }
+    /* the settings before the song: each written (one padding byte between them, before the EQ's int16s) */
+    {
+        uint32_t n, un = 0;
+        const uint8_t *cov = save_prj_covered(&n);
+        for (uint32_t i = 0; i < n; i++) if (!cov[i]) { un++; if (un > 1) printf("  byte %u before the song is in no record\n", i); }
+        CHECK(un <= 1, "%u bytes before the song are not saved: a setting with no PRJ_F id in save.c", un);
+    }
+    /* the golden save */
+    golden_project();
+    memcpy(&gwant, &prj, sizeof prj);
+    uint32_t gn = save_encode_mem(gbuf, sizeof gbuf);
+    CHECK(gn > 0, "the golden project does not encode");
+    model_new();
+    CHECK(save_decode_mem(gbuf, gn) == SAVE_OK && !memcmp(&prj, &gwant, sizeof prj), "the golden project does not round-trip");
+    FILE *f = fopen("fw/tests/save_golden.bin", "rb");
+    if (!f && getenv("SAVE_GOLDEN_WRITE")) {
+        f = fopen("fw/tests/save_golden.bin", "wb");
+        fwrite(gbuf, 1, gn, f); fclose(f);
+        printf("save: wrote fw/tests/save_golden.bin (%u bytes)\n", gn);
+        f = fopen("fw/tests/save_golden.bin", "rb");
+    }
+    CHECK(f != NULL, "fw/tests/save_golden.bin is missing");
+    if (f) {
+        size_t n = fread(gbuf2, 1, sizeof gbuf2, f); fclose(f);
+        model_new();
+        int rc = save_decode_mem(gbuf2, (uint32_t)n);
+        int same = !memcmp(&prj, &gwant, sizeof prj);
+        if (!same) {
+            const uint8_t *a = (const uint8_t *)&gwant, *b = (const uint8_t *)&prj;
+            for (size_t i = 0, k = 0; i < sizeof prj && k < 8; i++)
+                if (a[i] != b[i]) { printf("  golden: byte %zu of prj is %02X, was %02X\n", i, b[i], a[i]); k++; }
+        }
+        CHECK(rc == SAVE_OK && same, "THE GOLDEN SAVE (2026-11-25) NO LONGER LOADS AS IT WAS: a saved byte's meaning changed");
+    }
+    /* a newer save: a record this firmware does not know, and records longer than it knows (their ends ignored) */
+    {
+        uint32_t o = 0;
+        const uint8_t junk[9] = { 0xBC, 0x7A, 5, 0, 1, 2, 3, 4, 5 };   /* tag 7ABC, 5 bytes */
+        memcpy(gbuf2, junk, 9); o = 9;
+        for (uint32_t at = 0; at + 4 <= gn; ) {
+            uint32_t tag = gbuf[at] | (uint32_t)gbuf[at + 1] << 8, len = gbuf[at + 2] | (uint32_t)gbuf[at + 3] << 8;
+            int grow = tag >= 0x0200;                 /* (every record but the settings' grows 3 bytes) */
+            uint32_t nl = len + (grow ? 3u : 0u);
+            gbuf2[o] = (uint8_t)tag; gbuf2[o + 1] = (uint8_t)(tag >> 8); gbuf2[o + 2] = (uint8_t)nl; gbuf2[o + 3] = (uint8_t)(nl >> 8);
+            memcpy(gbuf2 + o + 4, gbuf + at + 4, len);
+            if (grow) memset(gbuf2 + o + 4 + len, 0xEE, 3);
+            o += 4 + nl; at += 4 + len;
+        }
+        model_new();
+        CHECK(save_decode_mem(gbuf2, o) == SAVE_OK && !memcmp(&prj, &gwant, sizeof prj),
+              "a newer save (an unknown record, records longer than these) did not load as the same project");
+    }
+    /* an older save: an instrument record without its modulation slots loads them as its type's defaults */
+    {
+        uint32_t o = 0;
+        for (uint32_t at = 0; at + 4 <= gn; ) {
+            uint32_t tag = gbuf[at] | (uint32_t)gbuf[at + 1] << 8, len = gbuf[at + 2] | (uint32_t)gbuf[at + 3] << 8;
+            uint32_t nl = len;
+            if (tag == 0x0207 && gbuf[at + 4] == 3) nl = len - (2 + 4 * (uint32_t)sizeof(fm8_mod_t));   /* (instrument 3) */
+            memcpy(gbuf2 + o, gbuf + at, 4 + nl);
+            gbuf2[o + 2] = (uint8_t)nl; gbuf2[o + 3] = (uint8_t)(nl >> 8);
+            o += 4 + nl; at += 4 + len;
+        }
+        model_new();
+        int rc = save_decode_mem(gbuf2, o);
+        fm8_inst_t d; model_inst_default(&d, gwant.insts[3].type);
+        CHECK(rc == SAVE_OK && !memcmp(prj.insts[3].mod, d.mod, sizeof d.mod) && prj.insts[3].rev == gwant.insts[3].rev
+              && !memcmp(&prj.insts[4], &gwant.insts[4], sizeof prj.insts[4]),
+              "an older save's instrument (no mod slots): not its type's defaults there, its own the rest");
+    }
+    /* the library's page: an instrument with every byte set, its table every step full, still fits */
+    {
+        model_new();
+        fm8_inst_t *in = &prj.insts[2];
+        model_inst_default(in, IT_MIDIOUT);
+        memset(in->name, 'W', FM8_NAME - 1);
+        for (int k = 0; k < 32; k++) in->p[k] = 0x7E;
+        for (int s = 0; s < 4; s++) memset(&in->mod[s], 0x55, sizeof in->mod[s]);
+        for (int j = 0; j < FM8_STEPS; j++) {
+            prj.tables[2].s[j].n = 0x0C; prj.tables[2].s[j].vel = 0x40;
+            for (int c = 0; c < 3; c++) { prj.tables[2].s[j].fx[c].cmd = FX_VOL; prj.tables[2].s[j].fx[c].val = 0x33; }
+        }
+        uint32_t sz = inst_lib_entry_size(2);
+        printf("save: the fullest library entry takes %u of 256 bytes\n", sz);
+        CHECK(sz <= 256, "the fullest instrument and table do not fit the library's page (%u)", sz);
+        ff_reset(0xFF);
+        fm8_inst_t wi = *in; fm8_table_t wt = prj.tables[2];
+        CHECK(inst_lib_write(40, 2) == SAVE_OK, "library: the fullest entry did not save");
+        model_new();
+        CHECK(inst_lib_load(40, 6) == SAVE_OK && !memcmp(&prj.insts[6], &wi, sizeof wi) && !memcmp(&prj.tables[6], &wt, sizeof wt),
+              "library: the fullest entry did not load back");
     }
 }
 
@@ -246,6 +455,8 @@ int main(void)
             CHECK(!L[7].used, "an older format's save still listed after its delete");
         }
     }
+
+    golden_tests();
 
     /* a typical project's size */
     some_project(4);

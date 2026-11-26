@@ -45,4 +45,12 @@ int inst_lib_load(int slot, int inst);   /* slot into instrument inst and its ta
 int inst_lib_delete(int slot);          /* slot emptied (power-cut safe as a save) */
 void inst_lib_wipe(void);               /* every block erased (FACTORY RESET's half) */
 
+/* (save_test's) the stream in memory, the command ids, what the stream covers */
+uint32_t save_encode_mem(uint8_t *out, uint32_t cap);   /* prj's stream: its length, 0 no room */
+int save_decode_mem(const uint8_t *in, uint32_t n);     /* into prj over model_new: SAVE_OK or SAVE_E_BAD */
+int save_cmd_id(int cmd);               /* a command's id in a save (0: none) */
+int save_cmd_of(int id);                /* an id's command (FX_NONE: unknown) */
+uint32_t inst_lib_entry_size(int inst); /* instrument inst's library page's bytes (over 256: too big) */
+const uint8_t *save_prj_covered(uint32_t *n);
+
 #endif

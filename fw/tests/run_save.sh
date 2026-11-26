@@ -4,6 +4,6 @@
 set -e
 cd "$(dirname "$0")/../.."
 mkdir -p build
-gcc -O1 -g -Wall -fsanitize=address,undefined -fno-sanitize-recover=undefined -Ifw/core -Ifw/tests \
+gcc -O1 -g -Wall -fsanitize=address,undefined,alignment -fno-sanitize-recover=all -Ifw/core -Ifw/tests \
     fw/core/seq/model.c fw/core/store/save.c fw/tests/save_test.c -o build/save_test
 ./build/save_test
