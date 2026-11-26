@@ -181,42 +181,57 @@ static void battery(int x)
 }
 
 enum { NAV_U, NAV_D, NAV_L, NAV_R };    /* (a direction, as the mini-map and the pad name them) */
-/* the view a SHIFT + arrow goes to from v (the M8's map: SONG CHAIN PHRASE across the top, TABLE above INST.,
- * MODS under INST., PROJECT above SONG; the mixer under PHRASE), or -1 */
+/* The M8's view map (its manual's page 6, "View Layout"), which SHIFT + arrows walk and the mini-map draws:
+ *      SCALE        INST.POOL
+ *      PROJECT      GROOVE    MODS
+ *      SONG  CHAIN  PHRASE    INST   TABLE
+ *      MIXER ------------------------------   (under every column)
+ *      EFFECTS ----------------------------   (under the mixer, every column)
+ * PROJECT spans SONG's and CHAIN's columns, the mixer and the effects all five: down into them, and up out of the
+ * mixer back to the column it came from (nav_col). Off the map, reached otherwise: the MIDI page (UP from PROJECT),
+ * the system settings (two GLOs), EQ (RIGHT from the effects), LIMITER (SEL on the
+ * mixer's master row), CHORDS and SCALE from PROJECT's fields, MIDI MAPS from the MIDI page. (Until 2026-11-25 the
+ * mixer hung under PHRASE alone, the effects to its right and MODS under INST.: not the M8's.) */
+static int nav_col;                     /* the column the map was last in: SONG 0 .. TABLE 4 */
 static int nav_view(int v, int dir)
 {
-    /* The map, which the mini-map draws (a move is a step in it):
-     *      PROJECT    GROOVE
-     *      SONG CHAIN PHRASE INST TABLE
-     *                MIXER  MODS
-     * (V_INST_POOL has no place of its own: ENV reaches it from INST., and ENV again comes back; the mixer is entered
-     * with FX, and SHIFT + UP leaves it. Nor has the MIDI page or the effects' own page: the first is reached with
-     * SHIFT + UP from PROJECT, the second with FX from the mixer, as the pool is from INST. Nor the settings'
-     * page: two GLOs from anywhere (the second one from PROJECT, where the first leads) or SHIFT + RIGHT from
-     * PROJECT, and GLO or LEFT comes back, as the M8's System Settings is from its Project.) */
-    static const int8_t RIGHT[V_COUNT] = { V_CHAIN, V_PHRASE, V_INST, -1, V_TABLE, -1, -1, V_SETTINGS, V_FX, -1, V_EQ, -1, -1, -1, -1, -1, -1, -1 };
-    static const int8_t LEFT[V_COUNT]  = { -1, V_SONG, V_CHAIN, V_INST, V_PHRASE, -1, -1, -1, -1, -1, V_MIXER, V_FX, V_PROJECT, -1, -1, -1, -1, -1 };
-    static const int8_t UP[V_COUNT]    = { V_PROJECT, -1, V_GROOVE, -1, -1, V_INST, -1, V_MIDI, V_PHRASE, -1, V_MIXER, V_FX, -1, -1, -1, -1, -1, -1 };
-    static const int8_t DOWN[V_COUNT]  = { -1, -1, V_MIXER, -1, V_MODS, -1, -1, V_SONG, -1, V_PROJECT, -1, -1, -1, V_PHRASE, -1, -1, -1, -1 };
-    _Static_assert(V_COUNT == 18, "a view added: give it its place in each of the four moves above");
-    /* (indexes: V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX,
-     * V_EQ, V_SETTINGS, V_GROOVE. UP from PHRASE is its GROOVE (the M8's place), DOWN comes back. RIGHT from the effects' page is the EQ's, and LEFT or SHIFT + UP comes back. UP from PROJECT is the MIDI page, RIGHT from the mixer its effects' settings, and RIGHT from
-     * PROJECT the system's own; each comes back the way it came -- UP twice from SONG used to say it did while
-     * PROJECT's own UP was still -1, which left the MIDI page drawn but unreachable, and no arrow could ever
-     * reach it) */
-    const int8_t *m = dir == NAV_R ? RIGHT : dir == NAV_L ? LEFT : dir == NAV_U ? UP : DOWN;
-    return m[v];
+    static const int8_t ROW2[5] = { V_SONG, V_CHAIN, V_PHRASE, V_INST, V_TABLE };
+    const int nc = nav_col < 0 ? 0 : nav_col > 4 ? 4 : nav_col;
+    switch (v) {
+    case V_SONG:   return dir == NAV_U ? V_PROJECT : dir == NAV_D ? V_MIXER : dir == NAV_R ? V_CHAIN : -1;
+    case V_CHAIN:  return dir == NAV_U ? V_PROJECT : dir == NAV_D ? V_MIXER : dir == NAV_L ? V_SONG : V_PHRASE;
+    case V_PHRASE: return dir == NAV_U ? V_GROOVE : dir == NAV_D ? V_MIXER : dir == NAV_L ? V_CHAIN : V_INST;
+    case V_INST:   return dir == NAV_U ? V_MODS : dir == NAV_D ? V_MIXER : dir == NAV_L ? V_PHRASE : V_TABLE;
+    case V_TABLE:  return dir == NAV_D ? V_MIXER : dir == NAV_L ? V_INST : -1;
+    case V_PROJECT: return dir == NAV_D ? (nc == 1 ? V_CHAIN : V_SONG) : dir == NAV_R ? V_GROOVE : dir == NAV_U ? V_MIDI : -1;
+    case V_GROOVE: return dir == NAV_U ? V_SCALE : dir == NAV_D ? V_PHRASE : dir == NAV_L ? V_PROJECT : V_MODS;
+    case V_MODS:   return dir == NAV_U ? V_INST_POOL : dir == NAV_D ? V_INST : dir == NAV_L ? V_GROOVE : -1;
+    case V_SCALE:  return dir == NAV_D ? V_GROOVE : dir == NAV_R ? V_INST_POOL : -1;
+    case V_INST_POOL: return dir == NAV_D ? V_MODS : dir == NAV_L ? V_SCALE : -1;
+    case V_MIXER:  return dir == NAV_U ? ROW2[nc] : dir == NAV_D ? V_FX : -1;
+    case V_FX:     return dir == NAV_U ? V_MIXER : dir == NAV_R ? V_EQ : -1;
+    case V_EQ:     return dir == NAV_L ? V_FX : dir == NAV_U ? V_MIXER : -1;
+    case V_MIDI:   return dir == NAV_D ? V_PROJECT : -1;
+    case V_SETTINGS: return dir == NAV_L ? V_PROJECT : -1;
+    }
+    return -1;
+}
+static void nav_note(int v)             /* a view entered: the map's column it is in, if it has one */
+{
+    switch (v) {
+    case V_SONG: nav_col = 0; break;
+    case V_CHAIN: nav_col = 1; break;
+    case V_PHRASE: case V_GROOVE: case V_SCALE: nav_col = 2; break;
+    case V_INST: case V_MODS: case V_INST_POOL: nav_col = 3; break;
+    case V_TABLE: nav_col = 4; break;
+    }
 }
 /* ---- the mini-map: the views as the arrows walk them, bottom right ----
- * The M8's shape: the map is the views' names' first letters, laid out as the graph goes (nav_view), the view
- * shown brightest, the ones a SHIFT + arrow reaches from it dimmer and the rest faintest -- so the map says
- * where the arrows will go before they are pressed. A letter is a 6 x 12 cell of the pattern font, so the row
- * of five reads as the M8's "SCPIT" does. (The M8 also draws a marker chevron under the current view's column;
- * the brightness tiers already say as much here.)
- *      P   G        PROJECT  GROOVE (over PHRASE)
+ * The M8's shape, three of its rows (SCALE and the pool above, and the effects below, have no room):
+ *      P   G M      PROJECT (over SONG and CHAIN)  GROOVE (over PHRASE)  MODS (over INST.)
  *      S C P I T    SONG CHAIN PHRASE INST TABLE
- *          X M      MIXER (under PHRASE)  MODS (under INST)
- * V_INST_POOL has no place of its own: ENV reaches it from INST., and ENV again comes back. */
+ *      X            the MIXER, under every column: drawn under the one it would go up to
+ * the view shown brightest, the ones a SHIFT + arrow reaches from it dimmer, the rest faintest. */
 enum { MM_DX = 6, MM_DY = 10 };         /* (a letter: the pattern font's cell is 6 x 12, so the rows sit 10
                                          * apart -- the glyphs' own ink is 9 tall, and a 12-px step would put the
                                          * map's top row over the pages' own text: MODS' last line reaches y 179) */
@@ -225,39 +240,56 @@ enum { MM_DX = 6, MM_DY = 10 };         /* (a letter: the pattern font's cell is
 enum { MM_X = 240 - 5 * MM_DX - 2, MM_Y = 18 * 12 - 3 * MM_DY - 6 };
 _Static_assert(MM_Y + 3 * MM_DY + 6 <= 18 * 12, "the mini-map runs into the footer's rows");
 _Static_assert(MM_Y >= 14 * 12, "the mini-map runs into the pages' own rows");
-/* A view's place in the map: its column and row. The layout IS nav_view's graph - a neighbour is one step away in
- * the map - and ui_minimap_ok (below, which ui_test runs) fails if the two ever drift apart. */
-static const int8_t MM_COL[V_COUNT] = { 0, 1, 2, 4, 3, 3, -1, 0, 2, -1, -1, -1, -1, 2, -1, -1, -1, -1 };
-static const int8_t MM_ROW[V_COUNT] = { 1, 1, 1, 1, 1, 2, -1, 0, 2, -1, -1, -1, -1, 0, -1, -1, -1, -1 };
-/* (V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX,
- * V_EQ, V_SETTINGS: those four have no place, as the map's; V_GROOVE over PHRASE) */
-/* the letter a view is drawn as. The M8's own set, which is why the mixer is X and the mods M (PHRASE and
- * PROJECT both begin with P, as they do on the M8's map). 0 where the view has no place. */
-static const char MM_LET[V_COUNT] = { 'S', 'C', 'P', 'T', 'I', 'M', 0, 'P', 'X', 0, 0, 0, 0, 'G', 0, 0, 0, 0 };
-_Static_assert(V_COUNT == 18, "a view added: give it its mini-map place (or -1) in MM_COL, MM_ROW and MM_LET");
-/* the mini-map's own check (ui_test): every move in the graph is one step in the map */
+/* a view's place: its row and the columns it spans (0: none). The letter is drawn at the span's column nav_col is
+ * in, else its first. ui_minimap_ok (ui_test) fails if a move in nav_view is not one step in it. */
+static int mm_place(int v, int *c0, int *c1, int *r, char *let)
+{
+    switch (v) {
+    case V_SONG: *c0 = *c1 = 0; *r = 1; *let = 'S'; return 1;
+    case V_CHAIN: *c0 = *c1 = 1; *r = 1; *let = 'C'; return 1;
+    case V_PHRASE: *c0 = *c1 = 2; *r = 1; *let = 'P'; return 1;
+    case V_INST: *c0 = *c1 = 3; *r = 1; *let = 'I'; return 1;
+    case V_TABLE: *c0 = *c1 = 4; *r = 1; *let = 'T'; return 1;
+    case V_PROJECT: *c0 = 0; *c1 = 1; *r = 0; *let = 'P'; return 1;
+    case V_GROOVE: *c0 = *c1 = 2; *r = 0; *let = 'G'; return 1;
+    case V_MODS: *c0 = *c1 = 3; *r = 0; *let = 'M'; return 1;
+    case V_MIXER: *c0 = 0; *c1 = 4; *r = 2; *let = 'X'; return 1;
+    }
+    return 0;
+}
 int ui_minimap_ok(void)
 {
-    static const int8_t DC[4] = { 0, 0, -1, 1 }, DR[4] = { -1, 1, 0, 0 };   /* (NAV_U, NAV_D, NAV_L, NAV_R) */
-    for (int v = 0; v < V_COUNT; v++) {
-        if (MM_COL[v] < 0) continue;
-        for (int d = 0; d < 4; d++) {
-            int w = nav_view(v, d);
-            if (w < 0 || MM_COL[w] < 0) continue;
-            if (MM_COL[w] - MM_COL[v] != DC[d] || MM_ROW[w] - MM_ROW[v] != DR[d]) return 0;
+    const int keep = nav_col;
+    int ok = 1;
+    for (int nc = 0; nc < 5 && ok; nc++) {
+        nav_col = nc;
+        for (int v = 0; v < V_COUNT && ok; v++) {
+            int a0, a1, ar; char al;
+            if (!mm_place(v, &a0, &a1, &ar, &al)) continue;
+            for (int d = 0; d < 4; d++) {
+                int w = nav_view(v, d), b0, b1, br; char bl;
+                if (w < 0 || !mm_place(w, &b0, &b1, &br, &bl)) continue;
+                int overlap = a0 <= b1 && b0 <= a1;
+                if (d == NAV_U) ok &= br == ar - 1 && overlap;
+                if (d == NAV_D) ok &= br == ar + 1 && overlap;
+                if (d == NAV_L) ok &= br == ar && b1 + 1 == a0;
+                if (d == NAV_R) ok &= br == ar && a1 + 1 == b0;
+            }
         }
     }
-    return 1;
+    nav_col = keep;
+    return ok;
 }
 static void minimap(void)
 {
     for (int v = 0; v < V_COUNT; v++) {
-        int c = MM_COL[v], r = MM_ROW[v];
-        if (c < 0 || r < 0 || !MM_LET[v]) continue;
+        int c0, c1, r; char let;
+        if (!mm_place(v, &c0, &c1, &r, &let)) continue;
+        int c = nav_col >= c0 && nav_col <= c1 ? nav_col : c0;
         int on = v == view;
         int near = nav_view(v, NAV_R) == view || nav_view(v, NAV_L) == view ||
                    nav_view(v, NAV_U) == view || nav_view(v, NAV_D) == view;
-        char s[2] = { MM_LET[v], 0 };
+        char s[2] = { let, 0 };
         g_text(MM_X + c * MM_DX, MM_Y + r * MM_DY, &FONT_T, s, on ? C_WHITE : near ? C_LGREY : C_DGREY);
     }
     /* under the map: which bank the current track is in (tracks 1-4 or 5-8), as the M8 shows it -- the keys
@@ -2802,6 +2834,7 @@ static void go(int v)
     /* (before the view changes: cur_table() and cur_inst() read it) */
     int from_tb = from == V_TABLE && tb_num >= 0 && tb_num < FM8_INSTS ? tb_num : -1;
     view = v;
+    nav_note(v);
     if (v == V_CHAIN || v == V_PHRASE) {   /* another chain or phrase than the last shown: from its top */
         static int shown_chain = -1, shown_phrase = -1;
         if (cur_chain() != shown_chain) { chain_row = 0; chain_col = 0; shown_chain = cur_chain(); }
@@ -2876,9 +2909,13 @@ static void play_tap(int continue_song)
     }
     if (pv.mode != PM_STOP) { player_stop(); return; }
     switch (view) {
-    case V_SONG: case V_PROJECT: player_play_song(view == V_SONG ? song_row : 0); break;
     case V_CHAIN: { int c = cur_chain(); if (c == FM8_NONE) { say("NO CHAIN"); return; } player_play_chain(cur_track, c); break; }
-    default: { int p = cur_phrase(); if (p == FM8_NONE) { say("NO PHRASE"); return; } player_play_phrase(cur_track, p); }
+    /* the phrase's own pages: the phrase (the M8's: PLAY plays what the view is in) */
+    case V_PHRASE: case V_TABLE: case V_INST: case V_MODS: case V_INST_POOL: case V_GROOVE: case V_CHORDS:
+        { int p = cur_phrase(); if (p == FM8_NONE) { say("NO PHRASE"); return; } player_play_phrase(cur_track, p); break; }
+    /* SONG, and every page under or beside it -- the mixer, the effects, EQ, LIMITER, PROJECT, MIDI, the settings:
+     * the song, from the song's cursor row (PLAY in the mixer played a phrase: it hung under PHRASE then) */
+    default: player_play_song(song_row);
     }
 }
 

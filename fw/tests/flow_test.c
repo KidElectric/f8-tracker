@@ -1132,10 +1132,33 @@ int main(void)
         WANT(ui_view() == 8, "FX from PROJECT: not the mixer (view %d)", ui_view());
         tap(B_FX);
         WANT(ui_view() == 10, "FX from the mixer: not the effects' page (view %d)", ui_view());
-        khold(P_SHIFT); key(P_LEFT); krel(P_SHIFT);
-        WANT(ui_view() == 8, "SHIFT + left: not back to the mixer (view %d)", ui_view());
-        khold(P_SHIFT); key(P_RIGHT); krel(P_SHIFT);
-        WANT(ui_view() == 10, "SHIFT + right: not the effects' page again (view %d)", ui_view());
+        /* the M8's map: the effects under the mixer, the mixer under every column (and back up to the one it
+         * came from) */
+        khold(P_SHIFT); key(P_UP); krel(P_SHIFT);
+        WANT(ui_view() == 8, "SHIFT + up from the effects: not the mixer (view %d)", ui_view());
+        khold(P_SHIFT); key(P_DOWN); krel(P_SHIFT);
+        WANT(ui_view() == 10, "SHIFT + down from the mixer: not the effects' page (view %d)", ui_view());
+        {   /* the M8's View Layout: the mixer under every column, and up again to the column it came from; MODS
+             * over INST.; PLAY in the mixer plays the song (it played a phrase when the mixer hung under PHRASE) */
+            #define SH(k) do { khold(P_SHIFT); key(k); krel(P_SHIFT); } while (0)
+            tap(B_SEQ); if (ui_view() != 0) tap(B_SEQ);
+            WANT(ui_view() == 0, "map: not on SONG (view %d)", ui_view());
+            SH(P_DOWN); WANT(ui_view() == 8, "map: SONG, down: view %d, not the mixer", ui_view());
+            SH(P_UP); WANT(ui_view() == 0, "map: the mixer, up: view %d, not SONG (whence it came)", ui_view());
+            SH(P_RIGHT); SH(P_RIGHT); SH(P_RIGHT);       /* CHAIN PHRASE INST. */
+            WANT(ui_view() == 4, "map: three rights from SONG: view %d, not INST.", ui_view());
+            SH(P_UP); WANT(ui_view() == 5, "map: INST., up: view %d, not MODS", ui_view());
+            SH(P_DOWN); SH(P_DOWN); WANT(ui_view() == 8, "map: MODS, down twice: view %d, not the mixer", ui_view());
+            SH(P_UP); WANT(ui_view() == 4, "map: the mixer, up: view %d, not INST. (whence it came)", ui_view());
+            SH(P_DOWN);
+            player_stop(); run(60);
+            tap(B_PLAY); run(200);
+            player_view_t mv; player_view(&mv);
+            WANT(mv.mode == PM_SONG, "PLAY in the mixer: mode %d, not the song", mv.mode);
+            player_stop(); run(60);
+            SH(P_DOWN); WANT(ui_view() == 10, "map: the mixer, down: view %d, not the effects", ui_view());
+            #undef SH
+        }
         {   /* the EQ page: RIGHT from the effects', its curve drawn, LEFT back */
             int16_t g[EQ_BANDS]; uint16_t hz[EQ_BANDS]; uint8_t ty[EQ_BANDS];
             memcpy(g, prj.eq_gain, sizeof g); memcpy(hz, prj.eq_freq, sizeof hz); memcpy(ty, prj.eq_type, sizeof ty);
@@ -1237,7 +1260,7 @@ int main(void)
      * preview apply at once, the record settles to the flash a moment after the turn; ABOUT asks and shows,
      * and ERASE wipes everything this test has made -- last, so a power-on after it is factory. */
     {
-        tap(B_PLAY); run(600);                          /* stop, and let the tails die */
+        player_stop(); run(600);                        /* stopped, and the tails left to die */
         for (int i = 0; i < FM8_INSTS; i++) prj.insts[i].rev = 0;   /* (nothing under the keys' check but the keys) */
         run(2000);
         player_peak_clear();

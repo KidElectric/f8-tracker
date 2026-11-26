@@ -67,7 +67,7 @@ a row of four keys: **C left, D down, the black key up, E right** -- one down, n
 | Pad | Does |
 |---|---|
 | arrows | move the cursor (held: repeat) |
-| SHIFT + arrows | the views: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG; GROOVE above PHRASE; MODS below INST. |
+| SHIFT + arrows | the views, as the M8's map: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG and CHAIN, GROOVE (then SCALE) above PHRASE, MODS (then the INST. POOL) above INST.; the MIXER below every one of them (up again goes back where you were), the EFFECTS below the mixer, EQ right of the effects. PLAY on the mixer, effects and PROJECT pages plays the song |
 | EDIT | as SEL (twice: as SEL twice); EDIT + arrows: the value, left/right 1, up/down 16 |
 | SHIFT + OPTION | **selection mode** (SONG, CHAIN, PHRASE, TABLE): the arrows widen it; SHIFT + OPTION again: whole columns, then everything; HOME leaves it |
 | OPTION in selection mode | **copy** the selection |
