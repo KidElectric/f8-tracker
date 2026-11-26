@@ -1099,10 +1099,35 @@ static void field_draw(field_t *f, int sel)
 }
 
 /* ---- drawing ---- */
+/* The M8's level meter, on every page's title row, left of the tempo: the main output, L over R, segments from teal
+ * through green to yellow up to full scale and red past it, a held peak's tick falling after it. Columns 23-32: the
+ * pages' titles end before (the longest, MIDI MAPS 12 OF 128, at 19). */
+static uint8_t hm_l, hm_r;              /* the held peaks (peak_fall: once a frame) */
+static void peak_fall(uint8_t lv, uint8_t *peak);
+static void header_meter(void)
+{
+    enum { X = 23 * CW, SEG = 3, N = 19, H = 3 };    /* 19 segments, 2 px lit and 1 gap: 57 px, to x 195 */
+    const uint8_t lv[2] = { pv.mix_l, pv.mix_r };
+    uint8_t *hold[2] = { &hm_l, &hm_r };
+    for (int ch = 0; ch < 2; ch++) {
+        peak_fall(lv[ch], hold[ch]);
+        int y = 2 + ch * (H + 1);
+        int lit = lv[ch] * 16 / 0x80;              /* (full scale, 0x80, is the 16th segment: the rest is over) */
+        int pk = *hold[ch] * 16 / 0x80;
+        if (lit > N) lit = N;
+        if (pk > N) pk = N;
+        for (int i = 0; i < N; i++) {
+            int c = i >= 16 ? C_LRED : i >= 12 ? C_YELLOW : i >= 6 ? C_LGREEN : C_LCYAN;
+            g_rect(X + i * SEG, y, SEG - 1, H, i < lit ? c : C_DGREY);
+        }
+        if (pk > 0 && pk > lit) g_rect(X + (pk - 1) * SEG, y, SEG - 1, H, C_WHITE);   /* (the held peak) */
+    }
+}
 static void draw_header(void)
 {
     const char *name = VIEW_NAMES[view];
     put(0, 0, name, C_WHITE);
+    header_meter();
     int col = (int)strlen(name) + 1;
     switch (view) {
     case V_CHAIN: { int c = cur_chain(); put(col, 0, c == FM8_NONE ? "--" : hex2(c), C_LCYAN); break; }
@@ -4381,6 +4406,7 @@ poll_tail:
                                                                                     * to redraw, and its mark has to
                                                                                     * go with it */
     if (dirty || (pv.mode != PM_STOP && now - last_draw >= 40) || (view == V_MIXER && meters_falling() && now - last_draw >= 40) ||
+        ((pv.mix_l || pv.mix_r || hm_l || hm_r) && now - last_draw >= 40) ||   /* (the title row's meter, falling) */
         (toast[0] && now - toast_t < 2100 && now - last_draw >= 200)) {
         if (plat_screen_lost()) g_invalidate();
         draw();
