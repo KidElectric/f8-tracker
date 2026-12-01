@@ -6,8 +6,9 @@
 //
 //   const s = F8_xfer.session({ send(bytes), listen(fn) -> unlisten })   send: a whole SysEx (F0 .. F7);
 //                                                                        listen: fn(bytes) for each one received
-//   await s.list()             -> { version, playing, unsaved, current, slots: [{ slot, state: "empty" | "ok" |
-//                                  "other", bytes, crc, name }] }
+//   await s.list()             -> { version, playing, unsaved, current, writable, slots: [{ slot, state: "empty" |
+//                                  "ok" | "other", bytes, crc, name, old }] }   (writable: the slots a file may be
+//                                  written into, 0 .. writable-1; the others are old: read and erased only)
 //   await s.read(slot, p?)     -> Uint8Array, the slot's file (p(done, total) as it comes)
 //   await s.write(slot, file, p?)   the file into the slot; checked after against LIST's CRC
 //   await s.erase(slot)
@@ -24,7 +25,7 @@ const CODE = ["ok", "badmsg", "none", "busy", "big", "badfile", "notbegun", "fla
 const TEXT = {
     timeout: "the FM-1 did not answer",
     busy: "the FM-1 is playing: stop it first",
-    none: "that slot is empty",
+    none: "that slot is empty (or an old slot, which takes no new project)",
     big: "the file is bigger than a slot",
     badfile: "not a whole F8 Tracker project (or a page was lost on the way): nothing was changed",
     flash: "the FM-1's flash refused a write: the slot keeps its last save",
@@ -110,13 +111,13 @@ function session(transport, opts = {}) {
 
     async function list() {
         const b = unwrap(await ask(CMD.LIST, [], guard((c, b) => c === CMD.LISTED ? b : undefined)));
-        const n = b[3], slots = [];
+        const n = b[3], writable = b[4], slots = [];
         for (let s = 0; s < n; s++) {
-            const o = 4 + s * 21;
+            const o = 5 + s * 21;
             slots.push({ slot: s, state: ["empty", "ok", "other"][b[o]] || "other", bytes: r32(b, o + 1), crc: r32(b, o + 5),
-                name: text(b, o + 9, NAME) });
+                name: text(b, o + 9, NAME), old: s >= writable });
         }
-        return { version: b[0], playing: !!(b[1] & 1), unsaved: !!(b[1] & 2), current: b[2] === 0xFF ? -1 : b[2], slots };
+        return { version: b[0], playing: !!(b[1] & 1), unsaved: !!(b[1] & 2), current: b[2] === 0xFF ? -1 : b[2], writable, slots };
     }
     async function read(slot, progress) {
         const l = await list(), e = l.slots[slot];

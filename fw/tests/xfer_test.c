@@ -51,15 +51,15 @@ static void w32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v 
 static int acked(uint8_t cmd) { return rx_cmd == XF_ACK && rx_n >= 6 && rx[0] == cmd ? rx[1] : -1; }   /* its result */
 
 typedef struct { int state; uint32_t total, crc; char name[FM8_NAME + 1]; } slot_t;
-static slot_t L[SAVE_SLOTS];
+static slot_t L[SAVE_SLOTS_ALL];
 static int list(void)
 {
     msg(XF_LIST, 0, 0);
-    if (rx_cmd != XF_LISTED || rx_n < 4 || rx[0] != XFER_VERSION) return 0;
+    if (rx_cmd != XF_LISTED || rx_n < 5 || rx[0] != XFER_VERSION || rx[4] != SAVE_SLOTS) return 0;
     int n = rx[3];
-    if (rx_n != 4u + (uint32_t)n * 21u) return 0;
-    for (int s = 0; s < n && s < SAVE_SLOTS; s++) {
-        const uint8_t *e = rx + 4 + s * 21;
+    if (rx_n != 5u + (uint32_t)n * 21u) return 0;
+    for (int s = 0; s < n && s < SAVE_SLOTS_ALL; s++) {
+        const uint8_t *e = rx + 5 + s * 21;
         L[s].state = e[0]; L[s].total = r32(e + 1); L[s].crc = r32(e + 5);
         memcpy(L[s].name, e + 9, FM8_NAME); L[s].name[FM8_NAME] = 0;
     }
@@ -122,9 +122,9 @@ int main(void)
     }
 
     /* LIST, empty */
-    WANT(list() == SAVE_SLOTS, "LIST: %u bytes, not %d slots", rx_n, SAVE_SLOTS);
+    WANT(list() == SAVE_SLOTS_ALL, "LIST: %u bytes, not %d slots", rx_n, SAVE_SLOTS);
     int empty = 1;
-    for (int s = 0; s < SAVE_SLOTS; s++) empty &= L[s].state == 0;
+    for (int s = 0; s < SAVE_SLOTS_ALL; s++) empty &= L[s].state == 0;
     WANT(empty, "LIST of an empty flash shows a save");
     WANT(rx_wire <= 640, "LISTED is %u bytes on the wire: over the device's 640", rx_wire);
 
@@ -150,8 +150,8 @@ int main(void)
 
     /* over a slot that has a save: the new one counts, the old copy goes */
     song(90, "OTHER");
-    WANT(save_write(9) == SAVE_OK, "save_write 9");
-    uint32_t n9 = read_file(9);
+    WANT(save_write(5) == SAVE_OK, "save_write 5");
+    uint32_t n9 = read_file(5);
     static uint8_t f9[0x4000];
     memcpy(f9, file, n9);
     WANT(write_file(7, f9, n9, -1) == XR_OK && list() && !strcmp(L[7].name, "OTHER"), "slot 7 overwritten: %s", L[7].name);
@@ -206,9 +206,9 @@ int main(void)
      * -- the device wins, the upload is dropped (its next page refused), and the SAVE loads whole. Into another slot,
      * then into the upload's own */
     for (int pass = 0; pass < 2; pass++) {
-        int local = pass ? 11 : 12;
+        int local = pass ? 6 : 2;
         uint8_t m[5 + 256];
-        m[0] = 11; w32(m + 1, n);
+        m[0] = 6; w32(m + 1, n);
         msg(XF_BEGIN, m, 5);
         WANT(acked(XF_BEGIN) == XR_OK, "mid-upload save %d: BEGIN", pass);
         w32(m, 256); memcpy(m + 4, file + 256, 256);
@@ -227,13 +227,39 @@ int main(void)
         WANT(save_load(7) == SAVE_OK && prj.tempo == 90, "mid-upload save %d: slot 7 tempo %d", pass, prj.tempo);
     }
 
+    /* an OLD slot (a save from the firmware of 22 slots: slot 16 here, made by renaming slot 5's copy in the flash):
+     * listed past the writable ones, read out, loaded, erased -- never written into */
+    {
+        uint32_t c5 = 0;
+        for (uint32_t a = 0x93000; a < 0xFF000; a += 0x4000)
+            if (!memcmp(ff_mem + a, "FM8P", 4) && ff_mem[a + 5] == 5) c5 = a;
+        WANT(c5 != 0, "slot 5's copy not found in the flash");
+        if (c5) {
+            ff_mem[c5 + 5] = 16;                          /* (the header's slot, and its own CRC again) */
+            uint32_t c = ~0u;
+            for (int i = 0; i < 36; i++) { c ^= ff_mem[c5 + i]; for (int k = 0; k < 8; k++) c = c & 1 ? (c >> 1) ^ 0xEDB88320u : c >> 1; }
+            c = ~c; ff_mem[c5 + 36] = (uint8_t)c; ff_mem[c5 + 37] = (uint8_t)(c >> 8); ff_mem[c5 + 38] = (uint8_t)(c >> 16); ff_mem[c5 + 39] = (uint8_t)(c >> 24);
+        }
+        WANT(list() && L[16].state == 1 && !strcmp(L[16].name, "OTHER") && L[5].state == 0, "LIST: the old slot 16 %d %s", L[16].state, L[16].name);
+        WANT(read_file(16) == n9, "READ of the old slot 16");
+        uint8_t m[5] = { 16 }; w32(m + 1, n9);
+        msg(XF_BEGIN, m, 5);
+        WANT(acked(XF_BEGIN) == XR_NONE, "BEGIN into the old slot 16: %d, not NONE", acked(XF_BEGIN));
+        model_new();
+        WANT(save_load(16) == SAVE_OK && prj.tempo == 90, "the old slot 16 loads: tempo %d", prj.tempo);
+        WANT(save_write(16) != SAVE_OK, "a SAVE into the old slot 16 was taken");
+        m[0] = 16;
+        msg(XF_ERASE, m, 1);
+        WANT(acked(XF_ERASE) == XR_OK && list() && L[16].state == 0, "ERASE of the old slot 16");
+    }
+
     /* ERASE */
     q[0] = 3;
     msg(XF_ERASE, q, 1);
     WANT(acked(XF_ERASE) == XR_OK && list() && L[3].state == 0 && L[7].state == 1, "ERASE slot 3: %d", L[3].state);
-    q[0] = SAVE_SLOTS;
+    q[0] = SAVE_SLOTS_ALL;
     msg(XF_ERASE, q, 1);
-    WANT(acked(XF_ERASE) == XR_NONE, "ERASE of slot %d: %d", SAVE_SLOTS, acked(XF_ERASE));
+    WANT(acked(XF_ERASE) == XR_NONE, "ERASE of slot %d: %d", SAVE_SLOTS_ALL, acked(XF_ERASE));
 
     /* other messages of the prefix: no answer from the transfer; a short one: none either */
     rx_count = 0;
@@ -245,7 +271,7 @@ int main(void)
     WANT(acked(0x5A) == XR_BAD_MSG, "an unknown transfer command: %d", acked(0x5A));
     /* the device's queue full: no answer, nothing breaks; asked again, it answers */
     plat_busy = 1; msg(XF_LIST, 0, 0); plat_busy = 0;
-    WANT(list() == SAVE_SLOTS, "LIST after a refused send");
+    WANT(list() == SAVE_SLOTS_ALL, "LIST after a refused send");
 
     printf("xfer: %d checks, %s\n", checks, fails ? "FAILED" : "all passed");
     return fails != 0;

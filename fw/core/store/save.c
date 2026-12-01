@@ -51,6 +51,9 @@
 #define IFORMAT 12
 #define IREVISION 4                     /* the library's REVISION (ih.rsv[0]; 0 reads as 1): as REVISION */
 
+/* Copies 0-13 are 0x93000-0xCB000, where the sample bank is to go (PLAN.md step 2): a save goes to a free copy
+ * from 14 on first, so that region holds as few as can be when the bank claims it */
+#define BANK_COPIES 14
 static uint32_t copy_at(int c) { return c < 17 ? 0x93000u + (uint32_t)c * COPY_BYTES : 0xE5000u + (uint32_t)(c - 17) * COPY_BYTES; }
 
 typedef struct {
@@ -558,7 +561,7 @@ static hdr_t hdr;
 static int read_hdr(int c)              /* 1: copy c's header is whole and right (hdr) */
 {
     if (plat_flash_read(copy_at(c), &hdr, sizeof hdr)) return 0;
-    if (memcmp(hdr.magic, "FM8P", 4) || hdr.slot >= SAVE_SLOTS || hdr.len > COPY_BYTES - 256u) return 0;
+    if (memcmp(hdr.magic, "FM8P", 4) || hdr.slot >= SAVE_SLOTS_ALL || hdr.len > COPY_BYTES - 256u) return 0;
     return crc_upd(0, (const uint8_t *)&hdr, offsetof(hdr_t, hcrc)) == hdr.hcrc;
 }
 static void scan(void)
@@ -579,10 +582,10 @@ static int newest(int slot)             /* the copy that counts for slot, or -1 
  * cannot read (none yet) */
 static int loadable(void) { return hdr.format == FORMAT && hdr.rsv[0] <= REVISION; }
 
-void save_scan(save_slot_t out[SAVE_SLOTS])
+void save_scan(save_slot_t out[SAVE_SLOTS_ALL])
 {
     scan();
-    for (int s = 0; s < SAVE_SLOTS; s++) {
+    for (int s = 0; s < SAVE_SLOTS_ALL; s++) {
         int c = newest(s);
         memset(&out[s], 0, sizeof out[s]);
         if (c < 0 || !read_hdr(c)) continue;
@@ -591,6 +594,18 @@ void save_scan(save_slot_t out[SAVE_SLOTS])
         memcpy(out[s].name, hdr.name, FM8_NAME);
         out[s].name[FM8_NAME - 1] = 0;
     }
+}
+
+static int free_copy(void)              /* a copy no slot's newest save is in, past the bank's region first; -1 none */
+{
+    int used[COPIES];
+    for (int c = 0; c < COPIES; c++) used[c] = 0;
+    for (int s = 0; s < SAVE_SLOTS_ALL; s++) { int c = newest(s); if (c >= 0) used[c] = 1; }
+    for (int k = 0; k < COPIES; k++) {
+        int c = (k + BANK_COPIES) % COPIES;
+        if (!used[c]) return c;
+    }
+    return -1;
 }
 
 int save_write(int slot)
@@ -604,12 +619,9 @@ int save_write(int slot)
     if (n > COPY_BYTES - 256u) return SAVE_E_BIG;
     scan();
     uint32_t seq = 0;
-    int used[COPIES];
-    for (int c = 0; c < COPIES; c++) { used[c] = 0; if (copy_slot[c] >= 0 && (int32_t)(copy_seq[c] - seq) >= 0) seq = copy_seq[c]; }
-    for (int s = 0; s < SAVE_SLOTS; s++) { int c = newest(s); if (c >= 0) used[c] = 1; }
-    int to = -1;
-    for (int c = 0; c < COPIES && to < 0; c++) if (!used[c]) to = c;
-    if (to < 0) return SAVE_E_FLASH;    /* (cannot be: 25 copies, 24 slots) */
+    for (int c = 0; c < COPIES; c++) if (copy_slot[c] >= 0 && (int32_t)(copy_seq[c] - seq) >= 0) seq = copy_seq[c];
+    int to = free_copy();
+    if (to < 0) return SAVE_E_FLASH;    /* (cannot be: 23 copies, 22 slots) */
     uint32_t base = copy_at(to);
     for (uint32_t b = 0; b < (256u + n + 4095u) / 4096u; b++)
         if (plat_flash_erase(base + b * 4096u)) return SAVE_E_FLASH;
@@ -644,7 +656,7 @@ int save_write(int slot)
 int save_delete(int slot)               /* every copy of slot: its first block erased (its header gone) */
 {
     save_file_abort();                  /* (as save_write: the device's change drops an upload under way) */
-    if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_NONE;
+    if (slot < 0 || slot >= SAVE_SLOTS_ALL) return SAVE_E_NONE;
     scan();
     int rc = SAVE_OK;
     for (int c = 0; c < COPIES; c++) if (copy_slot[c] == slot && plat_flash_erase(copy_at(c))) rc = SAVE_E_FLASH;
@@ -662,7 +674,7 @@ void save_wipe(void)                    /* every copy, every slot (FACTORY RESET
 
 int save_load(int slot)
 {
-    if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_NONE;
+    if (slot < 0 || slot >= SAVE_SLOTS_ALL) return SAVE_E_NONE;
     scan();
     int c = newest(slot);
     if (c < 0 || !read_hdr(c)) {
@@ -717,7 +729,7 @@ static struct { int8_t on, slot, copy; uint32_t total; } fw_;   /* the file bein
 
 int save_file_info(int slot, uint32_t *total, uint32_t *crc, int *ok)
 {
-    if (slot < 0 || slot >= SAVE_SLOTS) return 0;
+    if (slot < 0 || slot >= SAVE_SLOTS_ALL) return 0;
     scan();
     int c = newest(slot);
     if (c < 0 || !read_hdr(c)) return 0;
@@ -740,10 +752,7 @@ int save_file_begin(int slot, uint32_t total)
     if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_NONE;
     if (total < 256u + 8u || total > COPY_BYTES) return SAVE_E_BIG;
     scan();
-    int used[COPIES], to = -1;
-    for (int c = 0; c < COPIES; c++) used[c] = 0;
-    for (int s = 0; s < SAVE_SLOTS; s++) { int c = newest(s); if (c >= 0) used[c] = 1; }
-    for (int c = 0; c < COPIES && to < 0; c++) if (!used[c]) to = c;
+    int to = free_copy();
     if (to < 0) return SAVE_E_FLASH;
     for (uint32_t b = 0; b < (total + 4095u) / 4096u; b++)
         if (plat_flash_erase(copy_at(to) + b * 4096u)) return SAVE_E_FLASH;

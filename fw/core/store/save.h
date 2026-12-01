@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 FM-8 contributors */
-/* Projects in the flash: SAVE_SLOTS of them, PROJECT_001 to PROJECT_022, and a library of INST_SLOTS instruments
+/* Projects in the flash: SAVE_SLOTS of them, PROJECT_001 to PROJECT_008, and a library of INST_SLOTS instruments
  * (save.c says how). Main loop only (the
  * flash's erase and program borrow the screen's buffer and hold the audio off while they run: a save makes a gap
  * in the sound). */
@@ -9,7 +9,12 @@
 #include <stdint.h>
 #include "seq/model.h"
 
-#define SAVE_SLOTS 22
+/* SAVE_SLOTS is where a project is saved: 8 (PLAN.md, F8 TRACKER step 2: the room for the sample bank comes from the
+ * projects', and the page keeps the rest on the computer). Before 2026-11-30 there were 22: a save may still name
+ * slot 9-22 -- an OLD slot, which loads, deletes and downloads as any but takes no new save. SAVE_SLOTS_ALL is every
+ * slot a save may name, the lists' size */
+#define SAVE_SLOTS 8
+#define SAVE_SLOTS_ALL 22
 
 typedef struct {
     uint8_t used;                       /* a save is there */
@@ -19,8 +24,8 @@ typedef struct {
 
 enum { SAVE_OK, SAVE_E_BIG = -1, SAVE_E_FLASH = -2, SAVE_E_NONE = -3, SAVE_E_FORMAT = -4, SAVE_E_BAD = -5 };
 
-void save_scan(save_slot_t out[SAVE_SLOTS]);   /* what each slot holds */
-int save_write(int slot);               /* the project (prj) into slot: SAVE_OK, SAVE_E_BIG (it does not fit a
+void save_scan(save_slot_t out[SAVE_SLOTS_ALL]);   /* what each slot holds, the old ones too */
+int save_write(int slot);               /* the project (prj) into slot (0 .. SAVE_SLOTS - 1): SAVE_OK, SAVE_E_BIG (it does not fit a
                                          * slot: nothing written), SAVE_E_FLASH (a write failed: the slot's last
                                          * save stands) */
 int save_load(int slot);                /* slot into prj: SAVE_OK, or an error and prj as it was */

@@ -301,14 +301,14 @@ int main(void)
 {
     model_new();
     CHECK(save_fresh_ok(), "save.c's idea of a new project is not model_new's (update fresh())");
-    save_slot_t L[SAVE_SLOTS];
+    save_slot_t L[SAVE_SLOTS_ALL];
 
     /* empty flash, and one of 0x00 (as written by something else) or random: nothing listed, nothing loads */
     for (int f = 0; f < 3; f++) {
         ff_reset(f == 0 ? 0xFF : 0x00);
         if (f == 2) for (uint32_t i = 0x93000; i < 0xFF000; i++) ff_mem[i] = (uint8_t)rnd();
         save_scan(L);
-        int any = 0; for (int s = 0; s < SAVE_SLOTS; s++) any |= L[s].used;
+        int any = 0; for (int s = 0; s < SAVE_SLOTS_ALL; s++) any |= L[s].used;
         CHECK(!any, "flash fill %d: a slot listed", f);
         CHECK(save_boot() < 0, "flash fill %d: something loaded at boot", f);
         some_project(7);
@@ -341,27 +341,27 @@ int main(void)
     CHECK(save_load(0) == SAVE_OK && !memcmp(&prj, &want, sizeof prj), "slot 0 changed by slot 5's saves");
 
     /* a power cut at every write of a save: the slot loads either the old or (only when whole) the new */
-    some_project(2000); CHECK(save_write(9) == SAVE_OK, "save 9");
+    some_project(2000); CHECK(save_write(1) == SAVE_OK, "save 1");
     fm8_project_t *old = malloc(sizeof *old); memcpy(old, &prj, sizeof prj);
     some_project(2001);
     fm8_project_t *nu = malloc(sizeof *nu); memcpy(nu, &prj, sizeof prj);
     ff_fail_after = -1; ff_writes = 0;
     { uint8_t *keep = malloc(sizeof ff_mem); memcpy(keep, ff_mem, sizeof ff_mem);
-      CHECK(save_write(9) == SAVE_OK, "the full save");
+      CHECK(save_write(1) == SAVE_OK, "the full save");
       uint32_t total = ff_writes;
       int bad = 0;
       for (uint32_t cut = 0; cut <= total; cut++) {
           memcpy(ff_mem, keep, sizeof ff_mem);
           memcpy(&prj, nu, sizeof prj);
           ff_fail_after = (int)cut;
-          int rc = save_write(9);
+          int rc = save_write(1);
           ff_fail_after = -1;
           model_new();
-          int lr = save_load(9);
+          int lr = save_load(1);
           int is_old = !memcmp(&prj, old, sizeof prj), is_new = !memcmp(&prj, nu, sizeof prj);
           if (lr != SAVE_OK || !(is_old || is_new) || (rc == SAVE_OK && !is_new)) { bad++; printf("  cut after %u writes: save %d load %d old %d new %d\n", cut, rc, lr, is_old, is_new); }
       }
-      CHECK(!bad, "power cuts: %d of %u left slot 9 wrong", bad, total + 1);
+      CHECK(!bad, "power cuts: %d of %u left slot 1 wrong", bad, total + 1);
       free(keep); }
     free(old); free(nu);
 
@@ -502,6 +502,37 @@ int main(void)
 
     /* a typical project's size */
     some_project(4);
+    /* 8 slots (2026-11-30): a save into 9-22 refused; the eight saved on an empty flash leave the bank's region
+     * (0x93000-0xCB000) empty; an OLD slot's save there (as the firmware of 22 left them) is listed, loads, deletes */
+    {
+        ff_reset(0xFF);
+        CHECK(save_write(SAVE_SLOTS) != SAVE_OK && save_write(SAVE_SLOTS_ALL - 1) != SAVE_OK, "a save into an old slot was taken");
+        for (int sl = 0; sl < SAVE_SLOTS; sl++) { some_project(100 + sl); CHECK(save_write(sl) == SAVE_OK, "8 slots: save %d", sl); }
+        for (int k = 0; k < 3; k++) for (int sl = 0; sl < SAVE_SLOTS; sl++) { some_project(200 + sl); save_write(sl); }
+        int in_bank = 0;
+        for (uint32_t a = 0x93000; a < 0xCB000; a += 0x4000) in_bank += !memcmp(ff_mem + a, "FM8P", 4);
+        CHECK(in_bank == 0, "8 slots saved and saved over: %d copies in the bank's region", in_bank);
+        /* an old save: slot 3's copy moved to 0x97000 and renamed slot 15 */
+        uint32_t from = 0;
+        for (uint32_t a = 0xCB000; a < 0xFF000; a += 0x4000) if (!memcmp(ff_mem + a, "FM8P", 4) && ff_mem[a + 5] == 3) from = a;
+        CHECK(from != 0, "slot 3's copy");
+        if (from) {
+            memcpy(ff_mem + 0x97000, ff_mem + from, 0x4000);
+            ff_mem[0x97000 + 5] = 15;
+            uint32_t c = ~0u;
+            for (int i = 0; i < 36; i++) { c ^= ff_mem[0x97000 + i]; for (int k = 0; k < 8; k++) c = c & 1u ? (c >> 1) ^ 0xEDB88320u : c >> 1; }
+            c = ~c;
+            memcpy(ff_mem + 0x97000 + 36, &c, 4);
+        }
+        save_slot_t L[SAVE_SLOTS_ALL];
+        save_scan(L);
+        CHECK(L[15].used && L[15].ok && L[3].used, "the old slot 15 not listed (%d %d)", L[15].used, L[15].ok);
+        some_project(203); want = prj; model_new();
+        CHECK(save_load(15) == SAVE_OK && !memcmp(&prj, &want, sizeof prj), "the old slot 15 does not load as slot 3's project");
+        CHECK(save_delete(15) == SAVE_OK, "the old slot 15 not deleted");
+        save_scan(L);
+        CHECK(!L[15].used && L[3].used, "after deleting the old slot 15: %d %d", L[15].used, L[3].used);
+    }
     printf("save: a project of 40 chains, 60 phrases, 8 instruments takes %u of %u bytes\n", save_size(), SAVE_ROOM);
     printf("save: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

@@ -38,9 +38,9 @@ static uint32_t rd32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (ui
 static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 
 /* The buffers are on the main loop's stack, not static: RAM is the FM-1's scarcest thing, and a message is handled
- * whole in one call. BODY_MAX: the largest payload either way -- LISTED's, 4 + 21 a slot -- and a reply on the wire,
+ * whole in one call. BODY_MAX: the largest payload either way -- LISTED's, 5 + 21 a slot -- and a reply on the wire,
  * the device's frame (640) at most */
-#define BODY_MAX (4u + SAVE_SLOTS * (9u + FM8_NAME))
+#define BODY_MAX (5u + SAVE_SLOTS_ALL * (9u + FM8_NAME))
 typedef char body_fits[BODY_MAX >= 5u + XFER_DATA && 6u + (BODY_MAX + 6u) / 7u * 8u <= 640u ? 1 : -1];
 
 static void send(uint8_t cmd, const uint8_t *p, uint32_t n)
@@ -76,10 +76,11 @@ static void list(uint32_t flags, int cur)
     b[n++] = XFER_VERSION;
     b[n++] = (uint8_t)flags;
     b[n++] = (uint8_t)(cur < 0 ? 0xFF : cur);
-    b[n++] = SAVE_SLOTS;
-    save_slot_t sl[SAVE_SLOTS];
+    b[n++] = SAVE_SLOTS_ALL;
+    b[n++] = SAVE_SLOTS;                /* (the ones a file may be written into; past them the old slots) */
+    save_slot_t sl[SAVE_SLOTS_ALL];
     save_scan(sl);
-    for (int s = 0; s < SAVE_SLOTS; s++) {
+    for (int s = 0; s < SAVE_SLOTS_ALL; s++) {
         uint32_t total = 0, crc = 0;
         int ok = 0, there = save_file_info(s, &total, &crc, &ok);
         b[n++] = (uint8_t)(!there ? 0 : ok ? 1 : 2);
@@ -140,7 +141,7 @@ void xfer_sysex(const uint8_t *m, uint32_t n, uint32_t flags, int cur)
     case XF_ERASE:                      /* u8 slot */
         if (k < 1u) { ack(cmd, XR_BAD_MSG, 0); return; }
         if (busy) { ack(cmd, XR_BUSY, 0); return; }
-        if (body[0] >= SAVE_SLOTS) { ack(cmd, XR_NONE, 0); return; }
+        if (body[0] >= SAVE_SLOTS_ALL) { ack(cmd, XR_NONE, 0); return; }
         ack(cmd, result_of(save_delete(body[0])), 0);
         return;
     case XF_ABORT:

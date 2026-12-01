@@ -3466,19 +3466,33 @@ static void pad_switch(void)            /* KEY_MODE or OCT- + OCT+: the keys, pa
 static uint8_t sv_confirm, sv_busy, sv_load, sv_pending, sv_inst;   /* sv_inst: the instruments' library */
 static uint8_t sv_del;                  /* REC on a filled slot: DELETE IT? */
 static int sv_cur, sv_top;
-static save_slot_t sv_list[SAVE_SLOTS];
+static save_slot_t sv_list[SAVE_SLOTS_ALL];
+/* the projects' rows: PROJECT_001-008; in the LOAD list, then each OLD slot holding a save (OLD_009 ...: slots of the
+ * firmware of 22, which load and delete but take no new save -- save.h) */
+static uint8_t sv_map[SAVE_SLOTS_ALL];
+static int sv_n;
 static inst_slot_t il_list[INST_SLOTS];
 static uint8_t il_rows[INST_SLOTS];     /* LOAD: the rows' slots (those of the instrument's type) */
 static int il_n, il_inst;               /* their number; the instrument saved or loaded into */
 static fm8_inst_t il_prev;              /* LOAD: the highlighted one, for the keys to play */
 static int il_prev_ok, aud_note = -1;   /* (aud_note: the key playing it) */
 static void il_peek(void) { il_prev_ok = il_n && inst_lib_peek(il_rows[sv_cur], &il_prev) == SAVE_OK; }
-static int sv_rows(void) { return !sv_inst ? SAVE_SLOTS : sv_load ? il_n : INST_SLOTS; }
-static int sv_slot(void) { return sv_inst && sv_load ? il_rows[sv_cur] : sv_cur; }
+static int sv_rows(void) { return !sv_inst ? sv_n : sv_load ? il_n : INST_SLOTS; }
+static int sv_row_slot(int r) { return sv_inst ? (sv_load ? il_rows[r] : r) : sv_map[r]; }
+static int sv_slot(void) { return sv_row_slot(sv_cur); }
+static void sv_rows_make(void)          /* the projects' rows, from sv_list; the cursor on the slot it was on */
+{
+    int was = sv_n ? sv_map[sv_cur < sv_n ? sv_cur : sv_n - 1] : save_current();
+    sv_n = 0;
+    for (int sl = 0; sl < SAVE_SLOTS_ALL; sl++)
+        if (sl < SAVE_SLOTS || (sv_load && sv_list[sl].used)) sv_map[sv_n++] = (uint8_t)sl;
+    sv_cur = 0;
+    for (int r = 0; r < sv_n; r++) if (sv_map[r] == was) sv_cur = r;
+}
 static const char *slot_name(int s)
 {
     static char b[12];
-    const char *pre = sv_inst ? "INST_" : "PROJECT_";
+    const char *pre = sv_inst ? "INST_" : s >= SAVE_SLOTS ? "OLD_" : "PROJECT_";
     int k = (int)strlen(pre);
     memcpy(b, pre, (size_t)k);
     s++;
@@ -3534,7 +3548,7 @@ static void draw_save(void)
     if (sv_cur < sv_top) sv_top = sv_cur;
     if (sv_cur >= sv_top + 15) sv_top = sv_cur - 14;
     for (int i = 0; i < 15 && sv_top + i < sv_rows(); i++) {
-        int r = sv_top + i, y = 2 + i, s = sv_inst && sv_load ? il_rows[r] : r;
+        int r = sv_top + i, y = 2 + i, s = sv_row_slot(r);
         if (sv_inst) {
             const inst_slot_t *e = &il_list[s];
             cell(1, y, slot_name(s), e->used ? C_WHITE : C_LGREY, r == sv_cur);
@@ -3547,15 +3561,17 @@ static void draw_save(void)
         }
     }
     put(32, 1, "* FILLED", C_DGREY);
+    if (!sv_inst && !sv_load && save_current() >= SAVE_SLOTS)   /* (an old slot loaded: it takes no save) */
+        put(0, 17, "AN OLD SLOT: SAVE INTO 001-008", C_YELLOW);
     put(0, 18, "SELECT/ARROWS: PICK   REC: DELETE", C_LGREY);
     put(0, 19, sv_load ? "SEL / SAVE: LOAD IT   HOME: BACK" : "SEL / SAVE: SAVE HERE   HOME: BACK", C_LGREY);
 }
 static void save_open(int load)
 {
     save_scan(sv_list);
-    sv_cur = save_current() >= 0 ? save_current() : 0;
-    sv_inst = 0; sv_top = 0;
-    sv_confirm = 0; sv_del = 0; sv_busy = 0; sv_pending = 0; sv_load = (uint8_t)load; sv_open = 1; dirty = 1;
+    sv_inst = 0; sv_top = 0; sv_load = (uint8_t)load; sv_n = 0;
+    sv_rows_make();
+    sv_confirm = 0; sv_del = 0; sv_busy = 0; sv_pending = 0; sv_open = 1; dirty = 1;
 }
 static void inst_open(int load)         /* the instruments' library, for the instrument shown */
 {
@@ -3578,7 +3594,7 @@ static void save_close(void)
 }
 static void load_go(void)               /* SEL or SAVE in the LOAD list */
 {
-    const save_slot_t *e = &sv_list[sv_cur];
+    const save_slot_t *e = &sv_list[sv_slot()];
     if (!e->used) {                       /* empty slot: a new project */
         if (!sv_confirm && unsaved) { sv_confirm = 1; dirty = 1; return; }
         sv_busy = 1; sv_pending = 1; dirty = 1;
@@ -3592,7 +3608,7 @@ static void load_go(void)               /* SEL or SAVE in the LOAD list */
 }
 static void load_now(void)              /* the player stopped: the project in */
 {
-    int rc = save_load(sv_cur);
+    int rc = save_load(sv_slot());
     sv_pending = 0; sv_busy = 0; sv_confirm = 0; dirty = 1;
     if (rc != SAVE_OK) { save_scan(sv_list); say(rc == SAVE_E_FORMAT ? "OLDER FORMAT: CANNOT LOAD" : "LOAD FAILED: NOTHING CHANGED"); return; }
     song_row = song_scroll = chain_row = chain_col = ph_row = ph_col = tb_row = tb_col = 0;
@@ -3634,7 +3650,7 @@ static void del_go(void)                /* REC: a filled slot deleted (asks firs
         inst_open(sv_load);
         sv_cur = sv_rows() ? (cur < sv_rows() ? cur : sv_rows() - 1) : 0;
         if (sv_load) il_peek();
-    } else save_scan(sv_list);
+    } else { save_scan(sv_list); sv_rows_make(); }   /* (an old slot deleted: its row goes) */
     say(rc == SAVE_OK ? "DELETED" : "DELETE FAILED");
 }
 static void save_go(void)               /* SEL or SAVE */
@@ -3642,9 +3658,9 @@ static void save_go(void)               /* SEL or SAVE */
     if (sv_del) { del_go(); return; }
     if (sv_inst) { inst_go(); return; }
     if (sv_load) { load_go(); return; }
-    if (!sv_confirm && sv_list[sv_cur].used) { sv_confirm = 1; dirty = 1; return; }
+    if (!sv_confirm && sv_list[sv_slot()].used) { sv_confirm = 1; dirty = 1; return; }
     sv_busy = 1; draw();
-    int rc = save_write(sv_cur);
+    int rc = save_write(sv_slot());
     sv_busy = 0; sv_confirm = 0; dirty = 1;
     if (rc == SAVE_OK) { unsaved = 0; settings_write(); say("SAVED"); save_close(); return; }   /* (the settings' record
                                                                                                   * rides along: ptfm's) */

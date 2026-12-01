@@ -8,12 +8,14 @@
  * bytes: a byte of their top bits, bit i the top bit of the group's byte i, then the bytes' low 7 bits; as PT/FM's
  * seed protocol, fw/web/seed.js). Numbers little-endian. The page asks; the device answers each message once:
  *   50 LIST                  -> 51 LISTED: u8 version (1), u8 flags (bit 0 playing, bit 1 edits not saved),
- *                               u8 the slot last loaded or saved (FF none), u8 slots N, then N x 21: u8 state (0
+ *                               u8 the slot last loaded or saved (FF none), u8 slots N, u8 slots W a file may be
+ *                               written into (0 .. W-1; W .. N-1 are OLD slots: read and erased, never written --
+ *                               save.h), then N x 21: u8 state (0
  *                               empty, 1 a save this firmware loads, 2 a save of another format), u32 the file's
  *                               bytes, u32 the stream's CRC-32 (zlib's), 12 bytes the project's NAME (0-padded)
  *   52 READ  u8 slot, u32 offset, u16 n (256 at most)
  *                            -> 53 DATA: u8 slot, u32 offset, the bytes (fewer at the file's end); or an ACK
- *   54 BEGIN u8 slot, u32 the file's bytes (a free copy erased)                      -> ACK
+ *   54 BEGIN u8 slot (under W), u32 the file's bytes (a free copy erased)            -> ACK (NONE: an old slot)
  *   55 CHUNK u32 offset (256 on, a multiple of 256), its page's bytes (256; the last fewer) -> ACK (extra: offset)
  *   56 END   the file's first bytes (its header: 40 at least; the whole first page is fine)
  *            (read back against the header's CRC; then the header, with this device's slot and next number) -> ACK

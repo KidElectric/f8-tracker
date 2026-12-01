@@ -513,7 +513,7 @@ int main(void)
         key(0); key(5); key(26);
         WANT(!memcmp(&before, &prj, sizeof prj), "keys changed the project with the SAVE list open");
         tap(B_SEL); run(500);                            /* (its release comes after the list closed) */
-        save_slot_t L[SAVE_SLOTS];
+        save_slot_t L[SAVE_SLOTS_ALL];
         save_scan(L);
         WANT(L[0].used, "SEL on the empty PROJECT_001 did not save");
         WANT(!memcmp(&before, &prj, sizeof prj), "the SEL that saved changed the project");
@@ -1363,10 +1363,10 @@ int main(void)
         shot("settings-erase");
         tap(B_SEL);                                     /* ERASE IT */
         run(800);
-        save_slot_t L[SAVE_SLOTS];
+        save_slot_t L[SAVE_SLOTS_ALL];
         save_scan(L);
         int used = 0;
-        for (int sl = 0; sl < SAVE_SLOTS; sl++) if (L[sl].used) used++;
+        for (int sl = 0; sl < SAVE_SLOTS_ALL; sl++) if (L[sl].used) used++;
         WANT(used == 0, "the projects' slots wiped (%d still used)", used);
         WANT(prj.name[0] == '-' && prj.tempo == 120, "the project new (name %s tempo %d)", prj.name, prj.tempo);
         WANT(settings.theme == 0 && settings.keys_on == 1 && settings.keys_vol == 0x60 && settings.keys_oct == 3,
