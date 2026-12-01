@@ -1274,11 +1274,22 @@ int main(void)
     {
         player_stop(); run(600);                        /* stopped, and the tails left to die */
         for (int i = 0; i < FM8_INSTS; i++) prj.insts[i].rev = 0;   /* (nothing under the keys' check but the keys) */
+        memset(prj.vol_track, 0xFF, sizeof prj.vol_track);   /* (the mixer's checks above left TRACK 1 at 00) */
         run(2000);
         player_peak_clear();
         key(1); run(300);
         player_view_t pk; player_view(&pk);
         WANT(pk.mix_peak > 0, "the keys' preview sounds at all (peak %d)", pk.mix_peak);
+        /* the keys take the cursor's track's fader, as a note from that track does (they were 0 dB whatever the
+         * mixer said, 2026-11-29): at 00 a key is silent */
+        run(1500);                                      /* (its release left to die) */
+        prj.vol_track[0] = 0;
+        player_peak_clear();
+        key(1); run(300);
+        player_view(&pk);
+        WANT(pk.mix_peak == 0, "TRACK 1's fader at 00: a key on track 1 still sounds (peak %d)", pk.mix_peak);
+        run(1500);
+        memset(prj.vol_track, 0xFF, sizeof prj.vol_track);
 
         tap(B_GLO);                                     /* from wherever the test ended: PROJECT */
         WANT(ui_view() == 7, "GLO: PROJECT (view %d)", ui_view());

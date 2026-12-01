@@ -42,7 +42,8 @@ void player_preview(int inst, int note, int on);
 void player_master_block(int32_t *b);   /* (tests: the DJ filter and the limiter on one block of SND_BLOCK frames,
                                          * stereo interleaved, in place, from the song's settings) */    /* the keys: inst at note on the keys' voice */
 /* the keys' chord (KEYS: CHORD): the CHD / ADD columns fx (null or none: single notes) the keys add to a root
- * when they play for track -- a key's preview, and a MIDI IN note that sounds that track. Kept until changed. */
+ * when they play for track -- a key's preview, and a MIDI IN note that sounds that track. Kept until changed.
+ * The track is also the fader the keys' voice takes, chord or none (the cursor's: ui.c sends it every poll). */
 void player_keys_chord(int track, const fm8_fx_t *fx);
 void player_preview_vol(uint8_t vel);               /* a preview note's velocity (the settings'; 0: the default) */
 void player_audition(const fm8_inst_t *in, int note, int on);   /* the keys: an instrument not in the project (copied) */

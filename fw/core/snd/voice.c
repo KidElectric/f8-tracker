@@ -28,6 +28,7 @@ typedef struct {
 
 typedef struct {
     uint8_t on, inst_num, killing;
+    uint8_t vt;                         /* the track whose fader it answers to (snd_vol_track); FM8_NONE none */
     fm8_inst_t in;
     int note, vel, tvel;
     int32_t pitch_q8;
@@ -836,11 +837,12 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
     for (int k = 0; k < 4; k++) if (in->mod[k].type == MT_TRACK && in->mod[k].src == TRK_VELTO) gvel = 127;
     int32_t gain = (int32_t)((uint32_t)gvel * (uint32_t)v->tvel * (uint32_t)vol / (127u * 255u));
                                         /* 0..255 */
-    int vi = (int)(v - vc);             /* the voice's track (a track or the keys) */
     /* the mixer's track volume: its value through the fader's taper (tables.h: 0 dB at FF, a quarter dB a step),
      * not a linear share of the gain (that put half the range in the first tenth of the travel); and kept at Q16
-     * until the pan, since a Q8 gain of the low end of the taper is a couple of units, or none */
-    int32_t tv = vi < FM8_TRACKS ? (int32_t)VOL_DB_Q16[prj.vol_track[vi]] : 65536;
+     * until the pan, since a Q8 gain of the low end of the taper is a couple of units, or none. A track's voice
+     * its own track's; the keys' voice the track the keys play for (it was always 0 dB, so a key played louder
+     * than the same note from its track, and a fader pulled down left the keys where they were) */
+    int32_t tv = v->vt < FM8_TRACKS ? (int32_t)VOL_DB_Q16[prj.vol_track[v->vt]] : 65536;
     int32_t sg16 = (int32_t)(((int64_t)gain * tv) >> 8);   /* the gain with the track volume, Q16: the sends' */
     if (v->killing) sg16 = 0;
     int32_t tg16 = (int32_t)(((int64_t)sg16 * in->dry) / 255);   /* ... and DRY's share of it: the dry's */
@@ -939,6 +941,7 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
     v->in = *in;
     v->levl = v->levr = 0;
     v->inst_num = (uint8_t)inst;
+    v->vt = (uint8_t)(vi < FM8_TRACKS ? vi : FM8_NONE);   /* (the keys': snd_vol_track, after) */
     v->note = note; v->vel = vel; v->tvel = 255;
     v->pitch_q8 = note * 256;
     v->on = 1; v->killing = 0;
@@ -1041,6 +1044,7 @@ int snd_chord_kept(int vi, int8_t *steps, int *crd, int *t)
     return vc[vi].on && vc[vi].in.type == IT_HYPERSYN ? hyper_kept(vi, steps, crd, t) : 0;
 }
 void snd_note_set(int vi, int note) { vc[vi].note = (uint8_t)note; }
+void snd_vol_track(int vi, int t) { vc[vi].vt = (uint8_t)(t >= 0 && t < FM8_TRACKS ? t : FM8_NONE); }
 void snd_vol(int vi, int vel, int tvel) { vc[vi].vel = vel; vc[vi].tvel = tvel == 0xFF ? 255 : tvel; }
 int snd_active(int vi) { return vc[vi].on; }
 int snd_note(int vi) { return vc[vi].on ? vc[vi].note : -1; }

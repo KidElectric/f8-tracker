@@ -248,6 +248,7 @@ static uint8_t prev_seen;
 typedef struct { fm8_fx_t fx[3]; uint8_t track; } keys_chord_t;
 static keys_chord_t kc_buf[2] = { { .track = FM8_NONE }, { .track = FM8_NONE } };
 static volatile uint8_t kc_k;
+static volatile uint8_t keys_vt = FM8_NONE;   /* the cursor's track (player_keys_chord): the fader the keys' voice takes */
 static chord_out_t keys_co;             /* the chord the keys' voice (SND_KEYS) is sounding, while the song plays */
 /* the keys' chord as offsets for track t (1: none, or the keys are not on t) */
 static int keys_steps(int t, int8_t *steps, int *crd)   /* crd: 1 when a bank chord (CRD) is among them */
@@ -624,6 +625,7 @@ static void keys_note_on(int i)
 {
     const fm8_inst_t *in = &prj.insts[i];
     snd_note_on(SND_KEYS, in, i, prev_note, prev_vel);
+    snd_vol_track(SND_KEYS, keys_vt);
     int t = kc_buf[kc_k].track;
     int8_t st[CHORD_MAX];
     int crd = 0, sn = t < FM8_TRACKS ? keys_steps(t, st, &crd) : 1;
@@ -1338,6 +1340,7 @@ static void apply_requests(void)
                 else keys_note_on(prev_inst);
             } else if (prev_aud) {          /* (an instrument heard from the library: a HYPERSYN its own chord) */
                 snd_note_on(SND_KEYS, &aud_buf[aud_k], FM8_INSTS, prev_note, prev_vel);
+                snd_vol_track(SND_KEYS, keys_vt);
                 if (aud_buf[aud_k].type == IT_HYPERSYN)
                     hyper_chord_on(SND_KEYS, FM8_NONE, &aud_buf[aud_k], prev_note, 0, 0, 0);
             }
@@ -1382,6 +1385,7 @@ void player_preview(int inst, int note, int on)
 }
 void player_keys_chord(int track, const fm8_fx_t *fx)
 {
+    keys_vt = (uint8_t)(track >= 0 && track < FM8_TRACKS ? track : FM8_NONE);   /* (a chord or none: the fader) */
     uint8_t k = (uint8_t)(kc_k ^ 1);
     keys_chord_t *c = &kc_buf[k];
     if (fx && track >= 0 && track < FM8_TRACKS && chord_cmds(fx, c->fx) > 0) c->track = (uint8_t)track;
