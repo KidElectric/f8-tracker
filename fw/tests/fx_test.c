@@ -85,11 +85,13 @@ static void fx_start(void)
 }
 
 /* n blocks, the impulse (amp, amp) into the send at the first frame; the mix, frame by frame, into `out` */
+static uint32_t ever_active;              /* what fx_active said in any block of the last impulse() */
 static void impulse(int e, int n, int32_t amp, int left_only)
 {
     room(n);
     blocks = n;
     cur = out;
+    ever_active = 0;
     memset(out, 0, (size_t)n * SND_BLOCK * 2 * 4);
     for (int b = 0; b < n; b++) {
         fx_send_clear();
@@ -98,6 +100,7 @@ static void impulse(int e, int n, int32_t amp, int left_only)
             if (!left_only) fx_send[e][1] = amp;
         }
         fx_run(out + (size_t)b * SND_BLOCK * 2);
+        ever_active |= fx_active();
     }
 }
 
@@ -333,7 +336,17 @@ int main(void)
         prj.fx_p[FXE_REV][FXP_SHIM] = 0xFF;
         tone(FXE_REV, 1378, 200, 32767);                  /* two seconds of a full-scale square */
         int32_t hi; win(0, 1378 * SND_BLOCK, &hi, 0);
-        OK(hi <= 32767, "a full-scale square at every setting open stays inside full scale");
+        /* Bounded, and not growing. (It asserted "inside full scale", which held only because the lines clipped
+         * hard inside the loop -- the fuzz of 2026-11-29. The network now works 18 dB under the mix with a soft
+         * knee at its lines' top, so its return can pass the mix's full scale -- this, the loudest input at the
+         * longest settings, about +19 dB -- and the master's ceiling and the return's volume are what take it.
+         * A real chord sent at FF, DECAY FF, peaks near -3 dBFS.) The ceiling: the lines' full scale, 8x, the sum's
+         * sqrt 2 and the right side's all-passes, doubled for room; never reached unless something runs away. */
+        OK(hi < 2 * 46341 * 8, "a full-scale square at every setting open stays under the network's ceiling");
+        int32_t q2, q3;
+        win(1378 * SND_BLOCK / 2, 1378 * SND_BLOCK * 3 / 4, &q2, 0);
+        win(1378 * SND_BLOCK * 3 / 4, 1378 * SND_BLOCK, &q3, 0);
+        OK(q3 <= q2 + q2 / 20, "and its last half second is no louder than the one before: it has stopped growing");
         fx_start(); player_init();
         prj.fx_p[FXE_REV][FXP_DECAY] = 0xFF; prj.fx_p[FXE_REV][FXP_SHIM] = 0xFF;
         tone(FXE_REV, 689, 200, 32767);                   /* then the input stops (the tail is what is left) */
@@ -511,13 +524,16 @@ int main(void)
         for (int e = 0; e < 2; e++) {
             fx_start(); player_init();
             prj.fx_p[e][FXP_RSEND] = 0x80;                /* the effect's own wet, on into the reverb */
+            /* past the delay's first echo (a beat, 0.5 s). The reverb's bit, in any block: set only if it was fed --
+             * and the only thing that fed it is the chain. (It was read in the last block, 1.7 s on, which passed
+             * only while the reverb never went idle -- a DC held in its loop, 2026-11-29; a click's tail now ends,
+             * as it should, in a few tenths of a second) */
             impulse(e, 1200, 20000, 0);
-            /* the reverb's bit is set only if it was fed -- and the only thing that fed it is the chain */
-            OK((fx_active() & (1u << FXE_REV)) != 0, "a wet sent on makes the reverb live");
+            OK((ever_active & (1u << FXE_REV)) != 0, "a wet sent on makes the reverb live");
             fx_start(); player_init();
             prj.fx_p[e][FXP_RSEND] = 0x00;
-            impulse(e, 400, 20000, 0);
-            OK((fx_active() & (1u << FXE_REV)) == 0, "and with nothing sent on, the reverb stays quiet");
+            impulse(e, 1200, 20000, 0);
+            OK((ever_active & (1u << FXE_REV)) == 0, "and with nothing sent on, the reverb stays quiet throughout");
         }
     }
 

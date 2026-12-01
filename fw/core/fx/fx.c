@@ -83,9 +83,10 @@ static int32_t m_ap[2][4][2];                           /* the phaser's stages: 
 /* the reverb */
 static uint16_t rv_wp[8];
 static int rv_len[8], rv_len_t[8];                      /* a line's length now and its target: they walk, never jump */
-static int32_t rv_lp[8];                                /* the damping filter's state, a line */
+static int32_t rv_lp[8];                                /* the damping filter's state, a line, Q8 (run_rev) */
 static int rv_fb;                                       /* the network's feedback, Q15, from DECAY */
-static int rv_shim;                                     /* SHIMMER's gain, Q15 */
+static int rv_shim;                                     /* SHIMMER's gain, Q16 (to .35) */
+static int rv_fbs;                                      /* the feedback with SHIMMER's room taken out (fx_derive) */
 static volatile uint8_t rv_freeze;                      /* XRZ: 1 the tail held -- nothing in, the loop at unity,
                                                          * no damping, no shimmer (fx_freeze; read by core 2) */
 static uint16_t sh_wp[2], sh_rp[2];                     /* a shimmer line's write head and its read position */
@@ -116,6 +117,35 @@ static inline PLAT_C2 int32_t q15(int32_t a, int32_t b) { return (a * b) >> 15; 
  * construction), the reverb's feedback and shimmer are Q16 -- read as Q15, rv_fb's table reaches 63,279 = a loop
  * gain of 1.93, and rv_shim's 22,000 is .67 of the tail where the control says .34. */
 static inline PLAT_C2 int32_t q16(int32_t a, int32_t b) { return (a * b) >> 16; }
+
+/* The reverb's headroom. The network rings: a tone on one of its modes builds in the lines to 16 dB over what
+ * was sent at DECAY 70, 26 dB at FF (measured, a sine swept 40 Hz - 4 kHz). Sent at the mix's own scale, a single
+ * HYPERSYN chord at send FF filled the int16 lines, and two or three instruments sending, or a long DECAY, did it
+ * at a quarter of that -- and a line clipped inside the loop goes round again, clipping its own clipping: the
+ * tail turned to fuzz "after a few clicks" of send (2026-11-29). So the network works RV_HEAD bits under the mix
+ * (18 dB: what is sent is divided by 8 on the way in, and the return multiplied back on the way out), and what
+ * still goes past half the line's range bends into a soft knee rather than a wall (rv_knee). The cost is 18 dB of
+ * the lines' resolution: the floor is near -78 dBFS of the return.
+ * A trip round the loop is quantised once: the damping's state and the mix carry 8 bits under the lines' own
+ * (Q8), the mix's 1/sqrt 8 and DECAY's gain are one product, and only the line's write drops to whole counts --
+ * cut toward zero (rz). A floor (>>) of a small negative number is -1 for ever, which held a DC in the network
+ * that never died (2026-11-29: DECAY C0's tail stuck at -57 dBFS, FF's at -52, the reverb running on core 2 for
+ * good); rounding to nearest holds a few counts going round just the same. Cut toward zero, a gain under one
+ * always makes a small number smaller, so a tail always reaches silence -- and with one cut a trip, not three, it
+ * gets there at the slope DECAY sets rather than falling off a ledge 40 dB down. */
+#define RV_HEAD 3
+static inline PLAT_C2 int32_t rz(int32_t x, int sh) { return x >= 0 ? x >> sh : -((-x) >> sh); }   /* x / 2^sh */
+/* a line's write: linear to half its range, then a knee that flattens into full scale -- y = K + a - a^2/4K
+ * above K, whose slope falls from 1 to 0 over the next 2K. No divide (core 2 reads no flash, where libgcc's is) */
+static inline PLAT_C2 int32_t rv_knee(int32_t x)
+{
+    int32_t a = x < 0 ? -x : x;
+    if (a <= 16384) return x;
+    a -= 16384;
+    a = a >= 32768 ? 16383 : a - ((a * a) >> 16);       /* (a < 2^15: a^2 fits 31 bits) */
+    a += 16384;
+    return x < 0 ? -a : a;
+}
 
 /* An effect's width: 00 both channels hear the same (the mean, so it stays mono), FF each hears its own. */
 static inline PLAT_C2 void widen(int32_t l, int32_t r, int w, int32_t *ol, int32_t *or_)
@@ -197,7 +227,17 @@ static void fx_derive(void)
     int d = prj.fx_p[FXE_REV][FXP_DECAY];
     int i0 = d >> 4, i1 = i0 + 1 > 16 ? 16 : i0 + 1;
     rv_fb = TAB[i0] + ((TAB[i1] - TAB[i0]) * (d & 15)) / 16;
-    rv_shim = (prj.fx_p[FXE_REV][FXP_SHIM] * 22000) / 255;        /* up to .34 of the tail, an octave up */
+    /* SHIMMER: up to .35 of the tail put back an octave up (run_rev). What it adds is room the loop no longer
+     * has, so the feedback is held under .97 / (1 + the shimmer's gain): at most DECAY's own, and the loop's whole
+     * gain under .97 however both are set. (It was added with nothing taken out -- .67 of a line into four, a
+     * gain of 2.7 -- and from SHIMMER 30 or so at a long DECAY the loop gain passed one: a tail that never ended,
+     * held at -6 dBFS by the lines' clamp, 2026-11-29.) A long DECAY with a heavy SHIMMER rings about as long as
+     * DECAY 70 does, the octaves going up through it. */
+    rv_shim = (prj.fx_p[FXE_REV][FXP_SHIM] * 22938) / 255;
+    {
+        int32_t cap = (int32_t)(((int64_t)63570 << 16) / (65536 + rv_shim));   /* .97 / (1 + s), Q16 */
+        rv_fbs = rv_fb < cap ? rv_fb : cap;
+    }
     lfo_step[1] = lfo_rate(prj.fx_p[FXE_REV][FXP_FREQ], 4);       /* .016 .. 3.3 Hz, the same curve */
 }
 
@@ -390,7 +430,7 @@ static inline PLAT_C2 int32_t rvl_read(int i, int32_t off_q8)     /* Q8 frames b
      * which hid that and made the swing jump two frames at each whole one: a click a crossing in the tail.) */
     int q = p - 1; if (q < 0) q += len;
     int32_t a = rv_mem[b + p], o = rv_mem[b + q];
-    return a + (int32_t)(((o - a) * f) >> 8);
+    return a + (int32_t)(((o - a) * f + 128) >> 8);     /* (rounded: in the loop, a floor is a DC) */
 }
 
 /* the right side's all-passes: y = -g x + x[n-D] + g y[n-D], g = 1/2; lengths mutually prime and short (2-8 ms),
@@ -398,8 +438,8 @@ static inline PLAT_C2 int32_t rvl_read(int i, int32_t off_q8)     /* Q8 frames b
 static inline PLAT_C2 int32_t ap_step(int16_t *line, int n, uint16_t *ix, int32_t x)
 {
     int32_t d = line[*ix];                       /* x[n-D] + g y[n-D], stored as w[n-D] (the one-delay form) */
-    int32_t w = x + (d >> 1);                    /* w = x + g w[n-D] */
-    int32_t y = d - (w >> 1);                    /* y = w[n-D] - g w */
+    int32_t w = x + rz(d, 1);                    /* w = x + g w[n-D] (toward zero: its own loop, as run_rev's) */
+    int32_t y = d - rz(w, 1);                    /* y = w[n-D] - g w */
     line[*ix] = (int16_t)clamp16(w);
     if (++*ix >= n) *ix = 0;
     return y;
@@ -416,8 +456,9 @@ static PLAT_C2 void run_rev(void)
     int w = prj.fx_p[FXE_REV][FXP_WIDTH];
     int dep = prj.fx_p[FXE_REV][FXP_DEPTH];
     const int frz = rv_freeze;
-    const int32_t fb = frz ? 65536 : rv_fb;            /* (frozen: the Hadamard mix keeps the energy, and its
-                                                         * rounding down lets the held tail sink, never grow) */
+    const int32_t fb = frz ? 65536 : rv_fbs;            /* (frozen: the Hadamard mix keeps the energy, and the
+                                                         * write rounds to nearest: held, neither sinking nor
+                                                         * growing) */
     for (int i = 0; i < SND_BLOCK; i++) {
         int32_t lp[8], mx[8];
         int32_t v = lfo_par(1);
@@ -429,16 +470,15 @@ static PLAT_C2 void run_rev(void)
             int32_t mod = (n & 3) == 1 ? swing(dep, 6, v) : ((n & 3) == 3 ? swing(dep, 4, -v) : 0);
             int32_t d = rvl_read(n, ((int32_t)(rv_len[n] - RV_SWING_ROOM) << 8) + mod);   /* (inside the line) */
             /* the damping: a one-pole of about 3.5 kHz, so the top of the tail goes first, as a room's does */
-            if (frz) rv_lp[n] = d;
-            else rv_lp[n] += ((d - rv_lp[n]) * 112) >> 8;
+            /* (Q8, d * 256 * 112/256 + state * 144/256: a line at full scale is 8.4e6, times 144 1.2e9 -- 32 bits) */
+            if (frz) rv_lp[n] = d * 256;
+            else rv_lp[n] = d * 112 + rz(rv_lp[n] * 144, 8);
             lp[n] = mx[n] = rv_lp[n];
         }
-        /* 1/sqrt(8), so the mixing is lossless. Before the butterfly, not after: the sums are up to eight
-         * full-scale lines (262,144) and that times 23,170 is 6e9, which does not fit 32 bits (it did, once --
-         * UBSan caught it at DECAY FF). The transform is linear, so scaling the inputs is the same arithmetic,
-         * and with each input under 11,585 no stage of the butterfly passes 92,682 either. What it costs is half
-         * a least count on each of the eight inputs, about -70 dB, under the lines' own 16-bit store. */
-        for (int n = 0; n < 8; n++) mx[n] = (mx[n] * 23170) >> 16;
+        /* the butterfly, on the Q8 states as they are: eight full-scale lines in step sum to 6.7e7, inside 32 bits.
+         * Its 1/sqrt 8 (which makes it lossless) is folded into the feedback's product below, so the mix itself
+         * loses nothing to rounding. (It once multiplied the sums by 23,170 in 32 bits -- 6e9, which UBSan caught
+         * at DECAY FF -- and then scaled each input instead, a count's cut on each, a trip) */
         for (int s = 1; s < 8; s <<= 1)                  /* the butterfly */
             for (int n = 0; n < 8; n += s << 1)
                 for (int k = 0; k < s; k++) {
@@ -456,30 +496,50 @@ static PLAT_C2 void run_rev(void)
          * first, `r += 2` subtracted from the head -- walks backwards through the tail at 1x: a reverse reverb.
          * It measures as louder-but-no-brighter, which is how it was caught. */
         int32_t sh[2] = { 0, 0 };
-        if (rv_shim && !frz) {
+        const int sh_on = rv_shim && !frz;
+        if (sh_on) {
             for (int c = 0; c < 2; c++) {
-                shim[c][sh_wp[c]] = (int16_t)clamp16(lp[c * 4 + 3]);
+                shim[c][sh_wp[c]] = (int16_t)clamp16(rz(lp[c * 4 + 3], 8));
                 int a = sh_rp[c], b = a + FXS_HALF; if (b >= FXS_LN) b -= FXS_LN;
                 int u = a < FXS_HALF ? a : FXS_LN - 1 - a;      /* up then down: this tap's window */
                 int32_t g = (shim[c][a] * u + shim[c][b] * (FXS_HALF - 1 - u)) / FXS_HALF;
-                sh[c] = q16(g, rv_shim);
+                sh[c] = g;                              /* (its share: the crossfade, below) */
                 int na = a + 2; if (na >= FXS_LN) na -= FXS_LN;
                 sh_rp[c] = (uint16_t)na;
                 if (++sh_wp[c] >= FXS_LN) sh_wp[c] = 0;
             }
         }
-        int32_t il = frz ? 0 : rev_in[2 * i], ir = frz ? 0 : rev_in[2 * i + 1];
+        /* what was sent, RV_HEAD bits down (rounded): the network's scale */
+        int32_t il = frz ? 0 : (rev_in[2 * i] + (1 << (RV_HEAD - 1))) >> RV_HEAD;
+        int32_t ir = frz ? 0 : (rev_in[2 * i + 1] + (1 << (RV_HEAD - 1))) >> RV_HEAD;
         /* which of the butterfly's outputs goes back into which line: each side two of its sums and two of its
          * differences. In order, the last stage put the left lines' plus the right's into lines 0-3 and their
          * minus into 4-7 -- and for a sound in the middle, where the two sides carry much the same, the left fed
          * itself twice over and the right next to nothing: the tail leaned left by 2 dB. (A permutation of an
          * orthogonal mix is still orthogonal: nothing gained or lost.) */
         static const uint8_t RV_FEED[8] PLAT_C2_RO = { 0, 4, 1, 5, 2, 6, 3, 7 };
+        /* DECAY's gain and the mix's 1/sqrt 8 in one, Q17: 23,170 . 65,536 is 1.5e9, and frozen (fb 1) it is
+         * 46,340, 1/sqrt 8 exactly to a part in 50,000 */
+        const int32_t gq = (23170 * fb) >> 15;
         for (int n = 0; n < 8; n++) {
             int32_t in = n < 4 ? il : ir;
-            int32_t fed = mx[RV_FEED[n]] + sh[n < 4 ? 0 : 1] * 2;  /* (times two, not << 1: a shimmer read is negative) */
-            if (fed > 32767) fed = 32767; else if (fed < -32768) fed = -32768;   /* (before the gain: no overflow) */
-            rv_mem[RV_BASE[n] + rv_wp[n]] = (int16_t)clamp16(in + q16(fed, fb));
+            /* SHIMMER: the octave-up read at its gain, halved -- a side's read goes into its four lines, and four
+             * halves have the power of one whole. The read has at most the power of the line it was taken from,
+             * which is not more than the mix's, so the two together are at most (1 + s) of the mix: what rv_fbs
+             * makes room for. In the mix's own terms (Q8, before its 1/sqrt 8): a count of the read is
+             * 256 . sqrt 8 = 724, halved 362. */
+            int32_t fed = mx[RV_FEED[n]];
+            if (sh_on) fed += (int32_t)(((int64_t)(sh[n < 4 ? 0 : 1] * 362) * rv_shim) >> 16);
+            /* the feedback at its gain, back to whole counts: the loop's one cut (toward zero, as rz). In 64 bits
+             * (6.7e7 . 46,340). It was clamped to full scale first to make it fit 32 -- a hard clip inside the loop,
+             * now the knee's to bend */
+            int64_t bk = (int64_t)fed * gq;
+            /* Frozen, to nearest instead: the loop is lossless then, and a cut toward zero, a count a trip, bled
+             * the held tail to silence in seconds (a floor, before, raised it 14 dB in 20 s). To nearest it holds;
+             * a few counts left going round are what XRZ is for, and the knee bounds them */
+            int32_t back = frz ? (int32_t)((bk + ((int64_t)1 << 24)) >> 25)
+                               : (int32_t)(bk >= 0 ? bk >> 25 : -((-bk) >> 25));
+            rv_mem[RV_BASE[n] + rv_wp[n]] = (int16_t)rv_knee(in + back);   /* (the knee is at most 32,767) */
             if (++rv_wp[n] >= rv_len[n]) rv_wp[n] = 0;
         }
         /* The two sides: all eight lines summed for the left, and the same through three all-passes for the
@@ -487,7 +547,7 @@ static PLAT_C2 void run_rev(void)
          * pitch, while the phase keeps them apart enough to be wide (WIDTH, below, then sets how wide). Four
          * lines a side, as it was, gave each side its own lines' modes: a held note on one side's mode and
          * between the other's leaned the tail as far as 12 dB one way or the other, as its pitch fell. */
-        int32_t l = (lp[0] + lp[1] + lp[2] + lp[3] + lp[4] + lp[5] + lp[6] + lp[7]) >> 3;
+        int32_t l = (lp[0] + lp[1] + lp[2] + lp[3] + lp[4] + lp[5] + lp[6] + lp[7] + 1024) >> 11;   /* (Q8 /8) */
         l = l * 181 >> 7;                                /* (x sqrt 2: eight uncorrelated lines /8 are a sqrt 2 under
                                                          * four /4, so the room keeps its level) */
         int32_t r = rv_allpass(l);
@@ -523,7 +583,8 @@ static PLAT_C2 void pl_c2_job(uint32_t j)
     run_rev();
     int32_t pk = 0, rk = 0;
     for (int i = 0; i < 2 * SND_BLOCK; i++) {
-        int32_t w = rev_out[i];
+        /* the network's scale back to the mix's (RV_HEAD), at the return's volume: one shift */
+        int32_t w = rev_out[i] * (1 << RV_HEAD);
         int32_t s = (int32_t)(((int64_t)w * rev_g) >> 16);   /* (64-bit: the tail can pass full scale -- UBSan, 2026-11-25) */
         rev_out[i] = s;
         int32_t a = s < 0 ? -s : s, b = w < 0 ? -w : w;
