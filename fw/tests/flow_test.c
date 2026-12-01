@@ -88,7 +88,7 @@ static void dump(const char *what)
 int main(void)
 {
     ff_reset(0xFF);                     /* (an empty flash: app_init loads nothing) */
-    app_init(); run(50);
+    app_init(); run(SPLASH_MS + 50);   /* (the splash: a press would only close it) */
     /* track 1: SEL (chain), ARP (chain view), SEL (phrase), EDIT (phrase view), four notes */
     tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);
     key(0); key(4); key(13); key(14);           /* four notes written on instrument 00 (a new song's INIT): keys the pad does not own */
@@ -159,7 +159,7 @@ int main(void)
      * ENV must open a free instrument (cursor on TYPE), not track 1's, and K1 must not reuse track 1's chain or
      * phrase */
     tap(B_PLAY); run(100);
-    app_init(); run(600);
+    app_init(); run(SPLASH_MS + 600);
     tap(B_SEQ); turn(K_ALG, -20); turn(K_SELECT, -20);
     turn(K_K1, 1);                      /* chain */
     tap(B_ARP); turn(K_K1, 1);          /* phrase */
@@ -526,7 +526,7 @@ int main(void)
         tap(B_SAVE); run(500); key(P_EDIT); run(500); key(P_EDIT); run(500);   /* (the pad's SEL, twice) */
         WANT(ff_writes > w0, "the pad's SEL twice on a filled slot did not write");
         prj.tempo = 77;
-        app_init(); run(50);
+        app_init(); run(SPLASH_MS + 50);
         WANT(prj.tempo == 133 && save_current() == 0, "start-up: not the newest save (tempo %d, slot %d)", prj.tempo, save_current());
         /* SAVE held: LOAD. PROJECT_002 saved at 150; a change (unsaved); playing; SAVE held, up to PROJECT_001, SEL
          * (asks: unsaved), SEL: the player stops, PROJECT_001 (133) loads */
@@ -1338,7 +1338,7 @@ int main(void)
 
         /* a moment after the turn: the record settles, and a power-on finds it (the theme at zero again) */
         run(500);
-        app_init(); run(300);
+        app_init(); run(SPLASH_MS + 300);
         WANT(settings.theme == 0 && settings.keys_on == 1 && settings.keys_vol == 0x50 && settings.keys_oct == 2,
              "a power-on keeps the settings: theme %d keys %d vol %02X oct %d",
              settings.theme, settings.keys_on, settings.keys_vol, settings.keys_oct);
@@ -1372,7 +1372,7 @@ int main(void)
         WANT(settings.theme == 0 && settings.keys_on == 1 && settings.keys_vol == 0x60 && settings.keys_oct == 3,
              "the settings factory: theme %d keys %d vol %02X oct %d",
              settings.theme, settings.keys_on, settings.keys_vol, settings.keys_oct);
-        app_init(); run(300);
+        app_init(); run(SPLASH_MS + 300);
         WANT(settings.theme == 0 && settings.keys_on == 1 && settings.keys_vol == 0x60 && settings.keys_oct == 3,
              "and a power-on after the wipe: factory (%d %d %02X %d)",
              settings.theme, settings.keys_on, settings.keys_vol, settings.keys_oct);

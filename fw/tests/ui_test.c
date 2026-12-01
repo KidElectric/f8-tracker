@@ -87,6 +87,8 @@ int main(int argc, char **argv)
     if (argc > 1) outdir = argv[1];
     app_init();
     run(50);
+    shot("splash");
+    run(SPLASH_MS);                     /* (the splash closes by itself) */
     shot("song-empty");
     tap(B_SEL);                         /* a chain in the song */
     shot("song-chain");

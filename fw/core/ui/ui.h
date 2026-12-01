@@ -6,6 +6,7 @@
 #define FM8_UI_H
 #include <stdint.h>
 
+#define SPLASH_MS 1500                  /* the splash at power-on, unless something is pressed first */
 void ui_init(void);
 void ui_poll(void);                     /* a pass of the main loop: input, the screen, the LEDs */
 uint32_t ui_unsaved(void);              /* changes since the last save */

@@ -105,6 +105,10 @@ static int fx_help_idx, fx_help_view, fx_help_col;
 static uint8_t fx_help_list[FX_HELP_MAX];
 static uint8_t fx_help_count;
 /* the settings page's two full screens (the M8's): ABOUT (what the firmware is), and ERASE DATA's question. */
+/* The splash: the name, the version and the build, at power-on for SPLASH_MS (ui.h) or until anything is pressed (the
+ * press only closes it). Where PROJECT's foot had the version, until CHORDS took its row */
+static uint8_t splash_open;
+static uint32_t splash_until;
 static uint8_t about_open, erase_open, erase_busy;   /* erase_busy: the ERASING page is out, the wipe runs next pass */
 /* the grid the list is drawn on: nine tokens a row (the reference's count on the same 40 columns), a heading
  * row over each section. Laid out when the popup opens, so the draw and the cursor agree on where a command
@@ -2061,6 +2065,19 @@ static void draw_settings(void)
     put(0, 10, "TOOLS", C_DGREY);
 }
 
+static void put_center(int y, const ui_font_t *f, const char *s, int c)
+{
+    g_text((G_W - (int)strlen(s) * f->w) / 2, y, f, s, c);
+}
+static void draw_splash(void)
+{
+    put_center(40, &FONT_X, "F8", C_WHITE);            /* 64 x 64 */
+    put_center(108, &FONT_L, "TRACKER", C_LCYAN);      /* 112 x 32 */
+    g_rect(64, 148, 112, 2, C_DGREY);
+    put_center(176, &FONT_T, PTFM_VERSION, C_LGREY);
+    put_center(192, &FONT_T, "BUILD " PTFM_BUILD, C_DGREY);
+}
+
 /* ABOUT: what the firmware is, and where the settings live (the M8's, as the FM-1 can give them). EDIT and
  * HOME both close it; nothing else acts while it is up (ui_poll's modal). */
 static void draw_about(void)
@@ -2247,6 +2264,7 @@ static void draw(void)
         draw_band = band;
         g_band(band);
         g_clear(C_BLACK);
+        if (splash_open) { draw_splash(); g_push(); continue; }   /* power-on: the whole screen */
         if (sv_open) { draw_save(); g_push(); continue; }
         if (fx_help) { fx_help_draw(); g_push(); continue; }   /* the FX help: the whole screen, as the M8's */
         if (about_open) { draw_about(); g_push(); continue; }  /* the settings' ABOUT: the whole screen */
@@ -4235,6 +4253,7 @@ void ui_init(void)
     memset(&in, 0, sizeof in);
     memset(&last, 0, sizeof last);
     plat_input(&last);
+    splash_open = 1; splash_until = plat_ms() + SPLASH_MS;
     draw();
 }
 
@@ -4325,7 +4344,16 @@ void ui_poll(void)
     {   /* an input this pass: what it may change, watched for the undo (undo_end at poll_tail) */
         int any = in.buttons != last.buttons || in.notes != last.notes || arrow_key >= 0;
         for (int k = 0; k < K_COUNT; k++) any |= in.knob[k] != 0;
-        if (any && !sv_open && !about_open && !erase_open) { undo_begin(); undo_watch_view(); }
+        if (any && !splash_open && !sv_open && !about_open && !erase_open) { undo_begin(); undo_watch_view(); }
+    }
+    if (splash_open) {                  /* the splash: its time, or anything pressed, closes it -- and does only that
+                                         * (a button's release then no tap; a key or knob held on is not the view's) */
+        uint32_t pressed = in.buttons & ~last.buttons;
+        int any = pressed || (in.notes & ~last.notes);
+        for (int k = 0; k < K_COUNT; k++) any |= in.knob[k] != 0;
+        for (int b = 0; b < B_COUNT; b++) if (pressed & (1u << b)) { btn_t[b] = now; btn_used[b] = 1; }
+        if (any || (int32_t)(now - splash_until) >= 0) { splash_open = 0; dirty = 1; }
+        goto poll_tail;
     }
     if (sv_open) save_input(); else {
     int sel_held = (in.buttons >> B_SEL) & 1;
