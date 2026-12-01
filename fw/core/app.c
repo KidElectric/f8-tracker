@@ -5,6 +5,7 @@
 #include "app.h"
 #include "store/save.h"
 #include "store/settings.h"
+#include "store/xfer.h"
 #include "plat.h"
 #include "seq/model.h"
 #include "seq/player.h"
@@ -130,7 +131,10 @@ void app_audio_usb(void (*usb)(const int32_t *lr, const int16_t *click, int n)) 
 
 void app_sysex(const uint8_t *msg, uint32_t n)
 {
-    (void)msg; (void)n;                 /* (project transfer over SysEx: later) */
+    /* the transfer (store/xfer.h): the project slots to and from a page */
+    player_view_t v;
+    player_view(&v);
+    xfer_sysex(msg, n, (v.mode != PM_STOP ? XFER_PLAYING : 0u) | (ui_unsaved() ? XFER_UNSAVED : 0u), save_current());
 }
 
 uint32_t app_unsaved(void) { return ui_unsaved(); }

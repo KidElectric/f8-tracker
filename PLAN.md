@@ -692,7 +692,10 @@ not answer. So the first thing to build is the transfer; with it, projects live 
 FM-1 needs **fewer save slots** (the user's condition: "if we have a way to also save out projects through this
 html then we can have fewer save slots").
 
-1. **The transfer** (`fw/core/store/xfer.c`, new; `app_sysex` calls it; the device's SysEx framing and its
+1. **The transfer** -- **done 2026-11-30 for the project slots** (`store/xfer.h` the protocol: LIST, READ,
+   BEGIN/CHUNK/END, ERASE, ABORT on commands 50-5F; `save_file_*` in save.c; `fw/web/xfer.js` the page's client;
+   `run_xfer.sh`: the firmware on the host, then xfer.js against the emulator's). Not yet: the library and the bank
+   (the bank is step 2's). The plan: (`fw/core/store/xfer.c`, new; `app_sysex` calls it; the device's SysEx framing and its
    7-bit packing as the update path has them): LIST (each project slot: used, name, format, length, CRC; the
    instrument library's slots; the sample bank's header), READ a slot's save (its bytes as `save.c` wrote them,
    header and CRC included: the file *is* the save, so any format the firmware loads, the file loads), WRITE a

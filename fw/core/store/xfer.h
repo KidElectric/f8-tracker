@@ -1,0 +1,42 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* The transfer: the project slots to and from a page (F8 Tracker's one page, the emulator's page) over SysEx, while
+ * the FM-1 runs -- PLAN.md, F8 TRACKER, step 1. A slot's file is its copy in the flash, the header page and the
+ * stream (save.h: save_file_*), so a downloaded project is a save as written, and any save loads from it.
+ *
+ * THE PROTOCOL (version 1): SysEx F0 7D 50 54 cmd payload F7, the payload 7 bytes in 8 (each group of up to 7
+ * bytes: a byte of their top bits, bit i the top bit of the group's byte i, then the bytes' low 7 bits; as PT/FM's
+ * seed protocol, fw/web/seed.js). Numbers little-endian. The page asks; the device answers each message once:
+ *   50 LIST                  -> 51 LISTED: u8 version (1), u8 flags (bit 0 playing, bit 1 edits not saved),
+ *                               u8 the slot last loaded or saved (FF none), u8 slots N, then N x 21: u8 state (0
+ *                               empty, 1 a save this firmware loads, 2 a save of another format), u32 the file's
+ *                               bytes, u32 the stream's CRC-32 (zlib's), 12 bytes the project's NAME (0-padded)
+ *   52 READ  u8 slot, u32 offset, u16 n (256 at most)
+ *                            -> 53 DATA: u8 slot, u32 offset, the bytes (fewer at the file's end); or an ACK
+ *   54 BEGIN u8 slot, u32 the file's bytes (a free copy erased)                      -> ACK
+ *   55 CHUNK u32 offset (256 on, a multiple of 256), its page's bytes (256; the last fewer) -> ACK (extra: offset)
+ *   56 END   the file's first bytes (its header: 40 at least; the whole first page is fine)
+ *            (read back against the header's CRC; then the header, with this device's slot and next number) -> ACK
+ *   57 ERASE u8 slot                                                                  -> ACK
+ *   5F ABORT the write under way dropped (the slot keeps its last save)               -> ACK
+ *   5E ACK   u8 the command answered, u8 result (XR_), u32 extra
+ * BEGIN, CHUNK, END and ERASE are refused (BUSY) while the player runs, and a refused one drops the write under
+ * way. A write cut short at any point leaves the slot's last save; another BEGIN starts over. Messages of this
+ * prefix outside 50-5F are not the transfer's (the debug page's, the panel's) and get no answer from it. */
+#ifndef FM8_XFER_H
+#define FM8_XFER_H
+#include <stdint.h>
+
+#define XFER_VERSION 1
+#define XFER_DATA 256                   /* a message's data at most: a page */
+enum { XF_LIST = 0x50, XF_LISTED, XF_READ, XF_DATA, XF_BEGIN, XF_CHUNK, XF_END, XF_ERASE,
+       XF_ACK = 0x5E, XF_ABORT = 0x5F };
+enum { XR_OK, XR_BAD_MSG, XR_NONE, XR_BUSY, XR_BIG, XR_BAD_FILE, XR_NOT_BEGUN, XR_FLASH };
+#define XFER_PLAYING 1u                 /* flags: the player runs */
+#define XFER_UNSAVED 2u                 /* flags: edits not saved */
+
+/* a SysEx (F0 .. F7, whole) of F8 Tracker's prefix; flags: XFER_*; cur: the slot last loaded or saved (-1 none).
+ * Main loop only (it reads and writes the flash) */
+void xfer_sysex(const uint8_t *msg, uint32_t n, uint32_t flags, int cur);
+
+#endif

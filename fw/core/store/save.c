@@ -595,6 +595,10 @@ void save_scan(save_slot_t out[SAVE_SLOTS])
 
 int save_write(int slot)
 {
+    /* a file being written in (save_file_*) holds a copy with no header yet: free to this, which would take it --
+     * and the upload's next page would then write into this save. The device wins: the upload is dropped, and its
+     * next page is refused (the page says so) */
+    save_file_abort();
     if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_FLASH;
     uint32_t n = save_size();
     if (n > COPY_BYTES - 256u) return SAVE_E_BIG;
@@ -639,6 +643,7 @@ int save_write(int slot)
 
 int save_delete(int slot)               /* every copy of slot: its first block erased (its header gone) */
 {
+    save_file_abort();                  /* (as save_write: the device's change drops an upload under way) */
     if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_NONE;
     scan();
     int rc = SAVE_OK;
@@ -649,6 +654,7 @@ int save_delete(int slot)               /* every copy of slot: its first block e
 
 void save_wipe(void)                    /* every copy, every slot (FACTORY RESET): the projects' whole region */
 {
+    save_file_abort();
     for (int c = 0; c < COPIES; c++) plat_flash_erase(copy_at(c));
     memset(copy_slot, -1, sizeof copy_slot);
     cur_slot = -1;
@@ -699,6 +705,89 @@ int save_boot(void)
 }
 
 int save_current(void) { return cur_slot; }
+
+/* ---- a slot as a file (the transfer's, xfer.c) ----
+ * The file IS the copy: its header page (256 bytes, hdr_t then the page's rest as the flash holds it) and the
+ * stream after it, 256 + hdr.len bytes. So any save this firmware or a later one wrote is a file, and a file
+ * written back is a copy as save_write leaves one. Written in save_write's order: a free copy erased, the stream's
+ * pages programmed, read back against the header's CRC, and only then the header -- with this device's slot and
+ * the next sequence number in it -- then the slot's older copies erased. A write cut short leaves no header, so
+ * the copy stays free and the slot keeps its last save. */
+static struct { int8_t on, slot, copy; uint32_t total; } fw_;   /* the file being written */
+
+int save_file_info(int slot, uint32_t *total, uint32_t *crc, int *ok)
+{
+    if (slot < 0 || slot >= SAVE_SLOTS) return 0;
+    scan();
+    int c = newest(slot);
+    if (c < 0 || !read_hdr(c)) return 0;
+    *total = 256u + hdr.len; *crc = hdr.crc; *ok = loadable();
+    return 1;
+}
+
+int save_file_read(int slot, uint32_t off, uint8_t *out, uint32_t n)
+{
+    uint32_t total, crc;
+    int ok;
+    if (!save_file_info(slot, &total, &crc, &ok)) return SAVE_E_NONE;
+    if (off > total || n > total - off) return SAVE_E_BAD;
+    return plat_flash_read(copy_at(newest(slot)) + off, out, n) ? SAVE_E_FLASH : SAVE_OK;
+}
+
+int save_file_begin(int slot, uint32_t total)
+{
+    fw_.on = 0;
+    if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_NONE;
+    if (total < 256u + 8u || total > COPY_BYTES) return SAVE_E_BIG;
+    scan();
+    int used[COPIES], to = -1;
+    for (int c = 0; c < COPIES; c++) used[c] = 0;
+    for (int s = 0; s < SAVE_SLOTS; s++) { int c = newest(s); if (c >= 0) used[c] = 1; }
+    for (int c = 0; c < COPIES && to < 0; c++) if (!used[c]) to = c;
+    if (to < 0) return SAVE_E_FLASH;
+    for (uint32_t b = 0; b < (total + 4095u) / 4096u; b++)
+        if (plat_flash_erase(copy_at(to) + b * 4096u)) return SAVE_E_FLASH;
+    fw_.on = 1; fw_.slot = (int8_t)slot; fw_.copy = (int8_t)to; fw_.total = total;
+    return SAVE_OK;
+}
+
+int save_file_page(uint32_t off, const uint8_t *data, uint32_t n)   /* a page of the stream: off 256 on, page-aligned */
+{
+    if (!fw_.on) return SAVE_E_NONE;
+    if (off < 256u || (off & 255u) || n == 0 || n > 256u || n > fw_.total - off || off >= fw_.total) return SAVE_E_BAD;
+    memcpy(pg, data, n);
+    return plat_flash_prog(copy_at(fw_.copy) + off, pg, n) ? SAVE_E_FLASH : SAVE_OK;
+}
+
+int save_file_end(const uint8_t *head, uint32_t n)   /* the file's header (its first n bytes, hdr_t at least) */
+{
+    if (!fw_.on) return SAVE_E_NONE;
+    fw_.on = 0;
+    hdr_t h;
+    if (n < sizeof h) return SAVE_E_BAD;
+    memcpy(&h, head, sizeof h);
+    if (memcmp(h.magic, "FM8P", 4) || h.len != fw_.total - 256u ||
+        crc_upd(0, (const uint8_t *)&h, offsetof(hdr_t, hcrc)) != h.hcrc) return SAVE_E_BAD;
+    uint32_t base = copy_at(fw_.copy), crc = 0;
+    for (uint32_t at = 0; at < h.len; at += 256u) {     /* read back: every page there, as the header says */
+        uint32_t k = h.len - at < 256u ? h.len - at : 256u;
+        if (plat_flash_read(base + 256u + at, pg, k)) return SAVE_E_FLASH;
+        crc = crc_upd(crc, pg, k);
+    }
+    if (crc != h.crc) return SAVE_E_BAD;
+    scan();
+    uint32_t seq = 0;
+    for (int c = 0; c < COPIES; c++) if (copy_slot[c] >= 0 && (int32_t)(copy_seq[c] - seq) >= 0) seq = copy_seq[c];
+    h.slot = (uint8_t)fw_.slot; h.seq = seq + 1;        /* (this device's slot and order: not the file's) */
+    h.name[FM8_NAME - 1] = 0;
+    h.hcrc = crc_upd(0, (const uint8_t *)&h, offsetof(hdr_t, hcrc));
+    memcpy(pg, &h, sizeof h);
+    if (plat_flash_prog(base, pg, sizeof h) || !read_hdr(fw_.copy) || hdr.seq != seq + 1) return SAVE_E_FLASH;
+    for (int c = 0; c < COPIES; c++) if (c != fw_.copy && copy_slot[c] == fw_.slot) plat_flash_erase(copy_at(c));
+    return SAVE_OK;
+}
+
+void save_file_abort(void) { fw_.on = 0; }   /* (the copy has no header: free, as it was) */
 
 /* ---- the instruments' library ----
  * 0xD7000-0xE0000: 9 blocks of 4 KB, 8 groups of 15 instruments and one block always free. A block: its first page

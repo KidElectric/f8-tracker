@@ -31,6 +31,18 @@ int save_current(void);                 /* the slot last loaded or saved, or -1 
 uint32_t save_size(void);               /* the bytes prj takes in a slot (its room: SAVE_ROOM) */
 #define SAVE_ROOM (0x4000u - 256u)
 
+/* a slot as a file (the transfer's, store/xfer.c): its copy's bytes, the header page (256 B) and the stream, so a
+ * file is any save as written. Writing: begin (a free copy erased), the stream's pages (offsets 256 on, each a
+ * whole page but the last), end with the file's header (read back against its CRC, then the header with this
+ * slot and the next sequence number). Cut short: the slot keeps its last save. Main loop only, as the rest */
+int save_file_info(int slot, uint32_t *total, uint32_t *crc, int *ok);   /* 1: a file there (its bytes, the
+                                         * stream's CRC, 1 if this firmware loads it) */
+int save_file_read(int slot, uint32_t off, uint8_t *out, uint32_t n);   /* SAVE_OK, SAVE_E_NONE, SAVE_E_BAD */
+int save_file_begin(int slot, uint32_t total);   /* SAVE_OK, SAVE_E_BIG (over a copy), SAVE_E_FLASH */
+int save_file_page(uint32_t off, const uint8_t *data, uint32_t n);
+int save_file_end(const uint8_t *head, uint32_t n);   /* SAVE_OK, SAVE_E_BAD (not a save, or pages missing) */
+void save_file_abort(void);
+
 /* the instruments' library: an instrument with its own table (tables 00-7F: the instrument's of that number) */
 #define INST_SLOTS 120
 typedef struct {
