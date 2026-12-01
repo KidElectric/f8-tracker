@@ -1694,11 +1694,9 @@ static void draw_fields(void)
         put(22, 6, "MOD A", C_DGREY); put(29, 6, "MOD B", C_DGREY);
     }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_NONE) put(0, 6, "K1: PICK A TYPE", C_DGREY);
-    if (view == V_PROJECT) {            /* the firmware: the right column's foot, clear of the mini-map (column 35) */
-        static const char fv[] = "FM-8 " PTFM_VERSION;
-        put(14, 15, sizeof fv - 1 <= 21 ? fv : PTFM_VERSION, C_LGREY);   /* (a DEBUG build's longer version: alone) */
-        put(14, 16, "BUILD", C_DGREY); put(20, 16, PTFM_BUILD, C_LGREY);
-    }
+    /* (PROJECT showed the firmware's version and build at the right column's foot, rows 15-16, until CHORDS
+     * took row 16 there: BUILD and its code drew over CHORDS 00 SEL: EDIT, illegible, 2026-11-30. The version and
+     * build are on ABOUT, in the settings) */
     if (view == V_PROJECT) {            /* the audio interrupt's load: the last half's, the most, the dropouts */
         plat_cpu_t c;
         plat_cpu(&c, 0);
