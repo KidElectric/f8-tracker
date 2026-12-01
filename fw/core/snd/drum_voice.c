@@ -150,7 +150,7 @@ enum {
 
 typedef struct {
     uint8_t type;                                        /* DVT_*, or a model kit's (DV_KTYPE) */
-    uint8_t decay, tone, extra, level, accent;           /* 0..127 */
+    uint8_t decay, tone, extra, level, accent;           /* 0..127 (level to 255: FM-8's LEVEL, drum_lane.c) */
     int16_t tune;                                        /* 1/16 semitone from the designed pitch */
 } dv_param_t;
 
@@ -1001,7 +1001,8 @@ static __attribute__((noinline)) void dv_out(const dv_coef_t *c, int32_t *y, uin
 {
     uint32_t i;
     for (i = 0; i < n; i++) {
-        int32_t s = (y[i] * c->out) >> 12, a = s < 0 ? -s : s;
+        int32_t s = (int32_t)(((int64_t)y[i] * c->out) >> 12), a = s < 0 ? -s : s;   /* (64 bits: LEVEL to 255 and the
+                                                         * accent put out past 50,000, the open hat's) */
         if (a > 16384) {
             a = 16384 + (softclip((a - 16384) * 2) >> 1);   /* (at most 32179) */
             s = s < 0 ? -a : a;

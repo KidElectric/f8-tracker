@@ -313,6 +313,9 @@ static void mono_same(void)
             in.p[0] = (uint8_t)E[i].shape;
             in.filter = FLT_LP; in.cutoff = 0x90; in.res = 0x60; in.amp = 0x40; in.lim = lim ? LIM_POSTAD : LIM_SIN;
             in.cho = in.del = in.rev = 0;
+            /* (DRUMSYN's LEVEL went over whole on 2026-11-29, where it was halved: 40 is now what 80 was, so the
+             * render is still 3ba5819's bit for bit -- the level the only thing that moved) */
+            if (E[i].type == IT_DRUMSYN) in.p[DP_LEVEL] = 0x40;
             snd_init();
             snd_note_on(0, &in, 0, 57, 0x7F);
             memset(out, 0, sizeof out);

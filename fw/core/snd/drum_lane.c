@@ -45,6 +45,12 @@ static int pitch_in_range(uint32_t type, int note_q8)
 }
 /* the knobs, FM-8's 0..255 to Felucca's 0..127 (128 the designed sound, Felucca's 64) */
 static uint8_t knob(int x) { return (uint8_t)((x < 0 ? 0 : x > 255 ? 255 : x) >> 1); }
+/* LEVEL is not one of them: Felucca's designed level is 100 of its 127 (dv_default), so halving put FM-8's 80 at
+ * 64, 4 dB under the design, and a drum sat 8-10 dB under the synths and the sampler's own KIT beside it
+ * (2026-11-29: a DRUMSYN kick peaked at -13.7 dBFS on the keys, the KIT's at -5.3, a HYPERSYN chord's at -5).
+ * So LEVEL goes over whole: 80 is 128, 6 dB up on what it was and 2 over the design; FF is 255, into dv_out's
+ * soft knee, never past full scale. */
+static uint8_t level_knob(int x) { return (uint8_t)(x < 0 ? 0 : x > 255 ? 255 : x); }
 
 void drum_lane_strike(int v, int type, int note, int vel, int decay, int tone, int extra, int level)
 {
@@ -59,7 +65,7 @@ void drum_lane_strike(int v, int type, int note, int vel, int decay, int tone, i
     L->p.decay = knob(decay);
     L->p.tone = knob(tone);
     L->p.extra = knob(extra);
-    L->p.level = knob(level);
+    L->p.level = level_knob(level);
     L->p.accent = (uint8_t)(vel >= 0 ? (vel > 127 ? 127 : vel) : 0);
     L->p.tune = (int16_t)(pitch_in_range(t, L->note * 256) - DV_DEF[t].p16);
     dv_setup(&L->c, &L->p);
@@ -84,7 +90,7 @@ void drum_lane_mod(int v, int pit_q8, int decay, int tone, int extra, int level)
     p.decay = knob(decay);
     p.tone = knob(tone);
     p.extra = knob(extra);
-    p.level = knob(level);
+    p.level = level_knob(level);
     p.tune = (int16_t)(pitch_in_range(t, L->note * 256 + pit_q8) - DV_DEF[t].p16);
     if (p.decay == L->p.decay && p.tone == L->p.tone && p.extra == L->p.extra && p.level == L->p.level &&
         p.tune == L->p.tune)
