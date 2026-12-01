@@ -89,7 +89,7 @@ static int ima_enc(int x, int *pr, int *ix)  /* one frame: its nibble; the state
 }
 static uint8_t bimg[BANK_BYTES];
 static uint32_t bat;                    /* the next free byte */
-static int16_t udec[5][40000];          /* what each sample decodes to (the encoder's own state: the reference) */
+static int16_t udec[6][40000];          /* what each sample decodes to (the encoder's own state: the reference) */
 /* sample k: frames of pcm, encoded at bat, its entry filled */
 static void bank_add(int k, const char *name, const int16_t *pcm, int frames, int rate, uint16_t id)
 {
@@ -106,7 +106,7 @@ static void bank_add(int k, const char *name, const int16_t *pcm, int frames, in
         for (int j = 0; j < BANK_BLOCK_FRAMES; j++) {
             int f = b * BANK_BLOCK_FRAMES + j;
             int n = ima_enc(f < frames ? pcm[f] : 0, &pr, &ix);
-            if (f < frames && k < 5) udec[k][f] = (int16_t)pr;
+            if (f < frames && k < 6) udec[k][f] = (int16_t)pr;
             q[4 + j / 2] |= (uint8_t)(j & 1 ? n << 4 : n);
         }
         bat += BANK_BLOCK_BYTES;
@@ -143,6 +143,9 @@ static void bank_make(void)
     for (uint32_t a = h->e[3].off; a < h->e[3].off + h->e[3].len; a++) bimg[a] = (uint8_t)rand();
     /* U05: no frames (an empty slot) */
     bank_add(4, "EMPTY", tone, 0, 24000, 0x5555);
+    /* U06: sampler_test's saw (integers only: bank_web_test.mjs makes the same) at 44.1 kHz, a step of 1 at C-4 */
+    for (int i = 0; i < 12000; i++) tone[i] = (int16_t)(((i * 37) % 2000) * 16 - 16000);
+    bank_add(5, "SAW", tone, 12000, 44100, 0x6666);
     h->total = bat;
 }
 static void inst_u(int u, int mode, uint16_t id)
@@ -166,6 +169,8 @@ static int sign_changes(const int32_t *o, int from, int to)
     return n;
 }
 
+static uint8_t js_saw[8192];
+static uint32_t js_saw_n;               /* (main's argv[1]: bank.js's encoding of the saw; 0 none) */
 static void bank_tests(void)
 {
     static int32_t fw[60000], rv[60000], o[60000];
@@ -188,7 +193,7 @@ static void bank_tests(void)
     CHECK(!strcmp(snd_sample_name(15), "U01 SINE"), "name %s", snd_sample_name(15));
     CHECK(!strcmp(snd_sample_name(16), "U02 RAMP"), "name %s", snd_sample_name(16));
     CHECK(!strcmp(snd_sample_name(17), "U03 TAB??"), "name %s (the font's letters only)", snd_sample_name(17));
-    CHECK(!strcmp(snd_sample_name(19), "U05 ----") && !strcmp(snd_sample_name(20), "U06 ----"), "empty: %s", snd_sample_name(19));
+    CHECK(!strcmp(snd_sample_name(19), "U05 ----") && !strcmp(snd_sample_name(21), "U07 ----"), "empty: %s", snd_sample_name(19));
     CHECK(snd_sample_slices(16) == 4 && snd_sample_slices(15) == 0, "slices");
     CHECK(snd_sample_id(15) == 0x1234 && snd_sample_id(19) == 0 && snd_sample_id(3) == 0, "ids");
 
@@ -250,6 +255,23 @@ static void bank_tests(void)
     inst(0, SM_FWD);
     CHECK(!snd_sample_missing(&in), "a built-in missing");
 
+    /* the voice plays what the encoder reconstructed, frame for frame: U06 at a step of 1, against udec (a gain
+     * fitted, the residual what is left; a decoder a frame off, or another header rule, leaves ~20 %) */
+    inst_u(5, SM_FWD, 0x6666);
+    in.mod[0].dest = MD_OFF;
+    n = capture(48, o, 60000);
+    double sxy = 0, syy = 0, sxx = 0;
+    for (int i = 1000; i < 4000; i++) { sxy += (double)o[i] * udec[5][i]; syy += (double)udec[5][i] * udec[5][i]; sxx += (double)o[i] * o[i]; }
+    double g = sxy / syy, res = 0;
+    for (int i = 1000; i < 4000; i++) { double r = o[i] - g * udec[5][i]; res += r * r; }
+    CHECK(n > 10000 && sxx > 0 && res / sxx < 0.01, "U06 is not the encoder's frames: residual %.4f (gain %.3f)", res / sxx, g);
+    printf("sampler: the voice against the encoder's frames: residual %.5f\n", res / sxx);
+    if (js_saw_n) {                       /* bank.js's encoder (the page's) against this one: the same bytes */
+        const bank_entry_t *e6 = &((bank_hdr_t *)bimg)->e[5];
+        CHECK(js_saw_n == e6->len && !memcmp(js_saw, bimg + e6->off, e6->len), "bank.js encodes the saw otherwise (%u bytes, here %u)", js_saw_n, e6->len);
+        printf("sampler: bank.js's ADPCM is this test's, byte for byte (%u bytes)\n", js_saw_n);
+    }
+
     /* the bank changes under a held note: the same sample (published again) plays on; another stops it; none too */
     inst_u(0, SM_FWDLOOP, 0x1234);
     snd_init();
@@ -306,8 +328,13 @@ static void bank_tests(void)
     printf("sampler: the bank's U01 FWD %d sign changes, peak %d\n", sc, pk);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1) {                     /* (run_sampler.sh: bank_web_test.mjs --saw's file) */
+        FILE *fp = fopen(argv[1], "rb");
+        if (fp) { js_saw_n = (uint32_t)fread(js_saw, 1, sizeof js_saw, fp); fclose(fp); }
+        if (!js_saw_n) { printf("FAIL: %s unread\n", argv[1]); return 1; }
+    }
     model_new();                        /* (the track volumes: snd_render multiplies by prj.vol_track, which a
                                          * bare prj leaves 0 - and VOL_DB_Q16[0] is silence) */
     /* the generated step constants are the 64-bit divides they stand for (gen_samples.py) */

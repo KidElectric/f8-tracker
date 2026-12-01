@@ -97,6 +97,13 @@ function checkBank(f) {
     if (crc32(f, 0, BANK_HDR - 4) !== r32(f, BANK_HDR - 4)) return bad("its header is damaged");
     if (r32(f, 8) !== f.length) return bad("its length is not the file's: cut short?");
     if (f[5] > 16) return bad("more than 16 samples");
+    for (let i = 0; i < f[5]; i++) {                    // (bank.c's entries_ok: an empty slot's numbers unread)
+        const e = 16 + i * 32, off = r32(f, e + 12), len = r32(f, e + 16), frames = r32(f, e + 20), sa = r32(f, e + 24);
+        if (!frames) continue;
+        if (off < BANK_DATA || len > f.length || off > f.length - len) return bad(`slot ${i + 1}: its data is outside the file`);
+        if (Math.ceil(frames / 128) * 68 > len) return bad(`slot ${i + 1}: shorter than its frames`);
+        if (sa && ((sa & 3) || sa < BANK_DATA || sa > f.length || f.length - sa < 4 * f[e + 10])) return bad(`slot ${i + 1}: its slices are outside the file`);
+    }
     if (crc32(f, BANK_DATA, f.length) !== r32(f, 12)) return bad("damaged: its contents do not match its check");
     return { ok: true, count: f[5], bytes: f.length, crc: r32(f, 12) };
 }

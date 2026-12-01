@@ -35,6 +35,7 @@ static int entries_ok(const bank_hdr_t *h)
     if (h->count > BANK_ENTRIES || h->total < BANK_DATA || h->total > BANK_BYTES) return 0;
     for (int i = 0; i < h->count; i++) {
         const bank_entry_t *e = &h->e[i];
+        if (!e->frames) continue;       /* (an empty slot among used ones: nothing to read, its numbers unused) */
         if (e->off < BANK_DATA || e->len > h->total || e->off > h->total - e->len) return 0;
         if (((uint64_t)e->frames + BANK_BLOCK_FRAMES - 1) / BANK_BLOCK_FRAMES * BANK_BLOCK_BYTES > e->len) return 0;
         if (e->slice_at && ((e->slice_at & 3u) || e->slice_at < BANK_DATA || e->slice_at > h->total || h->total - e->slice_at < 4u * e->slices)) return 0;

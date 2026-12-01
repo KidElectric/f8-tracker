@@ -6,6 +6,7 @@
 import fs from "fs";
 import { createRequire } from "module";
 const X = createRequire(import.meta.url)("../web/xfer.js");
+const BK = createRequire(import.meta.url)("../web/bank.js");
 const [wasmPath] = process.argv.slice(2);
 const t0 = process.hrtime.bigint();
 const { instance } = await WebAssembly.instantiate(fs.readFileSync(wasmPath),
@@ -94,6 +95,19 @@ try {
   want(b.usable && b.count === 2 && b.bytes === bf.length, "after writeBank: " + JSON.stringify(b));
   const bb = await s.readBank();
   want(Buffer.compare(Buffer.from(bb), Buffer.from(bf)) === 0, "readBank: not the bank written");
+  // a bank as the SAMPLES page builds it (bank.js): slot 1 a tone, slot 2 empty, slot 3 in four slices
+  const saw = (n) => Int16Array.from({ length: n }, (_, i) => ((i * 37) % 2000) * 16 - 16000);
+  const sl = new Array(16).fill(null);
+  sl[0] = { name: "tone", rate: 22050, frames: 3000, adpcm: BK.encode(saw(3000)), slices: [] };
+  sl[2] = { name: "loop", rate: 44100, frames: 6000, adpcm: BK.encode(saw(6000)), slices: [0, 1500, 3000, 4500] };
+  const pf = BK.build(sl);
+  await s.writeBank(pf);
+  b = (await s.list()).bank;
+  want(b.usable && b.count === 3 && b.bytes === pf.length, "a page-built bank with an empty slot: " + JSON.stringify(b));
+  const pb = await s.readBank();
+  want(Buffer.compare(Buffer.from(pb), Buffer.from(pf)) === 0, "readBank of the page's bank: not the bank written");
+  const pp = BK.parse(pb);
+  want(pp.slots[0].name === "TONE" && !pp.slots[1] && pp.slots[2].slices.length === 4, "the page's bank parsed back");
   await s.eraseBank();
   b = (await s.list()).bank;
   want(b.claimed && b.count === 0, "after eraseBank: " + JSON.stringify(b));
