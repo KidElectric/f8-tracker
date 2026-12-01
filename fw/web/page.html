@@ -3,8 +3,8 @@
      Copyright (C) 2026 FM-8 contributors
      F8 Tracker's one page (PLAN.md, F8 TRACKER, step 5): a header and three tabs -- INSTALL (the install page,
      fw/web/install.html as fw/tools/make_installer.py builds it), EMULATOR (emulator/index.html as one file,
-     emulator/build.py's page()) and SAMPLES (not yet: the firmware has no transfer). fw/tools/make_page.py writes the
-     two pages in at the PAGES mark (base64, so nothing in them can end this page's script) and the build at META.
+     emulator/build.py's page()) and SAMPLES (fw/web/samples.html: the sample bank made and written over the transfer).
+     fw/tools/make_page.py writes the pages in at the PAGES mark (base64, so nothing in them can end this page's script) and the build at META.
      Each tab's page runs in its own frame, made the first time the tab is opened, from srcdoc: a srcdoc frame has
      this page's origin, so the emulator's flash (IndexedDB) and Web MIDI work in it as they do opened alone, and
      neither page's styles, ids or scripts can reach the other's. -->
@@ -65,11 +65,7 @@ main > [hidden] { display: none; }
 <main>
   <div class="note" id="p-install" role="tabpanel" aria-labelledby="t-install" hidden></div>
   <div class="note" id="p-emulator" role="tabpanel" aria-labelledby="t-emulator" hidden></div>
-  <div class="note" id="p-samples" role="tabpanel" aria-labelledby="t-samples" hidden>
-    <h2>SAMPLES: COMING</h2>
-    <p>Your own samples for the SAMPLER, written to the FM-1 (or the emulator) while it runs. It needs the firmware's
-      transfer and a sample bank in the flash first; until then the SAMPLER has its fifteen built-in samples.</p>
-  </div>
+  <div class="note" id="p-samples" role="tabpanel" aria-labelledby="t-samples" hidden></div>
 </main>
 <script>
 "use strict";
@@ -92,7 +88,7 @@ const PAGES = /*PAGES*/;
     }
     const f = document.createElement("iframe");
     f.id = at.id; f.setAttribute("role", "tabpanel"); f.setAttribute("aria-labelledby", "t-" + tab);
-    f.title = tab === "install" ? "install F8 Tracker on the FM-1" : "the FM-1, emulated";
+    f.title = tab === "install" ? "install F8 Tracker on the FM-1" : tab === "samples" ? "the sample bank" : "the FM-1, emulated";
     f.allow = "midi; autoplay; clipboard-write";  // (Web MIDI and the emulator's sound inside the frame)
     f.srcdoc = text(PAGES[tab]);
     at.replaceWith(f);
@@ -115,6 +111,10 @@ const PAGES = /*PAGES*/;
     show(t); $("t-" + t).focus(); e.preventDefault();
   });
   window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+  // (SAMPLES writes to the emulator: its frame's emu, the emulated FM-1 -- once the EMULATOR tab has been opened)
+  window.F8_page = {
+    emulator() { const f = document.querySelector("iframe#p-emulator"); try { return f && f.contentWindow && f.contentWindow.emu || null; } catch (_) { return null; } },
+  };
   show(location.hash.slice(1));
 })();
 </script>

@@ -1,0 +1,909 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 FM-8 contributors
+     F8 Tracker's SAMPLES page (PLAN.md, F8 TRACKER step 4): the SAMPLER's sixteen bank slots, U01-U16, made here --
+     sounds dropped in (any the browser decodes: WAV, AIFF, MP3, FLAC...), mixed to mono, resampled, normalised and
+     encoded as the FM-1 plays them (bank.js), named, trimmed, sliced (by hand, evenly or at the hits found), moved
+     between slots -- then written to the FM-1 over USB-MIDI or to the emulator (xfer.js), read back from either, or
+     kept as a file (.f8smp). What is heard here is the encoded sound: what the FM-1 will play. The work is kept in the
+     browser (IndexedDB) between visits. fw/tools/make_page.py writes xfer.js and bank.js in for the one page; opened
+     alone (file://) it loads them from beside it. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F8 Tracker: samples</title>
+<style>
+:root {
+  --k: #000; --blue: #4C5CD0; --green: #4AAA4A; --cyan: #3AA8A8; --red: #C84C44; --lgrey: #B4B4AC; --dgrey: #5C5C5C;
+  --lgreen: #84E884; --lcyan: #84E8E8; --lred: #F87C74; --yellow: #F0E074; --white: #F4F4EC; --lmagenta: #E884E8;
+  --yellow-d: #484322; --green-d: #163316; --red-d: #3C1614; --line: #2E2E2E; --well: #0C0C0C;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--k); color: var(--lgrey); font: 14px/1.45 var(--sans); }
+::selection { background: var(--blue); color: var(--white); }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 40px; }
+h2 { margin: 0 0 10px; font: 400 13px/1.3 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--cyan);
+  padding-bottom: 5px; border-bottom: 1px solid var(--dgrey); }
+button { font: inherit; cursor: pointer; }
+.btn { min-height: 34px; padding: 6px 12px; border: 1px solid var(--dgrey); border-radius: 0; background: var(--k);
+  color: var(--yellow); font: 600 12px/1.3 var(--sans); letter-spacing: .08em; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--lgrey); }
+.btn:active:not(:disabled) { background: var(--yellow-d); }
+.btn:disabled { color: var(--dgrey); border-color: var(--line); cursor: not-allowed; }
+.btn:focus-visible, input:focus-visible, select:focus-visible, .slot:focus-visible, canvas:focus-visible { outline: 1px solid var(--white); outline-offset: 2px; }
+.btn.go:not(:disabled) { background: var(--green); border-color: var(--green); color: var(--k); }
+.btn.danger:not(:disabled) { color: var(--lred); }
+.btn.on { background: var(--yellow-d); border-color: var(--yellow); }
+input[type=text], input[type=number], select { background: var(--k); color: var(--white); border: 1px solid var(--dgrey);
+  border-radius: 0; padding: 5px 8px; font: 14px/1.3 var(--mono); }
+input[type=number] { width: 64px; }
+input[type=range] { accent-color: var(--yellow); width: 110px; vertical-align: middle; }
+label.k { color: var(--lgrey); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+
+/* the top: where the samples go, the room they take */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 14px; }
+.seg { display: inline-flex; border: 1px solid var(--dgrey); }
+.seg button { all: unset; cursor: pointer; padding: 7px 12px; font: 600 12px/1.2 var(--sans); letter-spacing: .08em; color: var(--lgrey); }
+.seg button[aria-pressed="true"] { background: var(--yellow-d); color: var(--yellow); }
+.seg button:focus-visible { outline: 1px solid var(--white); outline-offset: -3px; }
+.chip { font: 12px/1.4 var(--mono); color: var(--lgrey); white-space: nowrap; }
+.chip b { color: var(--white); font-weight: 400; }
+.chip.ok { color: var(--lgreen); } .chip.warn { color: var(--yellow); } .chip.bad { color: var(--lred); }
+.room { flex: 1 1 260px; min-width: 200px; }
+.room .meter { position: relative; height: 10px; background: #1B1B1B; display: flex; overflow: hidden; }
+.room .meter i { display: block; height: 100%; border-right: 1px solid var(--k); }
+.room .meter i.sel { outline: 1px solid var(--white); outline-offset: -1px; }
+.room .meter.over { box-shadow: 0 0 0 1px var(--lred); }
+.room .what { display: flex; justify-content: space-between; font: 12px/1.6 var(--mono); }
+
+.main { display: grid; grid-template-columns: 330px 1fr; gap: 16px; align-items: start; }
+@media (max-width: 860px) { .main { grid-template-columns: 1fr; } }
+
+/* the slots: U01-U16, a sound dropped on one goes there, one dragged on another swaps them */
+.slots { border: 1px solid var(--dgrey); }
+.slot { display: grid; grid-template-columns: 38px 1fr auto; gap: 0 8px; align-items: center; padding: 6px 10px;
+  border-bottom: 1px solid var(--line); cursor: pointer; user-select: none; min-height: 40px; }
+.slot:last-child { border-bottom: 0; }
+.slot .u { font: 600 13px/1 var(--mono); color: var(--lcyan); }
+.slot .n { font: 14px/1.2 var(--mono); color: var(--white); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot .n.empty { color: var(--dgrey); }
+.slot .m { font: 11px/1.2 var(--mono); color: var(--dgrey); text-align: right; white-space: nowrap; }
+.slot .sub { grid-column: 2 / 4; font: 11px/1.3 var(--mono); color: var(--dgrey); }
+.slot:hover { background: #111; }
+.slot[aria-selected="true"] { background: var(--yellow-d); }
+.slot[aria-selected="true"] .n { color: var(--yellow); }
+.slot[aria-selected="true"] .sub, .slot[aria-selected="true"] .m { color: var(--lgrey); }
+.slot.drop { box-shadow: inset 0 0 0 1px var(--yellow); }
+.slot.busy .sub { color: var(--yellow); }
+.slot .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; vertical-align: middle; }
+.side-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.hint { color: var(--dgrey); font-size: 12px; margin: 8px 0 0; }
+.hint b { color: var(--lgrey); font-weight: 400; }
+
+/* the editor: the slot's sound, its name and rate, its slices */
+.ed { border: 1px solid var(--dgrey); padding: 14px; min-height: 420px; }
+.ed .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
+.ed .title { font: 600 15px/1 var(--mono); color: var(--lcyan); }
+.wave { position: relative; background: var(--well); border: 1px solid var(--line); }
+.wave canvas { display: block; width: 100%; height: 220px; cursor: crosshair; touch-action: none; }
+.ruler { display: flex; justify-content: space-between; font: 11px/1.6 var(--mono); color: var(--dgrey); }
+.tools { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 10px; }
+.tools .grp { display: inline-flex; align-items: center; gap: 6px; padding-right: 10px; border-right: 1px solid var(--line); }
+.tools .grp:last-child { border-right: 0; }
+.empty-ed { display: grid; place-content: center; text-align: center; min-height: 380px; gap: 12px; color: var(--lgrey); }
+.empty-ed .big { font: 600 15px/1.3 var(--sans); letter-spacing: .1em; color: var(--white); }
+.facts { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 10px; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; }
+.status { margin-top: 10px; min-height: 1.45em; color: var(--white); overflow-wrap: anywhere; }
+.status.err { color: var(--lred); } .status.done { color: var(--lgreen); } .status.warn { color: var(--yellow); }
+progress { display: block; width: 100%; height: 6px; margin-top: 8px; appearance: none; border: 0; background: #1B1B1B; }
+progress::-webkit-progress-bar { background: #1B1B1B; }
+progress::-webkit-progress-value { background: var(--green); }
+progress::-moz-progress-bar { background: var(--green); }
+progress[hidden] { display: none; }
+
+/* a question in the page (no browser dialogs): what will happen, and the choices */
+.ask { position: fixed; inset: 0; background: rgba(0, 0, 0, .72); display: grid; place-items: center; padding: 16px; z-index: 5; }
+.ask[hidden] { display: none; }
+.ask .box { background: var(--k); border: 1px solid var(--lgrey); padding: 18px; max-width: 560px; width: 100%; }
+.ask .box p { margin: 0 0 10px; color: var(--lgrey); }
+.ask .box p b { color: var(--white); font-weight: 400; }
+.ask .list { margin: 10px 0; border: 1px solid var(--line); }
+.ask .list div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); font: 13px/1.3 var(--mono); color: var(--white); }
+.ask .list div:last-child { border-bottom: 0; }
+.ask .btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.ask .chk { display: flex; gap: 8px; align-items: flex-start; color: var(--white); margin-top: 8px; }
+details { margin-top: 18px; border-top: 1px solid var(--dgrey); padding-top: 10px; }
+details summary { cursor: pointer; color: var(--cyan); letter-spacing: .1em; font-size: 12px; text-transform: uppercase; }
+details li { margin: 3px 0; }
+details b { color: var(--white); font-weight: 400; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <div class="seg" role="group" aria-label="where the samples go">
+      <button id="to-fm1" aria-pressed="true">FM-1 (USB)</button>
+      <button id="to-emu" aria-pressed="false">EMULATOR</button>
+    </div>
+    <button class="btn" id="connect">CONNECT</button>
+    <span class="chip" id="link">not connected</span>
+    <div class="room" aria-label="the bank's room">
+      <div class="meter" id="meter"></div>
+      <div class="what"><span id="room-used"></span><span id="room-left"></span></div>
+    </div>
+  </div>
+
+  <div class="main">
+    <section>
+      <h2>Bank slots</h2>
+      <div class="slots" id="slots" role="listbox" aria-label="the sixteen bank slots"></div>
+      <div class="side-actions">
+        <button class="btn" id="add">ADD SOUNDS…</button>
+        <button class="btn danger" id="clear" disabled>CLEAR SLOT</button>
+        <input type="file" id="files" accept="audio/*,.wav,.aif,.aiff,.mp3,.flac,.ogg" multiple hidden>
+      </div>
+      <p class="hint">Drop sounds on a slot (several: it and the empty ones after it), or anywhere to fill the empty slots.
+        Drag one slot onto another to swap them. On the FM-1 slot <b>U01</b> is <b>SAMPLE 0F</b>, U16 is <b>1E</b>.</p>
+    </section>
+
+    <section>
+      <h2>Sample</h2>
+      <div class="ed" id="ed"></div>
+    </section>
+  </div>
+
+  <div class="actions">
+    <button class="btn go" id="write">WRITE TO FM-1</button>
+    <button class="btn" id="load">LOAD FROM FM-1</button>
+    <span style="flex:1"></span>
+    <button class="btn" id="open">OPEN BANK FILE…</button>
+    <button class="btn" id="save">SAVE BANK FILE</button>
+    <button class="btn danger" id="new">CLEAR ALL</button>
+    <input type="file" id="bankfile" accept=".f8smp" hidden>
+  </div>
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+  <progress id="prog" max="1" value="0" hidden></progress>
+
+  <details>
+    <summary>How it works</summary>
+    <ul>
+      <li>The FM-1 keeps <b>224 KB</b> for samples: about <b>20 s at 22 kHz</b>, 10 s at 44.1 kHz. Each slot's rate is its own;
+        a lower rate holds more and sounds darker. A sample plays at its own pitch on C-4.</li>
+      <li>Slices: on the instrument, <b>SLICE ON</b> and <b>F-4</b> plays slice 00, F#4 slice 01, on up; <b>SLI</b> in a
+        phrase picks one. Click the wave to hear from there, <b>shift-click</b> to add a slice, drag a slice's flag to move it,
+        right-click a flag (or drag it off) to remove it. Keys <b>1-9</b> play slices 1-9, <b>space</b> the whole sample.</li>
+      <li>An instrument remembers the sample it was set to: if a slot later holds another sound, the instrument plays nothing and
+        its page says <b>MISSING</b>; turn SAMPLE to the sound's new slot. Renaming or re-slicing keeps a sample the same sound;
+        a new rate, trim or normalise makes it a new one.</li>
+      <li>Writing replaces the whole bank on the FM-1 (stop playback first). The first write asks to take the room from
+        the old project slots 9-22 that were there; your 8 project slots are moved, never lost.</li>
+      <li>Your work stays in this browser between visits; <b>SAVE BANK FILE</b> keeps it anywhere.</li>
+    </ul>
+  </details>
+</div>
+
+<div class="ask" id="ask" hidden><div class="box" role="dialog" aria-modal="true" id="ask-box"></div></div>
+
+<script src="xfer.js"></script>
+<script src="bank.js"></script>
+<script>
+"use strict";
+(() => {
+const $ = (id) => document.getElementById(id);
+const B = window.F8_bank, X = window.F8_xfer;
+const RATES = [44100, 32000, 22050, 16000, 11025];
+const FM1_PORT = /f8 tracker|fm-1|fm-8|felucca|composite|sinco|usb-midi/i;
+const COLORS = ["#84E884", "#84E8E8", "#F0E074", "#E884E8", "#F87C74", "#7C8CF8"];
+const DB = "f8tracker-samples";
+
+/* ---- the work: sixteen slots ----
+ * a slot: { name, rate, frames, adpcm, id?, slices: [frame starts], src?, norm }
+ *   adpcm and frames: the sound as the FM-1 will play it; id kept while adpcm is the bytes read (a file or the FM-1)
+ *   src: what to encode again from when rate, trim or normalise change -- { kind: "file", buf (the file's bytes),
+ *   fname } or { kind: "pcm", rate, data: Float32Array } -- and trim: [start, end] seconds of it (end null: its end)
+ *   (pcm, peaks: the decoded sound for the screen and the ear, made again as needed, never kept) */
+let slots = new Array(16).fill(null), sel = 0, target = "fm1";
+const known = { fm1: null, emu: null };   // the bank CRC this page last read or wrote on each
+
+/* ---- small things ---- */
+const kb = (n) => (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB";
+const secs = (f, r) => (f / r).toFixed(f / r < 10 ? 2 : 1) + " s";
+const u2 = (i) => "U" + String(i + 1).padStart(2, "0");
+const hex2 = (i) => (0x0F + i).toString(16).toUpperCase().padStart(2, "0");
+function status(t, kind) { const s = $("status"); s.textContent = t; s.className = "status" + (kind ? " " + kind : ""); }
+function progress(done, total) { const p = $("prog"); if (total) { p.hidden = false; p.max = total; p.value = done; } else p.hidden = true; }
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function download(bytes, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+// a question in the page: html, then buttons [{ label, value, kind }] -> the value pressed (Escape: null)
+function ask(html, buttons, setup) {
+  return new Promise((resolve) => {
+    const box = $("ask-box"), wrap = $("ask");
+    box.innerHTML = html + `<div class="btns">${buttons.map((b, i) => `<button class="btn ${b.kind || ""}" data-i="${i}">${esc(b.label)}</button>`).join("")}</div>`;
+    wrap.hidden = false;
+    const done = (v) => { wrap.hidden = true; box.innerHTML = ""; document.removeEventListener("keydown", key, true); resolve(v); };
+    const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
+    document.addEventListener("keydown", key, true);
+    box.querySelectorAll(".btns button").forEach((b) => b.addEventListener("click", () => {
+      const btn = buttons[+b.dataset.i];
+      if (btn.check && !btn.check(box)) return;
+      done(btn.value);
+    }));
+    if (setup) setup(box);
+    const first = box.querySelector(".btns .go") || box.querySelector(".btns button:last-child");
+    if (first) first.focus();
+  });
+}
+
+/* ---- the sound: decoded for the screen and the ear ---- */
+function pcmOf(s) {
+  if (!s._pcm || s._pcmOf !== s.adpcm) { s._pcm = B.decode(s.adpcm, s.frames); s._pcmOf = s.adpcm; s._peaks = null; }
+  return s._pcm;
+}
+let actx = null, playing = null;
+function ctx() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); return actx; }
+function stop() { if (playing) { try { playing.src.stop(); } catch (_) { /* */ } playing = null; } }
+// slot s from frame a to frame b (the encoded sound, at its rate: what the FM-1 plays at C-4)
+function play(s, a = 0, b = s.frames) {
+  stop();
+  if (!s || b <= a) return;
+  const c = ctx(), pcm = pcmOf(s), n = b - a, buf = c.createBuffer(1, n, s.rate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = pcm[a + i] / 32768;
+  const src = c.createBufferSource();
+  src.buffer = buf; src.connect(c.destination); src.start();
+  playing = { src, slot: s, a, b, t0: c.currentTime };
+  src.onended = () => { if (playing && playing.src === src) { playing = null; drawWave(); } };
+  requestAnimationFrame(tick);
+}
+function tick() { if (!playing) return; drawWave(); requestAnimationFrame(tick); }
+
+/* ---- encoding: a slot's src, at its rate, trimmed, normalised, to the FM-1's ADPCM ---- */
+async function decodeFile(buf, rate) {
+  const c = new OfflineAudioContext(1, 1, rate);
+  const ab = await c.decodeAudioData(buf.slice(0));   // (decodeAudioData takes the buffer: a copy, the file kept)
+  const n = ab.length, out = new Float32Array(n);
+  for (let ch = 0; ch < ab.numberOfChannels; ch++) { const d = ab.getChannelData(ch); for (let i = 0; i < n; i++) out[i] += d[i] / ab.numberOfChannels; }
+  return out;
+}
+async function resample(data, from, to) {
+  if (from === to) return data;
+  const n = Math.max(1, Math.round(data.length * to / from)), c = new OfflineAudioContext(1, n, to);
+  const b = c.createBuffer(1, data.length, from);
+  b.copyToChannel(data, 0);
+  const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start();
+  return (await c.startRendering()).getChannelData(0).slice();
+}
+const monoCache = new WeakMap();      // src -> { rate, data }: the decoded source at the rate last asked
+async function sourceAt(src, rate) {
+  const c = monoCache.get(src);
+  if (c && c.rate === rate) return c.data;
+  const data = src.kind === "file" ? await decodeFile(src.buf, rate) : await resample(src.data, src.rate, rate);
+  monoCache.set(src, { rate, data });
+  return data;
+}
+async function encodeSlot(s) {
+  const x = await sourceAt(s.src, s.rate);
+  const t = s.trim || [0, null];
+  const a = Math.max(0, Math.min(x.length - 1, Math.round(t[0] * s.rate)));
+  const b = t[1] == null ? x.length : Math.max(a + 1, Math.min(x.length, Math.round(t[1] * s.rate)));
+  let peak = 0;
+  for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(x[i]));
+  const g = s.norm && peak > 0 ? 0.98 / peak : 1;
+  const pcm = new Int16Array(b - a);
+  for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-32768, Math.min(32767, Math.round(x[a + i] * g * 32767)));
+  s.adpcm = B.encode(pcm); s.frames = pcm.length; delete s.id;
+  s._peaks = null;
+}
+// a slot read back (no src): its decoded sound becomes the src to encode again from
+function ensureSrc(s) {
+  if (s.src) return;
+  const p = pcmOf(s), d = new Float32Array(p.length);
+  for (let i = 0; i < p.length; i++) d[i] = p[i] / 32768;
+  s.src = { kind: "pcm", rate: s.rate, data: d }; s.trim = [0, null]; s.norm = false;
+}
+async function addFile(i, file) {
+  const buf = await file.arrayBuffer();
+  const s = { name: B.cleanName(file.name.replace(/\.[^.]*$/, "")) || "SAMPLE", rate: 22050, slices: [], norm: true,
+              src: { kind: "file", buf, fname: file.name }, trim: [0, null] };
+  try { await encodeSlot(s); } catch (e) { throw new Error(`${file.name}: not a sound this browser can read`); }
+  slots[i] = s;
+}
+
+/* ---- the room ---- */
+function used() { let n = 0; for (const s of slots) if (s) n += B.bytesFor(s.frames, s.slices.length > 1 ? s.slices.length : 0); return n; }
+function drawRoom() {
+  const m = $("meter"), u = used();
+  m.innerHTML = "";
+  slots.forEach((s, i) => {
+    if (!s) return;
+    const el = document.createElement("i");
+    el.style.width = (100 * B.bytesFor(s.frames, s.slices.length) / B.ROOM) + "%";
+    el.style.background = COLORS[i % COLORS.length];
+    el.title = `${u2(i)} ${s.name}: ${kb(B.bytesFor(s.frames, s.slices.length))}`;
+    if (i === sel) el.className = "sel";
+    m.appendChild(el);
+  });
+  m.classList.toggle("over", u > B.ROOM);
+  $("room-used").innerHTML = `<span class="${u > B.ROOM ? "chip bad" : "chip"}">${kb(u)} of ${kb(B.ROOM)}</span>`;
+  const left = B.ROOM - u, at22 = Math.max(0, left) / (B.BLOCK_BYTES / B.BLOCK_FRAMES) / 22050;
+  $("room-left").textContent = left >= 0 ? `${kb(left)} left: ~${at22.toFixed(1)} s at 22 kHz` : `${kb(-left)} too much: shorten, trim or lower a rate`;
+  $("write").disabled = u > B.ROOM || busy;
+}
+
+/* ---- the slot list ---- */
+function drawSlots() {
+  const box = $("slots");
+  box.innerHTML = "";
+  slots.forEach((s, i) => {
+    const el = document.createElement("div");
+    el.className = "slot"; el.tabIndex = i === sel ? 0 : -1; el.setAttribute("role", "option");
+    el.setAttribute("aria-selected", String(i === sel)); el.dataset.i = i; el.draggable = !!s;
+    el.innerHTML = s
+      ? `<span class="u">${u2(i)}</span><span class="n"><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>${esc(s.name || "-")}</span>
+         <span class="m">${secs(s.frames, s.rate)}</span>
+         <span class="sub">${(s.rate / 1000).toFixed(s.rate % 1000 ? 2 : 0)} kHz · ${s.slices.length > 1 ? s.slices.length + " slices" : "no slices"} · ${kb(B.bytesFor(s.frames, s.slices.length))} · ${hex2(i)}</span>`
+      : `<span class="u">${u2(i)}</span><span class="n empty">empty</span><span class="m">SAMPLE ${hex2(i)}</span>`;
+    el.addEventListener("click", () => pick(i));
+    el.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/x-f8slot", String(i)); e.dataTransfer.effectAllowed = "move"; });
+    el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("drop"); });
+    el.addEventListener("dragleave", () => el.classList.remove("drop"));
+    el.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); el.classList.remove("drop"); dropOn(i, e.dataTransfer); });
+    box.appendChild(el);
+  });
+  $("clear").disabled = !slots[sel] || busy;
+}
+box_keys();
+function box_keys() {
+  $("slots").addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { pick(Math.max(0, Math.min(15, sel + (e.key === "ArrowDown" ? 1 : -1)))); $("slots").children[sel].focus(); e.preventDefault(); }
+    if (e.key === "Delete" || e.key === "Backspace") { if (slots[sel]) $("clear").click(); e.preventDefault(); }
+  });
+}
+function pick(i) { sel = i; stop(); drawAll(); }
+async function dropOn(i, dt) {
+  const from = dt.getData("text/x-f8slot");
+  if (from !== "") {                    // a slot onto another: swapped
+    const f = +from;
+    if (f === i) return;
+    [slots[f], slots[i]] = [slots[i], slots[f]];
+    sel = i;
+    changed();
+    status(`${u2(f)} and ${u2(i)} swapped. Instruments set to either on the FM-1 will say MISSING: turn their SAMPLE to the new slot.`, "warn");
+    return;
+  }
+  if (dt.files && dt.files.length) await addFiles([...dt.files], i, true);
+}
+// files into slot `at` and the empty ones after it (at the first empty one, if `at` is null)
+async function addFiles(files, at, overwriteFirst) {
+  files = files.filter((f) => /^audio\//.test(f.type) || /\.(wav|aiff?|mp3|flac|ogg|m4a)$/i.test(f.name));
+  if (!files.length) { status("Those are not sounds.", "err"); return; }
+  const order = [];
+  if (at != null && overwriteFirst) order.push(at);
+  for (let k = at == null ? 0 : at; k < 16 && order.length < files.length; k++) if (!slots[k] && !order.includes(k)) order.push(k);
+  if (order.length < files.length) status(`Only ${order.length} empty slot(s): the rest were left out.`, "warn");
+  lock(true);
+  try {
+    for (let k = 0; k < order.length; k++) {
+      status(`Encoding ${files[k].name}…`);
+      await addFile(order[k], files[k]);
+      sel = order[0];
+      drawAll();
+    }
+    status(order.length === 1 ? `${files[0].name} is ${u2(order[0])}.` : `${order.length} sounds in ${u2(order[0])}-${u2(order[order.length - 1])}.`, "done");
+  } catch (e) { status(e.message, "err"); }
+  lock(false);
+  changed();
+}
+
+/* ---- the editor ---- */
+let view = null;   // the wave's canvas state: { cv, w, h, drag }
+function drawEditor() {
+  const ed = $("ed"), s = slots[sel];
+  if (!s) {
+    ed.innerHTML = `<div class="empty-ed"><div class="big">${u2(sel)} IS EMPTY</div><div>Drop a sound here or on its row, or</div>
+      <div><button class="btn" id="ed-add">CHOOSE A SOUND…</button></div></div>`;
+    $("ed-add").addEventListener("click", () => { pendingSlot = sel; $("files").click(); });
+    ed.ondragover = (e) => e.preventDefault();
+    ed.ondrop = (e) => { e.preventDefault(); e.stopPropagation(); dropOn(sel, e.dataTransfer); };
+    view = null;
+    return;
+  }
+  ed.ondragover = (e) => e.preventDefault();
+  ed.ondrop = (e) => { e.preventDefault(); e.stopPropagation(); dropOn(sel, e.dataTransfer); };
+  ed.innerHTML = `
+    <div class="row">
+      <span class="title">${u2(sel)}</span>
+      <label class="k" for="ed-name">Name</label><input type="text" id="ed-name" maxlength="10" size="11" spellcheck="false" value="${esc(s.name)}">
+      <label class="k" for="ed-rate">Rate</label><select id="ed-rate">${RATES.map((r) => `<option value="${r}"${r === s.rate ? " selected" : ""}>${(r / 1000).toFixed(r % 1000 ? 2 : 0)} kHz</option>`).join("")}${RATES.includes(s.rate) ? "" : `<option selected value="${s.rate}">${s.rate} Hz</option>`}</select>
+      <label class="k"><input type="checkbox" id="ed-norm"${s.norm ? " checked" : ""}> Normalise</label>
+    </div>
+    <div class="wave"><canvas id="cv" tabindex="0" aria-label="the sample's wave: click to hear, shift-click to add a slice"></canvas></div>
+    <div class="ruler"><span>0</span><span id="ed-len"></span></div>
+    <div class="tools">
+      <span class="grp"><button class="btn" id="ed-play">▶ PLAY</button><button class="btn" id="ed-stop">■</button></span>
+      <span class="grp"><label class="k" for="ed-even">Even</label><input type="number" id="ed-even" min="2" max="64" value="${Math.max(2, s.slices.length || 8)}"><button class="btn" id="ed-evengo">SLICE</button></span>
+      <span class="grp"><label class="k" for="ed-sens">Hits</label><input type="range" id="ed-sens" min="0" max="100" value="50"><button class="btn" id="ed-auto">FIND</button></span>
+      <span class="grp"><button class="btn" id="ed-noslice"${s.slices.length ? "" : " disabled"}>NO SLICES</button></span>
+      <span class="grp"><button class="btn" id="ed-trim" title="cut the sound to the part between the two trim handles (drag them in from the wave's edges)">TRIM</button><button class="btn" id="ed-untrim"${s.src && s.src.kind === "file" && s.trim && (s.trim[0] || s.trim[1] != null) ? "" : " disabled"}>UNTRIM</button></span>
+    </div>
+    <div class="facts" id="ed-facts"></div>`;
+  const name = $("ed-name");
+  name.addEventListener("input", () => {
+    const c = B.cleanName(name.value);
+    if (c !== name.value.toUpperCase().trimEnd()) { const p = name.selectionStart; name.value = c; name.setSelectionRange(p, p); }
+    s.name = c; drawSlots(); saveSoon();
+  });
+  name.addEventListener("keydown", (e) => e.stopPropagation());
+  $("ed-rate").addEventListener("change", (e) => reencode(s, () => {
+    const r = +e.target.value, k = r / s.rate;
+    s.slices = s.slices.map((v) => Math.round(v * k));
+    s.rate = r;
+  }));
+  $("ed-norm").addEventListener("change", (e) => reencode(s, () => { s.norm = e.target.checked; }));
+  $("ed-play").addEventListener("click", () => play(s));
+  $("ed-stop").addEventListener("click", () => { stop(); drawWave(); });
+  $("ed-evengo").addEventListener("click", () => {
+    const n = Math.max(2, Math.min(64, Math.round(+$("ed-even").value) || 8));
+    s.slices = Array.from({ length: n }, (_, k) => Math.floor(s.frames * k / n));
+    sliced(s);
+  });
+  $("ed-auto").addEventListener("click", () => {
+    const p = pcmOf(s), x = new Float32Array(p.length);
+    for (let i = 0; i < p.length; i++) x[i] = p[i] / 32768;
+    s.slices = B.onsets(x, s.rate, +$("ed-sens").value / 100).slice(0, 64);
+    sliced(s);
+    status(s.slices.length > 1 ? `${s.slices.length} hits found: ${s.slices.length} slices.` : "No hits found: try more sensitivity.", s.slices.length > 1 ? "done" : "warn");
+  });
+  $("ed-noslice").addEventListener("click", () => { s.slices = []; sliced(s); });
+  $("ed-trim").addEventListener("click", () => applyTrim(s));
+  $("ed-untrim").addEventListener("click", () => reencode(s, () => {
+    const off = Math.round(s.trim[0] * s.rate);
+    s.slices = s.slices.map((v) => v + off);
+    s.trim = [0, null];
+  }));
+  const cv = $("cv");
+  view = { cv, drag: null, trim: null, hover: -1 };
+  hookCanvas(s, cv);
+  facts();
+  requestAnimationFrame(drawWave);
+}
+function facts() {
+  const s = slots[sel];
+  if (!s || !$("ed-facts")) return;
+  $("ed-len").textContent = secs(s.frames, s.rate);
+  const n = s.slices.length;
+  $("ed-facts").innerHTML = [
+    `<span class="chip"><b>${s.frames.toLocaleString()}</b> frames</span>`,
+    `<span class="chip"><b>${kb(B.bytesFor(s.frames, n))}</b> in the bank</span>`,
+    `<span class="chip">${n > 1 ? `<b>${n}</b> slices: SLICE ON, F-4 plays 00` : "no slices: the note sets the pitch (C-4 as recorded)"}</span>`,
+    s.id && !s.src ? `<span class="chip ok">as written (id ${s.id.toString(16).toUpperCase().padStart(4, "0")})</span>` : "",
+    s.src && s.src.kind === "file" ? `<span class="chip">from ${esc(s.src.fname)}</span>` : "",
+  ].join("");
+}
+function sliced(s) { s.slices = B.cleanSlices(s.slices, s.frames); drawAll(); saveSoon(); }
+async function reencode(s, change) {
+  lock(true);
+  try {
+    ensureSrc(s);
+    change();
+    status(`Encoding ${u2(slots.indexOf(s))}…`);
+    await encodeSlot(s);
+    s.slices = B.cleanSlices(s.slices, s.frames);
+    status(`${u2(slots.indexOf(s))} encoded again: ${secs(s.frames, s.rate)}, ${kb(B.bytesFor(s.frames, s.slices.length))}.`, "done");
+  } catch (e) { status("Could not encode it: " + e.message, "err"); }
+  lock(false);
+  changed();
+}
+async function applyTrim(s) {
+  if (!view || !view.trim) { status("Drag the trim handles in from the wave's left and right edges first, then TRIM.", "warn"); return; }
+  const [a, b] = view.trim;
+  if (b - a < 16) { status("That leaves nothing.", "err"); return; }
+  await reencode(s, () => {
+    const t0 = (s.trim ? s.trim[0] : 0);
+    s.trim = [t0 + a / s.rate, t0 + b / s.rate];
+    s.slices = s.slices.filter((v) => v >= a && v < b).map((v) => v - a);
+  });
+  view = view && { ...view, trim: null };
+}
+
+/* the wave: min/max a pixel; the slices as flags along the top; trim handles at the edges; the play position */
+function peaks(s, w) {
+  if (s._peaks && s._peaks.w === w && s._peaksOf === s.adpcm) return s._peaks;
+  const p = pcmOf(s), mn = new Float32Array(w), mx = new Float32Array(w);
+  for (let x = 0; x < w; x++) {
+    const a = Math.floor(x * p.length / w), b = Math.max(a + 1, Math.floor((x + 1) * p.length / w));
+    let lo = 0, hi = 0;
+    for (let i = a; i < b && i < p.length; i++) { const v = p[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    mn[x] = lo / 32768; mx[x] = hi / 32768;
+  }
+  s._peaks = { w, mn, mx }; s._peaksOf = s.adpcm;
+  return s._peaks;
+}
+const FLAG = 16;                        // the flags' strip along the top, px
+function drawWave() {
+  const s = slots[sel];
+  if (!view || !s || !document.body.contains(view.cv)) return;
+  const cv = view.cv, dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const X0 = (f) => (f / s.frames) * W, mid = FLAG + (H - FLAG) / 2, amp = (H - FLAG) / 2 - 4;
+  // slices' regions, alternately shaded
+  const sl = s.slices.length > 1 ? s.slices : [];
+  for (let k = 0; k < sl.length; k++) {
+    const a = X0(sl[k]), b = X0(k + 1 < sl.length ? sl[k + 1] : s.frames);
+    if (k % 2) { g.fillStyle = "#141414"; g.fillRect(a, FLAG, b - a, H - FLAG); }
+  }
+  g.strokeStyle = "#2E2E2E"; g.beginPath(); g.moveTo(0, mid + .5); g.lineTo(W, mid + .5); g.stroke();
+  const pk = peaks(s, Math.max(1, Math.round(W)));
+  g.fillStyle = COLORS[sel % COLORS.length];
+  for (let x = 0; x < pk.mn.length; x++) {
+    const y0 = mid - pk.mx[x] * amp, y1 = mid - pk.mn[x] * amp;
+    g.fillRect(x, y0, 1, Math.max(1, y1 - y0));
+  }
+  // the flags
+  g.font = "10px ui-monospace, Menlo, Consolas, monospace"; g.textBaseline = "middle";
+  for (let k = 0; k < sl.length; k++) {
+    const x = Math.round(X0(sl[k])) + .5, hot = view.drag && view.drag.k === k || view.hover === k;
+    g.strokeStyle = hot ? "#F4F4EC" : "#F0E074"; g.beginPath(); g.moveTo(x, FLAG); g.lineTo(x, H); g.stroke();
+    g.fillStyle = hot ? "#F4F4EC" : "#F0E074";
+    g.fillRect(x - .5, 0, 20, FLAG - 2);
+    g.fillStyle = "#000"; g.fillText(String(k).padStart(2, "0"), x + 3, (FLAG - 2) / 2 + .5);
+  }
+  // trim: the parts outside dimmed, handles at the edges
+  const t = view.trim || [0, s.frames];
+  g.fillStyle = "rgba(0,0,0,.65)";
+  g.fillRect(0, FLAG, X0(t[0]), H - FLAG); g.fillRect(X0(t[1]), FLAG, W - X0(t[1]), H - FLAG);
+  g.fillStyle = view.trim ? "#F87C74" : "#5C5C5C";
+  g.fillRect(X0(t[0]), H - 14, 6, 14); g.fillRect(X0(t[1]) - 6, H - 14, 6, 14);
+  // the play position
+  if (playing && playing.slot === s) {
+    const f = playing.a + (ctx().currentTime - playing.t0) * s.rate;
+    if (f < playing.b) { g.fillStyle = "#F4F4EC"; g.fillRect(X0(f), FLAG, 1, H - FLAG); }
+  }
+}
+function hookCanvas(s, cv) {
+  const frameAt = (e) => { const r = cv.getBoundingClientRect(); return Math.max(0, Math.min(s.frames - 1, Math.round((e.clientX - r.left) / r.width * s.frames))); };
+  const pxOf = (f) => f / s.frames * cv.getBoundingClientRect().width;
+  const flagAt = (e) => {
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (y > FLAG + 4 || s.slices.length < 2) return -1;
+    for (let k = s.slices.length - 1; k >= 1; k--) if (x >= pxOf(s.slices[k]) - 3 && x <= pxOf(s.slices[k]) + 20) return k;
+    return -1;
+  };
+  const trimAt = (e) => {
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, t = view.trim || [0, s.frames];
+    if (y < r.height - 22) return -1;
+    if (Math.abs(x - pxOf(t[0])) < 12) return 0;
+    if (Math.abs(x - pxOf(t[1])) < 12) return 1;
+    return -1;
+  };
+  cv.addEventListener("pointerdown", (e) => {
+    if (e.button === 2) return;
+    const k = flagAt(e), tr = trimAt(e);
+    cv.setPointerCapture(e.pointerId);
+    if (k >= 1) { view.drag = { k, kind: "flag" }; return; }
+    if (tr >= 0) { if (!view.trim) view.trim = [0, s.frames]; view.drag = { kind: "trim", side: tr }; return; }
+    const f = frameAt(e);
+    if (e.shiftKey) {                   // a slice here
+      s.slices = B.cleanSlices([...(s.slices.length ? s.slices : [0]), f], s.frames);
+      sliced(s);
+      return;
+    }
+    // hear: the slice under the click from its start, or (no slices) from here
+    if (s.slices.length > 1) {
+      let k2 = 0;
+      while (k2 + 1 < s.slices.length && s.slices[k2 + 1] <= f) k2++;
+      play(s, s.slices[k2], k2 + 1 < s.slices.length ? s.slices[k2 + 1] : s.frames);
+    } else play(s, f);
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (!view.drag) {
+      const k = flagAt(e), tr = trimAt(e);
+      if (k !== view.hover) { view.hover = k; drawWave(); }
+      cv.style.cursor = k >= 1 || tr >= 0 ? "ew-resize" : "crosshair";
+      return;
+    }
+    const f = frameAt(e);
+    if (view.drag.kind === "flag") {
+      const k = view.drag.k, lo = s.slices[k - 1] + 1, hi = k + 1 < s.slices.length ? s.slices[k + 1] - 1 : s.frames - 1;
+      s.slices[k] = Math.max(lo, Math.min(hi, f));
+      const r = cv.getBoundingClientRect();
+      view.drag.off = e.clientY < r.top - 30 || e.clientY > r.bottom + 30;   // (dragged well off: removed on release)
+    } else {
+      const t = view.trim;
+      if (view.drag.side === 0) t[0] = Math.min(f, t[1] - 16); else t[1] = Math.max(f, t[0] + 16);
+    }
+    drawWave();
+  });
+  cv.addEventListener("pointerup", () => {
+    if (view.drag && view.drag.kind === "flag") {
+      if (view.drag.off) s.slices.splice(view.drag.k, 1);
+      view.drag = null; sliced(s); return;
+    }
+    if (view.drag && view.drag.kind === "trim") {
+      const t = view.trim;
+      if (t[0] <= 0 && t[1] >= s.frames) view.trim = null;
+      else status(`Trim: ${secs(t[1] - t[0], s.rate)} kept of ${secs(s.frames, s.rate)}. Press TRIM to cut it.`, "warn");
+    }
+    view.drag = null; drawWave();
+  });
+  cv.addEventListener("contextmenu", (e) => {
+    const k = flagAt(e);
+    if (k >= 1) { e.preventDefault(); s.slices.splice(k, 1); sliced(s); }
+  });
+}
+
+/* ---- keys: space the whole sample, 1-9 its slices, arrows the slots ---- */
+document.addEventListener("keydown", (e) => {
+  if (!$("ask").hidden || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  const s = slots[sel];
+  if (e.key === " " && s) { e.preventDefault(); if (playing) { stop(); drawWave(); } else play(s); }
+  if (/^[0-9]$/.test(e.key) && s && s.slices.length > 1) {
+    const k = e.key === "0" ? 9 : +e.key - 1;
+    if (k < s.slices.length) play(s, s.slices[k], k + 1 < s.slices.length ? s.slices[k + 1] : s.frames);
+  }
+});
+
+/* ---- where the samples go: the FM-1 (Web MIDI) or the emulator (its tab) ---- */
+let sess = null, linkName = "";
+function setTarget(t) {
+  if (t === target) return;
+  target = t;
+  $("to-fm1").setAttribute("aria-pressed", String(t === "fm1")); $("to-emu").setAttribute("aria-pressed", String(t === "emu"));
+  disconnect();
+  const what = t === "fm1" ? "FM-1" : "EMULATOR";
+  $("write").textContent = "WRITE TO " + what; $("load").textContent = "LOAD FROM " + what;
+}
+$("to-fm1").addEventListener("click", () => setTarget("fm1"));
+$("to-emu").addEventListener("click", () => setTarget("emu"));
+function disconnect() { if (sess) { sess.close(); if (sess._done) sess._done(); } sess = null; linkName = ""; drawLink(); }
+function drawLink(bank) {
+  const l = $("link");
+  if (!sess) { l.className = "chip"; l.textContent = "not connected"; $("connect").textContent = "CONNECT"; return; }
+  $("connect").textContent = "DISCONNECT";
+  l.className = "chip ok";
+  l.innerHTML = `<b>${esc(linkName)}</b>` + (bank ? (bank.claimed ? (bank.usable ? ` · ${bank.count ? "its bank: U01-" + u2(bank.count - 1) + ", " + kb(bank.bytes - B.DATA) : "its bank empty"}` : " · its bank empty") : " · no bank yet") : "");
+}
+function emulator() {
+  // the one page's EMULATOR tab (page.html's F8_page), or nothing (this page opened alone)
+  try { if (window.parent !== window && window.parent.F8_page) return window.parent.F8_page.emulator(); } catch (_) { /* */ }
+  return null;
+}
+async function connect() {
+  if (target === "emu") {
+    const emu = emulator();
+    if (!emu) throw new Error("Open the EMULATOR tab and switch the emulated FM-1 on first (this works in the one F8 Tracker page).");
+    if (!emu.on) throw new Error("The emulator is off: open the EMULATOR tab and switch it on, then CONNECT again.");
+    const mine = [];
+    const t = {
+      send(b) { emu.transport.send(b); },
+      listen(fn) { mine.push(fn); emu.sysex = [...emu.sysex, fn]; return () => { emu.sysex = emu.sysex.filter((f) => f !== fn); }; },
+    };
+    const s = X.session(t, { timeout: 3000 });
+    await s.list();
+    sess = s; linkName = "EMULATOR";
+    return;
+  }
+  if (!navigator.requestMIDIAccess) throw new Error("This browser has no MIDI for web pages: use Chrome or Edge.");
+  let midi;
+  try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
+  catch (e) { throw new Error("MIDI was not allowed: allow it for this page (with SysEx) and CONNECT again."); }
+  const ins = [...midi.inputs.values()], outs = [...midi.outputs.values()];
+  const cands = outs.filter((o) => FM1_PORT.test(o.name || "")).concat(outs.filter((o) => !FM1_PORT.test(o.name || "")));
+  for (const out of cands) {
+    const input = ins.find((i) => i.name === out.name) || ins.find((i) => FM1_PORT.test(i.name || ""));
+    if (!input) continue;
+    const t = {
+      send(b) { out.send(b); },
+      listen(fn) { const h = (e) => fn(e.data); input.addEventListener("midimessage", h); return () => input.removeEventListener("midimessage", h); },
+    };
+    const s = X.session(t, { timeout: 2500, tries: 1 });
+    try { await s.list(); } catch (_) { s.close(); continue; }   // (it is the FM-1 only if F8 Tracker answers)
+    s.close();
+    sess = X.session(t, { timeout: 2500 }); linkName = out.name || "FM-1";
+    return;
+  }
+  throw new Error("No FM-1 running F8 Tracker answered: plug it in (USB), let it start, and CONNECT again.");
+}
+async function session() {
+  if (!sess) { status("Connecting…"); await connect(); }
+  const l = await sess.list();
+  drawLink(l.bank);
+  return l;
+}
+$("connect").addEventListener("click", async () => {
+  if (sess) { disconnect(); status(""); return; }
+  lock(true);
+  try { const l = await session(); status(l.bank.usable && l.bank.count ? `Connected. It holds ${l.bank.count} sample(s): LOAD to edit them here.` : "Connected.", "done"); }
+  catch (e) { disconnect(); status(e.message, "err"); }
+  lock(false);
+});
+
+/* ---- WRITE ---- */
+let busy = false;
+function lock(on) {
+  busy = on;
+  for (const id of ["write", "load", "open", "save", "new", "connect", "add", "to-fm1", "to-emu"]) $(id).disabled = on;
+  $("clear").disabled = on || !slots[sel];
+  if (!on) drawRoom();
+}
+async function claimRoom(l) {
+  const lost = l.slots.filter((e) => e.old && e.inRegion && e.state !== "empty");
+  const moving = l.slots.filter((e) => !e.old && e.inRegion && e.state !== "empty");
+  const what = target === "fm1" ? "The FM-1" : "The emulated FM-1";
+  let html = `<h2>Room for samples</h2><p>${esc(what)} has no sample bank yet. Its room comes from where old projects were kept
+    (slots 9-22 of earlier versions). This happens once.</p>`;
+  if (moving.length) html += `<p>Your project slot(s) <b>${moving.map((e) => e.slot + 1).join(", ")}</b> are there now: they will be <b>moved</b>, not lost.</p>`;
+  if (lost.length) {
+    html += `<p>These old projects are there and will be <b>erased</b>. Download any you want first:</p><div class="list">` +
+      lost.map((e) => `<div><span>OLD_${String(e.slot + 1).padStart(3, "0")} ${esc(e.name)}</span><button class="btn" data-dl="${e.slot}">DOWNLOAD</button></div>`).join("") +
+      `</div><label class="chk"><input type="checkbox" id="ask-ok"> These old projects can be erased.</label>`;
+  } else html += `<p>Nothing will be lost.</p>`;
+  html += `<p>Making the room erases a part of the flash: it takes several seconds, with the sound off.</p>`;
+  const ok = await ask(html, [{ label: "CANCEL", value: false }, { label: "MAKE THE ROOM", value: true, kind: "go",
+    check: (box) => { if (!lost.length || box.querySelector("#ask-ok").checked) return true; status("Tick the box first (or CANCEL).", "warn"); return false; } }],
+    (box) => box.querySelectorAll("[data-dl]").forEach((b) => b.addEventListener("click", async () => {
+      const slot = +b.dataset.dl, e = l.slots[slot];
+      b.disabled = true; b.textContent = "READING…";
+      try { download(await sess.read(slot), `OLD_${String(slot + 1).padStart(3, "0")} ${e.name || "PROJECT"}.f8prj`); b.textContent = "DOWNLOADED"; }
+      catch (err) { b.textContent = "FAILED"; b.disabled = false; status(err.message, "err"); }
+    })));
+  if (!ok) return false;
+  status("Making the room: erasing (several seconds)…");
+  await sess.claim(lost.map((e) => e.slot));
+  return true;
+}
+$("write").addEventListener("click", async () => {
+  if (busy) return;
+  lock(true);
+  try {
+    let file;
+    try { file = B.build(slots); } catch (e) { throw new Error(e.message); }
+    let l = await session();
+    if (l.playing) throw new Error("It is playing: stop it, then WRITE again.");
+    if (!l.bank.claimed) { if (!(await claimRoom(l))) { status("Nothing written.", ""); lock(false); return; } l = await session(); }
+    if (l.bank.usable && l.bank.count && l.bank.crc !== known[target] && l.bank.crc !== B.check(file).crc) {
+      const go = await ask(`<h2>Replace its samples?</h2><p>It holds <b>${l.bank.count} sample(s)</b> this page has not loaded. Writing replaces
+        the whole bank with the ${slots.filter(Boolean).length} here.</p>`,
+        [{ label: "CANCEL", value: 0 }, { label: "LOAD THEM INSTEAD", value: 1 }, { label: "REPLACE THEM", value: 2, kind: "danger" }]);
+      if (go === 1) { lock(false); $("load").click(); return; }
+      if (go !== 2) { status("Nothing written.", ""); lock(false); return; }
+    }
+    status(`Writing ${kb(file.length - B.DATA)} (the first part erases: a few seconds)…`);
+    progress(0, file.length);
+    await sess.writeBank(file, (d, t) => { progress(d, t); status(`Writing… ${Math.round(100 * d / t)} %`); });
+    known[target] = B.check(file).crc;
+    progress(0, 0);
+    const n = slots.filter(Boolean).length;
+    status(`Written: ${n} sample${n === 1 ? "" : "s"}, ${kb(file.length - B.DATA)}. On the FM-1: INST., TYPE SAMPLER, SAMPLE 0F-1E.`, "done");
+    await session();
+  } catch (e) {
+    progress(0, 0);
+    let after = "";
+    try { const l = sess && await sess.list(); if (l && l.bank.claimed && !l.bank.usable) after = " Its bank is empty now; your samples are all still here: WRITE again."; if (l) drawLink(l.bank); } catch (_) { /* */ }
+    status((e.message || String(e)) + after, "err");
+  }
+  lock(false);
+});
+
+/* ---- LOAD ---- */
+$("load").addEventListener("click", async () => {
+  if (busy) return;
+  lock(true);
+  try {
+    const l = await session();
+    if (!l.bank.claimed || !l.bank.usable || !l.bank.count) { status("It has no samples to load.", "warn"); lock(false); return; }
+    if (slots.some(Boolean)) {
+      const go = await ask(`<h2>Load its samples?</h2><p>The ${l.bank.count} sample(s) on it replace the ${slots.filter(Boolean).length} here
+        (SAVE BANK FILE first to keep these).</p>`, [{ label: "CANCEL", value: false }, { label: "LOAD", value: true, kind: "go" }]);
+      if (!go) { lock(false); return; }
+    }
+    status("Reading its bank…");
+    const f = await sess.readBank((d, t) => { progress(d, t); status(`Reading… ${Math.round(100 * d / t)} %`); });
+    progress(0, 0);
+    slots = B.parse(f).slots;
+    known[target] = B.check(f).crc;
+    sel = Math.max(0, slots.findIndex(Boolean));
+    changed();
+    status(`Loaded ${slots.filter(Boolean).length} sample(s).`, "done");
+  } catch (e) { progress(0, 0); status(e.message || String(e), "err"); }
+  lock(false);
+});
+
+/* ---- files ---- */
+let pendingSlot = null;
+$("add").addEventListener("click", () => { pendingSlot = null; $("files").click(); });
+$("files").addEventListener("change", async (e) => {
+  const f = [...e.target.files];
+  e.target.value = "";
+  if (f.length) await addFiles(f, pendingSlot != null ? pendingSlot : slots[sel] ? null : sel, pendingSlot != null);
+});
+$("clear").addEventListener("click", () => {
+  if (!slots[sel]) return;
+  const name = slots[sel].name;
+  slots[sel] = null; stop(); changed();
+  status(`${u2(sel)} (${name}) cleared.`, "");
+});
+$("save").addEventListener("click", () => {
+  try { download(B.build(slots), "f8tracker-samples.f8smp"); status("Saved as a file (it opens here again, with OPEN BANK FILE).", "done"); }
+  catch (e) { status(e.message, "err"); }
+});
+$("open").addEventListener("click", () => $("bankfile").click());
+$("bankfile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const p = B.parse(new Uint8Array(await file.arrayBuffer()));
+    if (slots.some(Boolean)) {
+      const go = await ask(`<h2>Open ${esc(file.name)}?</h2><p>Its ${p.slots.filter(Boolean).length} sample(s) replace the ones here.</p>`,
+        [{ label: "CANCEL", value: false }, { label: "OPEN", value: true, kind: "go" }]);
+      if (!go) return;
+    }
+    slots = p.slots; sel = Math.max(0, slots.findIndex(Boolean)); changed();
+    status(`${file.name}: ${slots.filter(Boolean).length} sample(s).`, "done");
+  } catch (err) { status(`${file.name}: ${err.message}`, "err"); }
+});
+$("new").addEventListener("click", async () => {
+  if (!slots.some(Boolean)) return;
+  const go = await ask(`<h2>Clear all sixteen slots?</h2><p>Here only: the FM-1 keeps its samples until you WRITE.</p>`,
+    [{ label: "CANCEL", value: false }, { label: "CLEAR ALL", value: true, kind: "danger" }]);
+  if (!go) return;
+  slots = new Array(16).fill(null); sel = 0; stop(); changed(); status("All slots cleared here.", "");
+});
+// sounds dropped anywhere else: the empty slots, in order
+document.addEventListener("dragover", (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
+document.addEventListener("drop", (e) => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); addFiles([...e.dataTransfer.files], null, false); } });
+
+/* ---- kept in the browser: the slots (their sound, their source, their settings) ---- */
+function idb() {
+  return new Promise((res, rej) => {
+    if (!window.indexedDB) { rej(new Error("no IndexedDB")); return; }
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("work");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+const plain = (s) => s && { name: s.name, rate: s.rate, frames: s.frames, adpcm: s.adpcm, id: s.id, slices: s.slices, norm: s.norm,
+  trim: s.trim, src: s.src && (s.src.kind === "file" ? { kind: "file", buf: s.src.buf, fname: s.src.fname } : { kind: "pcm", rate: s.src.rate, data: s.src.data }) };
+let saveT = 0;
+function saveSoon() {
+  clearTimeout(saveT);
+  saveT = setTimeout(async () => {
+    try { const d = await idb(); d.transaction("work", "readwrite").objectStore("work").put({ slots: slots.map(plain), sel, known }, "bank"); }
+    catch (_) { /* (a private window: the work lasts the visit) */ }
+  }, 400);
+}
+async function restore() {
+  try {
+    const d = await idb();
+    const v = await new Promise((res) => { const r = d.transaction("work").objectStore("work").get("bank"); r.onsuccess = () => res(r.result); r.onerror = () => res(null); });
+    if (v && Array.isArray(v.slots) && v.slots.length === 16) {
+      slots = v.slots.map((s) => s && { ...s, slices: s.slices || [] });
+      sel = v.sel || 0;
+      if (v.known) Object.assign(known, v.known);
+    }
+  } catch (_) { /* */ }
+}
+
+function changed() { drawAll(); saveSoon(); }
+function drawAll() { drawSlots(); drawEditor(); drawRoom(); }
+window.addEventListener("resize", () => requestAnimationFrame(drawWave));
+window.F8_samples = { get slots() { return slots; }, set slots(v) { slots = v; changed(); }, build: () => B.build(slots), select: pick };   // (tests)
+restore().then(() => { drawAll(); if (slots.some(Boolean)) status(`${slots.filter(Boolean).length} sample(s) from your last visit.`, ""); });
+})();
+</script>
+</body>
+</html>

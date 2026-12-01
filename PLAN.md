@@ -757,7 +757,7 @@ html then we can have fewer save slots").
 3. **The page's PROJECTS part**: the FM-1's slots (name, size); DOWNLOAD one (`.fm8prj`), BACK UP ALL (one
    `.fm8bak` of the slots, the library and the bank), UPLOAD into a slot, RESTORE a backup. The same against the
    emulator's flash.
-4. **The page's SAMPLES part**: drop WAVs (mono-mixed, resampled, normalised, ADPCM-encoded in the page),
+4. **The page's SAMPLES part** -- **done 2026-12-01**: `fw/web/samples.html` (the SAMPLES tab; `make_page.py` writes xfer.js and `bank.js` in): sounds dropped on slots U01-U16 (any the browser decodes; mono, resampled, normalised, encoded by `bank.js` as the FM-1 decodes), slots swapped by dragging, a name, a rate per slot, trim, slices by hand (shift-click, drag, right-click), EVEN N or the hits found; heard as encoded; the room's meter; WRITE / LOAD to the FM-1 (Web MIDI, the port that answers LIST) or the emulator tab (page.html's `F8_page.emulator()`), the CLAIM asked once (old slots listed, each downloadable as `.f8prj`); a bank file `.f8smp`; the work kept in IndexedDB. An unchanged sample keeps its bytes and id. Tests: `bank_web_test.mjs`, the C/JS encoders byte for byte, xfer_web_test's page-built bank, `samples_chrome.cjs` (optional, headless Chrome). Not yet run against the FM-1 itself. The plan was:  drop WAVs (mono-mixed, resampled, normalised, ADPCM-encoded in the page),
    name, slices (even N or the WAV's cue markers), a meter of the 224 KB, playback *after* the encoding (what the
    FM-1 will play), WRITE to the FM-1 or the emulator, save/load the bank as a file (`.fm8smp`).
 5. **One page** -- **the shell done 2026-11-30**: `fw/tools/make_page.py` writes `build/fw/f8tracker.html` (dev) /
