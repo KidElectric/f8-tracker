@@ -191,7 +191,7 @@ function onsets(x, rate, sensitivity = 0.5) {
     }
     const floor = peak * (0.12 - 0.1 * sensitivity), ratio = 3.2 - 2.4 * sensitivity, gap = Math.round(0.06 * rate / hop);
     const out = [0];
-    let last = -gap;
+    let last = 0;                                        // (the start is a hit: none counted within the gap of it)
     for (let k = 2; k < n; k++) {
         const before = Math.max(1e-6, (e[k - 1] + e[k - 2]) / 2);
         if (e[k] > floor && e[k] / before > ratio && k - last >= gap) {

@@ -554,10 +554,13 @@ function drawWave() {
   }
   // the flags
   g.font = "10px ui-monospace, Menlo, Consolas, monospace"; g.textBaseline = "middle";
+  let room = -1e9;                      // (a flag's number where it fits; crowded ones a line and a tick, the one under the pointer always)
   for (let k = 0; k < sl.length; k++) {
     const x = Math.round(X0(sl[k])) + .5, hot = view.drag && view.drag.k === k || view.hover === k;
     g.strokeStyle = hot ? "#F4F4EC" : "#F0E074"; g.beginPath(); g.moveTo(x, FLAG); g.lineTo(x, H); g.stroke();
     g.fillStyle = hot ? "#F4F4EC" : "#F0E074";
+    if (!hot && x < room) { g.fillRect(x - .5, FLAG - 6, 2, 4); continue; }
+    room = x + 21;
     g.fillRect(x - .5, 0, 20, FLAG - 2);
     g.fillStyle = "#000"; g.fillText(String(k).padStart(2, "0"), x + 3, (FLAG - 2) / 2 + .5);
   }
