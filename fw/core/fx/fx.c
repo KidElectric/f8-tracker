@@ -127,11 +127,12 @@ static inline PLAT_C2 void widen(int32_t l, int32_t r, int w, int32_t *ol, int32
 
 /* A swing: the LFO's sample (or its opposite) moved by how deep the parameter says, in Q8 frames. `full` is the
  * most it ever swings, in frames, and `dep` the parameter: (w +32768)/65536 . dep/255 . full, in Q8, which comes
- * out of one shift because 255 . 256 is 65,280 and a shift of 16 is 65,536 (a part in 4,000). The whole product
- * stays inside 32 bits -- 65535 . 255 . 96 is 1.6e9, and nothing swings further than 96 frames. */
+ * out of one shift because 255 . 256 is 65,280 and a shift of 16 is 65,536 (a part in 4,000). The LFO's sample
+ * loses its two low bits first so the product stays inside 32 bits: 16,383 . 255 . 264 is 1.1e9, and nothing
+ * swings further than the chorus's 264 frames (a quarter of a Q8 frame is far under the read's interpolation). */
 static inline PLAT_C2 int32_t swing(int dep, int full, int32_t w)
 {
-    return ((w + 32768) * dep * full) >> 16;
+    return (((w + 32768) >> 2) * dep * full) >> 14;
 }
 
 /* the reverb's LFO without the table (it runs on core 2, which reads no flash): a sine's parabola, the same phase
@@ -179,7 +180,10 @@ static void fx_derive(void)
 {
     if (!SIN) SIN = snd_sin_tab();
     for (int s = 0; s < 2; s++) d_n[s] = time_frames(s);
-    lfo_step[0] = lfo_rate(prj.fx_p[FXE_MOD][FXP_FREQ], 8);       /* 0.03 .. 3.2 Hz */
+    /* 0.03 .. 3.2 Hz for the flanger and the phaser, whose sweeps want to be slow; the chorus from 0.25 Hz. Below
+     * that a chorus does not move: at 0.08 Hz (FREQ 20, the default it had) its pitch swung a quarter of a cent,
+     * and what was heard was the line standing still -- a comb, the "chorus seemed off" of 2026-11-29 */
+    lfo_step[0] = lfo_rate(prj.fx_p[FXE_MOD][FXP_FREQ], prj.fx_p[FXE_MOD][FXP_TYPE] == MX_CHORUS ? 64 : 8);
     /* SIZE: the room, as a share of a line's longest read -- half at 00 (a room), all of it at FF (a hall). The
      * lines walk to the target a frame a sample, so turning it is a glide and not a click. */
     int sz = prj.fx_p[FXE_REV][FXP_SIZE];
@@ -313,8 +317,11 @@ static PLAT_C2 void run_mod(int chain_n)
         return;
     }
     int fl = type == MX_FLANGER;
-    int base = fl ? 24 : 320;                            /* frames away: 0.55 ms, 7.3 ms */
-    int full = fl ? 20 : 96;                             /* how far it swings */
+    /* frames away and how far it swings: the flanger 0.55 ms + 0.45; the chorus 5 ms + up to 6 (DEPTH FF), the
+     * classic ensemble's ground -- a swing of ±3 ms at a fraction of a Hertz is several cents of pitch, which is
+     * the chorus. (It swung 96 frames at most, ±1.1 ms: at DEPTH 40 a quarter of a millisecond, nearly still) */
+    int base = fl ? 24 : 220;
+    int full = fl ? 20 : 264;
     int fb = fl ? 14000 : 0;                             /* the flanger's comb; a chorus has none */
     if (base + full >= FXM_LN - 2) { base = FXM_LN - 3 - full; }   /* (never: both kinds are far inside) */
     for (int i = 0; i < SND_BLOCK; i++) {

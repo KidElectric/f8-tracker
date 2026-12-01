@@ -617,7 +617,8 @@ void model_new(void)
      * plate. Not zeros -- a page of zeros is an effect you cannot tell is there (DRUMSYN learned that). Their sends
      * are still 0 (the instruments decide), so a new song still sounds dry until something is sent. */
     prj.fx_p[FXE_MOD][FXP_TYPE] = MX_CHORUS;
-    prj.fx_p[FXE_MOD][FXP_DEPTH] = 0x40; prj.fx_p[FXE_MOD][FXP_FREQ] = 0x20;
+    prj.fx_p[FXE_MOD][FXP_DEPTH] = 0x80; prj.fx_p[FXE_MOD][FXP_FREQ] = 0x40;   /* (±1.5 ms at 0.45 Hz: some 7
+                                                                                 * cents of swing, an ensemble) */
     prj.fx_p[FXE_MOD][FXP_WIDTH] = 0x80; prj.fx_p[FXE_MOD][FXP_RSEND] = 0;
     prj.fx_p[FXE_DEL][FXP_TIME_L] = 0x10; prj.fx_p[FXE_DEL][FXP_TIME_R] = 0x10;   /* a beat each side */
     prj.fx_p[FXE_DEL][FXP_FB] = 0x60; prj.fx_p[FXE_DEL][FXP_WIDTH] = 0xC0;

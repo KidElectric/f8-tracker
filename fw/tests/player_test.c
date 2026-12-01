@@ -1529,7 +1529,10 @@ int main(void)
         CHECK(fabs(pl_[2] - pr_[2]) < pl_[2] * 0.02, "PAN 80: L %.0f R %.0f, not even", pl_[2], pr_[2]);
         CHECK(fabs(pr_[1] * 2 - pl_[1]) < pl_[1] * 0.05, "PAN 40: L %.0f R %.0f, the right not at half", pl_[1], pr_[1]);
         mi->pan = 0x80;
-        /* the sends are taken before DRY: DRY 00 and a send is the effect alone (it was silent) */
+        /* the sends are taken before DRY: DRY 00 and a send is the effect alone (it was silent). The ruler for
+         * the chorus's smoothness is the note at DRY FF -- the level a send at FF hears (DRY's default C0 is 2.5 dB
+         * under it, so a chorus that only passed the edges through as they are read 1.33x "sharper") */
+        mi->dry = 0xFF;
         snd_note_on(0, mi, 5, 57, 30); MEAS(60); MEAS(300);
         const double dry_d2 = md;
         snd_kill(0); MEAS(1500);
