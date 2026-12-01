@@ -8,6 +8,7 @@
 #include "snd/voice.h"
 #include "snd/tables.h"
 #include "snd/samples.h"
+#include "store/bank.h"
 #include "plat.h"
 #include "snd/macro.h"
 #include "third_party/braids/fm8_rate.h"
@@ -62,6 +63,248 @@ static int32_t peak_at(int note, int from, int n)
     return pk;
 }
 static int near(int a, int b, int tol) { return abs(a - b) <= tol; }
+
+/* ---- the sample bank: a bank in RAM (store/bank.h's layout), its ADPCM made here as the page will make it ---- */
+static const int16_t ESTEP[89] = {
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
+    107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
+    876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871,
+    5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623,
+    27086, 29794, 32767 };
+static const int8_t EIDX[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+static int ima_enc(int x, int *pr, int *ix)  /* one frame: its nibble; the state moved as the decoder's */
+{
+    int st = ESTEP[*ix], d = x - *pr, n = 0, vp = st >> 3;
+    if (d < 0) { n = 8; d = -d; }
+    if (d >= st) { n |= 4; d -= st; vp += st; }
+    st >>= 1;
+    if (d >= st) { n |= 2; d -= st; vp += st; }
+    st >>= 1;
+    if (d >= st) { n |= 1; vp += st; }
+    int y = *pr + (n & 8 ? -vp : vp);
+    *pr = y > 32767 ? 32767 : y < -32768 ? -32768 : y;
+    *ix += EIDX[n & 7];
+    *ix = *ix < 0 ? 0 : *ix > 88 ? 88 : *ix;
+    return n;
+}
+static uint8_t bimg[BANK_BYTES];
+static uint32_t bat;                    /* the next free byte */
+static int16_t udec[5][40000];          /* what each sample decodes to (the encoder's own state: the reference) */
+/* sample k: frames of pcm, encoded at bat, its entry filled */
+static void bank_add(int k, const char *name, const int16_t *pcm, int frames, int rate, uint16_t id)
+{
+    bank_hdr_t *h = (bank_hdr_t *)bimg;
+    bank_entry_t *e = &h->e[k];
+    memset(e, 0, sizeof *e);
+    strncpy(e->name, name, BANK_NAME);
+    e->off = bat; e->frames = (uint32_t)frames; e->rate = (uint16_t)rate; e->id = id;
+    int pr = 0, ix = 0;
+    for (int b = 0; b * BANK_BLOCK_FRAMES < frames; b++) {
+        uint8_t *q = bimg + bat;
+        q[0] = (uint8_t)pr; q[1] = (uint8_t)(pr >> 8); q[2] = (uint8_t)ix; q[3] = 0;
+        memset(q + 4, 0, BANK_BLOCK_BYTES - 4);
+        for (int j = 0; j < BANK_BLOCK_FRAMES; j++) {
+            int f = b * BANK_BLOCK_FRAMES + j;
+            int n = ima_enc(f < frames ? pcm[f] : 0, &pr, &ix);
+            if (f < frames && k < 5) udec[k][f] = (int16_t)pr;
+            q[4 + j / 2] |= (uint8_t)(j & 1 ? n << 4 : n);
+        }
+        bat += BANK_BLOCK_BYTES;
+    }
+    e->len = bat - e->off;
+    if (h->count <= k) h->count = (uint8_t)(k + 1);
+}
+static int16_t tone[40000];
+static void bank_make(void)
+{
+    memset(bimg, 0xFF, sizeof bimg);
+    bank_hdr_t *h = (bank_hdr_t *)bimg;
+    memset(h, 0, sizeof *h);
+    memcpy(h->magic, "FM8S", 4); h->version = 1;
+    bat = BANK_DATA;
+    /* U01: 100 Hz at 24 kHz, 12000 frames (the last block part-filled), half scale */
+    for (int i = 0; i < 12000; i++) tone[i] = (int16_t)(16000 * sin(2 * M_PI * 100 * i / 24000.0));
+    bank_add(0, "Sine", tone, 12000, 24000, 0x1234);
+    /* U02: a rising ramp in four even slices */
+    for (int i = 0; i < 8000; i++) tone[i] = (int16_t)(i * 4 - 16000);
+    bank_add(1, "ramp", tone, 8000, 24000, 0x2222);
+    h->e[1].slices = 4;
+    /* U03: a table of slices, out of order and past the end (the page's numbers: clamped) */
+    for (int i = 0; i < 6000; i++) tone[i] = (int16_t)(8000 * sin(i * 0.05));
+    bank_add(2, "TAB\x01\x7F", tone, 6000, 16000, 0x3333);
+    h->e[2].slices = 4;
+    h->e[2].slice_at = bat;
+    static const uint32_t T[4] = { 3000, 100, 99999999u, 5999 };
+    memcpy(bimg + bat, T, sizeof T);
+    bat += 16;
+    /* U04: noise as ADPCM (step indices over 88, any predictor) */
+    bank_add(3, "JUNK", tone, 4000, 44100, 0x4444);
+    srand(3);
+    for (uint32_t a = h->e[3].off; a < h->e[3].off + h->e[3].len; a++) bimg[a] = (uint8_t)rand();
+    /* U05: no frames (an empty slot) */
+    bank_add(4, "EMPTY", tone, 0, 24000, 0x5555);
+    h->total = bat;
+}
+static void inst_u(int u, int mode, uint16_t id)
+{
+    inst(SMP_BANK_FIRST + u, mode);
+    in.p[SP_SID] = (uint8_t)id; in.p[SP_SID + 1] = (uint8_t)(id >> 8);
+}
+/* frames a note plays into o (its left channel), up to max: how many it sounded */
+static int capture(int note, int32_t *o, int max)
+{
+    snd_init();
+    snd_note_on(0, &in, 0, note, 0x7F);
+    int f = 0;
+    while (snd_active(0) && f + SND_BLOCK <= max) { block(); for (int i = 0; i < SND_BLOCK; i++) o[f + i] = mix[2 * i]; f += SND_BLOCK; }
+    return f;
+}
+static int sign_changes(const int32_t *o, int from, int to)
+{
+    int n = 0;
+    for (int i = from + 1; i < to; i++) n += (o[i] > 0) != (o[i - 1] > 0);
+    return n;
+}
+
+static void bank_tests(void)
+{
+    static int32_t fw[60000], rv[60000], o[60000];
+    const int len1 = 12000 * 44100 / 24000;             /* U01 at C-4: 22,050 frames */
+    const int tol = 3 * SND_BLOCK;
+
+    /* no bank: the slots are names, silent */
+    snd_bank_set(0);
+    CHECK(snd_sample_count() == 31, "sample count %d", snd_sample_count());
+    CHECK(!strcmp(snd_sample_name(15), "U01 ----") && !strcmp(snd_sample_name(30), "U16 ----"), "empty names: %s", snd_sample_name(15));
+    inst_u(0, SM_FWD, 0x1234);
+    CHECK(run_len(48, 100000) <= SND_BLOCK, "a slot with no bank sounds");
+
+    bank_make();
+    snd_bank_set((const bank_hdr_t *)bimg);
+    /* the encoder's frames decode back near the tone (the codec's error) */
+    double err = 0, pw = 0;
+    for (int i = 0; i < 12000; i++) { double t = 16000 * sin(2 * M_PI * 100 * i / 24000.0); err += (udec[0][i] - t) * (udec[0][i] - t); pw += t * t; }
+    CHECK(err / pw < 0.001, "the test's ADPCM: noise %.4f of the tone", err / pw);
+    CHECK(!strcmp(snd_sample_name(15), "U01 SINE"), "name %s", snd_sample_name(15));
+    CHECK(!strcmp(snd_sample_name(16), "U02 RAMP"), "name %s", snd_sample_name(16));
+    CHECK(!strcmp(snd_sample_name(17), "U03 TAB??"), "name %s (the font's letters only)", snd_sample_name(17));
+    CHECK(!strcmp(snd_sample_name(19), "U05 ----") && !strcmp(snd_sample_name(20), "U06 ----"), "empty: %s", snd_sample_name(19));
+    CHECK(snd_sample_slices(16) == 4 && snd_sample_slices(15) == 0, "slices");
+    CHECK(snd_sample_id(15) == 0x1234 && snd_sample_id(19) == 0 && snd_sample_id(3) == 0, "ids");
+
+    /* FWD: as long as the sample at its rate, at its pitch (100 Hz: 200 sign changes a second) */
+    inst_u(0, SM_FWD, 0x1234);
+    CHECK(!snd_sample_missing(&in), "U01 missing");
+    int n = capture(48, fw, 60000);
+    CHECK(near(n, len1, tol), "U01 FWD ran %d, want %d", n, len1);
+    int sc = sign_changes(fw, 1000, 21000);
+    CHECK(near(sc, 200 * 20000 / 44100, 3), "U01 FWD: %d sign changes, want ~%d", sc, 200 * 20000 / 44100);
+    int32_t pk = 0;
+    for (int i = 1000; i < 21000; i++) if (abs(fw[i]) > pk) pk = abs(fw[i]);
+    CHECK(pk > 2000, "U01 FWD quiet: %d", pk);
+    /* REV: the same frames backwards (each window decoded from its block's start) */
+    inst_u(0, SM_REV, 0x1234);
+    n = capture(48, rv, 60000);
+    CHECK(near(n, len1, tol), "U01 REV ran %d", n);
+    double d = 0, e = 0;
+    for (int i = 2000; i < 20000; i++) { double a = fw[i], b = rv[len1 - 1 - i]; d += (a - b) * (a - b); e += a * a; }
+    CHECK(e > 0 && d / e < 0.01, "U01 REV is not FWD backwards: %.4f", d / e);
+    /* START 80: from frame 6000 (mid-block, random access), the same frames as FWD there */
+    inst_u(0, SM_FWD, 0x1234);
+    in.p[SP_START] = 0x80;
+    n = capture(48, o, 60000);
+    CHECK(near(n, len1 / 2, tol), "U01 START 80 ran %d", n);
+    d = e = 0;
+    for (int i = 1000; i < 10000; i++) { double a = fw[len1 / 2 + i], b = o[i]; d += (a - b) * (a - b); e += a * a; }
+    CHECK(e > 0 && d / e < 0.01, "U01 START 80 is not FWD's second half: %.4f", d / e);
+    /* the ping-pong goes on, sounding */
+    inst_u(0, SM_REVPP, 0x1234);
+    in.p[SP_LOOP] = 0x40;
+    CHECK(run_len(48, 3 * len1) >= 3 * len1 && peak_at(48, 2 * len1, 4096) > 2000, "U01 REVPP stopped or silent");
+    /* OSC over the whole sample at a high note: the step at its cap (8 frames a frame), sounding, in bounds */
+    inst_u(0, SM_OSC, 0x1234);
+    CHECK(peak_at(84, 4096, 4096) > 2000, "U01 OSC C-7 silent");
+
+    /* even slices: F-4 the first quarter, G-4 the third */
+    inst_u(1, SM_FWD, 0x2222);
+    in.p[SP_SLICE] = 1;
+    n = run_len(53, 100000);
+    CHECK(near(n, 2000 * 44100 / 24000, tol), "U02 slice 0 ran %d", n);
+    n = capture(55, o, 60000);
+    CHECK(near(n, 2000 * 44100 / 24000, tol) && o[500] > 0, "U02 slice 2 ran %d, from %d (the ramp's upper half)", n, o[500]);
+    /* a table's slices, clamped (100 before 3000, one past the end, 5999): each plays, none reads outside */
+    inst_u(2, SM_FWD, 0x3333);
+    in.p[SP_SLICE] = 1;
+    for (int k = 0; k < 4; k++) { n = run_len(53 + k, 100000); CHECK(n >= SND_BLOCK && n < 20000, "U03 slice %d ran %d", k, n); }
+
+    /* the wrong id (the slot rewritten with another sample): nothing, and INST. says MISSING */
+    inst_u(0, SM_FWD, 0x9999);
+    CHECK(snd_sample_missing(&in), "a wrong id not missing");
+    CHECK(run_len(48, 100000) <= SND_BLOCK, "a wrong id sounds");
+    inst_u(0, SM_FWD, 0);               /* SID 0 (set on a slot then empty): whatever is there */
+    CHECK(!snd_sample_missing(&in) && run_len(48, 100000) > 10000, "SID 0 on U01: missing or silent");
+    inst_u(4, SM_FWD, 0x5555);          /* no frames */
+    CHECK(snd_sample_missing(&in) && run_len(48, 100000) <= SND_BLOCK, "an empty entry sounds");
+    inst_u(9, SM_FWD, 0);               /* past the bank's count */
+    CHECK(snd_sample_missing(&in) && run_len(48, 100000) <= SND_BLOCK, "a slot past the count sounds");
+    inst(0, SM_FWD);
+    CHECK(!snd_sample_missing(&in), "a built-in missing");
+
+    /* the bank changes under a held note: the same sample (published again) plays on; another stops it; none too */
+    inst_u(0, SM_FWDLOOP, 0x1234);
+    snd_init();
+    snd_note_on(0, &in, 0, 48, 0x7F);
+    for (int b = 0; b < 50; b++) block();
+    snd_bank_set((const bank_hdr_t *)bimg);
+    for (int b = 0; b < 4; b++) block();
+    CHECK(snd_active(0) && block() > 2000, "republished: the note stopped");
+    ((bank_hdr_t *)bimg)->e[0].id = 0x7777;
+    snd_bank_set((const bank_hdr_t *)bimg);
+    for (int b = 0; b < 4; b++) block();
+    CHECK(!snd_active(0), "another sample in the slot: the note plays on");
+    ((bank_hdr_t *)bimg)->e[0].id = 0x1234;
+    snd_bank_set((const bank_hdr_t *)bimg);
+    snd_note_on(0, &in, 0, 48, 0x7F);
+    for (int b = 0; b < 4; b++) block();
+    snd_bank_set(0);
+    for (int b = 0; b < 4; b++) block();
+    CHECK(!snd_active(0), "the bank dropped: the note plays on");
+    snd_bank_set((const bank_hdr_t *)bimg);
+
+    /* the junk sample, every mode, and random everything over the bank (the sanitizers watch) */
+    for (int m = 0; m < SM_MODES; m++) {
+        inst_u(3, m, 0x4444);
+        in.p[SP_STEPS] = 1;
+        peak_at(36 + m * 5, 0, 8192);
+    }
+    srand(11);
+    for (int r = 0; r < 3000; r++) {
+        int v = r % SND_VOICES, u = rand() % 17;
+        inst_u(u, rand() % SM_MODES, rand() % 3 ? snd_sample_id(SMP_BANK_FIRST + u) : (uint16_t)rand());
+        for (int k = 1; k < SP_COUNT; k++) in.p[k] = (uint8_t)rand();
+        in.p[SP_SLICE] &= 1;
+        in.mod[1].dest = (uint8_t)(MD_ENGINE + rand() % 4); in.mod[1].amt = (uint8_t)rand();
+        snd_tick_frames((uint32_t)(100 + rand() % 4000) << 8);
+        snd_note_on(v, &in, 0, rand() % 128, 1 + rand() % 127);
+        if (rand() % 4 == 0) snd_param(v, FX_SLI, rand() & 255);
+        if (rand() % 4 == 0) snd_param(v, FX_STA, rand() & 255);
+        if (rand() % 8 == 0) snd_pitch(v, rand() % (140 * 256) - 1000);
+        if (rand() % 50 == 0) snd_bank_set(rand() % 2 ? (const bank_hdr_t *)bimg : 0);
+        for (int b = rand() % 40; b > 0; b--) block();
+    }
+    snd_bank_set(0);
+
+    /* the CPU TEST's stand-in bank: eight samples over the built-ins' bytes, in bounds at any note */
+    snd_bank_bench(1);
+    CHECK(!strcmp(snd_sample_name(15), "U01 TEST 1") && snd_sample_id(22) == 0xBE08, "the bench bank: %s", snd_sample_name(15));
+    for (int u = 0; u < 8; u++) {
+        inst_u(u, u < 4 ? SM_REVPP : SM_OSC, snd_sample_id(SMP_BANK_FIRST + u));
+        peak_at(60 + u * 4, 0, 16384);
+    }
+    snd_bank_bench(0);
+    CHECK(!strcmp(snd_sample_name(15), "U01 ----"), "the bench bank stays: %s", snd_sample_name(15));
+    printf("sampler: the bank's U01 FWD %d sign changes, peak %d\n", sc, pk);
+}
 
 int main(void)
 {
@@ -250,6 +493,8 @@ int main(void)
         if (rand() % 8 == 0) snd_pitch(v, rand() % (140 * 256) - 1000);
         for (int b = rand() % 40; b > 0; b--) block();
     }
+
+    bank_tests();
 
     /* MACROSYN (Braids at 44.1 kHz): the rescaled decays keep Braids' time constants (d/4096 a sample at 96 kHz) */
     static const int d96[] = { 3340, 3072, 4093, 1536, 1200 };

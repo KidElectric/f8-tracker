@@ -46,6 +46,7 @@ void midi_poll(void);
 void app_init(void)
 {
     model_new();
+    bank_on_change(snd_bank_set);       /* (the sound told of the bank: off it before any rewrite, on it after) */
     bank_init();                        /* (before the saves: a claimed bank's region is not theirs) */
     save_boot();                        /* (the newest save, if any) */
     settings_boot();                    /* (the system settings: a first power-on is the defaults) */

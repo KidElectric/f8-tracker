@@ -75,8 +75,16 @@ static inline uint8_t snd_meter_map(uint32_t a)
     return r > 255 ? 255 : (uint8_t)r;
 }
 const int16_t *snd_sin_tab(void);       /* sin, 1024 entries a cycle, Q15 (the player's vibrato) */
-int snd_sample_count(void);             /* SAMPLER's built-in samples (samples.h) */
-const char *snd_sample_name(int i);
+/* SAMPLER's samples: the built-in fifteen (samples.h), then the bank's sixteen slots (model.h's SMP_BANK_FIRST) */
+int snd_sample_count(void);             /* 31, always (an empty slot is a name, U03 ----, and plays nothing) */
+const char *snd_sample_name(int i);     /* (a bank slot's: U01 NAME, in one of two buffers) */
 int snd_sample_slices(int i);           /* its slice markers, 0 none */
+uint16_t snd_sample_id(int i);          /* a bank slot's sample's id (SP_SID's), 0 empty or a built-in */
+int snd_sample_missing(const fm8_inst_t *in);   /* 1: a SAMPLER on a bank slot not holding the sample it was set to */
+/* the sample bank the sound plays (main loop; store/bank.h's, read in place: app.c passes bank_on_change's), null
+ * none. A voice on a bank sample whose slot now holds another (its id) plays nothing from its next block */
+struct bank_hdr_s;
+void snd_bank_set(const struct bank_hdr_s *h);
+void snd_bank_bench(int on);            /* the CPU TEST's stand-in bank in its place (1) or not */
 
 #endif

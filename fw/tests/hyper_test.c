@@ -355,14 +355,14 @@ int main(int argc, char **argv)
     app_init();
     if (argc > 1 && !strcmp(argv[1], "bench")) {
         static const struct { int ct; const char *name; } T[] = {
-            { 1, "HARMONICS X8" }, { 2, "MACRO HEAVY X8" }, { 3, "ENGINES MIX" }, { 4, "HYPER X8" },
+            { 1, "HARMONICS X8" }, { 2, "MACRO HEAVY X8" }, { 3, "ENGINES MIX" }, { 4, "HYPER X8" }, { 6, "USER SMP X8" },
             { -4, "  sends off" }, { -8, "  + filter off" }, { -1, "HARM filter off" } };
         double harm = 0;
         for (int r = 0; r < 2; r++)     /* (twice: the first pass warms the host up) */
             for (unsigned i = 0; i < sizeof T / sizeof *T; i++) {
                 int s;
                 int ct = T[i].ct < 0 ? -T[i].ct : T[i].ct, off = T[i].ct == -4 ? 1 : T[i].ct == -8 ? 3 : T[i].ct == -1 ? 2 : 0;
-                double x = bench(ct > 4 ? 4 : ct, &s, off);
+                double x = bench(ct == 8 ? 4 : ct, &s, off);
                 if (i == 0) harm = x;
                 if (r) printf("%-15s %d tracks sounding  host %.2f%% of real time  %.2fx HARMONICS  -> FM-1 ~%.0f%%\n",
                               T[i].name, s, x * 100, x / harm, 56.0 * x / harm);

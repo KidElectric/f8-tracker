@@ -47,8 +47,8 @@ int save_file_begin(int slot, uint32_t total);   /* SAVE_OK, SAVE_E_BIG (over a 
 int save_file_page(uint32_t off, const uint8_t *data, uint32_t n);
 int save_file_end(const uint8_t *head, uint32_t n);   /* SAVE_OK, SAVE_E_BAD (not a save, or pages missing) */
 void save_file_abort(void);
-int save_region_free(void);
-int save_file_in_region(int slot);      /* 1: its save is in the bank's region, not yet claimed */              /* bank.c's: the slots' projects out of the bank's region (save.c) */
+int save_region_free(void);             /* bank.c's: the slots' projects out of the bank's region */
+int save_file_in_region(int slot);      /* 1: its save is in the bank's region, not yet claimed */
 
 /* the instruments' library: an instrument with its own table (tables 00-7F: the instrument's of that number) */
 #define INST_SLOTS 120

@@ -32,6 +32,8 @@ void plat_usb_gain(int db) { (void)db; }
 #include "fake_flash.h"
 #include "store/save.h"
 #include "store/settings.h"
+#include "store/bank.h"
+#include <stddef.h>
 #include "ui/ui.h"
 uint32_t plat_fw_end(void) { return 0x50000; }
 int plat_sysex_send(const uint8_t *m, uint32_t n) { (void)m; (void)n; return 0; }
@@ -1392,6 +1394,46 @@ int main(void)
         WANT(prj.phrases[0].s[0].note == 48, "SEL + K1 on a note: %d, not an octave down (48)", prj.phrases[0].s[0].note);
         turn(K_K1, 1);
         WANT(prj.phrases[0].s[0].note == 49, "K1 alone: %d, not a semitone up (49)", prj.phrases[0].s[0].note);
+    }
+    /* The sample bank, end to end through app.c: CLAIM, an upload (bank.c's own calls, as the transfer makes them),
+     * the bank published to the sound at bank_init (app_init's bank_on_change), a SAMPLER on U01 sounds; the bank
+     * erased: the note stops and U01 is empty again */
+    {
+        static uint8_t bk[BANK_DATA + 20 * BANK_BLOCK_BYTES];
+        memset(bk, 0, sizeof bk);
+        bank_hdr_t *h = (bank_hdr_t *)bk;
+        memcpy(h->magic, "FM8S", 4); h->version = 1; h->count = 1; h->total = sizeof bk;
+        memcpy(h->e[0].name, "NOISE", 5);
+        h->e[0].off = BANK_DATA; h->e[0].len = 20 * BANK_BLOCK_BYTES; h->e[0].frames = 20 * BANK_BLOCK_FRAMES;
+        h->e[0].rate = 44100; h->e[0].id = 0xABCD;
+        srand(5);
+        for (uint32_t a = BANK_DATA; a < sizeof bk; a++)   /* (noise: each block's state 0, step index 40) */
+            bk[a] = (a - BANK_DATA) % BANK_BLOCK_BYTES < 4 ? ((a - BANK_DATA) % BANK_BLOCK_BYTES == 2 ? 40 : 0) : (uint8_t)rand();
+        h->crc = bank_crc32(0, bk + BANK_DATA, sizeof bk - BANK_DATA);
+        h->hcrc = bank_crc32(0, bk, offsetof(bank_hdr_t, hcrc));
+        player_stop(); run(60);
+        WANT(bank_claim() == BANK_OK && bank_file_begin(sizeof bk) == BANK_OK, "bank: CLAIM or BEGIN refused");
+        for (uint32_t a = BANK_DATA; a < sizeof bk; a += 256)
+            WANT(bank_file_page(a, bk + a, sizeof bk - a < 256 ? sizeof bk - a : 256) == BANK_OK, "bank: page %X", a);
+        WANT(bank_file_end(bk, sizeof(bank_hdr_t)) == BANK_OK && bank_usable(), "bank: END refused");
+        WANT(!strcmp(snd_sample_name(SMP_BANK_FIRST), "U01 NOISE"), "bank: U01 is %s", snd_sample_name(SMP_BANK_FIRST));
+        fm8_inst_t *in = &prj.insts[0x20];
+        model_inst_default(in, IT_SAMPLER);
+        in->p[SP_SAMPLE] = SMP_BANK_FIRST; in->p[SP_PLAY] = SM_FWDLOOP; in->p[SP_SLICE] = 0;
+        in->p[SP_SID] = 0xCD; in->p[SP_SID + 1] = 0xAB;
+        in->mod[0].dest = MD_OFF;
+        snd_note_on(1, in, 0x20, 48, 0x7F);
+        int pk = 0;
+        for (int i = 0; i < 100; i++) {
+            app_audio(audio, PLAT_HALF); now_ms += 6; app_poll();
+            for (int k = 0; k < PLAT_HALF * 2; k++) if (abs(audio[k]) > pk) pk = abs(audio[k]);
+        }
+        WANT(snd_active(1) && pk > 1000, "bank: U01 silent through app.c (peak %d)", pk);
+        WANT(bank_erase() == BANK_OK, "bank: ERASE refused");
+        run(60);
+        WANT(!snd_active(1), "bank: erased, the note plays on");
+        WANT(!strcmp(snd_sample_name(SMP_BANK_FIRST), "U01 ----"), "bank: erased, U01 is %s", snd_sample_name(SMP_BANK_FIRST));
+        printf("bank: U01 through app.c, peak %d\n", pk);
     }
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");

@@ -673,11 +673,11 @@ static void mods_fields(fm8_inst_t *in)
  * SEL on "-" resets MAX. ---- */
 static uint8_t cpu_test;
 static uint32_t cpu_drawn, cpu_reset_at;   /* (cpu_reset_at: MAX reset once the test has played half a second) */
-enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HYPER, CT_HARM_FX, CT_RUN_ALL, CT_COUNT };
+enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HYPER, CT_HARM_FX, CT_USER, CT_RUN_ALL, CT_COUNT };
 static const char *cpu_test_name(int t)
 {
     static const char *N[CT_COUNT] = { "SEL: RESET MAX", "HARMONICS X8", "MACRO HEAVY X8", "ENGINES MIX",
-                                       "HYPER X8", "HARM+FX X8", "RUN ALL" };
+                                       "HYPER X8", "HARM+FX X8", "USER SMP X8", "RUN ALL" };
     return t >= 0 && t < CT_COUNT ? N[t] : "?";
 }
 static void cpu_test_load(int which)
@@ -688,6 +688,8 @@ static void cpu_test_load(int which)
     player_stop();
     model_new();
     undo_clear();
+    snd_bank_bench(which == CT_USER);   /* (USER SMP: the stand-in bank, ADPCM over the built-ins' bytes, until
+                                         * another song comes in: NEW, LOAD, a reset) */
     memcpy(prj.name, "CPU TEST", 8);
     prj.tempo = 140;
     if (which == CT_HYPER) {            /* HYPERSYN's worst case: a bank chord of all six offsets */
@@ -696,7 +698,7 @@ static void cpu_test_load(int which)
     }
     for (int t = 0; t < FM8_TRACKS; t++) {
         fm8_inst_t *in = &prj.insts[t];
-        int type = which == CT_HYPER ? IT_HYPERSYN : which != CT_ENGINES ? IT_MACROSYN :
+        int type = which == CT_HYPER ? IT_HYPERSYN : which == CT_USER ? IT_SAMPLER : which != CT_ENGINES ? IT_MACROSYN :
                    t < 3 ? IT_SAMPLER : t < 5 ? IT_FMSYNTH : t < 7 ? IT_WAVSYNTH : IT_MACROSYN;
         model_inst_default(in, type);
         memcpy(in->name, "CPU TEST", 8);
@@ -718,11 +720,21 @@ static void cpu_test_load(int which)
             in->p[HP_SUBOSC] = 0x40;
             in->cho = in->del = in->rev = 0x40;
         }
+        if (which == CT_USER) {         /* a bank sample's worst cases, the ADPCM's: half the tracks reverse
+                                         * ping-pong (a window behind: decoded from its block's start), half OSC
+                                         * over the whole sample (the step at its cap, 8 frames a frame) */
+            int u = SMP_BANK_FIRST + t;
+            in->p[SP_SAMPLE] = (uint8_t)u;
+            in->p[SP_SID] = (uint8_t)snd_sample_id(u); in->p[SP_SID + 1] = (uint8_t)(snd_sample_id(u) >> 8);
+            in->p[SP_SLICE] = 0;
+            in->p[SP_PLAY] = t < 4 ? SM_REVPP : SM_OSC;
+        }
         if (type == IT_FMSYNTH) in->p[FP_OP + FP_OP_FB] = 0x40;
         if (type == IT_WAVSYNTH) in->p[WP_SHAPE] = WS_SAW;
         prj.song[0][t] = (uint8_t)t;
         prj.chains[t].phrase[0] = (uint8_t)t;
-        for (int s = 0; s < FM8_STEPS; s++) prj.phrases[t].s[s].note = (uint8_t)(41 + t * 3 + (s * 7) % 12);
+        for (int s = 0; s < FM8_STEPS; s++)   /* (USER SMP: an octave up, the reverse ones' step past 2) */
+            prj.phrases[t].s[s].note = (uint8_t)(41 + (which == CT_USER ? 12 : 0) + t * 3 + (s * 7) % 12);
         prj.phrases[t].s[0].inst = (uint8_t)t;
     }
     changed();
@@ -739,8 +751,8 @@ void ui_cpu_test(int which)             /* (ui.h: for the tests) */
 /* RUN ALL: stopped, then each test, RA_MS apiece (MAX reset half a second in, as one alone), the figures kept;
  * then a page of them all (any key closes it). One flash, one look. */
 #define RA_MS 8000u
-#define RA_N 6
-static const uint8_t RA_TEST[RA_N] = { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HARM_FX, CT_HYPER };
+#define RA_N 7
+static const uint8_t RA_TEST[RA_N] = { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HARM_FX, CT_HYPER, CT_USER };
 static uint8_t ra_step, ra_show;        /* ra_step: 1 + the test running (0: none) */
 static uint32_t ra_t;
 static struct { uint16_t max, c2, late; uint8_t c2_on; uint16_t st[5]; } ra_res[RA_N];
@@ -772,6 +784,7 @@ static void ra_poll(uint32_t now)
     if (i + 1 < RA_N) { ra_start(i + 1); return; }
     ra_step = 0;
     player_stop();
+    snd_bank_bench(0);                  /* (the last test's stand-in bank: the real one again) */
     ra_show = 1;
     dirty = 1;
 }
@@ -779,7 +792,8 @@ static void draw_runall(void)
 {
     put(0, 0, "CPU: RUN ALL", C_WHITE);
     put(0, 2, "TEST          MAX C2  LATE VO FX", C_DGREY);
-    static const char *N[RA_N] = { "STOPPED", "HARMONICS X8", "MACRO HEAVY", "ENGINES MIX", "HARM+FX X8", "HYPER X8" };
+    static const char *N[RA_N] = { "STOPPED", "HARMONICS X8", "MACRO HEAVY", "ENGINES MIX", "HARM+FX X8", "HYPER X8",
+                                   "USER SMP X8" };
     for (int i = 0; i < RA_N; i++) {
         int r = 3 + i * 2;
         put(0, r, N[i], C_LGREY);
@@ -1068,6 +1082,12 @@ static void field_edit(field_t *f, int delta)
         if (v > f->hi) v = f->hi;
         *f->p = (uint8_t)v;
     }
+    /* SAMPLE set: the instrument keeps which bank sample it means (SP_SID), so a bank rewritten under it is seen */
+    for (int i = 0; i < FM8_INSTS; i++)
+        if (f->p == &prj.insts[i].p[SP_SAMPLE] && prj.insts[i].type == IT_SAMPLER) {
+            uint16_t id = snd_sample_id(*f->p);
+            prj.insts[i].p[SP_SID] = (uint8_t)id; prj.insts[i].p[SP_SID + 1] = (uint8_t)(id >> 8);
+        }
     changed();
 }
 
@@ -1741,8 +1761,11 @@ static void draw_fields(void)
         put(8, 9, "NUM VAL", C_DGREY); put(29, 9, "NUM VAL", C_DGREY);
     }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_SAMPLER) {
-        int n = snd_sample_slices(prj.insts[cur_inst()].p[SP_SAMPLE]);
-        if (n) { put(21, 5, "SLICES", C_DGREY); put(29, 5, hex2(n), C_DGREY); }
+        /* (column 26: a bank sample's name, U01 and ten letters, runs to 24) */
+        const fm8_inst_t *in = &prj.insts[cur_inst()];
+        int n = snd_sample_slices(in->p[SP_SAMPLE]);
+        if (snd_sample_missing(in)) put(26, 5, "MISSING", C_LCYAN);
+        else if (n) { put(26, 5, "SLICES", C_DGREY); put(33, 5, hex2(n), C_DGREY); }
     }
 }
 
@@ -2127,6 +2150,7 @@ static void erase_run(void)
     settings_default();
     settings_dirty();
     model_new();
+    snd_bank_bench(0);
     undo_clear();
     g_theme(settings.theme);
     player_preview_vol(settings.keys_vol);
@@ -2593,7 +2617,7 @@ static void insert_value(void)
             build_fields();
             int *fc = field_cursor();
             if (*fc >= nfields) return;
-            if (fields[*fc].p == &new_go) { model_new(); undo_clear(); unsaved = 0; say("NEW SONG CREATED"); return; }
+            if (fields[*fc].p == &new_go) { model_new(); snd_bank_bench(0); undo_clear(); unsaved = 0; say("NEW SONG CREATED"); return; }
             if (fields[*fc].p == &cpu_test) {
                 if (cpu_test == CT_RUN_ALL) ra_start(0);
                 else if (cpu_test) cpu_test_load(cpu_test);
@@ -3609,6 +3633,7 @@ static void load_go(void)               /* SEL or SAVE in the LOAD list */
 static void load_now(void)              /* the player stopped: the project in */
 {
     int rc = save_load(sv_slot());
+    if (rc == SAVE_OK) snd_bank_bench(0);   /* (a CPU TEST's stand-in bank gone: the song's samples are the bank's) */
     sv_pending = 0; sv_busy = 0; sv_confirm = 0; dirty = 1;
     if (rc != SAVE_OK) { save_scan(sv_list); say(rc == SAVE_E_FORMAT ? "OLDER FORMAT: CANNOT LOAD" : "LOAD FAILED: NOTHING CHANGED"); return; }
     song_row = song_scroll = chain_row = chain_col = ph_row = ph_col = tb_row = tb_col = 0;

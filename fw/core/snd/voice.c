@@ -9,6 +9,7 @@
 #include "hyper.h"
 #include "drum.h"
 #include "../fx/fx.h"
+#include "../store/bank.h"
 #include "../plat.h"
 
 #define Q15 32767
@@ -26,6 +27,18 @@ typedef struct {
                                          * MOD RATE, sets it a block at a time */
 } mod_state_t;
 
+/* a SAMPLER voice's window on a bank sample (IMA ADPCM, store/bank.h): UWIN + 1 frames decoded from f0 (the one
+ * past the window for the interpolation), and the decoder's state to go on from (next: the frame it decodes next).
+ * Keyed by the slot and the bank's generation: either changed, it starts again. Forward play decodes a frame a frame;
+ * a window behind (reverse, ping-pong, a jump) decodes from its block's start, at most 128 + UWIN. */
+#define UWIN 32
+typedef struct {
+    int16_t x[UWIN + 1];
+    int32_t f0, next;                   /* -1: none */
+    int16_t pred;
+    uint8_t idx, slot, gen;
+} ucache_t;
+
 typedef struct {
     uint8_t on, inst_num, killing;
     uint8_t vt;                         /* the track whose fader it answers to (snd_vol_track); FM8_NONE none */
@@ -33,8 +46,9 @@ typedef struct {
     int note, vel, tvel;
     int32_t pitch_q8;
     uint32_t phase;
-    /* WAVSYNTH */
-    int8_t wave[256];
+    /* WAVSYNTH's cycle, or SAMPLER's window on a bank sample (a voice plays one type at a time: snd_note_on sets
+     * the one it needs, wave_key rebuilt and the window keyed afresh) */
+    union { int8_t wave[256]; ucache_t uc; };
     uint16_t wave_len;
     uint8_t wave_key[5];
     uint32_t lfsr;
@@ -464,9 +478,84 @@ static const uint8_t SM_BASE[SM_MODES] = { SB_FWD, SB_REV, SB_FWDLOOP, SB_REVLOO
 #define SMP_SLICE0  53                  /* F-4, the lowest key at the default OCT 3, plays slice 00 */
 #define SMP_MAXSTEP (64 << 16)          /* a frame's step at most: 64 of the sample's frames */
 
-int snd_sample_count(void) { return SMP_COUNT; }
-const char *snd_sample_name(int i) { return i >= 0 && i < SMP_COUNT ? SMP_INFO[i].name : "?"; }
-int snd_sample_slices(int i) { return i >= 0 && i < SMP_COUNT ? SMP_INFO[i].nslices : 0; }
+#define SMP_UMAXSTEP (8 << 16)          /* a bank sample's: 8 frames a frame -- ADPCM decodes every frame it passes,
+                                         * so this is its cost: 16 measured ~2.3x HARMONICS X8 on the host's CPU TEST
+                                         * with all eight at the cap, 8 about half that (3 octaves over C-4 for a
+                                         * 44.1 kHz sample, 4 for 22 kHz; past that the pitch stops rising) */
+/* a bank sample's kstep (as smp_info_t's): its rate times this, >> 32 (no divide in the sound) */
+#define SMP_KRATE ((uint64_t)SMP_ROOT_RECIP * 4294967296ull / PLAT_RATE)
+
+/* ---- the sample bank (store/bank.h): published from the main loop (snd_bank_set), read in place ---- */
+static const bank_hdr_t *volatile ubank;    /* the one played (null: none) */
+static const uint8_t *volatile ubase;       /* its entries' offsets count from here */
+static volatile uint8_t ugen;               /* + 1 at each publish: a voice's window keyed to it */
+static const bank_hdr_t *ureal;             /* bank.c's (snd_bank_set) */
+static uint8_t ubench;                      /* the CPU TEST's stand-in in its place (snd_bank_bench) */
+/* the CPU TEST's bank when it plays user samples: eight entries over the built-in samples' bytes read as ADPCM (a
+ * noise, but a decoder's every cost: the CPU's figure is the point) */
+#define UB_BLOCKS ((uint32_t)sizeof SMP_DATA / BANK_BLOCK_BYTES)
+#define UB_E(n, i) { n, 0, 0, 0, UB_BLOCKS * BANK_BLOCK_BYTES, UB_BLOCKS * BANK_BLOCK_FRAMES, 0, 44100, 0xBE00 + i }
+static const bank_hdr_t UBENCH = { "FM8S", 1, 8, { 0, 0 }, 0, 0,
+    { UB_E("TEST 1", 1), UB_E("TEST 2", 2), UB_E("TEST 3", 3), UB_E("TEST 4", 4),
+      UB_E("TEST 5", 5), UB_E("TEST 6", 6), UB_E("TEST 7", 7), UB_E("TEST 8", 8) }, 0 };
+static void upublish(void)              /* (the audio reads ugen, ubank, ubase, ugen: a change between is seen) */
+{
+    const bank_hdr_t *h = ubench ? &UBENCH : ureal;
+    ubank = 0;
+    ugen++;
+    ubase = ubench ? SMP_DATA : (const uint8_t *)ureal;
+    ubank = h;
+}
+void snd_bank_set(const bank_hdr_t *h) { ureal = h; upublish(); }
+void snd_bank_bench(int on) { if (ubench != !!on) { ubench = (uint8_t)!!on; upublish(); } }
+
+/* (main loop) bank slot u's entry, if it holds a sample */
+static const bank_entry_t *uentry(int u)
+{
+    const bank_hdr_t *h = ubank;
+    if (!h || u < 0 || u >= SMP_BANK_SLOTS || u >= h->count || !h->e[u].frames) return 0;
+    return &h->e[u];
+}
+int snd_sample_count(void) { return SMP_COUNT + SMP_BANK_SLOTS; }
+const char *snd_sample_name(int i)
+{
+    if (i >= 0 && i < SMP_COUNT) return SMP_INFO[i].name;
+    if (i < SMP_COUNT || i >= SMP_COUNT + SMP_BANK_SLOTS) return "?";
+    static char b[2][4 + BANK_NAME + 1];
+    static uint8_t n;
+    char *s = b[n++ & 1];
+    int u = i - SMP_COUNT, k = 0;
+    s[0] = 'U'; s[1] = (char)('0' + (u + 1) / 10); s[2] = (char)('0' + (u + 1) % 10); s[3] = ' ';
+    const bank_entry_t *e = uentry(u);
+    if (!e) { memcpy(s + 4, "----", 5); return s; }
+    for (; k < BANK_NAME && e->name[k]; k++) {   /* (the page's bytes: upper case, the font's, else '?') */
+        char c = e->name[k];
+        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+        s[4 + k] = c >= ' ' && c <= 'Z' ? c : c == '_' || c == '-' ? c : '?';
+    }
+    while (k && s[3 + k] == ' ') k--;
+    s[4 + k] = 0;
+    return s;
+}
+int snd_sample_slices(int i)
+{
+    if (i >= 0 && i < SMP_COUNT) return SMP_INFO[i].nslices;
+    const bank_entry_t *e = uentry(i - SMP_COUNT);
+    return e ? e->slices : 0;
+}
+uint16_t snd_sample_id(int i)
+{
+    const bank_entry_t *e = i >= SMP_COUNT ? uentry(i - SMP_COUNT) : 0;
+    return e ? e->id : 0;
+}
+int snd_sample_missing(const fm8_inst_t *in)
+{
+    int i = in->p[SP_SAMPLE];
+    if (in->type != IT_SAMPLER || i < SMP_COUNT) return 0;
+    const bank_entry_t *e = uentry(i - SMP_COUNT);
+    uint16_t sid = (uint16_t)(in->p[SP_SID] | in->p[SP_SID + 1] << 8);
+    return !e || (sid && e->id != sid);
+}
 
 static uint32_t note_inc(int32_t pq)
 {
@@ -479,15 +568,35 @@ uint32_t snd_note_inc(int32_t pq) { return note_inc(pq); }
 /* the region a note plays (frames into the sample): its start, loop start and end (exclusive); start < end, and
  * start <= loop < end */
 typedef struct { int32_t start, loop, end; } smp_region_t;
-static void smp_region(const voice_t *v, const smp_info_t *si, int st, int lp, int ln, smp_region_t *r)
+/* what a note plays from: a built-in sample (mu-law) or a bank one (ADPCM) */
+typedef struct {
+    const uint8_t *data;
+    int32_t len;                        /* frames */
+    int nslices;
+    const uint32_t *slices;             /* the built-ins' markers */
+    const uint8_t *utab;                /* a bank sample's slices' table (u32, little-endian), or null: even ones */
+    uint32_t kstep;
+    uint8_t user;
+} smp_src_t;
+/* a slice's first frame: the built-ins' as written; a bank sample's clamped into it (the page's numbers) */
+static int32_t smp_slice(const smp_src_t *s, int k)
 {
-    int32_t r0 = 0, r1 = (int32_t)si->len;
+    if (!s->user) return (int32_t)s->slices[k];
+    if (!s->utab) return (int32_t)((uint32_t)s->len * (uint32_t)k / (uint32_t)s->nslices);   /* (len < 2^19, k < 2^8) */
+    const uint8_t *q = s->utab + 4 * k;
+    uint32_t f = q[0] | q[1] << 8 | q[2] << 16 | (uint32_t)q[3] << 24;
+    return f < (uint32_t)s->len ? (int32_t)f : s->len - 1;
+}
+static void smp_region(const voice_t *v, const smp_src_t *si, int st, int lp, int ln, smp_region_t *r)
+{
+    int32_t r0 = 0, r1 = si->len;
     /* a slice: SLI's, else with SLICE on the note's (F-4 the first, wrapping); a sample without markers is one */
     if (si->nslices && (v->scue != FM8_NONE || v->in.p[SP_SLICE])) {
         int k = (v->scue != FM8_NONE ? v->scue : v->note - SMP_SLICE0) % si->nslices;
         if (k < 0) k += si->nslices;
-        r0 = (int32_t)SMP_SLICES[si->slice0 + k];
-        r1 = k + 1 < si->nslices ? (int32_t)SMP_SLICES[si->slice0 + k + 1] : (int32_t)si->len;
+        r0 = smp_slice(si, k);
+        r1 = k + 1 < si->nslices ? smp_slice(si, k + 1) : si->len;
+        if (r1 <= r0) r1 = r0 + 1;      /* (a bank's markers out of order: a frame) */
     }
     int32_t n = r1 - r0;
     r->start = r0 + (int32_t)(((int64_t)n * st) >> 8);
@@ -496,11 +605,95 @@ static void smp_region(const voice_t *v, const smp_info_t *si, int st, int lp, i
     r->loop = r->start + (int32_t)(((int64_t)(r->end - r->start) * lp) >> 8);
 }
 
+/* IMA ADPCM (the standard tables) */
+static const int16_t IMA_STEP[89] = {
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
+    107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
+    876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871,
+    5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623,
+    27086, 29794, 32767 };
+static const int8_t IMA_IDX[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+/* frame f decoded from the state (*pr, *ix): a block's first frame takes its state from the block (clamped: the
+ * bytes are the page's) */
+static inline int32_t ima_frame(const uint8_t *d, int32_t f, int32_t *pr, int *ix)
+{
+    const uint8_t *b = d + (uint32_t)(f >> 7) * BANK_BLOCK_BYTES;
+    if (!(f & 127)) { *pr = (int16_t)(b[0] | b[1] << 8); *ix = b[2] > 88 ? 88 : b[2]; }
+    int n = b[4 + ((f & 127) >> 1)];
+    if (f & 1) n >>= 4;
+    int32_t st = IMA_STEP[*ix], df = st >> 3;
+    if (n & 4) df += st;
+    if (n & 2) df += st >> 1;
+    if (n & 1) df += st >> 2;
+    int32_t y = *pr + (n & 8 ? -df : df);
+    *pr = y = clamp16(y);
+    int k = *ix + IMA_IDX[n & 7];
+    *ix = k < 0 ? 0 : k > 88 ? 88 : k;
+    return y;
+}
+/* the window from f0 (UWIN-aligned, under len) decoded into v->uc */
+static void uwin(voice_t *v, const smp_src_t *s, int32_t f0)
+{
+    ucache_t *c = &v->uc;
+    int32_t f = c->next, pr = c->pred;
+    int ix = c->idx;
+    if (f < 0 || f > f0 || (f >> 7) != (f0 >> 7)) f = f0 & ~127;   /* (its block's start: the state from there) */
+    for (; f < f0; f++) ima_frame(s->data, f, &pr, &ix);
+    int k = 0;
+    for (; k < UWIN && f < s->len; k++, f++) c->x[k] = (int16_t)ima_frame(s->data, f, &pr, &ix);
+    c->pred = (int16_t)pr; c->idx = (uint8_t)ix; c->next = f;
+    if (k == UWIN && f < s->len) { c->x[k] = (int16_t)ima_frame(s->data, f, &pr, &ix); k++; }   /* (state kept) */
+    for (; k <= UWIN; k++) c->x[k] = c->x[k - 1];   /* past the end: the last frame (k >= 1: f0 < len) */
+    c->f0 = f0;
+}
+/* frames idx and idx + 1 of a bank sample (the last again past its end) */
+static inline const int16_t *uat(voice_t *v, const smp_src_t *s, int32_t idx)
+{
+    int32_t f0 = idx & ~(UWIN - 1);
+    if (v->uc.f0 != f0) uwin(v, s, f0);
+    return &v->uc.x[idx - f0];
+}
+
+/* the note's sample: a built-in, or a bank slot holding the sample SP_SID names, or any, SP_SID 0 (else 0: it plays
+ * nothing) */
+static int smp_src(voice_t *v, smp_src_t *s)
+{
+    const uint8_t *p = v->in.p;
+    int i = p[SP_SAMPLE];
+    if (i < SMP_COUNT) {
+        const smp_info_t *si = &SMP_INFO[i];
+        s->data = SMP_DATA + si->off; s->len = (int32_t)si->len; s->nslices = si->nslices;
+        s->slices = SMP_SLICES + si->slice0; s->utab = 0; s->kstep = si->kstep; s->user = 0;
+        return 1;
+    }
+    uint8_t g = ugen;
+    const bank_hdr_t *h = ubank;
+    const uint8_t *base = ubase;
+    if (ugen != g || !h) return 0;      /* (published while read: none this block) */
+    int u = i - SMP_COUNT;
+    if (u >= SMP_BANK_SLOTS || u >= h->count) return 0;
+    const bank_entry_t *e = &h->e[u];
+    uint16_t sid = (uint16_t)(p[SP_SID] | p[SP_SID + 1] << 8);
+    if (!e->frames || (sid && e->id != sid)) return 0;   /* (SID 0: set on an empty slot, whatever fills it) */
+    s->data = base + e->off; s->len = (int32_t)e->frames; s->nslices = e->slices; s->slices = 0;
+    s->utab = e->slice_at ? base + e->slice_at : 0;
+    s->kstep = (uint32_t)(((uint64_t)e->rate * SMP_KRATE) >> 32);
+    s->user = 1;
+    if (v->uc.slot != i || v->uc.gen != g) { v->uc.slot = (uint8_t)i; v->uc.gen = g; v->uc.f0 = v->uc.next = -1; }
+    return 1;
+}
+
 static void render_smp(voice_t *v, int32_t *out, int32_t pq, const int *ep)
 {
     const uint8_t *p = v->in.p;
-    const smp_info_t *si = &SMP_INFO[p[SP_SAMPLE] % SMP_COUNT];
-    const uint8_t *data = SMP_DATA + si->off;
+    smp_src_t src;
+    const smp_src_t *si = &src;
+    if (!smp_src(v, &src)) {            /* no such sample: silence, and the voice done (as at a one-shot's end) */
+        memset(out, 0, SND_BLOCK * sizeof *out);
+        v->sdone = 1; v->killing = 1; v->sended = !v->soff;
+        return;
+    }
+    const uint8_t *data = si->data;
     int mode = p[SP_PLAY] % SM_MODES, base = SM_BASE[mode];
     smp_region_t r;
     smp_region(v, si, clampu8(ep[0]), clampu8(ep[1]), clampu8(ep[2]), &r);
@@ -534,10 +727,11 @@ static void render_smp(voice_t *v, int32_t *out, int32_t pq, const int *ep)
     }
     if (step < 1) step = 1;
     if (step > SMP_MAXSTEP) step = SMP_MAXSTEP;
+    if (si->user && step > SMP_UMAXSTEP) step = SMP_UMAXSTEP;
 
     const int64_t startq = (int64_t)r.start << 16, loopq = (int64_t)r.loop << 16, endq = (int64_t)r.end << 16;
     const int64_t lenq = endq - loopq;
-    const int32_t last = (int32_t)si->len - 1;
+    const int32_t last = si->len - 1;
     int hold = 1 + (deg >> 5);
     int32_t mask = ~((1 << (deg / 24)) - 1);
     int64_t pos = v->spos;
@@ -547,9 +741,11 @@ static void render_smp(voice_t *v, int32_t *out, int32_t pq, const int *ep)
         int32_t idx = (int32_t)(pos >> 16);
         if (idx < 0) idx = 0;
         if (idx > last) idx = last;
-        int32_t x = SMP_ULAW[data[idx]];
+        int32_t x, y;
+        if (si->user) { const int16_t *q = uat(v, si, idx); x = q[0]; y = q[1]; }
+        else { x = SMP_ULAW[data[idx]]; y = 0; }
         if (!deg) {                     /* linear between this frame and the next */
-            int32_t y = SMP_ULAW[data[idx < last ? idx + 1 : idx]];
+            if (!si->user) y = SMP_ULAW[data[idx < last ? idx + 1 : idx]];
             x += (int32_t)(((int64_t)(y - x) * (pos & 0xFFFF)) >> 16);
         } else {                        /* DEGRADE: no interpolation, held frames, fewer bits */
             if (!v->shold) { v->sheld = x & mask; v->shold = (uint8_t)hold; }
@@ -949,6 +1145,7 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
     memset(v->fph, 0, sizeof v->fph); memset(v->fprev, 0, sizeof v->fprev);
     v->wave_key[0] = 0xFF;              /* (rebuilt at the first block) */
     v->sseek = 1; v->sdone = 0; v->sended = 0; v->soff = 0; v->scue = FM8_NONE; v->shold = 0; v->eended = 0;
+    if (in->type == IT_SAMPLER) { v->uc.slot = 0xFF; v->uc.f0 = v->uc.next = -1; }   /* (over wave: wave_key above) */
     if (in->type == IT_MACROSYN) macro_strike(vi);
     if (in->type == IT_HYPERSYN) hyper_start(vi);
     /* DRUMSYN: MODEL picks the drum, the note its pitch, the velocity the accent, then DECAY TONE EXTRA LEVEL */

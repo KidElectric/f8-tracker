@@ -119,6 +119,14 @@ enum { FMT_LEV, FMT_RAT, FMT_PIT, FMT_FBK, FMT_COUNT };
 /* SAMPLER's parameters, over inst.p: the four a modulation slot reaches first (p[1..4], as every engine's), then
  * the rest. START, LOOP ST and LENGTH are 00-FF of the sample (or of its slice); LENGTH FF: to its end. */
 enum { SP_SAMPLE, SP_START, SP_LOOP, SP_LENGTH, SP_DEGRADE, SP_PLAY, SP_SLICE, SP_DETUNE, SP_STEPS, SP_COUNT };
+/* SAMPLE 00-0E the built-in fifteen, 0F-1E the sample bank's sixteen slots (U01-U16). SP_SID, p[9..10] (u16, low
+ * byte first): the id of the bank sample SAMPLE was set to (store/bank.h's: its audio's CRC), so a bank rewritten
+ * under the song is seen -- another sample in that slot plays nothing and INST. says MISSING; 0 for a built-in,
+ * and for a slot that was empty when SAMPLE was set (it plays whatever is uploaded there).
+ * (Two spare bytes of p: the instrument's size and its saves do not change.) */
+#define SP_SID SP_COUNT
+#define SMP_BANK_FIRST 15
+#define SMP_BANK_SLOTS 16
 /* the play modes, the M8's: one-shots, loops (from LOOP ST to the end), ping-pongs, the loop region as an
  * oscillator's cycle (OSC), and the region locked to STEPS steps of the song's tempo (REP: the note still transposes,
  * BPM: it does not) */

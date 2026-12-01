@@ -8,10 +8,14 @@
  * THE BANK (version 1), the region as a file: its first block the header (bank_hdr_t; the block's rest erased),
  * then the samples' data from offset 0x1000 on. Each entry: its name, where its data is and how long, its frames,
  * its rate, a 16-bit id (the CRC of its data, for an instrument to know the sample it was made with) and its
- * slices (0: none; a table of u32 frame starts at slice_at, or, slice_at 0, that many even ones). The data is IMA
- * ADPCM in blocks of BANK_BLOCK_FRAMES samples, each block its decoder's state first (i16 the sample, u8 the step
- * index, u8 0) and then the samples' nibbles, low nibble first -- WAV's IMA ADPCM, mono: any sample a block's
- * decoding away. The header's CRC covers the header; its `crc` the data from 0x1000 to `total`.
+ * slices (0: none; a table of u32 frame starts at slice_at, 4-aligned, or, slice_at 0, that many even ones). The
+ * data is IMA ADPCM (the standard step table and index changes) in blocks of BANK_BLOCK_FRAMES frames, each block
+ * the decoder's state first -- i16 the predictor and u8 the step index (0-88) *before* the block's first frame, u8 0
+ * -- then the block's 128 nibbles, low nibble first: 128 frames a block (not WAV's 129: its header sample is a frame
+ * of its own, here it is only the state), any frame a block's decoding away. The id is never 0 (0: an instrument
+ * with no bank sample chosen). The header's CRC covers the header; its `crc` the data from 0x1000 to `total`. A CRC
+ * says the bytes are what the page wrote, not that they are sane: the player clamps what it reads (an index over
+ * 88, a slice past the end).
  *
  * Claimed: a header whole and right (magic, version, its CRC). Usable: claimed and its data's CRC right too -- a
  * bank whose data is not (an upload cut short) is no samples, never a crash. Main loop only, as save.c. */
@@ -35,7 +39,7 @@ typedef struct {                        /* 32 bytes: the header must fit one mes
     uint32_t slice_at;                  /* the slices' table (u32 frame starts), from BANK_AT; 0: even slices */
     uint16_t rate, id;                  /* Hz; the CRC-16 (CCITT) of its data */
 } bank_entry_t;
-typedef struct {
+typedef struct bank_hdr_s {
     char magic[4];                      /* "FM8S" */
     uint8_t version, count, rsv[2];
     uint32_t total, crc;                /* the file's bytes (header block included); the data's CRC-32 */
@@ -63,5 +67,11 @@ int bank_file_end(const uint8_t *head, uint32_t n);
 void bank_file_abort(void);
 int bank_erase(void);                   /* an empty bank (still claimed): BANK_OK or BANK_E_FLASH */
 uint32_t bank_crc32(uint32_t c, const uint8_t *p, uint32_t n);
+/* the sound's view: fn is told the bank to play (its header, read in place; null: none) whenever that changes --
+ * null *before* anything in the region is erased or written (the audio never reads a block being rewritten), the
+ * header again once the bank is read back usable. app.c's hands it to snd_bank_set. bank_drop: null now (save_wipe's,
+ * before it erases the region) */
+void bank_on_change(void (*fn)(const bank_hdr_t *h));
+void bank_drop(void);
 
 #endif

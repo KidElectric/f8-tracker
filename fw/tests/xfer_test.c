@@ -313,9 +313,24 @@ static void bank_tests(void)
     }
 }
 
+/* the sound's view of the bank (bank_on_change): never on a bank while its region is erased or its header or
+ * samples rewritten (an empty bank, no samples, may stay while the data's blocks are erased and written) */
+static const bank_hdr_t *live;
+static uint32_t live_sets, region_writes, live_bad;
+static void watch_live(const bank_hdr_t *h) { live = h; live_sets += h != 0; }
+static void watch_write(uint32_t a, uint32_t n, int erase)
+{
+    if (a >= BANK_END || a + n <= BANK_AT) return;
+    region_writes++;
+    (void)erase;
+    if (live && (a < BANK_AT + BANK_DATA || live->count)) live_bad++;
+}
+
 int main(void)
 {
     ff_reset(0xFF);
+    bank_on_change(watch_live);
+    ff_on_write = watch_write;
     model_new();
 
     /* the packing: every byte value through and back */
@@ -479,6 +494,10 @@ int main(void)
     WANT(list() == SAVE_SLOTS_ALL, "LIST after a refused send");
 
     bank_tests();
+    /* the sound was off the bank at every write to its region (CLAIM, uploads, ERASE, the wipe, the cut ones) */
+    WANT(live_bad == 0, "%u writes to the bank's region with the sound on a bank", live_bad);
+    WANT(region_writes > 1000 && live_sets > 10, "the watch saw %u region writes, %u banks published", region_writes, live_sets);
+    printf("xfer: the sound off the bank at all %u writes to its region (%u banks published)\n", region_writes, live_sets);
     printf("xfer: %d checks, %s\n", checks, fails ? "FAILED" : "all passed");
     return fails != 0;
 }

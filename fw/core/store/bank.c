@@ -11,6 +11,9 @@ static bank_hdr_t hdr;                  /* the header as the flash holds it (cla
 static uint8_t claimed, usable;
 static uint8_t pg[256];
 static struct { uint8_t on; uint32_t total; } wr;   /* the file being written */
+static void (*on_change)(const bank_hdr_t *h);
+void bank_on_change(void (*fn)(const bank_hdr_t *h)) { on_change = fn; }
+void bank_drop(void) { if (on_change) on_change(0); }
 
 uint32_t bank_crc32(uint32_t c, const uint8_t *p, uint32_t n)
 {
@@ -34,7 +37,7 @@ static int entries_ok(const bank_hdr_t *h)
         const bank_entry_t *e = &h->e[i];
         if (e->off < BANK_DATA || e->len > h->total || e->off > h->total - e->len) return 0;
         if (((uint64_t)e->frames + BANK_BLOCK_FRAMES - 1) / BANK_BLOCK_FRAMES * BANK_BLOCK_BYTES > e->len) return 0;
-        if (e->slice_at && (e->slice_at < BANK_DATA || e->slice_at > h->total || h->total - e->slice_at < 4u * e->slices)) return 0;
+        if (e->slice_at && ((e->slice_at & 3u) || e->slice_at < BANK_DATA || e->slice_at > h->total || h->total - e->slice_at < 4u * e->slices)) return 0;
     }
     return 1;
 }
@@ -50,10 +53,14 @@ static uint32_t data_crc(uint32_t total)
 }
 void bank_init(void)
 {
+    bank_drop();
     claimed = usable = 0;
     if (plat_flash_read(BANK_AT, &hdr, sizeof hdr) || !hdr_ok(&hdr)) return;
     claimed = 1;
     usable = entries_ok(&hdr) && data_crc(hdr.total) == hdr.crc;
+    /* the sound reads it in place (an address the platform cannot read in place: no samples, as no bank) */
+    const uint8_t *at = plat_flash_ptr(BANK_AT);
+    if (usable && on_change && at && plat_flash_ptr(BANK_AT + hdr.total - 1u)) on_change((const bank_hdr_t *)at);
 }
 int bank_claimed(void) { return claimed; }
 const bank_hdr_t *bank_usable(void) { return claimed && usable ? &hdr : 0; }
@@ -61,6 +68,7 @@ const bank_hdr_t *bank_usable(void) { return claimed && usable ? &hdr : 0; }
 /* the header block: erased, then h programmed into it, a page at a time; read back */
 static int put_hdr(const bank_hdr_t *h)
 {
+    bank_drop();
     if (plat_flash_erase(BANK_AT)) return BANK_E_FLASH;
     const uint8_t *b = (const uint8_t *)h;
     for (uint32_t at = 0; at < sizeof *h; at += 256u) {
@@ -98,6 +106,7 @@ int bank_claim(void)
     if (rc != SAVE_OK) return BANK_E_FLASH;
     /* the region erased from its first block: copy 0's header goes before any copy's data (a header left over erased
      * data would name a save that is not there); put_hdr erases it again for the bank's header */
+    bank_drop();
     for (uint32_t a = BANK_AT; a < BANK_END; a += 0x1000u)
         if (plat_flash_erase(a)) return BANK_E_FLASH;
     bank_hdr_t h;
