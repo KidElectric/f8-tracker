@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* PT/FM panel: the virtual FM-1's controls (device.js builds them), for the playground and the emulator:
+/* F8 Tracker panel: the virtual FM-1's controls (device.js builds them), for the playground and the emulator:
  * made to be easy to use, not to look like the device (specs/panel.md). Three views: WIDE (the knobs and
  * buttons beside the screen, the keys below), PORTRAIT (a phone held upright) and SIDEWAYS (a phone held
  * sideways). The page around it is page.css's. */

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* PT/FM's pages around the panel (the playground, the emulator): the frame's behaviour, the same on both
- * (specs/panel.md#the-page; page.css its look). const page = PTFM.page(dev) wires:
+/* F8 Tracker's pages around the panel (the playground, the emulator): the frame's behaviour, the same on both
+ * (specs/panel.md#the-page; page.css its look). const page = F8.page(dev) wires:
  *   - the sidebar as a drawer where the window is narrow: the header's MENU, or SIDEWAYS's MENU key in the
  *     panel (dev.slot), opens it; the scrim, CLOSE or Escape closes it;
  *   - the view on the body (body.wide, body.portrait, body.sideways), again on every resize;
@@ -11,12 +11,12 @@
  *   - the sound's sign (#sound-off): page.soundOn() once it runs, page.askForSound() when a press wants it,
  *     page.soundText(t) another word there (the emulator's: its firmware stopped);
  *   - ERASE DATA (#erase-saved): a second tap within 4 s (its label asks) erases what the page keeps in this
- *     browser (its ptfm keys), then page.onErase(fn)'s fn does the page's own (the emulator: its flash). */
+ *     browser (its keys), then page.onErase(fn)'s fn does the page's own (the emulator: its flash). */
 (function () {
     "use strict";
     const $ = id => document.getElementById(id);
 
-    PTFM.page = function (dev) {
+    F8.page = function (dev) {
         const body = document.body;
 
         /* ---------------------------------------------------------------- the drawer --- */
@@ -62,27 +62,27 @@
             dev.zoom(z === "fit" ? "fit" : +z);
             sizes.forEach(b => b.setAttribute("aria-pressed", b.dataset.zoom === z));
             view();
-            try { localStorage.setItem("ptfm.zoom", z); } catch (_) { /* storage off: fine */ }
+            try { localStorage.setItem("f8tracker.zoom", z); } catch (_) { /* storage off: fine */ }
         }
         sizes.forEach(b => b.addEventListener("click", () => zoom(b.dataset.zoom)));
         window.addEventListener("resize", () => zoom(current));     /* (a zoom changes the pixel ratio too) */
         window.addEventListener("hashchange", () => zoom(current));
-        try { current = localStorage.getItem("ptfm.zoom") || "fit"; } catch (_) { /* storage off */ }
+        try { current = localStorage.getItem("f8tracker.zoom") || localStorage.getItem("ptfm.zoom") || "fit"; } catch (_) { /* storage off */ }
         zoom(current);
 
         /* ---------------------------------------------------------------------- MIDI --- */
         /* the real FM-1, as the controller (MIDI CONTROLLER) in mirror mode, works this one; its LEDs follow the
          * page's (panel/midi.js). Its key's click is a first click too (the sound starts with it) */
         const midiOn = $("midi-on"), midiState = $("midi-state");
-        if (midiOn && PTFM.attachMidi) {
-            window.midi = PTFM.attachMidi(dev, {
+        if (midiOn && F8.attachMidi) {
+            window.midi = F8.attachMidi(dev, {
                 onState(state, label, why) {
                     midiState.textContent = label;
                     midiState.dataset.state = state;
                     midiState.title = why || "";
                     midiOn.setAttribute("aria-pressed", state !== "off");
                     midiOn.textContent = state === "off" ? "CONNECT" : "DISCONNECT";
-                    if (why) console.warn("PT/FM MIDI:", why);
+                    if (why) console.warn("F8 Tracker MIDI:", why);
                 },
             });
             midiOn.addEventListener("click", () => window.midi.toggle());
@@ -92,8 +92,8 @@
         const status = $("status");
         function held() {
             const names = [];
-            for (const b of PTFM.LAYOUT.buttons) if (dev.state.buttons >> b.id & 1) names.push(b.name);
-            for (let k = 0; k < 27; k++) if (dev.state.notes >> k & 1) names.push(PTFM.noteName(k));
+            for (const b of F8.LAYOUT.buttons) if (dev.state.buttons >> b.id & 1) names.push(b.name);
+            for (let k = 0; k < 27; k++) if (dev.state.notes >> k & 1) names.push(F8.noteName(k));
             return names.join(" ") || "NOTHING";
         }
         dev.on("*", ev => {
@@ -121,7 +121,7 @@
                 return;
             }
             disarm();
-            try { for (const k of Object.keys(localStorage)) if (/^ptfm/.test(k)) localStorage.removeItem(k); } catch (_) { /* storage off */ }
+            try { for (const k of Object.keys(localStorage)) if (/^(f8tracker|ptfm)/.test(k)) localStorage.removeItem(k); } catch (_) { /* storage off */ }
             if (onErase) onErase();
         });
         return {

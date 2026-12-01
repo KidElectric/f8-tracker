@@ -1,32 +1,32 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only
      Copyright (C) 2026 Vasily Kazantsev -->
-# PT/FM's emulator
+# F8 Tracker's emulator
 
-PT/FM's firmware in a browser (`../specs/emulator.md`): the virtual FM-1 of `../panel/`, the same page as
+F8 Tracker's firmware in a browser (`../specs/emulator.md`): the virtual FM-1 of `../panel/`, the same page as
 the playground's, but everything the screen shows, the LEDs light and the speakers play comes from the
 firmware itself, `../fw/core` compiled to WebAssembly. No CPU is emulated: the same C is compiled a second
 time, with `plat_web.c` in place of the device's hardware layer.
 
 ## Using it
 
-- **Build:** `python3 -I emulator/build.py` (from `ptfm/`) makes a dev build, `build/fw/web/ptfm.wasm.js`;
-  `--release` makes `dist/emulator/ptfm.wasm.js`. Beside it, `demo.ptfmdsk.js`: the demo disk for the UPLOAD DEMO DISK button,
+- **Build:** `python3 -I emulator/build.py` (from the repository's root) makes a dev build, `build/fw/web/f8tracker.wasm.js`;
+  `--release` makes `dist/emulator/f8tracker.wasm.js`. Beside it, `demo.f8dsk.js`: the demo disk for the UPLOAD DEMO DISK button,
   and `emulator.html`: the whole emulator in one file, the firmware and the demo disk inside, to pass on
   (`--page` writes only it, from what `dist/emulator/` holds).
   `--debug --out DIR` builds the debug build's figures and state in (a dev build only): what
   `fw/tests/run_autotest.sh` runs the debug page's autotests against.
   Needs clang and lld with the wasm32 target.
-- **Open** `emulator/index.html` in Chrome or Edge, from the file system. It loads `../dist/emulator/ptfm.wasm.js`,
+- **Open** `emulator/index.html` in Chrome or Edge, from the file system. It loads `../dist/emulator/f8tracker.wasm.js`,
   else the dev build; `index.html?dev` tries the dev build first; with neither, it asks for a file.
 - **The first click or key switches the FM-1 on** (browsers allow sound only after one, and the sound runs
   the device's time).
-- **UPLOAD CUSTOM DISK** (or a disk dropped on the page) writes a disk (`.ptfmdsk`) into the emulated FM-1, **UPLOAD DEMO DISK** the demo disk, as the install page
+- **UPLOAD CUSTOM DISK** (or a disk dropped on the page) writes a disk (`.f8dsk`) into the emulated FM-1, **UPLOAD DEMO DISK** the demo disk, as the install page
   seeds the real one (`../fw/web/seed.js`): the device reports its layout, the plan is shown, WRITE writes.
 - **The flash is kept in this browser** (IndexedDB), so what was seeded and saved is there after a reload.
-  `emu.eraseFlash()` in the console starts again from a new FM-1. A kept flash an older PT/FM wrote is converted at its
+  `emu.eraseFlash()` in the console starts again from a new FM-1. A kept flash PT/FM wrote is converted at its
   first load, as the install page converts an FM-1 after an install (`seed.js`'s `convertDevice`), the status line and
   DISKS saying so; a disk of the old form is converted as it loads.
-- **DOWNLOAD DISK** saves what the emulated FM-1 holds in its user area as a disk (`.ptfmdsk`): its live records,
+- **DOWNLOAD DISK** saves what the emulated FM-1 holds in its user area as a disk (`.f8dsk`): its live records,
   asked of the firmware (`plat_web.c`'s `web_disk`), read from its flash and checked. Changes not saved are not in
   the flash: a box says so first (SAVE on the FM-1, or DOWNLOAD ANYWAY).
 - **RECORD** (ITS USB AUDIO) keeps the emulated FM-1's USB audio, as a computer records a real one's

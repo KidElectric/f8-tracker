@@ -10,13 +10,13 @@
  * VID 0x1209 / PID 0x0001 is the pid.codes test id.
  * The update loader builds from this file too (FW_LOADER), without the audio
  * input: its bytes must stay those the installers know (tools/build.py checks).
- * PT/FM's firmware is "FM-1 PT/FM" (the installers look for "FM-1"); it sets
+ * The firmware is "FM-1 F8 Tracker" (the installers look for "FM-1"); it sets
  * USB_BCD_DEVICE, MQO (the out ring) and FW_UAC.
  * FW_UAC=1: the USB audio input (specs/connections.md#usb-audio), UAC1,
  * class compliant, 16-bit stereo at 44.1 or 48 kHz (the host's SET_CUR), on an
  * isochronous IN endpoint (EP4) (the audio streaming interface first in the
  * audio control header: older macOS);
- * the stream is PT/FM's (uac.h): the mix resampled to the host's clock, every
+ * the stream is F8 Tracker's (uac.h): the mix resampled to the host's clock, every
  * 1 ms packet the host's exact frames. The audio interrupt produces
  * (usb_audio_start, usb_audio_in, usb_audio_run), uac_service in usb_poll sends. */
 #include "../hal/fm1_usb.h"   /* registers; relative, so the loader and the host tests find it too */
@@ -78,7 +78,7 @@ static volatile uint8_t sx_ready, sx_collect, sx_busy;
 static uint32_t sx_out_q[SXQ];
 static volatile uint32_t so_w, so_r;
 #ifndef FW_LOADER
-/* PT/FM's: a short message (a page's question: STATE?, FIGURES?) begun while a frame waits for the main loop is kept
+/* F8 Tracker's: a short message (a page's question: STATE?, FIGURES?) begun while a frame waits for the main loop is kept
  * in a slot of its own (usb.sysex's bytes between F0 and F7) and served after it; a frame begun while that slot waits
  * too is dropped, as before */
 static uint8_t sx_short[sizeof usb.sysex - 2u];
@@ -124,9 +124,9 @@ static int midi_out_event(uint32_t pkt)             /* from the TIMER5 ISR; 0: n
 #ifndef USB_BCD_DEVICE
 #define USB_BCD_DEVICE 0x0300u   /* 3.00: a MIDI-only device (the update loader's) */
 #endif
-/* PT/FM's firmware has a serial number (string 3): Windows names a device without one when it first sees its
+/* F8 Tracker's firmware has a serial number (string 3): Windows names a device without one when it first sees its
  * ID on a port and keeps that name, so on a computer where the FM-1 ran another firmware with the same ID
- * (1209:0001) PT/FM's audio input kept that firmware's name. With a serial number it is a device of its own
+ * (1209:0001) F8 Tracker's audio input kept that firmware's name. With a serial number it is a device of its own
  * there, named from its own strings, on any port. The update loader has none (its bytes stay as they are) */
 #ifdef FW_LOADER
 #define USB_ISERIAL 0
@@ -177,10 +177,12 @@ static const uint8_t STR1[] = {42, 3, 'H', 0, 0xFC, 0, 'g', 0, 'e', 0, 'l', 0, '
 static const uint8_t STR2[] = {30, 3, 'F', 0, 'e', 0, 'l', 0, 'u', 0, 'c', 0, 'c', 0, 'a', 0, ' ', 0, 'U', 0, 'p', 0,
                                'd', 0, 'a', 0, 't', 0, 'e', 0};
 #else
-static const uint8_t STR1[] = {10, 3, 'F', 0, 'M', 0, '-', 0, '8', 0};
-static const uint8_t STR2[] = {20, 3, 'F', 0, 'M', 0, '-', 0, '1', 0, ' ', 0, 'F', 0, 'M', 0, '-', 0, '8', 0};   /* (the installers find "FM-1" in it) */
-static const uint8_t STR3[] = {8, 3, 'F', 0, 'M', 0, '8', 0};   /* the serial number (USB_ISERIAL): FM-8's own, so a
-                                                                  * computer does not take it for PT/FM */
+static const uint8_t STR1[] = {22, 3, 'F', 0, '8', 0, ' ', 0, 'T', 0, 'r', 0, 'a', 0, 'c', 0, 'k', 0, 'e', 0, 'r', 0};
+static const uint8_t STR2[] = {32, 3, 'F', 0, 'M', 0, '-', 0, '1', 0, ' ', 0, 'F', 0, '8', 0, ' ', 0, 'T', 0, 'r', 0, 'a', 0, 'c', 0, 'k', 0, 'e', 0, 'r', 0};
+                                /* (the installers find "FM-1" in it) */
+static const uint8_t STR3[] = {8, 3, 'F', 0, 'M', 0, '8', 0};   /* the serial number (USB_ISERIAL): FM-8's own (kept through the name
+                                                                  * F8 Tracker: a new one is a new device to Windows), so a
+                                                                  * computer does not take it for PT/FM, upstream */
 #endif
 
 static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)
@@ -548,7 +550,7 @@ static void sysex_byte(uint8_t b)
 #if FW_OTA
         else if (usb.sx_len == 6u && usb.sysex[1] == 0x22 && usb.sysex[2] == 0x24 && usb.sysex[3] == 0x35 &&
                  (usb.sysex[4] == 0x7F || usb.sysex[4] == 0x7C))
-            usb.ota_req = usb.sysex[4] == 0x7C ? 2 : 1;   /* (7C: the host answers hash reads, PT/FM's pages) */
+            usb.ota_req = usb.sysex[4] == 0x7C ? 2 : 1;   /* (7C: the host answers hash reads, F8 Tracker's pages) */
         else if (sx_collect && sx_pos) {
             sx_frame_len = sx_pos;
             RING_PUBLISH();
@@ -593,7 +595,7 @@ static void midi_in_event(uint32_t pkt)
 #endif
     }
 #ifndef FW_LOADER
-    if (cin == 3u && st == 0xF2u && !((pkt >> 16) & 0x80u) && !(pkt & 0x80000000u)) {   /* PT/FM: the song position */
+    if (cin == 3u && st == 0xF2u && !((pkt >> 16) & 0x80u) && !(pkt & 0x80000000u)) {   /* F8 Tracker: the song position */
         if (mi_w - mi_r < MQ) {
             midi_in_q[mi_w % MQ] = pkt;
             RING_PUBLISH();

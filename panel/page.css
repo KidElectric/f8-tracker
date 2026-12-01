@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* PT/FM's pages around the panel (the playground, the emulator): their frame, in the look of the install and
+/* F8 Tracker's pages around the panel (the playground, the emulator): their frame, in the look of the install and
  * debug pages (specs/panel.md#the-page): the FM-1 screen's colours on black, the system's own sans-serif, a
  * sidebar with the page's tools, a header, the panel in the middle, a footer. On a computer the sidebar stands
  * left; narrower, and on a phone, it is a drawer the header's MENU opens (SIDEWAYS: the panel's own MENU key,

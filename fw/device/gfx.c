@@ -3,11 +3,11 @@
  * Copyright (C) 2026 Vasily Kazantsev */
 /* Small-canvas renderer (no full framebuffer). Draw text into an off-screen
  * strip, then blit it in one DMA transfer. Pixels are stored byte-swapped (the
- * panel takes RGB565 big-endian). No palettes or lines; the fonts are PT/FM's
+ * panel takes RGB565 big-endian). No palettes or lines; the fonts are F8 Tracker's
  * (fonts.h, made by tools/gen_fonts.py --c).
  * The firmware's own screens (the update, the rescue, the crash) draw with it;
  * the app draws through plat_lcd_rows. */
-typedef struct {               /* fixed width, a bit a pixel (PT/FM's fonts; S and T the app's own rows) */
+typedef struct {               /* fixed width, a bit a pixel (F8 Tracker's fonts; S and T the app's own rows) */
     uint8_t h, w;              /* the cell drawn: its rows, and its pixels (the advance too) */
     uint8_t first, last;
     uint8_t sh;                /* 1: another font's rows drawn at 2x (L = S at 2x, no copy) */
@@ -18,7 +18,7 @@ typedef struct {               /* fixed width, a bit a pixel (PT/FM's fonts; S a
 #ifndef CV_MAX
 #define CV_MAX (240u * 32u)       /* the strip: one row of text, 240 x up to 32 (FONT_L) */
 #endif
-#ifdef CV_SHARED                  /* the includer lends a buffer of CV_MAX pixels (PT/FM: the LCD's swap buffer) */
+#ifdef CV_SHARED                  /* the includer lends a buffer of CV_MAX pixels (F8 Tracker: the LCD's swap buffer) */
 #define cv_px CV_SHARED
 #else
 static uint16_t cv_px[CV_MAX] __attribute__((section(".pool")));

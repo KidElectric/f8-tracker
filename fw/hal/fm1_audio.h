@@ -75,7 +75,7 @@ FM1_INLINE void fm1_audio_init(int32_t *buf, uint32_t half_words, void (*isr)(vo
     fm1__pc_out(6, 1);
 }
 
-/* PT/FM: the same bring-up with PC6 left low until fm1_audio_unmute raises it. PC6 is the I2S data line, not a mute
+/* F8 Tracker: the same bring-up with PC6 left low until fm1_audio_unmute raises it. PC6 is the I2S data line, not a mute
  * (PC0 MCLK, PC1 SCLK, PC2 LRCLK, PC6 the data; the sound goes out on channel 3: ADR3, pending 0x80): the DAC first
  * gets running clocks with silence. Whether the pin follows its port level while the I2S unit drives it is not
  * known; on the FM-1 the power-on click became softer, not gone. */

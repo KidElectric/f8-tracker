@@ -2,23 +2,23 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 # Copyright (C) 2026 Vasily Kazantsev
-"""Build PT/FM's firmware for the FM-1: the app (fw/core on fw/device), the update loader, the package
+"""Build F8 Tracker's firmware for the FM-1: the app (fw/core on fw/device), the update loader, the package
 and its install page.
 
   fw/build.sh [--release | --debug] [--bringup]   (it runs this; see README.md for the toolchain and the SDK)
 
-  dev (the default)  ../build/fw/ptfm.fwsc, ../build/fw/install.html; the version: fw/VERSION's number
+  dev (the default)  ../build/fw/f8tracker.fwsc, ../build/fw/install.html; the version: fw/VERSION's number
                      (set by hand) with " DEV" after it
-  --release          ../dist/firmware/ptfm.fwsc, ../dist/firmware/install.html; the version: fw/VERSION's
+  --release          ../dist/firmware/f8tracker.fwsc, ../dist/firmware/install.html; the version: fw/VERSION's
                      number alone (the build's time printed beside it)
-  --debug            the debug build (../specs/debug.md): PTFM_DEBUG defined, identity FM-1_7102, the version:
+  --debug            the debug build (../specs/debug.md): FM8_DEBUG defined, identity FM-1_7102, the version:
                      the number, its own build time (month, day, hour, minute) and " DEBUG", so each debug
-                     build is told apart, within the 23 characters its records keep; ../dist/debug/ptfm-debug.fwsc,
+                     build is told apart, within the 23 characters its records keep; ../dist/debug/f8tracker-debug.fwsc,
                      ../dist/debug/install.html (with its
                      FIGURES); intermediate files in ../build/fw-debug/; 7 KB of RAM kept spare, not 8
   --bringup          the device layer alone with fw/device/bringup.c as the app (a screen, a tone, the
                      LEDs following the panel): for trying the hardware side; never released
-  Intermediate files: ../build/fw/ (objects, ptfm.bin, the listing, gen/: the generated sources)
+  Intermediate files: ../build/fw/ (objects, f8tracker.bin, the listing, gen/: the generated sources)
 
 Every build has its code (tools/buildcode.py: its time to the minute and its kind, 8 hex digits), which the crash
 screens show beside the version. SOURCE_DATE_EPOCH (seconds), when set, is the build's time, the debug build's
@@ -42,7 +42,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1]           # fw/
-ROOT = SRC.parent                                   # PT/FM's repository
+ROOT = SRC.parent                                   # F8 Tracker's repository
 OUT = ROOT / "build" / "fw"
 OBJ = OUT / "obj"
 GEN = OUT / "gen"                                   # fw/tools/gen.py: the app's generated sources
@@ -95,20 +95,20 @@ SMALL_NOT = ("gfx.c",)  # the screens', the controller's, the debug build's, the
                         # smallest (but the drawing's own); the device layer and the rest -Os
 POOL = '-DPLAT_POOL=__attribute__((section(".pool")))'
 SPARE_SEC = '-DPLAT_SPARE=__attribute__((section(".spare")))'   # the spare zone's own part: the data region's last
-SPARE_OWN = 0                                                   # object (PT/FM's spare.h: 24576; FM-8 has no
-                                                                # spare.c, PT/FM's edit memory, so none of its own)
+SPARE_OWN = 0                                                   # object (F8 Tracker's spare.h: 24576; FM-8 has no
+                                                                # spare.c, F8 Tracker's edit memory, so none of its own)
 # core 2's room (core/plat.h, ../specs/second-core.md#ram): the code a block's job reaches and its constant tables,
 # linked into RAM (device/app.ld's C2RAM) and copied there from the image at power-on
 C2_SEC = ['-DPLAT_C2=__attribute__((section(".c2_text")))', '-DPLAT_C2_RO=__attribute__((section(".c2_rodata")))']
 # the debug build's debug part (core/plat.h's PLAT_DBG, ../specs/debug.md#the-debug-part): linked at device/app.ld's
-# DBGX (flash 0xF7000 + its 32-B head), written apart (ptfm-debug-part.bin), out of the slot
+# DBGX (flash 0xF7000 + its 32-B head), written apart (f8tracker-debug-part.bin), out of the slot
 DBG_SEC = '-DPLAT_DBG=__attribute__((section(".dbg_text"),noinline))'
 DBG_PART = 0xF7000
 DBG_ROOM = 0x8000
 # the only functions of the slot that may call into the debug part: each call there waits for plat_dbg_part() /
 # dbg_part_ok (the part checked out). A call from anywhere else (an interrupt's, the flash's reads) would run whatever
 # the flash holds there when the part is missing, or before the plain window is set
-DBG_CALLERS = {"fm1_cstart", "ptfm_main", "sysex_route", "app_poll", "app_sysex", "ui_render"}
+DBG_CALLERS = {"fm1_cstart", "f8_main", "sysex_route", "app_poll", "app_sysex", "ui_render"}
 
 
 def dbg_calls(dis, lo, hi):
@@ -145,7 +145,7 @@ SDK_SHA256 = {
 # firmwares check before staging it (its first bytes' mark, its load address, its size) and its USB identity.
 LOADER_SHA256 = "0e742802eed1d2910ec3094d87ea2bd0c9acd71b485bce27db95525906e7622e"   # (both FM-1 flash chips)
 
-PRODUCT = "FM-1_7108"               # the package identity: the installers need FM-1_<digits> (FM-8's own; PT/FM's
+PRODUCT = "FM-1_7108"               # the package identity: the installers need FM-1_<digits> (FM-8's own; F8 Tracker's
                                     # is FM-1_7101)
 if not re.fullmatch(r"FM-1_\d+", PRODUCT):
     raise SystemExit(f"build: identity {PRODUCT!r}: the installers need FM-1_<digits>")
@@ -189,7 +189,7 @@ def tc(tool, *args):
     r_args = [rel(a) for a in args]
     if tool == "cc":                # the toolchain's cc wrapper is a Python script; call clang directly
         tool, r_args = "pi32v2/bin/clang", ["-target", "pi32v2", *r_args]
-    if use_docker():                # PT/FM's tree at /work (the build goes to ../build), the toolchain read-only
+    if use_docker():                # F8 Tracker's tree at /work (the build goes to ../build), the toolchain read-only
         cmd = docker_cmd(f"/opt/jieli/{tool}", *r_args)
     else:
         cmd = [str(toolchain() / tool), *r_args]
@@ -400,15 +400,15 @@ def packed_copies():
 
 
 def build_app(version, code, bringup):
-    debug = ["-DPTFM_DEBUG", DBG_SEC] if DEBUG else []  # (the debug build: specs/debug.md; its cold code in the debug
+    debug = ["-DFM8_DEBUG", DBG_SEC] if DEBUG else []  # (the debug build: specs/debug.md; its cold code in the debug
                                                         # part, core/plat.h's PLAT_DBG)
     dflags = [*CFLAGS, *APP_EXTRA, "-Ihal", "-Idevice", "-Icore", "-I" + rel(GEN_DEV), f'-DFW_ID="{PRODUCT}"', *C2_SEC,
-              f'-DPTFM_VERSION="{version}"', f'-DPTFM_BUILD="{code}"',   # (the crash screens')
-              *(["-DPTFM_BRINGUP"] if bringup else []), *debug]
+              f'-DFM8_VERSION="{version}"', f'-DFM8_BUILD="{code}"',   # (the crash screens')
+              *(["-DFM8_BRINGUP"] if bringup else []), *debug]
     rw = None                                      # (FM-8 keeps its texts as plain strings: no packed copies)
     core_inc = rel(rw) if rw else "core"
     cflags = [*CFLAGS, *APP_EXTRA, "-I" + core_inc, "-Idevice/include", "-I" + rel(GEN), POOL, SPARE_SEC, *C2_SEC, COLD,
-              f'-DPTFM_VERSION="{version}"', f'-DPTFM_BUILD="{code}"',   # (PROJECT names both)
+              f'-DFM8_VERSION="{version}"', f'-DFM8_BUILD="{code}"',   # (PROJECT names both)
               *(["-DUI_TXT_PACKED", "-Werror=int-conversion"] if rw else []), *debug]
     # (packed: a table's text number given where a text is wanted, without T(), is an error, not a warning)
     jobs = [(SRC / "device" / "crt0.S", OBJ / "crt0.o", []),
@@ -438,12 +438,12 @@ def build_app(version, code, bringup):
     for f in OBJ.glob("*.o"):
         f.unlink()
     compile_all(jobs)
-    elf = OUT / "ptfm.elf"
+    elf = OUT / "f8tracker.elf"
     objs = [o for _, o, _ in jobs]
     try:
         # (--gc-sections: a function or table nothing reaches is left out, as -ffunction-sections lets it be; the
         # linker script's KEEPs are the roots: crt0 and core 2's room)
-        tc("pi32v2/bin/ld", "--gc-sections", "-T", SRC / "device" / "app.ld", *objs, "-Map", OUT / "ptfm.map", "-o", elf)
+        tc("pi32v2/bin/ld", "--gc-sections", "-T", SRC / "device" / "app.ld", *objs, "-Map", OUT / "f8tracker.map", "-o", elf)
     except SystemExit:
         measure(objs)                             # what does not fit, by object, before failing
         raise
@@ -460,8 +460,8 @@ def build_app(version, code, bringup):
                                ("common/bin/objdump", "-t", elf),
                                ("common/bin/objdump", "-d", elf),
                                ("common/bin/objdump", "-d", "-j", ".ram_text", elf))
-    (OUT / "ptfm.dis").write_text(dis)
-    (OUT / "ptfm.sym").write_text(syms)
+    (OUT / "f8tracker.dis").write_text(dis)
+    (OUT / "f8tracker.sym").write_text(syms)
     # core 2's room's code, tables, loop and park: one run in RAM and in the image (app.ld checks), so one blob
     (OUT / "c2.bin").write_bytes(b"".join((OUT / p).read_bytes() for p in c2_parts if (OUT / p).exists()))
 
@@ -484,10 +484,10 @@ def build_app(version, code, bringup):
     c2_run = (OUT / "c2.bin").stat().st_size if (OUT / "c2.bin").exists() else 0
     if c2_run != symv("_c2_end") - symv("_c2_start"):
         raise SystemExit(f"build: core 2's room's run in the image is {c2_run} B, not _c2_start .. _c2_end")
-    (OUT / "ptfm.bin").write_bytes(img)
+    (OUT / "f8tracker.bin").write_bytes(img)
     # the debug part: its head ("PTDP", the image's CRC-32: the mark's build, its length, its CRC-32), then its code
     part = (OUT / "dbg.bin").read_bytes() if (OUT / "dbg.bin").exists() else b""
-    (OUT / "ptfm-debug-part.bin").unlink(missing_ok=True)
+    (OUT / "f8tracker-debug-part.bin").unlink(missing_ok=True)
     if part and not DEBUG:
         raise SystemExit("build: PLAT_DBG code in a build that is not the debug build")
     if DEBUG:
@@ -497,7 +497,7 @@ def build_app(version, code, bringup):
         if not part or 32 + len(part) > DBG_ROOM:
             raise SystemExit(f"build: the debug part is {len(part)} B, its room {DBG_ROOM - 32}")
         head = struct.pack("<IIII", 0x50445450, zlib.crc32(bytes(img)), len(part), zlib.crc32(part)) + b"\xff" * 16
-        (OUT / "ptfm-debug-part.bin").write_bytes(head + part)
+        (OUT / "f8tracker-debug-part.bin").write_bytes(head + part)
     return bytes(img), syms, dis, rt
 
 
@@ -976,7 +976,7 @@ def main():
         ota = ldr.result()
         stub, stub_used = stb.result()
     img, syms, dis, rt = build_app(ver, code, bringup)
-    map_text = (OUT / "ptfm.map").read_text(errors="replace")
+    map_text = (OUT / "f8tracker.map").read_text(errors="replace")
     lo, top = (re.search(r"^([0-9a-f]+) .*\s" + n + r"$", syms, re.M) for n in ("_data_lo", "_data_top"))
     print(report(by_object(map_text), int(top.group(1), 16) - int(lo.group(1), 16) if lo and top else 0))
     errors, notes = check(img, syms, dis, rt, ota)
@@ -991,7 +991,7 @@ def main():
     # C++ without its start-up: crt0 runs no constructors and registers no destructors (snd/macro.cc builds its
     # objects with placement new)
     cxx_rt = re.findall(r"\s(__cxa_atexit|__cxa_pure_virtual|__dso_handle|__gxx_personality_v0)$", syms, re.M)
-    if re.search(r"\.(init_array|ctors|fini_array|dtors)\b", tc("common/bin/objdump", "-h", OUT / "ptfm.elf")) or cxx_rt:
+    if re.search(r"\.(init_array|ctors|fini_array|dtors)\b", tc("common/bin/objdump", "-h", OUT / "f8tracker.elf")) or cxx_rt:
         errors.append("C++ start-up code in the image (.init_array / .ctors, or " + ", ".join(sorted(set(cxx_rt)) or
                       ["their sections"]) + "): crt0 runs none")
     else:
@@ -1027,19 +1027,19 @@ def main():
         raise SystemExit("build: checks failed")
     dest = DIST if release else DIST_DEBUG if debug else OUT
     dest.mkdir(parents=True, exist_ok=True)
-    name = "ptfm-bringup" if bringup else "ptfm-debug" if debug else "ptfm"
+    name = "f8tracker-bringup" if bringup else "f8tracker-debug" if debug else "f8tracker"
     pkg = fm1pkg_make.ufw(flash, ota, PRODUCT)
     (dest / f"{name}.fwsc").write_bytes(pkg)
-    demo = DIST / "demo.ptfmdsk"
-    part = (OUT / "ptfm-debug-part.bin").read_bytes() if debug else None
+    demo = DIST / "demo.f8dsk"
+    part = (OUT / "f8tracker-debug-part.bin").read_bytes() if debug else None
     page = make_installer.make(pkg, PRODUCT, dest / (f"{name}-install.html" if bringup else "install.html"),
                                version=ver, disk=demo if demo.exists() else None, debug=debug, part=part)
     print(f"version  {ver}  build {code}  (built {time.strftime('%Y-%m-%d %H:%M', time.localtime(t_built))}, "
           f"{time.strftime('%H:%M', time.gmtime(t_built))} UTC)")
-    print(f"app      {OUT / 'ptfm.bin'}  {len(img)} B")
+    print(f"app      {OUT / 'f8tracker.bin'}  {len(img)} B")
     print(f"package  {dest / (name + '.fwsc')}  {len(pkg)} B, identity {PRODUCT}, "
           f"sha256 {hashlib.sha256(pkg).hexdigest()[:16]}…")
-    print(f"page     {page}" + ("" if demo.exists() else "  (no dist/firmware/demo.ptfmdsk yet: UPLOAD DEMO DISK is off)"))
+    print(f"page     {page}" + ("" if demo.exists() else "  (no dist/firmware/demo.f8dsk yet: UPLOAD DEMO DISK is off)"))
     return 0
 
 

@@ -1,4 +1,4 @@
-Iosevka Aile (IosevkaAile-Regular.woff2, IosevkaAile-Bold.woff2: cut to the characters PT/FM's pages write)
+Iosevka Aile (IosevkaAile-Regular.woff2, IosevkaAile-Bold.woff2: cut to the characters F8 Tracker's pages write)
 Copyright (c) 2015-2026, Renzhi Li (aka. Belleve Invis, belleve@typeof.net)
 Source: https://github.com/be5invis/Iosevka (v34.9.0)
 

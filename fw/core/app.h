@@ -15,6 +15,6 @@ void app_audio_out(void (*out)(const int32_t *lr, int at, int n));
 /* USB audio's tap: each block's mix after the effects (16-bit values in int32, n frames), and the clicks in it to
  * leave out (0: none) */
 void app_audio_usb(void (*usb)(const int32_t *lr, const int16_t *click, int n));
-void app_sysex(const uint8_t *msg, uint32_t n); /* a PT/FM SysEx, F0 7D 50 54 ... F7, main-loop context */
+void app_sysex(const uint8_t *msg, uint32_t n); /* an F8 Tracker SysEx, F0 7D 50 54 ... F7, main-loop context */
 
 #endif

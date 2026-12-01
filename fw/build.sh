@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 # Copyright (C) 2026 Vasily Kazantsev
-# Build PT/FM's firmware (README.md):
-#   ./build.sh               a dev build: ../build/fw/ptfm.fwsc and ../build/fw/install.html
-#   ./build.sh --release     a production build: ../dist/firmware/ptfm.fwsc and install.html (a new stamp in VERSION)
-#   ./build.sh --debug       the debug build: ../dist/debug/ptfm-debug.fwsc and install.html (../specs/debug.md)
-#   ./build.sh --bringup     the device layer alone with a test app: ../build/fw/ptfm-bringup.fwsc
+# Build F8 Tracker's firmware (README.md):
+#   ./build.sh               a dev build: ../build/fw/f8tracker.fwsc and ../build/fw/install.html
+#   ./build.sh --release     a production build: ../dist/firmware/f8tracker.fwsc and install.html (a new stamp in VERSION)
+#   ./build.sh --debug       the debug build: ../dist/debug/f8tracker-debug.fwsc and install.html (../specs/debug.md)
+#   ./build.sh --bringup     the device layer alone with a test app: ../build/fw/f8tracker-bringup.fwsc
 #   JIELI_TOOLCHAIN  JieLi Linux toolchain (default: ~/.jieli/toolchain)
 #   AC79_SDK         JieLi AC79 SDK checkout, V1.2.1 (default: ~/fw-AC79_AIoT_SDK)
 #   JIELI_DOCKER     1 (default): the compiler in an offline container; 0: run it natively

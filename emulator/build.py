@@ -4,11 +4,11 @@
 compiled to WebAssembly, written as a classic script the page loads from the file system
 (specs/emulator.md, specs/layout.md).
 
-    python3 -I emulator/build.py              (from ptfm/) a dev build: build/fw/web/ptfm.wasm.js
-    python3 -I emulator/build.py --release    the production build: dist/emulator/ptfm.wasm.js
+    python3 -I emulator/build.py              (from the repository's root) a dev build: build/fw/web/f8tracker.wasm.js
+    python3 -I emulator/build.py --release    the production build: dist/emulator/f8tracker.wasm.js
     python3 -I emulator/build.py --page       only dist/emulator/emulator.html, from dist/emulator's scripts
 
-Beside it, demo.ptfmdsk.js: the demo disk (dist/firmware/demo.ptfmdsk) as a script, for the page's UPLOAD DEMO DISK button
+Beside it, demo.f8dsk.js: the demo disk (dist/firmware/demo.f8dsk) as a script, for the page's UPLOAD DEMO DISK button
 (a page opened from file:// cannot read a file by itself). --release also writes dist/emulator/emulator.html: the
 emulator as one self-contained page to pass on as a single file, emulator/index.html with every stylesheet and script
 it loads written in, in order, the firmware and the demo disk before main.js (which takes a firmware the page
@@ -17,9 +17,9 @@ already carries). The same sources give the same bytes.
 Options: --fw-end ADDR (hex) where the firmware's image ends on the FM-1 (FWS's free part starts
 after it; by default the device build's image when there is one, else 0x50000); --out DIR a dev
 build somewhere else (the tests' own); --extra DIR adds DIR's C files and headers (for trying the
-platform before every part of the app exists); --debug the debug build's figures and state (PTFM_DEBUG:
+platform before every part of the app exists); --debug the debug build's figures and state (FM8_DEBUG:
 the autotests' tests, fw/tests/run_autotest.sh), a dev build only; --define NAME (again for more) compiles with
--DNAME (PTFM_EDITOR: the editor page's parts of fw/core, editor/build.py's).
+-DNAME (FM8_EDITOR: the editor page's parts of fw/core, editor/build.py's).
 
 Needs clang and lld with the wasm32 target. The generated sources come from fw/tools/gen.py, into a
 directory of this build's own (build/fw/web/gen).
@@ -55,7 +55,7 @@ def fw_end(arg):
     there), when the last device build was the whole firmware (not the bring-up's); else ~300 KB."""
     if arg:
         return int(arg, 16)
-    image, whole, bringup = (ROOT / "build" / "fw" / n for n in ("ptfm.bin", "ptfm.fwsc", "ptfm-bringup.fwsc"))
+    image, whole, bringup = (ROOT / "build" / "fw" / n for n in ("f8tracker.bin", "f8tracker.fwsc", "f8tracker-bringup.fwsc"))
     if image.exists() and whole.exists() and (not bringup.exists() or whole.stat().st_mtime >= bringup.stat().st_mtime):
         return 0x4000 + image.stat().st_size
     return 0x50000
@@ -90,16 +90,16 @@ def page(dist):
         own = inline(read(m.group(1)))
         if m.group(1) != "main.js":
             return own
-        carried = [dist / "ptfm.wasm.js"] + [p for p in [dist / "demo.ptfmdsk.js"] if p.exists()]
+        carried = [dist / "f8tracker.wasm.js"] + [p for p in [dist / "demo.f8dsk.js"] if p.exists()]
         return "\n".join(inline(p.read_text(encoding="utf-8")) for p in carried) + "\n" + own
 
-    if not (dist / "ptfm.wasm.js").exists():
-        sys.exit("emulator/build.py: no dist/emulator/ptfm.wasm.js to write in (--release makes it)")
+    if not (dist / "f8tracker.wasm.js").exists():
+        sys.exit("emulator/build.py: no dist/emulator/f8tracker.wasm.js to write in (--release makes it)")
     html = (EMU / "index.html").read_text(encoding="utf-8")
     html = re.sub(r'<link rel="stylesheet" href="([^"]+)">', lambda m: "<style>\n" + read(m.group(1)) + "\n</style>", html)
     html = re.sub(r'<script src="([^"]+)"></script>', scripts, html)
     left = re.findall(r'<(?:script|link)\b[^>]*\b(?:src|href)="[^"]*"', html)
-    if left or "window.PTFM_WASM = " not in html or not html.startswith("<!doctype html>\n"):
+    if left or "window.F8_WASM = " not in html or not html.startswith("<!doctype html>\n"):
         sys.exit(f"emulator/build.py: the page is not whole: {left or 'no firmware or doctype'}")
     html = html.replace("<!doctype html>\n", "<!doctype html>\n<!-- built from emulator/, panel/, fw/web/ and dist/emulator/"
                         " by emulator/build.py; edit those -->\n", 1)
@@ -134,13 +134,13 @@ def main():
     if a.extra:
         inc.append("-I" + str(Path(a.extra).resolve()))
     files = sources(a.extra) + sorted(gen.glob("*.c"))
-    wasm = work / "ptfm.wasm"
+    wasm = work / "f8tracker.wasm"
     # (PROJECT names the version and the build's code: the emulator has no code of its own, so it says what it is)
-    debug = ["-DPTFM_DEBUG", f'-DPTFM_VERSION="{version(a.release)} DEBUG"'] if a.debug else \
-            [f'-DPTFM_VERSION="{version(False)}"']
+    debug = ["-DFM8_DEBUG", f'-DFM8_VERSION="{version(a.release)} DEBUG"'] if a.debug else \
+            [f'-DFM8_VERSION="{version(False)}"']
     if a.release:                                   # (STATUS and ABOUT name the version, as the device's release does)
-        debug = [f'-DPTFM_VERSION="{version(True)}"']
-    debug.append('-DPTFM_BUILD="EMULATOR"')
+        debug = [f'-DFM8_VERSION="{version(True)}"']
+    debug.append('-DFM8_BUILD="EMULATOR"')
     if a.debug and a.release:
         sys.exit("emulator/build.py: --debug is a dev build (--out), never the release's")
     defines = ["-D" + d for d in a.define]
@@ -169,20 +169,20 @@ def main():
     out = ROOT / "dist" / "emulator" if a.release else work
     out.mkdir(parents=True, exist_ok=True)
     data = wasm.read_bytes()
-    (out / "ptfm.wasm.js").write_text(script("PTFM_WASM", {
+    (out / "f8tracker.wasm.js").write_text(script("F8_WASM", {
         "version": version(a.release), "fwEnd": end, "wasm": base64.b64encode(data).decode()},
-        "PT/FM's firmware built for the emulator"), encoding="utf-8")
-    print(f"ptfm.wasm.js     {out / 'ptfm.wasm.js'}  ({len(data)} B of WebAssembly; the firmware ends at 0x{end:X})")
+        "F8 Tracker's firmware built for the emulator"), encoding="utf-8")
+    print(f"f8tracker.wasm.js     {out / 'f8tracker.wasm.js'}  ({len(data)} B of WebAssembly; the firmware ends at 0x{end:X})")
 
-    disk = ROOT / "dist" / "firmware" / "demo.ptfmdsk"
+    disk = ROOT / "dist" / "firmware" / "demo.f8dsk"
     if disk.exists():
         d = disk.read_bytes()
-        (out / "demo.ptfmdsk.js").write_text(script("PTFM_DEMO", {
-            "name": "demo.ptfmdsk", "ptd": base64.b64encode(d).decode()},
-            "the demo disk, dist/firmware/demo.ptfmdsk, for the emulator's UPLOAD DEMO DISK button"), encoding="utf-8")
-        print(f"demo.ptfmdsk.js  {out / 'demo.ptfmdsk.js'}  ({len(d)} B)")
+        (out / "demo.f8dsk.js").write_text(script("F8_DEMO", {
+            "name": "demo.f8dsk", "ptd": base64.b64encode(d).decode()},
+            "the demo disk, dist/firmware/demo.f8dsk, for the emulator's UPLOAD DEMO DISK button"), encoding="utf-8")
+        print(f"demo.f8dsk.js  {out / 'demo.f8dsk.js'}  ({len(d)} B)")
     else:
-        print("demo.ptfmdsk.js  not made: no dist/firmware/demo.ptfmdsk yet (tools/pack.py makes it)")
+        print("demo.f8dsk.js  not made: no dist/firmware/demo.f8dsk yet (tools/pack.py makes it)")
     if a.release:
         page(out)
 

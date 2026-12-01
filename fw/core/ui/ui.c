@@ -46,11 +46,11 @@ static void go(int v);                     /* the view move (insert_value's way 
 
 /* what PROJECT says is running: fw/VERSION's number ("0.1 DEV") and the build's code, the one the installer and the
  * red screens print (fw/tools/build.py passes both; the emulator its version and EMULATOR; the host tests neither) */
-#ifndef PTFM_VERSION
-#define PTFM_VERSION "HOST"
+#ifndef FM8_VERSION
+#define FM8_VERSION "HOST"
 #endif
-#ifndef PTFM_BUILD
-#define PTFM_BUILD "--------"
+#ifndef FM8_BUILD
+#define FM8_BUILD "--------"
 #endif
 
 enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_SCALE, V_CHORDS, V_LIMIT, V_MAPS, V_COUNT };
@@ -2074,20 +2074,20 @@ static void draw_splash(void)
     put_center(40, &FONT_X, "F8", C_WHITE);            /* 64 x 64 */
     put_center(108, &FONT_L, "TRACKER", C_LCYAN);      /* 112 x 32 */
     g_rect(64, 148, 112, 2, C_DGREY);
-    put_center(176, &FONT_T, PTFM_VERSION, C_LGREY);
-    put_center(192, &FONT_T, "BUILD " PTFM_BUILD, C_DGREY);
+    put_center(176, &FONT_T, FM8_VERSION, C_LGREY);
+    put_center(192, &FONT_T, "BUILD " FM8_BUILD, C_DGREY);
 }
 
 /* ABOUT: what the firmware is, and where the settings live (the M8's, as the FM-1 can give them). EDIT and
  * HOME both close it; nothing else acts while it is up (ui_poll's modal). */
 static void draw_about(void)
 {
-    static const char v[] = "FM-8 " PTFM_VERSION;
+    static const char v[] = "F8 TRACKER " FM8_VERSION;
     put(0, 0, "ABOUT", C_WHITE);
-    put(0, 2, sizeof v - 1 <= 24 ? v : "FM-8", C_LCYAN);
-    if (sizeof v - 1 > 24) put(30, 2, PTFM_VERSION, C_LGREY);
+    put(0, 2, sizeof v - 1 <= 24 ? v : "F8 TRACKER", C_LCYAN);
+    if (sizeof v - 1 > 24) put(30, 2, FM8_VERSION, C_LGREY);
     put(0, 3, "BUILD", C_LGREY);
-    put(8, 3, PTFM_BUILD, C_LGREY);
+    put(8, 3, FM8_BUILD, C_LGREY);
     put(0, 6, "THE M8'S SYSTEM SETTINGS,", C_LGREY);
     put(0, 7, "AS THE FM-1 CAN GIVE THEM.", C_LGREY);
     put(0, 9, "THE THEME, THE KEYS' PREVIEW", C_LGREY);

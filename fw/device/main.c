@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
  * Copyright (C) 2026 Vasily Kazantsev */
-/* PT/FM on the FM-1: the device's side. The app (fw/core) runs on what this file gives it (plat.h):
+/* F8 Tracker on the FM-1: the device's side. The app (fw/core) runs on what this file gives it (plat.h):
  * time, the panel, the LEDs, the screen, the sound, the flash, USB-MIDI SysEx. One compilation unit:
  * the device layer (the HAL is header-only; libc, lcd, gfx, usb, ota, core2), then the
  * interrupts, plat_*, the boot and the main loop.
@@ -10,7 +10,7 @@
  * every 10th applies the LEDs (1 kHz). ALNK0 asks for a half of 256 frames (5.8 ms): app_audio fills
  * it, then MASTER, LINE GAIN, mono and the soft ceiling turn it into the codec's 24-bit words; with
  * SECOND CORE on, core 2 does each block's effects and that output stage (core2.c). The main loop
- * reads MASTER and the battery, routes SysEx (PT/FM's to the app, the updater's to ota.c), runs
+ * reads MASTER and the battery, routes SysEx (F8 Tracker's to the app, the updater's to ota.c), runs
  * app_poll.
  *
  * The update path: an install's step 1 here (ota.c), its update loader kept in the staging. Update mode is the start
@@ -49,7 +49,7 @@ bootguard_t bootguard __attribute__((section(".noinit")));
 /* The LCD's buffer (3,840 B): plat_lcd_rows swaps the app's rows into its two halves. Between the app's
  * frames the main loop lends its parts out, after lcd_sync, never while the app's rows go out:
  *   bytes    0 ..  1023  the firmware's own screens (lcd_fill's row, gfx.c's canvas: the update, the
- *                        rescue, the crash), a band of text at a time; a received PT/FM SysEx (sysex_route)
+ *                        rescue, the crash), a band of text at a time; a received F8 Tracker SysEx (sysex_route)
  *   bytes 1024 ..  3711  the update path's buffers (ota.c: the decoded message, the staging's)
  *   bytes 3584 ..  3839  a flash page (plat_flash_prog: never during an update)
  * So the update path needs nothing of the store's and always gets its buffers. */
@@ -127,7 +127,7 @@ static void midi_out_move(void)          /* TIMER5 */
 
 #include "plat.h"
 #include "app.h"
-/* (FM-8 has no store or seeding yet, as the bring-up app: an update never waits for either. PT/FM's were
+/* (FM-8 has no store or seeding yet, as the bring-up app: an update never waits for either. F8 Tracker's were
  * store/store.h, store/seed.h, and store/crc.h for the debug build's debug part, which FM-8 does not build yet) */
 static int store_saving(void) { return 0; }
 static int seed_active(void) { return 0; }
@@ -296,8 +296,8 @@ _Static_assert(FL_NO_BLOCK(0x0000u, 0x1000u) && FL_NO_BLOCK(0x1000u, 0x2000u) &&
 _Static_assert(FL_NO_BLOCK(0x4000u, 0x93000u) && FL_USER1_LO >= 0x93000u,
                "the firmware may write its own slot (0x4000-0x93000)");
 static uint8_t flash_ok;                 /* the JEDEC id matched at boot */
-static uint8_t loader_kept = 0xFFu;      /* the staging at this start: 1 PT/FM's loader kept, 0 none, 0xFF not read */
-#ifdef PTFM_DEBUG
+static uint8_t loader_kept = 0xFFu;      /* the staging at this start: 1 F8 Tracker's loader kept, 0 none, 0xFF not read */
+#ifdef FM8_DEBUG
 static uint8_t dbg_part_ok;              /* the debug part checked out (dbg_part_check) */
 #endif
 static uint8_t fl_plain;                 /* the plain window is set: the user area reads in place */
@@ -355,7 +355,7 @@ static PLAT_C2 void out_block(const int32_t *lr, int at, int n)
  * usb.c's stream only while the host reads */
 static volatile int32_t usb_gain = 5157;         /* USB GAIN (Q12; its 0 dB, out.h's OUT_USB_REF, till the settings come) */
 static int32_t usb_gain_half;                    /* (the half's, as out_gain) */
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
 #include "dbg.h"                                 /* (the debug build's USB test tone) */
 #endif
 static inline PLAT_C2 int16_t usb_value(int32_t v, int32_t g)   /* a mix value (the clicks out) to the computer's */
@@ -371,7 +371,7 @@ static PLAT_C2 void usb_block(const int32_t *lr, const int16_t *click, int n)
     int32_t g = usb_gain_half, i;
     if (!b || n <= 0 || n > (int)UA_BLK)
         return;
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
     if (dbg_usb_tone) {                          /* the test tone instead of the mix (specs/debug.md) */
         dbg_tone_block(b, n);
         usb_audio_run((uint32_t)n);
@@ -394,7 +394,7 @@ void plat_usb_gain(int db) { usb_gain = out_usb_gain_q12(db); }
 
 #include "core2.c"                       /* the second core: its start, the hand-over, the fallbacks, its figures */
 
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
 /* The debug build's own figures (specs/debug.md, core/dbg.h's plat_dbg): the audio interrupt's window, flash
  * reads in the audio context, the main loop's passes, the stacks painted at power-on to find their depth */
 #include "dbg.h"
@@ -693,7 +693,7 @@ static PLAT_DBG void prove_records(void) /* 36 RECORDS (specs/debug.md, RECORDS'
     dbg_send(0x36, r, sizeof r);
 }
 typedef char prove_crash_len[sizeof(fm1_crash_t) == 72u ? 1 : -1];   /* (its 18 words sent) */
-/* a PT/FM SysEx for PROVE (F0 7D 50 54 35 what F7): 1 taken (another `what` does nothing) */
+/* an F8 Tracker SysEx for PROVE (F0 7D 50 54 35 what F7): 1 taken (another `what` does nothing) */
 static PLAT_DBG int prove_sysex(const uint8_t *m, uint32_t n)
 {
     if (n != 7u || m[4] != 0x35u || m[6] != 0xF7u)
@@ -731,7 +731,7 @@ void fm1_alnk0_irq(void)                 /* via isr_alnk0 (hal/fm1_isr.S) */
 {
     uint8_t p = fm1_audio_pending();
     uint32_t t0 = fm1_ticks();
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
     if (prove_irq)                       /* (PROVE: the interrupts' stack run past its bottom) */
         prove_dive(0);
 #endif
@@ -770,7 +770,7 @@ void fm1_alnk0_irq(void)                 /* via isr_alnk0 (hal/fm1_isr.S) */
             cpu_late++;
             c2_late1 = 1;                /* (core 2 still on its last block at the next half: this dropout, counted) */
         }
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
         dbg_isr_sum += dt;
         if (dt > dbg_isr_max)
             dbg_isr_max = sat16u(dt);
@@ -924,7 +924,7 @@ static void leds_apply(void)             /* TIMER5, 1 kHz */
 }
 
 static volatile uint8_t ticking;         /* the app runs: the 1 kHz tick applies the LEDs */
-static void (*volatile fast_fn)(const plat_input_t *in, uint32_t ms);   /* plat_fast's (the controller inside PT/FM) */
+static void (*volatile fast_fn)(const plat_input_t *in, uint32_t ms);   /* plat_fast's (the controller inside F8 Tracker) */
 static void fast_tick(void);
 static uint16_t usb_frame_seen;          /* the host's frame number as the tick last saw it, and when it moved */
 static volatile uint32_t usb_frame_at;
@@ -994,7 +994,7 @@ static void crash_wait_reboot(void)
     fm1_reboot();
 }
 
-/* PT/FM CRASH: what the fault found (the record, fm1_crash_more, core 2's state, the time up, the late halves) drawn by
+/* F8 TRACKER CRASH: what the fault found (the record, fm1_crash_more, core 2's state, the time up, the late halves) drawn by
  * crash_screen */
 static void fm1_fault(const fm1_crash_t *c)   /* (core 1's: core 2's park in fm1_fault_c) */
 {
@@ -1025,7 +1025,7 @@ static void fm1_fault(const fm1_crash_t *c)   /* (core 1's: core 2's park in fm1
     x.c2_pc = fm1_c1_fault.pc;
     fm1_cpu1_halt();                     /* (the record says whether it ran: fm1_fault_c) */
     fm1_audio_stop();
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
     prove_band_set();                    /* (the restart this crash makes: what it writes into the band shows) */
 #endif
     lcd_sync();
@@ -1173,7 +1173,7 @@ int plat_flash_read(uint32_t addr, void *dst, uint32_t n)
         return 0;
     if (addr >= 0x00100000u || n > 0x00100000u - addr)
         return -1;
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
     uint32_t dbg_t0 = fm1_ticks();
 #define DBG_FL() if (in_audio) { dbg_fl_n = sat16u(dbg_fl_n + 1u); \
                                  dbg_fl_us = sat16u(dbg_fl_us + (fm1_ticks() - dbg_t0) / FM1_TICKS_PER_US); }
@@ -1392,7 +1392,7 @@ void plat_fault(const char *why)
     lcd_sync();
     fm1_lcd_baud(4);
     lcd_fill(0, 0, 240, 240, RGB(160, 0, 0));
-    draw_text_box(0, 8, 240, &FONT_S, "PT/FM STOPPED", C_WHITE, 1);
+    draw_text_box(0, 8, 240, &FONT_S, "F8 TRACKER STOPPED", C_WHITE, 1);
     draw_text_box(0, 100, 240, &FONT_T, why ? why : "", C_WHITE, 1);
     crash_wait_reboot();
     for (;;)
@@ -1430,8 +1430,8 @@ static void adc_poll(void)
     }
 }
 
-/* A received SysEx: PT/FM's (7D 50 54 ...) to the app, whole (F0 .. F7); else the updater's */
-/* (a PT/FM message in lcd_buf's first OTA_FRAME_MAX + 2 bytes; plat_flash_prog borrows its last 256:
+/* A received SysEx: F8 Tracker's (7D 50 54 ...) to the app, whole (F0 .. F7); else the updater's */
+/* (an F8 Tracker message in lcd_buf's first OTA_FRAME_MAX + 2 bytes; plat_flash_prog borrows its last 256:
  * app_sysex may program; the update path's handshake decodes into its bytes 1024 on) */
 static void sysex_route(void)
 {
@@ -1446,7 +1446,7 @@ static void sysex_route(void)
         memcpy(m + 1, p, n);
         m[n + 1u] = 0xF7u;
         ota_frame_done();
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
         if (dbg_part_ok && prove_sysex(m, n + 2u))   /* 35 PROVE: the device's own (specs/debug.md; the part's) */
             return;
 #endif
@@ -1473,7 +1473,7 @@ static void enter_uboot_now(const char *why)
     fm1_enter_uboot();
 }
 
-static void ptfm_main(void)
+static void f8_main(void)
 {
     uint32_t healthy_since, dac_on = 0;
     {
@@ -1482,7 +1482,7 @@ static void ptfm_main(void)
         irq_restore(f);
     }
     if (flash_ok) {
-        int k = ota_boot_cleanup();      /* the staging: PT/FM's loader kept, anything else erased */
+        int k = ota_boot_cleanup();      /* the staging: F8 Tracker's loader kept, anything else erased */
         loader_kept = k < 0 ? 0xFFu : (uint8_t)k;
     }
     lcd_init();
@@ -1490,7 +1490,7 @@ static void ptfm_main(void)
         fl_plain_window_init();          /* the user area reads plainly over XIP */
         fl_plain = 1;
     }
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
     dbg_part_check(0);                   /* (the debug part, read in place over the plain window) */
     if (dbg_part_ok) {
         dbg_paint();                     /* (no interrupt source runs yet: the stacks painted for their depths) */
@@ -1523,7 +1523,7 @@ static void ptfm_main(void)
     healthy_since = fm1_ms;
     for (;;) {
         uint32_t now = fm1_ms;
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
         if (dbg_part_ok)
             dbg_pass();
 #endif
@@ -1581,7 +1581,7 @@ void fm1_cstart(void)
     if (boot_mode == BOOT_ROM)
         fm1_enter_uboot();
     fm1_irq_init();
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
     prove_start((int)power_on);          /* (before the pool is set up: the band as the restart left it) */
 #endif
     for (d = _bss_start; d < _bss_end; d++)
@@ -1603,7 +1603,7 @@ void fm1_cstart(void)
     c2_boot((int)power_on);              /* (core 2 left off after a crash or the watchdog with it running: core2.c) */
     if (boot_mode == BOOT_RECOVERY)
         stub_update_mode();
-    ptfm_main();
+    f8_main();
     for (;;)
         ;
 }

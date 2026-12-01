@@ -12,7 +12,7 @@ its small one).
         IosevkaAile-Bold.ttc), cut into assets/fonts (once a release; fontTools, brotli)
   fonts_css() -> str     @font-face rules with the font inlined (make_installer: the debug page)
 
-  PTFM Iosevka Aile   400 and 700, assets/fonts/IosevkaAile-{Regular,Bold}.woff2
+  F8 Iosevka Aile   400 and 700, assets/fonts/IosevkaAile-{Regular,Bold}.woff2
 
 The PDF manual's font (specs/manual.md): Archivo (SIL OFL 1.1, no Reserved Font Name;
 assets/fonts/Archivo-LICENSE.txt), its variable release (weight 100-900, width 62-125 %) cut to ARCHIVO_CHARS, both
@@ -31,7 +31,7 @@ FONTS = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 WANT = list(range(0x20, 0x7F)) + [0xB0, 0xB1, 0xB5, 0xB7, 0xD7, 0x2013, 0x2014, 0x2022, 0x2026, 0x2190, 0x2191,
                                   0x2192, 0x2193, 0x2588, 0x2591, 0x2592, 0x25A0, 0x25B2, 0x25B6, 0x25BC, 0x25C0,
                                   0x2713]
-FACES = [("PTFM Iosevka Aile", "Iosevka Aile", {400: FONTS / "IosevkaAile-Regular.woff2", 700: FONTS / "IosevkaAile-Bold.woff2"})]
+FACES = [("F8 Iosevka Aile", "Iosevka Aile", {400: FONTS / "IosevkaAile-Regular.woff2", 700: FONTS / "IosevkaAile-Bold.woff2"})]
 # what the manual prints (tests/manual/check_manual.py fails on any other character); the release has no geometric
 # shapes, so the PDF's boxes and markers are drawn by its stylesheet
 ARCHIVO_CHARS = "".join(map(chr, range(0x20, 0x7F))) + " °±·×½¼–—‘’“”•…←↑→↓−§©é"
@@ -46,7 +46,7 @@ def fonts_css():
 
 
 def archivo_css():
-    return (f'@font-face {{ font-family: "PTFM Archivo"; font-weight: 100 900; font-stretch: 62% 125%; '
+    return (f'@font-face {{ font-family: "F8 Archivo"; font-weight: 100 900; font-stretch: 62% 125%; '
             f'src: url(data:font/woff2;base64,{base64.b64encode(ARCHIVO.read_bytes()).decode()}) format("woff2"); '
             f'font-display: block; }}')
 

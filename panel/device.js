@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* PT/FM panel (shared by the playground and the emulator): the virtual FM-1's controls, made to be
+/* F8 Tracker panel (shared by the playground and the emulator): the virtual FM-1's controls, made to be
  * easy to use rather than to look like the device (specs/panel.md). One big screen, and around it
  * small knobs, buttons and the 27 keys, each lit as its LED is. Three views, picked by the window:
  *   WIDE      a computer: SELECT, ALGORITHM, PRESETS, MASTER and OCT- / OCT+ left of the screen,
@@ -12,7 +12,7 @@
  *             buttons (as the panel has them, two rows of six) right of it.
  * The panel sizes itself to its container (the page's room for it), not to the window.
  *
- * const dev = PTFM.createDevice(container) builds it inside container and returns:
+ * const dev = F8.createDevice(container) builds it inside container and returns:
  *   dev.on(type, fn)    input events, with the firmware's ids (hal/fm1_input.h):
  *                         "button"  {id 0-13, name, down}
  *                         "note"    {note 0-26 (F3-G5), name, down}
@@ -48,7 +48,7 @@
  * anywhere on it turns it (up or right clockwise), the wheel turns it. */
 (function () {
     "use strict";
-    const L = PTFM.LAYOUT;
+    const L = F8.LAYOUT;
     const NOTE0 = 14;                /* key id of note 0, as fm1_led_key */
     const LED_PLAY_GREEN = 41;       /* PLAY's green LED: no key (the matrix's column 8, row bit 1) */
     const P = 240;                   /* the screen's pixels */
@@ -248,7 +248,7 @@
         const rows = [el("div", "keyrow high", A.kb), el("div", "keyrow low", A.kb)];
         const blackStrips = rows.map(r => el("div", "blacks", r)), whiteStrips = rows.map(r => el("div", "whites", r));
         for (const k of L.keys) {
-            const black = WHITE.indexOf(k.note) < 0, name = PTFM.noteName(k.note);
+            const black = WHITE.indexOf(k.note) < 0, name = F8.noteName(k.note);
             const w = black ? WHITE.indexOf(k.note - 1) : WHITE.indexOf(k.note);   /* the white key it follows, or is */
             const e = el("div", black ? "key black" : "key white");
             if (black) el("span", "name", e, k.label || "");
@@ -471,5 +471,5 @@
                  turn, setMaster, NOTE0, LED_PLAY_GREEN };
     }
 
-    PTFM.createDevice = createDevice;
+    F8.createDevice = createDevice;
 })();

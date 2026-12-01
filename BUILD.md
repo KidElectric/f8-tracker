@@ -53,9 +53,9 @@ conda activate fm8-build
 
 ```bash
 cd fw
-./build.sh              # dev build: ../build/fw/ptfm.fwsc
-./build.sh --release    # release build: ../dist/firmware/ptfm.fwsc
-./build.sh --debug      # debug build: ../dist/debug/ptfm-debug.fwsc
+./build.sh              # dev build: ../build/fw/f8tracker.fwsc
+./build.sh --release    # release build: ../dist/firmware/f8tracker.fwsc
+./build.sh --debug      # debug build: ../dist/debug/f8tracker-debug.fwsc
 ```
 
 ## Battery Meter Implementation

@@ -105,7 +105,7 @@ static uint32_t ota_unpack7(const uint8_t *in, uint32_t n, uint8_t *out, uint32_
 }
 
 static uint8_t ota_msg[8 + 32], ota_wire[2 + 48];
-#ifdef OTA_BUFS                                  /* the includer lends the buffers (PT/FM: the store's scratch) */
+#ifdef OTA_BUFS                                  /* the includer lends the buffers (F8 Tracker: the store's scratch) */
 #define ota_dec OTA_BUFS                         /* decoded host message: OTA_FRAME_MAX bytes */
 #else
 static uint8_t ota_dec[OTA_FRAME_MAX];           /* decoded host message */
@@ -288,7 +288,7 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
     if (!fl_off || !ota_off)
         return -3;
     /* 2. which loader: the FM-1's stock one (known CRCs; it rewrites the whole flash.bin
-     *    including the head) or the one PT/FM ships (app area only, checks the chip key; its marker below,
+     *    including the head) or the one F8 Tracker ships (app area only, checks the chip key; its marker below,
      *    bytes of the loader: crt0_ldr.S) */
     if (ota_read(ota_off, b, 512))
         return -6;
@@ -402,7 +402,7 @@ static int ota_session(void)
 }
 
 /* boot: the staging as an update left it (we are running, so the update finished or never started). An update
- * loader of PT/FM's stays (the start check runs it for update mode: fw/stub): its head written last checks out and
+ * loader of F8 Tracker's stays (the start check runs it for update mode: fw/stub): its head written last checks out and
  * its first bytes carry both marks (crt0_ldr.S); anything else goes, a flash copy of the update record too.
  * Returns 1 when a loader is kept, 0 when none, -1 on a read error */
 static int ota_kept_loader(const uint8_t *h, const uint8_t *b)   /* the head (32 B), the bytes 0x48 on (64 + 24 B) */

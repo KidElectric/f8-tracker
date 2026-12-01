@@ -6,7 +6,7 @@
  * Messages go into midi_in_q next to USB's, as USB-MIDI packets with cable 1
  * (the jack; USB's are cable 0): channel messages (CIN = status >> 4), the song
  * position (F2, CIN 3), clock and transport (F8 FA FB FC, CIN F); other
- * realtime, other system common and SysEx are dropped. (PT/FM: cable 1 for every
+ * realtime, other system common and SysEx are dropped. (F8 Tracker: cable 1 for every
  * message, and the song position.)
  *
  * The ring is read by content, not by the DMA count: every slot the parser has

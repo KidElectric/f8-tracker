@@ -37,7 +37,7 @@ __attribute__((weak)) void plat_c2_post(void (*job)(uint32_t), uint32_t j) { job
 __attribute__((weak)) void plat_c2_enable(int on) { (void)on; }
 __attribute__((weak)) void plat_c2_wait(void) {}
 
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
 /* (the debug part: linked in with the rest everywhere but on the FM-1) */
 __attribute__((weak)) int plat_dbg_part(void) { return 1; }
 __attribute__((weak)) void plat_dbg_part_recheck(void) {}

@@ -670,12 +670,12 @@ each change the render; WIDTH 00 renders L == R; KEYS: CHORD on a Hypersynth tra
 its lowest note as the root and its other notes into a bank chord (the first unused, or the row's CRD's), as
 scale steps: the keyboard's polyphony used without making a track polyphonic.
 
-## DIRTYVAVE FM-8: one page, user samples, the name (planned 2026-11-23)
+## F8 TRACKER: one page, user samples, the name (planned 2026-11-23; the name F8 Tracker 2026-11-30)
 
 The user's ask: one HTML that is both the install page (`fw/web/install.html`, built by
 `fw/tools/make_installer.py`) and the emulator (`emulator/index.html` + `main.js`, its one-file form built by
 `emulator/build.py --page`), that can also **replace the SAMPLER's samples**; and the project stops calling
-itself PT/FM -- it is **Dirtyvave FM-8**.
+itself PT/FM -- it is **F8 Tracker** (first planned as Dirtyvave FM-8).
 
 **Revised 2026-11-23 after looking at the other FM-1 firmwares** (`../Felucca`, `../sloop-fm1`, `../fm1-loom`,
 ferluht's fm1-lofi): every one keeps its factory samples in the image and puts **user samples in a bank of
@@ -752,13 +752,18 @@ html then we can have fewer save slots").
    name, slices (even N or the WAV's cue markers), a meter of the 224 KB, playback *after* the encoding (what the
    FM-1 will play), WRITE to the FM-1 or the emulator, save/load the bank as a file (`.fm8smp`).
 5. **One page**: `fw/tools/make_page.py` (replacing `make_installer.py` and `emulator/build.py --page`'s page
-   output) builds `dist/fm8.html`, one file, offline: a header (Dirtyvave FM-8, the build, the connected FM-1),
+   output) builds `dist/f8tracker.html`, one file, offline: a header (F8 Tracker, the build, the connected FM-1),
    then three parts -- **DEVICE** (install firmware, clean install, demo/custom disk, the official-firmware
    return), **SAMPLES** (above), **EMULATOR** (the virtual FM-1 of `panel/`, its disk upload/download, record,
    MIDI). One USB/MIDI connection serves DEVICE and the emulator's MIDI controller; the emulator's flash stays in
    IndexedDB. The debug page (`debug.html`) stays a separate dev tool. Tests: `run_web.sh` and the installer's
    tests on the new page; the page works from `file://`.
-6. **The name** (the user's choice: branding and code names). Everything user-visible says **Dirtyvave
+6. **The name** -- **done 2026-11-30, as F8 Tracker** (the plan below said Dirtyvave FM-8; what was done: the
+   screens -- a splash, ABOUT, the crash screen --, the pages' titles and logos, the USB strings "F8 Tracker" /
+   "FM-1 F8 Tracker" (the serial kept), `f8tracker.*` builds, `.f8dsk` disks (`.ptfmdsk` still opens), `FM8_*`
+   macros, `F8*` JS globals, `tools/f8_records.py`; the emulator's IndexedDB and the pages' keys read their old
+   names when the new are empty. Kept: every magic and the SysEx id's bytes; the update loader's screen, pinned by
+   its hash, still says PT/FM until the loader is changed on purpose). The original plan: everything user-visible says **Dirtyvave
    FM-8** / FM-8: titles, headings, the start screen's letters, the README/BUILD/QUICKSTART. Code names follow:
    `PTFM_*` macros -> `FM8_*` (`PTFM_DEBUG`, `PTFM_VERSION`, `PTFM_BUILD`, ...), `ptfm.wasm.js`/`ptfm.bin`/
    `ptfm.fwsc`/`ptfm.map` -> `fm8.*`, the JS globals (`PTFM`, `PTFM_seed`, ...) -> `FM8*`, `ptfm_records.py`.

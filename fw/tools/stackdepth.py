@@ -57,7 +57,7 @@ HOOKS = (
     ("store_set_edits: an outside edit memory (set by nothing in this firmware)", [], ["edit_get", "store_get"]),
     ("store_watch: an edit tells the player, which reads again what it plays (the edit memory's pieces)",
      ["player_store_watch"], []),
-    ("fast_fn: plat_fast's 1 kHz tick (the controller inside PT/FM: ctlmode.c's cm_fast)", ["cm_fast"],
+    ("fast_fn: plat_fast's 1 kHz tick (the controller inside F8 Tracker: ctlmode.c's cm_fast)", ["cm_fast"],
      ["fm1_timer5_irq", "fast_tick"]),
     ("plat_c2_post's job: a block's effects and output, or its voice job, handed over (one core, or core 2 stopped: run "
      "at once)", ["pl_c2_job", "pl_v2_job"], ["plat_c2_post"]),

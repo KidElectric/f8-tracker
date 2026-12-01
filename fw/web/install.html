@@ -1,14 +1,14 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-only
      Copyright (C) 2026 Vasily Kazantsev
-     PT/FM's install page (fw/tools/make_installer.py fills in the firmware package, the demo disk, PT/FM's
+     F8 Tracker's install page (fw/tools/make_installer.py fills in the firmware package, the demo disk, F8 Tracker's
      seeding module seed.js, and SLOOP's installer scripts, fm1pkg.js and fm1ota.js: GPL-3.0-only, Leo
      Kuroshita, Hügelton Instruments; the debug build's page: debug.html's FIGURES too). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PT/FM: install</title>
+<title>F8 Tracker: install</title>
 <style>
 /* The FM-1 screen's look, as the debug page has it: black, the EGA's sixteen colours, square boxes, the keys' names
    yellow, headings cyan. The browser's own fonts (nothing embedded, nothing fetched: the page works offline). The
@@ -31,9 +31,9 @@ body { margin: 0; background: var(--bg); color: var(--muted); font: 16px/1.5 var
 ::selection { background: var(--blue); color: var(--white); }
 .wrap { max-width: 760px; margin: 0 auto; padding: 28px 16px 48px; }
 
-/* the name: PT/FM's letters in the start screen's colours */
+/* the name: F8 Tracker's letters in the start screen's colours */
 .intro { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 18px; margin-bottom: 22px; }
-.intro .mark { font: 700 44px/1 var(--sans); letter-spacing: .02em; text-decoration: none; }   /* a link to PT/FM's page */
+.intro .mark { font: 700 44px/1 var(--sans); letter-spacing: .02em; text-decoration: none; }   /* a link to F8 Tracker's page */
 .intro .mark b { font-weight: inherit; }
 .intro .c-p { color: var(--lred); } .intro .c-t { color: var(--lcyan); } .intro .c-s { color: var(--yellow); }
 .intro .c-f { color: var(--lgreen); } .intro .c-m { color: var(--lmagenta); }
@@ -143,9 +143,9 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
 <body>
 <div class="wrap">
   <div class="intro">
-    <a class="mark" href="https://hitosu.github.io/ptfm/" title="PT/FM's page" aria-label="PT/FM's page"><b class="c-p">P</b><b class="c-t">T</b><b class="c-s">/</b><b class="c-f">F</b><b class="c-m">M</b></a>
+    <a class="mark" href="https://github.com/KidElectric/m-vave-fm-8" title="F8 Tracker's page" aria-label="F8 Tracker's page"><b class="c-p">F</b><b class="c-t">8</b> <b class="c-f">TRACKER</b></a>
     <div class="naming">
-      <p class="tagline">POCKET TRACKER / FUSION MACHINE</p>
+      <p class="tagline">AN EIGHT-TRACK TRACKER</p>
       <p class="for">A tracker for the M-VAVE FM-1</p>
     </div>
     <p class="idline"><span class="chip" id="ident">FM-1</span><span class="chip" id="ver"></span></p>
@@ -153,19 +153,19 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
 
   <section class="card">
     <div class="actions">
-      <button class="big" id="go" disabled>INSTALL FIRMWARE<small id="gosub">PT/FM onto the FM-1, your work kept</small></button>
+      <button class="big" id="go" disabled>INSTALL FIRMWARE<small id="gosub">F8 Tracker onto the FM-1, your work kept</small></button>
     </div>
     <label class="switch" id="cleanrow" hidden>
       <input type="checkbox" id="clean" role="switch">
       <span class="track" aria-hidden="true"></span>
-      <span><b>CLEAN INSTALL</b>INSTALL FIRMWARE writes PT/FM, then erases everything the FM-1 holds: an empty user area</span>
+      <span><b>CLEAN INSTALL</b>INSTALL FIRMWARE writes F8 Tracker, then erases everything the FM-1 holds: an empty user area</span>
     </label>
     <div class="actions uploads">
       <button class="big" id="disk" disabled>UPLOAD DEMO DISK<small>the demo songs onto the FM-1, replacing your work</small></button>
       <button class="big" id="upload" disabled>UPLOAD CUSTOM DISK<small>a disk file of yours onto the FM-1, replacing your work</small></button>
       <button class="big danger" id="replace" hidden>REPLACE ALL<small>erase everything the FM-1 holds, then write the disk</small></button>
     </div>
-    <input type="file" id="upload-pick" accept=".ptfmdsk" hidden>
+    <input type="file" id="upload-pick" accept=".f8dsk,.ptfmdsk" hidden>
     <div class="status" id="status" role="status">Checking the package…</div>
     <progress id="bar" max="100" value="0" hidden></progress>
     <div class="facts" id="facts"></div>
@@ -183,23 +183,23 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     <h2>WHAT THE KEYS DO</h2>
     <dl class="keys">
       <dt>INSTALL FIRMWARE</dt>
-      <dd>Writes PT/FM over whatever firmware the FM-1 runs. Over PT/FM, your songs, patterns, samples and settings stay
-        where they are: the install writes nothing into the user area, except to convert what an older PT/FM left there
+      <dd>Writes F8 Tracker over whatever firmware the FM-1 runs. Over F8 Tracker, your songs, patterns, samples and settings stay
+        where they are: the install writes nothing into the user area, except to convert what PT/FM left there
         and this one no longer reads (its samplers). The page does that by itself after the install, saying so as it
         goes; one cut short goes on at the next INSTALL FIRMWARE, and nothing is lost. Other firmwares erase the user area
         when they are installed: keep a copy of your work first (the editor page saves the FM-1's library as a disk).
         Changes not saved on the FM-1 are lost, as when it is switched off.</dd>
       <dt>CLEAN INSTALL</dt>
-      <dd>A fresh start. With the switch on, INSTALL FIRMWARE writes PT/FM, then erases everything
+      <dd>A fresh start. With the switch on, INSTALL FIRMWARE writes F8 Tracker, then erases everything
         the FM-1 holds (your work, the settings, damaged records too), leaving an empty user area. UPLOAD DEMO DISK
         writes the demo disk after it, if you want it.</dd>
       <dt>UPLOAD DEMO DISK</dt>
-      <dd>Needs PT/FM running. Afterwards the FM-1 holds exactly the demo disk: its songs, patterns and samples take the
+      <dd>Needs F8 Tracker running. Afterwards the FM-1 holds exactly the demo disk: its songs, patterns and samples take the
         place of yours, and what of yours is not on it is gone. If the FM-1 has edits not saved, it refuses: press
         <kbd>SAVE</kbd> on it (or REVERT them), then upload again.</dd>
       <dt>UPLOAD CUSTOM DISK</dt>
-      <dd>The same with a disk file you pick (<b>.ptfmdsk</b>: the editor page's DOWNLOAD DISK saves the FM-1's library as
-        one, and so does the emulator's). Afterwards the FM-1 holds exactly that disk. A disk an older PT/FM made is
+      <dd>The same with a disk file you pick (<b>.f8dsk</b>: the editor page's DOWNLOAD DISK saves the FM-1's library as
+        one, and so does the emulator's). Afterwards the FM-1 holds exactly that disk. A disk PT/FM made is
         converted to the new form as it loads.</dd>
       <dt>REPLACE ALL</dt>
       <dd>Offered when a disk does not fit around what the FM-1 holds but fits it emptied: erases everything the FM-1
@@ -213,11 +213,11 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
           says USB RESCUE (it starts so by itself after two failed starts); now press INSTALL FIRMWARE.</li>
         <li><b>An install cut short:</b> press INSTALL FIRMWARE again. The FM-1 waits in update mode until an install
           finishes.</li>
-        <li><b>A conversion cut short</b> (after an install, an older PT/FM's samplers): press INSTALL FIRMWARE again. It goes
+        <li><b>A conversion cut short</b> (after an install, PT/FM's samplers): press INSTALL FIRMWARE again. It goes
           on from where it stopped: the samplers converted so far and the rest are both whole.</li>
         <li><b>An upload cut short:</b> upload again. What was there stays whole until the new files are all in; the FM-1
           says what it found when it starts.</li>
-        <li><b>Back to another firmware:</b> PT/FM keeps the FM-1's update path, so another FM-1 firmware's installer
+        <li><b>Back to another firmware:</b> F8 Tracker keeps the FM-1's update path, so another FM-1 firmware's installer
           replaces it, from USB RESCUE if need be.</li>
       </ul>
     </details>
@@ -227,7 +227,7 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     </details>
     <details>
       <summary>WHAT IS INSIDE</summary>
-      <p>PT/FM is free software under the GPL-3.0-only, with its complete source in PT/FM's repository (<code>fw/</code>).
+      <p>F8 Tracker is free software under the GPL-3.0-only, with its complete source in F8 Tracker's repository (<code>fw/</code>).
         It runs on the device layer of SLOOP 2.4.1, after Felucca (Leo Kuroshita, Hügelton Instruments; GPL-3.0-only),
         and this page installs through their installer scripts. The second core's start and hold follow work by Charles
         Vestal, Kerem Kilic and zednaked (GPL-3.0-only). The DX7 follows MSFA (Apache-2.0), the Juno-106
@@ -253,13 +253,13 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
   let image = null, disk = null, busy = false;
   const status = (text, kind) => { $("status").textContent = text; $("status").className = "status" + (kind ? " " + kind : ""); };
   const fact = (html, cls) => { const s = document.createElement("span"); s.className = "chip" + (cls ? " " + cls : ""); s.innerHTML = html; $("facts").appendChild(s); };
-  const lock = (on) => { busy = on; window.PTFM_busy = on; $("go").disabled = on || !image; $("disk").disabled = on || !disk;
-    $("upload").disabled = on || !image || typeof PTFM_seed === "undefined"; $("replace").disabled = on; $("clean").disabled = on; };
+  const lock = (on) => { busy = on; window.F8_busy = on; $("go").disabled = on || !image; $("disk").disabled = on || !disk;
+    $("upload").disabled = on || !image || typeof F8_seed === "undefined"; $("replace").disabled = on; $("clean").disabled = on; };
   let replacing = null;                              /* REPLACE ALL's offer: { data, what, key }, or null */
   const offerOff = () => { replacing = null; $("replace").hidden = true; };
   const cleanOn = () => !!$("clean").checked;      /* CLEAN INSTALL */
   function cleanLabel() {                            /* INSTALL FIRMWARE's line under it says which install it does */
-    $("gosub").textContent = cleanOn() ? "clean: PT/FM, then an empty user area" : "PT/FM onto the FM-1, your work kept";
+    $("gosub").textContent = cleanOn() ? "clean: F8 Tracker, then an empty user area" : "F8 Tracker onto the FM-1, your work kept";
   }
 
   async function checkPackage() {
@@ -274,12 +274,12 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
         return;
       }
       image = logicalImage(pkg);
-      if (meta.disk && typeof PTFM_seed !== "undefined") {
+      if (meta.disk && typeof F8_seed !== "undefined") {
         const d = b64(DISK), dsha = await sha256hex(d);
         if (d.length !== meta.disk.size || dsha !== meta.disk.sha256) {
           fact("demo disk damaged", "bad");
         } else {
-          const parsed = PTFM_seed.parseData(d);
+          const parsed = F8_seed.parseData(d);
           if (parsed.problems.length) fact("demo disk: " + parsed.problems[0], "bad");
           else {
             disk = parsed;
@@ -317,7 +317,7 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
   let sent = 0, checked = 0;                         /* (what crossed the wire: package bytes the loader asked for, and blocks
                                                         it hashed against its own flash and could skip without reading) */
   let after = null, installedAs = null;              /* what follows the install: "clean" (CLEAN INSTALL's erase) or "convert"
-                                                        (what an older PT/FM left converted); the identity the FM-1 reported */
+                                                        (what PT/FM left converted); the identity the FM-1 reported */
   function step(k, a, end) {                         /* (write: a the loader's reads so far, end the image read up to there) */
     const bar = $("bar");
     bar.hidden = false;
@@ -328,16 +328,16 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     if (k === "write") {
       const kb = (n) => Math.round(Math.min(n, image.length) / 1024);
       wrote = Math.max(wrote, end || 0);              /* (the furthest read: the loader reads its head first) */
-      status(wrote ? `Writing PT/FM: ${kb(wrote)} of ${kb(image.length)} KB. Keep the FM-1 connected.` : "Writing PT/FM. Keep the FM-1 connected.");
+      status(wrote ? `Writing F8 Tracker: ${kb(wrote)} of ${kb(image.length)} KB. Keep the FM-1 connected.` : "Writing F8 Tracker. Keep the FM-1 connected.");
       bar.value = Math.min(100, ((74 + a) / TOTAL) * 100);
     }
     /* "blocks" carries one object, not the progress step's numbers: what the install cost */
     if (k === "blocks") { const c = a || {}; sent = c.sent || 0; checked = c.checked || 0; }
-    if (k === "reboot") status("Written. Waiting for the FM-1 to start PT/FM…");
+    if (k === "reboot") status("Written. Waiting for the FM-1 to start F8 Tracker…");
     if (k === "done") {                              /* (with a conversion to follow, Done waits for its end) */
       bar.value = 100;
       installedAs = a || meta.product;
-      if (after === "convert") status("Written. Waiting for the FM-1 to start PT/FM…");
+      if (after === "convert") status("Written. Waiting for the FM-1 to start F8 Tracker…");
       else if (!sent) status(`Done (${installedAs}) - but nothing was written: the FM-8 already holds these bytes.`, "done");
       else status(`Done: the FM-8 runs ${installedAs} - ${Math.round(sent / 1024)} KB written, ${checked} blocks checked against its flash.`, "done");
     }
@@ -375,15 +375,15 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     lock(false);
   });
 
-  /* the FM-1 back on PT/FM after an install: a seeding session and its layout, { s, refused } when PT/FM refused for good
+  /* the FM-1 back on F8 Tracker after an install: a seeding session and its layout, { s, refused } when F8 Tracker refused for good
      (edits not saved, a protocol version it does not take: .code), or null; anything else (busy saving, no answer yet) is
      asked again */
-  async function ptfmBack(midi) {
-    const R = PTFM_seed.RESULT;
+  async function f8Back(midi) {
+    const R = F8_seed.RESULT;
     for (let tries = 0; tries < 8; tries++) {
       await new Promise((r) => setTimeout(r, tries ? 1500 : 500));
       let s = null;
-      try { s = await ptfmSession(midi); if (s) return { s, L: await s.hello() }; }
+      try { s = await f8Session(midi); if (s) return { s, L: await s.hello() }; }
       catch (e) {
         if (s && e && (e.code === R.UNSAVED || e.code === R.VERSION)) return { s, refused: e };
         if (s) s.close();
@@ -392,7 +392,7 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     return null;
   }
 
-  /* after INSTALL FIRMWARE (CLEAN INSTALL off): what an older PT/FM left that this one no longer reads, converted on the FM-1
+  /* after INSTALL FIRMWARE (CLEAN INSTALL off): what PT/FM left that this one no longer reads, converted on the FM-1
      (specs/files/blob.md, Converting after an install: seed.js convertDevice, whole samplers a save in free blocks only, so a
      cut leaves what was converted and the rest whole, and the next INSTALL FIRMWARE goes on). With nothing of the kind,
      nothing is shown but the install's Done. */
@@ -429,16 +429,16 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     return [t + oldBad({ bad: res.damaged }), kind];
   }
   async function convertAfter(midi) {
-    const done = "Done: the FM-1 runs PT/FM (" + (installedAs || meta.product) + ")";
-    const back = await ptfmBack(midi);
+    const done = "Done: the FM-1 runs F8 Tracker (" + (installedAs || meta.product) + ")";
+    const back = await f8Back(midi);
     if (!back) {
-      status(done + ". It did not answer afterwards, so it was not checked for what an older PT/FM left on it to convert: " +
-        "if it holds an older PT/FM's samplers, press INSTALL FIRMWARE again.", "warn");
+      status(done + ". It did not answer afterwards, so it was not checked for what PT/FM left on it to convert: " +
+        "if it holds PT/FM's samplers, press INSTALL FIRMWARE again.", "warn");
       return;
     }
     if (back.refused) {
-      status(back.refused.code === PTFM_seed.RESULT.UNSAVED
-        ? done + ". It has edits not saved, so what an older PT/FM left on it was not converted: SAVE them (or REVERT) on " +
+      status(back.refused.code === F8_seed.RESULT.UNSAVED
+        ? done + ". It has edits not saved, so what PT/FM left on it was not converted: SAVE them (or REVERT) on " +
           "the FM-1, then press INSTALL FIRMWARE again."
         : done + ". It did not say what it holds (" + back.refused.message + "): press INSTALL FIRMWARE again.", "warn");
       back.s.close();
@@ -446,7 +446,7 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     }
     const bar = $("bar");
     try {
-      const res = await PTFM_seed.convertDevice(back.s, { layout: back.L, onStep: (p) => {
+      const res = await F8_seed.convertDevice(back.s, { layout: back.L, onStep: (p) => {
         status(`Converting the samplers to the new form: ${p.done} of ${p.total}. Keep the FM-1 connected.`);
         bar.hidden = false;
         bar.value = p.total ? 100 * (p.from + (p.done - p.from) * (p.blocks ? p.block / p.blocks : 0)) / p.total : 0;
@@ -455,7 +455,7 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
       else { bar.value = 100; const [t, kind] = convertedLine(res, done); status(t, kind); }
     } catch (e) {
       const r = e && e.result, head = `${done}; ${r ? r.converted.length : 0} of ${r ? r.total : 0} samplers converted`;
-      if (e && e.code === PTFM_seed.RESULT.UNSAVED)
+      if (e && e.code === F8_seed.RESULT.UNSAVED)
         status(head + ". The FM-1 has edits not saved: SAVE them (or REVERT) on the FM-1, then press INSTALL FIRMWARE again.", "err");
       else {
         status(head + (e && e.timeout
@@ -473,17 +473,17 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
   /* a clean install's second half (CLEAN INSTALL switched on): every block of the user area erased, no record left
      (seed.js planClean with no files); the demo disk is UPLOAD DEMO DISK's */
   async function cleanErase(midi) {
-    status("Installed. Waiting for PT/FM to erase the FM-1…");
-    const back = await ptfmBack(midi);
+    status("Installed. Waiting for F8 Tracker to erase the FM-1…");
+    const back = await f8Back(midi);
     if (!back || back.refused) {
       if (back) back.s.close();
-      status("Installed, but the FM-1 did not answer as PT/FM, so nothing was erased: switch it off and on, then press INSTALL FIRMWARE again.", "err");
+      status("Installed, but the FM-1 did not answer as F8 Tracker, so nothing was erased: switch it off and on, then press INSTALL FIRMWARE again.", "err");
       return;
     }
     try {
-      const w = await writeDisk(back.s, back.L, PTFM_seed.planClean, "Erasing the FM-1", { files: [], problems: [] });
+      const w = await writeDisk(back.s, back.L, F8_seed.planClean, "Erasing the FM-1", { files: [], problems: [] });
       if (w.problem) status("Installed, but the FM-1 could not be erased: " + w.problem + ".", "err");
-      else status(`Done: a clean FM-1, PT/FM (${meta.product}), its user area empty.` +
+      else status(`Done: a clean FM-1, F8 Tracker (${meta.product}), its user area empty.` +
         (w.r && w.r.bad ? ` The FM-1 still counts ${w.r.bad} damaged records: press INSTALL FIRMWARE again.` : ""), w.r && w.r.bad ? "err" : "done");
     } catch (e) {
       status(e && e.timeout
@@ -495,15 +495,15 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     back.s.close();
   }
 
-  async function ptfmSession(midi) {                 /* a seeding session with PT/FM on the FM-1, or null */
+  async function f8Session(midi) {                 /* a seeding session with F8 Tracker on the FM-1, or null */
     const { input, output } = ports(midi);
     if (!input || !output) return null;
     await input.open(); await output.open();
-    return PTFM_seed.session(PTFM_seed.midiTransport(input, output), { log: (t) => console.log(t) });
+    return F8_seed.session(F8_seed.midiTransport(input, output), { log: (t) => console.log(t) });
   }
 
   /* ---- UPLOAD DEMO DISK (seeding: seed.js, specs/files/blob.md) ---- */
-  function ports(midi) {                             /* the FM-1's MIDI ports, PT/FM's by name first */
+  function ports(midi) {                             /* the FM-1's MIDI ports, F8 Tracker's by name first */
     const pick = (list) => {
       const all = [...list.values()].filter((p) => /FM-1/i.test(p.name || "") && p.state !== "disconnected");
       return all.find((p) => /PT\/FM/i.test(p.name)) || all[0] || null;
@@ -517,13 +517,13 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     : ` The FM-1 counts ${r.bad} damaged records, none of them written now (SETTINGS > TOOLS > CHECK STORAGE names them).`;
 
   /* a disk (data, else the demo disk) planned on the layout L by planFn and written at once, the progress in the status line;
-     planned again if the FM-1 saved meanwhile (CHANGED). A disk an older PT/FM made is converted as it loads when the FM-1
+     planned again if the FM-1 saved meanwhile (CHANGED). A disk PT/FM made is converted as it loads when the FM-1
      takes the new form only (seed.js upgradeFor). -> { r, converted } written, { upToDate }, { problem }, each with data,
      the disk as planned; throws what writing threw (the caller aborts) */
   async function writeDisk(s, L, planFn, what, data) {
     const bar = $("bar");
     for (let tries = 0; ; tries++) {
-      const d = PTFM_seed.upgradeFor(L, data || disk), plan = planFn(L, d);
+      const d = F8_seed.upgradeFor(L, data || disk), plan = planFn(L, d);
       if (!plan.ok) return { problem: plan.problems[0] || "it cannot be written", data: d };
       if (plan.upToDate) return { upToDate: true, data: d };
       bar.hidden = false;
@@ -535,7 +535,7 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
         return { r, low: plan.low, converted: d.converted, data: d, differ: plan.differ || [] };   /* (low: fewer free blocks than
                                                         advised, what that costs; differ: samples the FM-1 reads as missing) */
       } catch (e) {
-        if (!(e && e.code === PTFM_seed.RESULT.CHANGED) || tries >= 2) throw e;
+        if (!(e && e.code === F8_seed.RESULT.CHANGED) || tries >= 2) throw e;
         L = await s.hello();                         /* (saved or moved on the FM-1 since its layout was read) */
       }
     }
@@ -554,16 +554,16 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
     catch (e) { status(`MIDI was not allowed. Allow it for this page and press ${key} again.`, "err"); lock(false); return; }
     try {
-      s = await ptfmSession(midi);
+      s = await f8Session(midi);
       if (!s) { status(ERR.notfound, "err"); lock(false); return; }
       status("Asking the FM-1 what it holds…");
       const L = await s.hello();
       asked = true;
-      const w = await writeDisk(s, L, clean ? PTFM_seed.planClean : PTFM_seed.plan, (clean ? "Erasing the FM-1 and writing " : "Writing ") + what, data);
+      const w = await writeDisk(s, L, clean ? F8_seed.planClean : F8_seed.plan, (clean ? "Erasing the FM-1 and writing " : "Writing ") + what, data);
       const c = w.converted, conv = !c ? "" : c.samplers ? ` The disk's samplers were converted to the new form as it loaded: ` +
         `${plural(c.samplers, "sampler")}, ${plural(c.samples, "sample")}.` : c.dropped ? ` Left out: ${c.dropped === 1 ? "1 piece" :
         c.dropped + " pieces"} of old audio with no sample entry (nothing could play ${c.dropped === 1 ? "it" : "them"}).` : "";
-      if (w.problem && !clean && PTFM_seed.planClean(L, w.data).ok) {
+      if (w.problem && !clean && F8_seed.planClean(L, w.data).ok) {
         replacing = { data, what, key };
         $("replace").hidden = false;
         status(`${What} does not fit around what the FM-1 holds, but it fits the FM-1 emptied: REPLACE ALL erases ` +
@@ -579,9 +579,9 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
       }
     } catch (e) {
       if (!asked) {
-        const unsaved = e && e.code === PTFM_seed.RESULT.UNSAVED;
+        const unsaved = e && e.code === F8_seed.RESULT.UNSAVED;
         status(unsaved ? `The FM-1 has edits not saved: SAVE them (or REVERT) on the FM-1, then press ${key} again.`
-          : "The FM-1 did not answer as PT/FM (" + (e && e.message) + "). Is PT/FM installed and running? INSTALL FIRMWARE first.", "err");
+          : "The FM-1 did not answer as F8 Tracker (" + (e && e.message) + "). Is F8 Tracker installed and running? INSTALL FIRMWARE first.", "err");
       } else {
         status(e && e.timeout
           ? `The upload stopped: the FM-1 did not answer. Switch the FM-1 off and on, then press ${key} again. What was there before is kept.`
@@ -607,7 +607,7 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     $("upload-pick").value = "";
     if (!f || busy) return;
     offerOff();
-    const data = PTFM_seed.parseData(new Uint8Array(await f.arrayBuffer()));
+    const data = F8_seed.parseData(new Uint8Array(await f.arrayBuffer()));
     if (data.problems.length) status(`${f.name} cannot be uploaded: ${data.problems[0]}.`, "err");
     else if (!data.files.length) status(`${f.name} holds nothing to upload.`, "err");
     else upload(data, f.name, "UPLOAD CUSTOM DISK");
@@ -617,7 +617,7 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
   $("ident").textContent = meta.product;
   $("ver").textContent = meta.version || "";
   $("ver").hidden = !meta.version;
-  $("foot").textContent = `PT/FM ${meta.version || ""}, package ${meta.product}, SHA-256 ${meta.sha256}` +
+  $("foot").textContent = `F8 Tracker ${meta.version || ""}, package ${meta.product}, SHA-256 ${meta.sha256}` +
     (meta.disk ? `; demo disk SHA-256 ${meta.disk.sha256}` : "") + ". Free software, GPL-3.0-only.";
   checkPackage();
 })();

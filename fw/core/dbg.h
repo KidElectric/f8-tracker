@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
 /* The debug build's figures (specs/debug.md): probes around the sound's stages and the main loop's, gathered
- * into a window the debug page reads over USB (SysEx 30 asks, 31 answers, 37 adds core 2's). Only with PTFM_DEBUG:
+ * into a window the debug page reads over USB (SysEx 30 asks, 31 answers, 37 adds core 2's). Only with FM8_DEBUG:
  * in the release every probe is empty and none of this is compiled. */
-#ifndef PTFM_DBG_H
-#define PTFM_DBG_H
+#ifndef FM8_DBG_H
+#define FM8_DBG_H
 #include <stdint.h>
 
 /* the sound's stages, in the order a half runs them (specs/debug.md, The figures); some are parts of another
@@ -26,7 +26,7 @@ enum { DS_START, DS_CONTROL, DS_DJDECKS, DS_DJLFOS, DS_REPLAY, DS_CELLS, DS_NOTE
 #define DBG_FIGURES2_VERSION 2
 #define DBG_FIGURES2_LEN 56                     /* 37 FIGURES 2's bytes: core 2's window (specs/debug.md, Core 2's bytes) */
 
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
 #include "plat.h"
 extern uint32_t dbg_half[DS_N];                 /* this half's time by stage, us (the audio context's) */
 extern uint16_t dbg_blocks_half[4];             /* this half's voice blocks by engine */

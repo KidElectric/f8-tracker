@@ -64,7 +64,7 @@ static void lcd_window(uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1)
     lcd_cmd(0x2C);
 }
 
-#ifdef LCD_FILLBUF                 /* the includer lends 240 pixels (PT/FM: its LCD buffer) */
+#ifdef LCD_FILLBUF                 /* the includer lends 240 pixels (F8 Tracker: its LCD buffer) */
 #define lcd_fillbuf LCD_FILLBUF
 #else
 static uint16_t lcd_fillbuf[240];

@@ -7,8 +7,8 @@
  * Copyright (C) 2026 zednaked (each core's words on a cache line of their own)
  * Copyright (C) 2026 Vasily Kazantsev (the queue, the room, the fallbacks' answers)
  * The start follows the AC79 SDK's (JieLi, Apache-2.0). */
-/* The AC791N's second core (specs/second-core.md). The chip's numbering here: its core 1 (C1_CON, cnum 1) is PT/FM's
- * core 2, the screens' CPU 2; app.ld's sections and symbols use PT/FM's (.c2_*, _c2_*).
+/* The AC791N's second core (specs/second-core.md). The chip's numbering here: its core 1 (C1_CON, cnum 1) is F8 Tracker's
+ * core 2, the screens' CPU 2; app.ld's sections and symbols use F8 Tracker's (.c2_*, _c2_*).
  *
  * Start (fm1_cpu1_start, from the main loop, interrupts off): held first; its stacks filled with a mark; its
  * interrupt bank (0x1EEF300, 32 words; core 1's at 0x1EEF100) all off; its EMU flags cleared and its stack limit off

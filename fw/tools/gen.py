@@ -4,7 +4,7 @@
 the host tests') runs this first. Each step is a tool of its own; a step whose tool is not there yet
 is skipped with a note.
 
-    python3 -I fw/tools/gen.py [DIR]      (from ptfm/; DIR defaults to build/fw/gen)
+    python3 -I fw/tools/gen.py [DIR]      (from the repository's root; DIR defaults to build/fw/gen)
 
 A build or a test that runs while others do may pass a directory of its own.
 """
@@ -18,7 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 def main():
     gen = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, "build", "fw", "gen")
     steps = [
-        # (tool, its arguments): run from ptfm/ with -I
+        # (tool, its arguments): run from the repository's root with -I
         # (FM-8: no built-in instrument pack yet)
         ("tools/gen_fonts.py", ["--fw", gen]),      # the fonts T, S, B, L (fonts.c, fonts.h)
         ("fw/tools/gen_tables.py", [gen]),          # the engines' and effects' tables

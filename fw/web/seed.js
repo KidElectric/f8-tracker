@@ -1,18 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* PT/FM's seeding module (specs/files/blob.md): one module for the install page and the emulator. It
+/* F8 Tracker's seeding module (specs/files/blob.md): one module for the install page and the emulator. It
  * reads a disk (specs/files/disk.md) or a blob, asks the device for its layout, plans where every record
  * goes, and writes the blocks. The device's side is the firmware's own code (fw/core/store/seed.c).
  *
- * A classic script: in a page it defines window.PTFM_seed; in Node, require() returns the same object.
+ * A classic script: in a page it defines window.F8_seed; in Node, require() returns the same object.
  *
  * API
- *   PTFM_seed.parseData(bytes)            a .ptfmdsk disk ("PTFMDISK") or a blob ("PTFMDATA"), Uint8Array ->
+ *   F8_seed.parseData(bytes)              a .f8dsk (or older .ptfmdsk) disk ("PTFMDISK") or a blob ("PTFMDATA"), Uint8Array ->
  *       { kind: "disk"|"blob", files: [{ kind, num, sub, ver, len, crc, payload, label }], notes, problems }
  *       files of the disk-only types (0xE0-0xEF) are left out of files; notes holds the 0xE0 text.
- *   PTFM_seed.midiTransport(input, output)   a transport over Web MIDI (an access with sysex: true)
+ *   F8_seed.midiTransport(input, output)   a transport over Web MIDI (an access with sysex: true)
  *   transport = { send(Uint8Array), onMessage(cb) }   cb(Uint8Array) gets every whole SysEx message
- *   PTFM_seed.session(transport, opts?) ->
+ *   F8_seed.session(transport, opts?) ->
  *       hello()                    -> Promise<layout>; rejects with an Error whose .code is the device's
  *                                     result (e.g. RESULT.UNSAVED: "SAVE OR REVERT FIRST" on the FM-1)
  *       write(plan, onProgress)    -> Promise<{ records, bad, lastSave }> once the device has mounted;
@@ -25,7 +25,7 @@
  *       close()                    stops listening
  *     opts: { timeout: ms for one answer (default 4000), blockTimeout: for a BLOCK's (an erase and 16
  *             programs: default 8000), endTimeout: for END's and ABORT's (a mount: default 20000), log(text) }
- *   PTFM_seed.plan(layout, data)  -> plan, nothing sent:
+ *   F8_seed.plan(layout, data)  -> plan, nothing sent:
  *       { ok, upToDate, problems: [text], keep: [rec], write: [rec], del: [rec], rewrites,
  *         blocks: [{ block, image: Uint8Array(4096), crc }] in the order to write, saveNumber,
  *         space: { blocks, free, used, after, reserve, need }, low, summary: [text lines] }
@@ -33,28 +33,28 @@
  *       may be written then. A cartridge or pattern numbered F0-FF is a built-in thing's change: taken.
  *       The device's reserve is kept when it can be, else the user area is filled to its last block: low then
  *       says what fewer free blocks than advised cost the device's own saves (also a LOW SPACE line), else null.
- *   PTFM_seed.planClean(layout, data) -> a plan as plan()'s (clean: true) that erases everything the device
+ *   F8_seed.planClean(layout, data) -> a plan as plan()'s (clean: true) that erases everything the device
  *       holds in its user area (damaged records too), and writes data's files over the user area as if it
  *       were empty: the install page's clean install with no files (an empty user area)
  *       Every plan keeps within the store's list of records (layout.mapRoom), else a problem says so.
- *   PTFM_seed.planPartial(layout, write, del) -> a plan (partial: true) writing these records and deleting these, all
+ *   F8_seed.planPartial(layout, write, del) -> a plan (partial: true) writing these records and deleting these, all
  *       else kept as it is, unread and unchecked; free blocks only, the reserve kept when it can be (reserveKept);
  *       not fitting: space.short blocks more, space.piece KB in one piece, space.mapShort records more than the list holds
- *   PTFM_seed.needsConversion(layout) -> { samplers, audio } the old form the firmware no longer reads, or null
- *   PTFM_seed.convertDevice(session, opts) -> Promise<result>: the old form on the device converted, whole samplers a
+ *   F8_seed.needsConversion(layout) -> { samplers, audio } the old form the firmware no longer reads, or null
+ *   F8_seed.convertDevice(session, opts) -> Promise<result>: the old form on the device converted, whole samplers a
  *       save in partial plans (blob.md, Converting after an install: the install page after an install, the emulator's
  *       kept flash); opts { layout, onStep, most }; see it below
- *   PTFM_seed.upgradeFor(layout, data) -> data, an older PT/FM's disk converted as it loads where the device takes the
+ *   F8_seed.upgradeFor(layout, data) -> data, PT/FM's disk converted as it loads where the device takes the
  *       new form only (.converted says what)
- *   PTFM_seed.convertSamplers(recs), samplerConverter(existing): the old samplers' converter (below)
+ *   F8_seed.convertSamplers(recs), samplerConverter(existing): the old samplers' converter (below)
  *   session.readRecord(rec) -> Promise<payload>: one record the layout lists read back (READ), checked against its header
  *   session.backup(layout, onProgress) -> Promise<Uint8Array>: every live record read back from the device,
- *       each checked against its CRC, as a .ptfmdsk disk (a copy of the library);
+ *       each checked against its CRC, as a .f8dsk disk (a copy of the library);
  *       onProgress({ done, total }) in bytes
- *   PTFM_seed.makeDisk(files, notes?)  files [{ kind, num, sub, ver, payload }] -> a .ptfmdsk disk, Uint8Array
- *   PTFM_seed.describe(rec)          "PATTERN 03.1", "SAMPLE 02.0C" ...
- *   PTFM_seed.crc32(bytes, crc?)     CRC-32 (zlib's)
- *   PTFM_seed.CMD, RESULT, KIND_NAME the protocol's numbers
+ *   F8_seed.makeDisk(files, notes?)  files [{ kind, num, sub, ver, payload }] -> a .f8dsk disk, Uint8Array
+ *   F8_seed.describe(rec)          "PATTERN 03.1", "SAMPLE 02.0C" ...
+ *   F8_seed.crc32(bytes, crc?)     CRC-32 (zlib's)
+ *   F8_seed.CMD, RESULT, KIND_NAME the protocol's numbers
  *
  * THE PROTOCOL: SysEx F0 7D 50 54 cmd payload F7; the payload 7-bit packed, 7 bytes in 8: each group of
  * up to 7 bytes is sent as a byte holding their top bits (bit i the top bit of the group's byte i), then
@@ -188,7 +188,7 @@ function parseData(bytes) {
             add(f);
             o = align4(o + 12 + len);
         }
-    } else if (magic === "PTFMDATA") {
+    } else if (magic === "F8DATA") {
         res.kind = "blob";
         if (u16(b, 8) !== 1) res.problems.push("a blob of version " + u16(b, 8) + ", not 1");
         const n = u16(b, 10);
@@ -205,7 +205,7 @@ function parseData(bytes) {
             add(f);
         }
     } else {
-        res.problems.push("not a PT/FM disk or blob");
+        res.problems.push("not an F8 Tracker disk or blob");
     }
     const seen = new Set();
     for (const f of res.files) {
@@ -218,7 +218,7 @@ function parseData(bytes) {
 
 /* ---- the layout ---- */
 function parseLayout(b) {
-    if (String.fromCharCode(b[0], b[1], b[2], b[3]) !== "PTLY") throw new Error("not a PT/FM layout");
+    if (String.fromCharCode(b[0], b[1], b[2], b[3]) !== "PTLY") throw new Error("not an F8 Tracker layout");
     const L = { version: b[4], protocol: b[5], mapRoom: u16(b, 6), fwVersion: u32(b, 8), fwEnd: u32(b, 12), maxData: u16(b, 16),
         reserve: u16(b, 18), lastSave: u32(b, 24), unsaved: !!(b[32] & 1),
         regions: [], accepts: [], builtins: [], records: [] };
@@ -386,7 +386,7 @@ function planClean(layout, data) {
         if (P.write.length) P.low = lowSpace(P.space.after, layout.reserve);
     }
     const s = P.summary;
-    if (layout.fwText) s.push("THE FM-1: PT/FM " + layout.fwText + ".");
+    if (layout.fwText) s.push("THE FM-1: F8 TRACKER " + layout.fwText + ".");
     s.push("ERASE: everything the FM-1 holds, its user area (" + kb(user.length * BLOCK) + ").");
     s.push("WRITE: " + P.write.length + " files, " + kb(P.write.reduce((n, f) => n + f.len, 0)) + ", into " +
         P.space.need + " blocks; " + P.space.after + " left free.");
@@ -558,7 +558,7 @@ function images(P, lay) {
 function kb(n) { return n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B"; }
 function summary(P, layout) {
     const s = [], S = P.space;
-    if (layout.fwText) s.push("THE FM-1: PT/FM " + layout.fwText + ".");
+    if (layout.fwText) s.push("THE FM-1: F8 TRACKER " + layout.fwText + ".");
     s.push("USER AREA: " + S.blocks + " blocks of 4 KB (" + kb(S.blocks * BLOCK) + "), " + S.free + " free now; " +
         S.reserve + " advised free for the device's own saves.");
     if (P.upToDate) { s.push("The device already holds exactly this: nothing to write."); return s; }
@@ -744,7 +744,7 @@ function makeDisk(files, notes) {
     return b;
 }
 
-/* ---- the old samplers converted (specs/files/disk.md#the-samplers-conversion; tools/ptfm_records.py is the
+/* ---- the old samplers converted (specs/files/disk.md#the-samplers-conversion; tools/f8_records.py is the
  * twin the tests compare with) ---- */
 const SAMPLES_MAX = 256, SAMPLER_SLOT = 40, SAMPLE_ENTRY = 16;
 function bitsAt(b, at, n) { let v = 0; for (let i = 0; i < n; i++, at++) v |= ((b[at >> 3] >> (at & 7)) & 1) << i; return v; }
@@ -876,7 +876,7 @@ const takes = (L, kind, ver) => L.accepts.some(a => a.kind === kind && a.ver ===
 const takesNewOnly = L => takes(L, 0x04, 2) && takes(L, 0x11, 1) && !takes(L, 0x04, 1);
 /* What of the old form a layout lists that the firmware no longer reads (it takes samplers of version 2 and samples, not
  * the old samplers): { samplers: [numbers], audio: old audio records }, or null when there is nothing to convert (the
- * firmware another's or an older PT/FM, or nothing in the old form). The loops have nothing to convert: their record kept
+ * firmware another's or PT/FM, or nothing in the old form). The loops have nothing to convert: their record kept
  * version 4. */
 function needsConversion(L) {
     if (!takesNewOnly(L)) return null;
@@ -1041,5 +1041,5 @@ const S = { parseData, parseLayout, plan, planClean, planPartial, describe, sess
     convertSamplers, samplerConverter, needsConversion, convertDevice, upgradeFor, sampleOk,
     pack7, unpack7, CMD, RESULT, RESULT_TEXT, KIND_NAME, BLOCK };
 if (typeof module !== "undefined" && module.exports) module.exports = S;
-else root.PTFM_seed = S;
+else root.F8_seed = S;
 })(typeof window !== "undefined" ? window : globalThis);

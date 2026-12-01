@@ -1,28 +1,28 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* PT/FM emulator: the page (specs/emulator.md). The virtual FM-1 (panel/, as the playground's), and
- * behind it PT/FM's firmware compiled to WebAssembly, run by the audio worklet (worklet.js): the screen,
+/* F8 Tracker emulator: the page (specs/emulator.md). The virtual FM-1 (panel/, as the playground's), and
+ * behind it F8 Tracker's firmware compiled to WebAssembly, run by the audio worklet (worklet.js): the screen,
  * the LEDs and the sound are the firmware's. The first click or key switches it on (browsers allow
  * audio only after one, and the audio runs the device's time). The emulated flash is kept in this
  * browser (IndexedDB), so the library survives a reload; UPLOAD CUSTOM DISK and UPLOAD DEMO DISK write a disk into it
  * through the install page's seeding (fw/web/seed.js), DOWNLOAD DISK saves what it holds as one. A kept flash an older
- * PT/FM wrote is converted at its first load, and a disk of the old form as it loads, as the install page converts.
+ * F8 Tracker wrote is converted at its first load, and a disk of the old form as it loads, as the install page converts.
  * RECORD keeps its USB audio, as a computer records a real FM-1's, for SAVE WAV.
  *
- * The firmware: ../dist/emulator/ptfm.wasm.js (the production build), else a dev build's,
- * ../build/fw/web/ptfm.wasm.js, else a file picked; index.html?dev tries the dev build first.
+ * The firmware: ../dist/emulator/f8tracker.wasm.js (the production build), else a dev build's,
+ * ../build/fw/web/f8tracker.wasm.js, else a file picked; index.html?dev tries the dev build first.
  * In the browser's console: window.fm1 (the panel), window.emu (the emulator: emu.eraseFlash(),
  * emu.flash() ...), window.midi. */
 (function () {
     "use strict";
     const $ = id => document.getElementById(id);
-    const dev = PTFM.createDevice($("fm1"));
-    PTFM.attachKeyboard(dev);
+    const dev = F8.createDevice($("fm1"));
+    F8.attachKeyboard(dev);
     window.fm1 = dev;
     /* the page's frame (the sidebar, ZOOM, the status line, the sign until it is switched on) and MIDI, the real
      * FM-1 as the controller: panel/page.js's, as the playground's. MIDI's key's click switches on too, as any
      * first click does */
-    const page = PTFM.page(dev);
+    const page = F8.page(dev);
 
     /* ------------------------------------------------------------------ the screen --- */
     /* the panel's memory as the firmware sends it (RGB565 rows), widened as the playground's lcd.js does */
@@ -49,22 +49,27 @@
     }
 
     /* ------------------------------------------------------------- the flash, kept --- */
-    function idb() {
+    /* (the flash was kept as "ptfm-emulator" before the name F8 Tracker: read from there when the new one holds
+     * nothing, and the next save keeps it under the new) */
+    function idb(name = "f8tracker-emulator") {
         return new Promise((resolve, reject) => {
-            const r = indexedDB.open("ptfm-emulator", 1);
+            const r = indexedDB.open(name, 1);
             r.onupgradeneeded = () => r.result.createObjectStore("flash");
             r.onsuccess = () => resolve(r.result);
             r.onerror = () => reject(r.error);
         });
     }
+    async function flashFrom(name) {
+        const db = await idb(name);
+        return await new Promise(resolve => {
+            const q = db.transaction("flash").objectStore("flash").get("image");
+            q.onsuccess = () => resolve(q.result instanceof ArrayBuffer && q.result.byteLength === 1 << 20 ? q.result : null);
+            q.onerror = () => resolve(null);
+        });
+    }
     async function flashLoad() {
         try {
-            const db = await idb();
-            return await new Promise(resolve => {
-                const q = db.transaction("flash").objectStore("flash").get("image");
-                q.onsuccess = () => resolve(q.result instanceof ArrayBuffer && q.result.byteLength === 1 << 20 ? q.result : null);
-                q.onerror = () => resolve(null);
-            });
+            return (await flashFrom()) || (await flashFrom("ptfm-emulator"));
         } catch (_) {
             return null;                             /* storage off: a new FM-1 each time */
         }
@@ -76,7 +81,7 @@
             tx.objectStore("flash").put(image, "image");
             await idbDone(tx);
         } catch (e) {
-            console.warn("PT/FM emulator: the flash could not be kept:", e);
+            console.warn("F8 Tracker emulator: the flash could not be kept:", e);
         }
     }
     async function flashErase() {
@@ -110,21 +115,21 @@
     };
 
     async function findFirmware() {
-        if (window.PTFM_WASM) {                      /* a page that carries its firmware (and the demo disk) itself */
-            const w = window.PTFM_WASM;
+        if (window.F8_WASM) {                      /* a page that carries its firmware (and the demo disk) itself */
+            const w = window.F8_WASM;
             emu.fw = { wasm: b64(w.wasm), version: w.version, from: "this page" };
-            if (window.PTFM_DEMO) emu.demo = { name: window.PTFM_DEMO.name, bytes: b64(window.PTFM_DEMO.ptd) };
+            if (window.F8_DEMO) emu.demo = { name: window.F8_DEMO.name, bytes: b64(window.F8_DEMO.ptd) };
             return;
         }
         const dirs =location.search.includes("dev") ? ["../build/fw/web/", "../dist/emulator/"] : ["../dist/emulator/", "../build/fw/web/"];
         for (const dir of dirs) {
-            delete window.PTFM_WASM;
-            if (await loadScript(dir + "ptfm.wasm.js") && window.PTFM_WASM) {
-                const w = window.PTFM_WASM;
-                emu.fw = { wasm: b64(w.wasm), version: w.version, from: dir.replace("../", "") + "ptfm.wasm.js" };
-                delete window.PTFM_DEMO;
-                if (await loadScript(dir + "demo.ptfmdsk.js") && window.PTFM_DEMO)
-                    emu.demo = { name: window.PTFM_DEMO.name, bytes: b64(window.PTFM_DEMO.ptd) };
+            delete window.F8_WASM;
+            if (await loadScript(dir + "f8tracker.wasm.js") && window.F8_WASM) {
+                const w = window.F8_WASM;
+                emu.fw = { wasm: b64(w.wasm), version: w.version, from: dir.replace("../", "") + "f8tracker.wasm.js" };
+                delete window.F8_DEMO;
+                if (await loadScript(dir + "demo.f8dsk.js") && window.F8_DEMO)
+                    emu.demo = { name: window.F8_DEMO.name, bytes: b64(window.F8_DEMO.ptd) };
                 return;
             }
         }
@@ -156,7 +161,7 @@
     const found = findFirmware().then(() => {
         fwInfo(`${emu.fw.from} (${emu.fw.version})`);
         $("seed-demo").disabled = !emu.demo;
-        if (!emu.demo) $("seed-demo").title = "no demo disk beside the firmware (tools/pack.py makes dist/firmware/demo.ptfmdsk; the build makes demo.ptfmdsk.js)";
+        if (!emu.demo) $("seed-demo").title = "no demo disk beside the firmware (tools/pack.py makes dist/firmware/demo.f8dsk; the build makes demo.f8dsk.js)";
     });
 
     /* ---------------------------------------------------------- switching it on --- */
@@ -182,7 +187,7 @@
             emu.on = false;
             recLost();
             page.soundText("THE FIRMWARE STOPPED: " + m.text, true);
-            console.error("PT/FM firmware:", m.text);
+            console.error("F8 Tracker firmware:", m.text);
         }
     }
 
@@ -196,7 +201,7 @@
             catch (_) { ctx = new AudioContext({ latencyHint: "interactive" }); }
             /* the worklet from a data: URL (a page opened from file:// takes no blob: one), else a blob: one
              * (where a page's rules refuse data:, a page shown inside another site) */
-            const src = PTFM.emuWorkletSource;
+            const src = F8.emuWorkletSource;
             let err = null;
             for (const url of ["data:text/javascript;charset=utf-8," + encodeURIComponent(src),
                                () => URL.createObjectURL(new Blob([src], { type: "text/javascript" }))]) {
@@ -207,13 +212,13 @@
                 } catch (e) { err = e; }
             }
             if (err) throw err;
-            const node = new AudioWorkletNode(ctx, "ptfm-emulator", { numberOfInputs: 0, outputChannelCount: [2] });
+            const node = new AudioWorkletNode(ctx, "f8tracker-emulator", { numberOfInputs: 0, outputChannelCount: [2] });
             node.connect(ctx.destination);
             node.port.onmessage = e => onWorklet(e.data);
             /* the worklet dying outside its own guard leaves the sound silent and the screen frozen with the
              * context still "running": nothing else would say a word about it */
             node.onprocessorerror = e => {
-                console.error("PT/FM worklet:", e);
+                console.error("F8 Tracker worklet:", e);
                 page.soundText("THE SOUND ENGINE STOPPED (the console says why)", true);
             };
             emu.ctx = ctx;
@@ -233,7 +238,7 @@
         })();
         starting.catch(e => {
             starting = null;
-            console.error("PT/FM emulator:", e);
+            console.error("F8 Tracker emulator:", e);
             page.soundText("COULD NOT SWITCH ON: " + e, true);
         });
         return starting;
@@ -326,8 +331,8 @@
     (function ports() {
         const selIn = $("midi-in"), selOut = $("midi-out");
         if (!navigator.requestMIDIAccess) { selIn.disabled = selOut.disabled = true; return; }
-        const saved = k => { try { return localStorage.getItem("ptfm-emu-" + k) || ""; } catch (_) { return ""; } };
-        const save = (k, v) => { try { localStorage.setItem("ptfm-emu-" + k, v); } catch (_) { /* not kept */ } };
+        const saved = k => { try { return localStorage.getItem("f8tracker-emu-" + k) || localStorage.getItem("ptfm-emu-" + k) || ""; } catch (_) { return ""; } };
+        const save = (k, v) => { try { localStorage.setItem("f8tracker-emu-" + k, v); } catch (_) { /* not kept */ } };
         let access = null, input = null, output = null;
         function onMessage(e) {                          /* complete messages, SysEx apart (the page's own) */
             const d = e.data;
@@ -414,8 +419,8 @@
     }
 
     async function seed(bytes, name, key = "UPLOAD CUSTOM DISK") {   /* (key: the button that asked, the box's title) */
-        if (!window.PTFM_seed) { alert("seeding is missing: ../fw/web/seed.js did not load"); return; }
-        const S = window.PTFM_seed;
+        if (!window.F8_seed) { alert("seeding is missing: ../fw/web/seed.js did not load"); return; }
+        const S = window.F8_seed;
         box.hidden = false;
         $("seed-title").textContent = key + ": " + name;
         bar.style.width = "0";
@@ -445,9 +450,9 @@
             if (closed) return;
             const lines = Q => Q.summary.map(t => t.startsWith("PROBLEM") ? { text: t, kind: "bad" }
                 : /^(DELETE|REWRITE|LOW SPACE|ERASE|MISSING)/.test(t) ? { text: t, kind: "warn" } : t);
-            /* a disk an older PT/FM made, converted as it loads (the firmware takes the new form only: seed.js upgradeFor) */
+            /* a disk PT/FM made, converted as it loads (the firmware takes the new form only: seed.js upgradeFor) */
             const disk = S.upgradeFor(layout, data), c = disk.converted;
-            const said = !c ? [] : c.samplers ? [`CONVERTED AS IT LOADED: ${plural(c.samplers, "SAMPLER")} OF AN OLDER PT/FM, ` +
+            const said = !c ? [] : c.samplers ? [`CONVERTED AS IT LOADED: ${plural(c.samplers, "SAMPLER")} OF PT/FM, ` +
                 `${plural(c.samples, "SAMPLE")}.`] : c.dropped ? [`LEFT OUT: ${plural(c.dropped, "PIECE")} OF OLD AUDIO WITH NO SAMPLE ENTRY ` +
                 `(NOTHING COULD PLAY ${c.dropped === 1 ? "IT" : "THEM"}).`] : [];
             /* a disk that does not fit around what the FM-1 holds, but fits it emptied: REPLACE ALL offered, the user
@@ -481,7 +486,7 @@
             if (ses) ses.close();
         }
     }
-    /* the kept flash converted at the first load after a firmware that no longer reads what it holds (an older PT/FM's
+    /* the kept flash converted at the first load after a firmware that no longer reads what it holds (PT/FM's
      * samplers: specs/emulator.md, Data), as the install page converts an FM-1 after an install: seed.js convertDevice, its
      * saves of whole samplers in free blocks only, through the page's own seeding; the status line and DISKS say so. With
      * nothing of the kind, nothing is shown. */
@@ -495,7 +500,7 @@
                        : st.kb ? `${st.kb} KB MORE ROOM. DELETE SOMETHING AND RESET, OR ${redo}`
                        : st.piece ? `${st.piece} KB IN ONE PIECE, AND THE FREE ROOM LIES IN SMALLER PIECES: ${redo}`
                        : `ROOM FOR ${plural(st.records, "MORE RECORD")} IN THE FM-1'S LIST OF RECORDS (${st.mapRoom} AT MOST): ${redo}`)
-            : `${plural(res.converted.length, "SAMPLER")} OF AN OLDER PT/FM CONVERTED TO THE NEW FORM, ${plural(res.samples, "SAMPLE")}`;
+            : `${plural(res.converted.length, "SAMPLER")} OF PT/FM CONVERTED TO THE NEW FORM, ${plural(res.samples, "SAMPLE")}`;
         if (res.older.length) t += `; ${plural(res.older.length, "SAMPLER")} STAY${res.older.length === 1 ? "S" : ""} IN THE OLDER ` +
             `FORM: ${plural(res.olderSamples, "SAMPLE")} FIND${res.olderSamples === 1 ? "S" : ""} NO FREE NUMBER (256 AT MOST)`;
         if (res.bad.length) t += `; ${plural(res.bad.length, "SAMPLER")} OF THE OLDER FORM COULD NOT BE READ, KEPT AS ${res.bad.length === 1 ? "IT IS" : "THEY ARE"}`;
@@ -504,7 +509,7 @@
         return [t, st || res.older.length || res.bad.length || res.low ? "warn" : "ok"];
     }
     async function convertKept() {
-        const S = window.PTFM_seed;
+        const S = window.F8_seed;
         if (!S || !S.convertDevice) return;
         const ses = S.session(transport);
         try {
@@ -517,12 +522,12 @@
         } catch (e) {
             const r = e && e.result;
             if (!r) {                                /* (before anything was found: its layout not asked, nothing to say) */
-                console.warn("PT/FM emulator: the kept flash not checked for the older form:", e);
+                console.warn("F8 Tracker emulator: the kept flash not checked for the older form:", e);
                 return;
             }
             convertSay(`${r.converted.length} OF ${r.total} SAMPLERS CONVERTED TO THE NEW FORM, THEN IT STOPPED: ` +
                 String(e && e.message || e).toUpperCase() + ". RESET GOES ON FROM THERE", "bad");
-            console.error("PT/FM emulator: the conversion:", e);
+            console.error("F8 Tracker emulator: the conversion:", e);
         } finally {
             ses.close();
         }
@@ -580,7 +585,7 @@
      * itself (plat_web.c's web_disk), not through seeding, which refuses while changes are not saved: here they bring
      * a warning only, as they are not in the flash, so not on the disk. The dialog sees a SAVE made while it is open. */
     async function diskNow() {                       /* { files, bytes, unsaved }, as the flash holds them now */
-        const S = window.PTFM_seed;
+        const S = window.F8_seed;
         let d = await ask("disk");
         for (let i = 0; d && d.saving && i < 50; i++) { await sleep(100); d = await ask("disk"); }   /* (a SAVE writing) */
         if (!d) throw new Error("THE FM-1 DID NOT ANSWER");
@@ -642,7 +647,7 @@
                 d = await diskNow();                 /* (a SAVE made meanwhile is on it) */
             }
             if (!d.files.length) { diskState("NOTHING SAVED IN IT YET: NO DISK MADE", "warn"); return; }
-            const name = `ptfm-emulator-${stamp()}.ptfmdsk`;
+            const name = `f8tracker-emulator-${stamp()}.f8dsk`;
             saveAs(new Blob([d.bytes], { type: "application/octet-stream" }), name);
             diskState(`${name}: ${d.files.length} RECORDS, ${Math.ceil(d.bytes.length / 1024)} KB` +
                       (d.unsaved ? ", CHANGES NOT SAVED LEFT OUT" : ""), d.unsaved ? "warn" : "ok");
@@ -688,7 +693,7 @@
         if (!save.hidden && !rec.url) {
             rec.url = URL.createObjectURL(wavBlob(rec.chunks, rec.frames));
             save.href = rec.url;
-            save.download = `ptfm-emulator-${stamp(new Date(rec.at))}.wav`;
+            save.download = `f8tracker-emulator-${stamp(new Date(rec.at))}.wav`;
         }
     }
     async function recStart() {

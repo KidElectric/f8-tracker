@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* PT/FM emulator: the page's own parts, over the panel (panel.css) and the pages' frame (page.css, the
+/* F8 Tracker emulator: the page's own parts, over the panel (panel.css) and the pages' frame (page.css, the
  * playground's too): the seeding plan, DOWNLOAD DISK's question and the firmware's picker, boxes over the page in
  * the install and debug pages' look; DOWNLOAD DISK's line, RECORD's keys */
 
@@ -136,7 +136,7 @@ body.dropping::after {
 #rec-save[hidden] { display: none; }
 #rec-chip::before { color: var(--lred); }
 
-/* the logos lead to PT/FM's page */
+/* the logos lead to F8 Tracker's page */
 .brand .logo a.home, a.hlogo { color: inherit; text-decoration: none; }
 .brand .logo a.home:hover, .brand .logo a.home:focus-visible, a.hlogo:hover, a.hlogo:focus-visible {
     outline: 1px solid var(--lcyan); outline-offset: 2px; }

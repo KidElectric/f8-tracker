@@ -6,7 +6,7 @@
  *               bar, the audio's time a half against the half's length (CPU), the LATE halves in red;
  *   the sound:  a triangle a note key held, at the key's pitch;
  *   the LEDs:   every control lit while held; PLAY's green while a key is held, the others dim;
- *   SysEx:      a PT/FM message comes back as it came (F0 7D 50 54 ... F7), so a page can see the path.
+ *   SysEx:      an F8 Tracker message comes back as it came (F0 7D 50 54 ... F7), so a page can see the path.
  * HOME + REC: OUTPUT mono / stereo; HOME + OCT- / OCT+: LINE GAIN down / up by 3 dB. */
 #include <stdint.h>
 #include "plat.h"

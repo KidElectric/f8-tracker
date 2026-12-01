@@ -30,9 +30,9 @@
 #define STUB_BOX_MAGIC 0x31425453u               /* "STB1" */
 #define STUB_LOADER_AT 0x000E0000u               /* the update loader kept: the staging (the firmware's today) */
 #define STUB_LOADER_MAX 0x5000u                  /* the staging's bytes */
-/* where the start check looks for a loader kept, in this order: the flash's end (PT/FM's own, 12 KB at 0x0FC000; a
+/* where the start check looks for a loader kept, in this order: the flash's end (F8 Tracker's own, 12 KB at 0x0FC000; a
  * bigger one staged from 0x0FA000), then the staging between the user area's regions (0x0E0000: older firmwares',
- * and PT/FM's until the staging moves); the first whole head wins */
+ * and F8 Tracker's until the staging moves); the first whole head wins */
 #define STUB_LOADER_PLACES {0x000FC000u, 0x000FA000u, STUB_LOADER_AT}
 #define STUB_NPLACES 3u
 

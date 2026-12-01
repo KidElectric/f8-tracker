@@ -15,7 +15,7 @@ body.dbg {
   --line: #2E2E2E;
   /* Iosevka Aile everywhere, in the page (fw/tools/webfont.py), 400 and 700 (the names say the sizes: 16, 12, 24
      px); never the FM-1's own bitmaps */
-  --f16: "PTFM Iosevka Aile", "Iosevka Aile", ui-sans-serif, system-ui, sans-serif;
+  --f16: "F8 Iosevka Aile", "Iosevka Aile", ui-sans-serif, system-ui, sans-serif;
   --f12: var(--f16);
   --f24: var(--f16);
   --fmono: var(--f16);
@@ -47,7 +47,7 @@ body.dbg * { scrollbar-width: thin; scrollbar-color: var(--dgrey) #000; }
 .dbg .brand { display: grid; gap: 2px; }
 .dbg .brand .logo { font: 24px/28px var(--f24); color: var(--white); }
 .dbg .brand .logo span { color: var(--magenta); }
-/* the logo's letters in the start screen's colours (scr_status.c draw_ptfm) */
+/* the logo's letters in the screen's colours */
 .dbg .brand .logo b { font-weight: normal; }
 .dbg .brand .logo .c-p { color: var(--lred); }
 .dbg .brand .logo .c-t { color: var(--lcyan); }
@@ -275,13 +275,13 @@ body.dbg * { scrollbar-width: thin; scrollbar-color: var(--dgrey) #000; }
 <div class="app" id="app">
   <aside class="side" aria-label="the buttons">
     <div class="brand">
-      <div class="logo"><b class="c-p">P</b><b class="c-t">T</b><b class="c-s">/</b><b class="c-f">F</b><b class="c-m">M</b> <span>DEBUG</span></div>
+      <div class="logo"><b class="c-p">F</b><b class="c-t">8</b> <b class="c-f">TRACKER</b> <span>DEBUG</span></div>
       <div class="who" id="d-who"></div>
       <div class="facts" id="d-facts"></div>
     </div>
     <section class="grp" id="d-firmware">
       <h3>FIRMWARE</h3>
-      <button id="d-clear">CLEAR USER DATA<small>everything the FM-1 holds erased, PT/FM kept</small></button>
+      <button id="d-clear">CLEAR USER DATA<small>everything the FM-1 holds erased, F8 Tracker kept</small></button>
     </section>
     <section class="grp">
       <h3>FM-1</h3>
@@ -387,7 +387,7 @@ computer: USB AUDIO HERE on for its part</p>
     <div class="over" id="d-over" hidden><button class="close" id="d-close">CLOSE</button><h2>HOW TO, CREDITS</h2>
       <p class="hint" id="d-fonts-credit">This page's font, cut to the characters it writes, under the SIL Open Font
         License 1.1: Iosevka Aile, Copyright (c) 2015-2026, Renzhi Li (aka. Belleve Invis). Its licence text is in
-        PT/FM's repository, <code>assets/fonts/</code>, and in the font's own names.</p></div>
+        F8 Tracker's repository, <code>assets/fonts/</code>, and in the font's own names.</p></div>
   </main>
   <footer class="foot" id="d-foot">
     <span id="a-now"></span>
@@ -404,12 +404,12 @@ computer: USB AUDIO HERE on for its part</p>
 <script>
 (function () {
   "use strict";
-  const FG = window.PTFM_figures, AT = window.PTFM_autotest, $ = (id) => document.getElementById(id);
+  const FG = window.F8_figures, AT = window.F8_autotest, $ = (id) => document.getElementById(id);
   /* the page becomes the debug build's: its frame, install.html's controls moved into it (they keep their ids, so
      install.html's script goes on as it was), install.html's own layout hidden */
   document.body.classList.add("dbg");
   document.body.prepend(document.importNode($("dbg-tpl").content, true));
-  document.title = "PT/FM DEBUG";
+  document.title = "F8 TRACKER DEBUG";
   const move = (id, to, before) => { const n = $(id); if (n) (before ? to.insertBefore(n, before) : to.appendChild(n)); return n; };
   const fw = $("d-firmware");
   move("go", fw); move("cleanrow", fw); move("disk", fw); move("upload", fw); move("replace", fw); move("d-clear", fw);   /* (as install.html's order) */
@@ -467,7 +467,7 @@ computer: USB AUDIO HERE on for its part</p>
   const clean = $("clean");
   if (clean) clean.addEventListener("change", () => { clearOff(); told = null; tell(); });
   function tell() {
-    const bar = $("bar"), st = $("status"), busy = !!window.PTFM_busy;
+    const bar = $("bar"), st = $("status"), busy = !!window.F8_busy;
     if (st && before !== null && st.textContent !== before) before = null;
     const cut = busy || clr.held || !navigator.requestMIDIAccess;   /* (CLEAR: not while another key works, nor an autotest) */
     if (clr.key && clr.key.disabled !== cut) clr.key.disabled = cut;
@@ -492,7 +492,7 @@ computer: USB AUDIO HERE on for its part</p>
   let doneT = 0, doneText = "";
   function doneLater() {
     const st = $("status");
-    if (!st || !st.classList.contains("done") || window.PTFM_busy || !st.textContent) {
+    if (!st || !st.classList.contains("done") || window.F8_busy || !st.textContent) {
       clearTimeout(doneT);
       doneT = 0;
       doneText = "";
@@ -520,7 +520,7 @@ computer: USB AUDIO HERE on for its part</p>
   /* CLEAR USER DATA (specs/debug.md, FIRMWARE): CLEAN INSTALL's erasing without the install, through seed.js
      (session.clear: every block of the user area written empty). A press counts down 3 s on the key, a press in
      them calls it off; then it asks the FM-1 for its layout and erases, the progress on the key, the footer's line
-     and bar as INSTALL's and UPLOAD's. Figures wait meanwhile (PTFM_busy). */
+     and bar as INSTALL's and UPLOAD's. Figures wait meanwhile (F8_busy). */
   const say = (text, kind) => { const st = $("status"); if (st) { st.textContent = text; st.className = "status" + (kind ? " " + kind : ""); } };
   function clearArmed() {
     if (clr.left) clr.key.dataset.armed = `CLEARING IN ${clr.left}`; else delete clr.key.dataset.armed;
@@ -549,7 +549,7 @@ computer: USB AUDIO HERE on for its part</p>
   async function clearRun() {
     const others = ["go", "disk", "upload", "replace", "clean"].map($).filter(Boolean), was = others.map((n) => n.disabled);
     const bar = $("bar");
-    window.PTFM_busy = clr.running = true;
+    window.F8_busy = clr.running = true;
     others.forEach((n) => { n.disabled = true; });
     if (bar) bar.hidden = true;
     say("Asking the FM-1 what it holds…");
@@ -561,7 +561,7 @@ computer: USB AUDIO HERE on for its part</p>
       const fin = pick(midi.inputs), fout = pick(midi.outputs);
       if (!fin || !fout) { say("No FM-1 found. Is it connected by USB and switched on? Close what else uses its MIDI port, then try again.", "err"); return; }
       await fin.open(); await fout.open();
-      s = PTFM_seed.session(PTFM_seed.midiTransport(fin, fout), { log: (t) => console.log(t) });
+      s = F8_seed.session(F8_seed.midiTransport(fin, fout), { log: (t) => console.log(t) });
       try {
         const r = await s.clear((p) => {
           if (bar) { bar.hidden = false; bar.value = (p.done / p.total) * 100; }
@@ -569,12 +569,12 @@ computer: USB AUDIO HERE on for its part</p>
         });
         if (bar) bar.value = 100;
         if (r.bad) say(`Erased, but the FM-1 still counts ${r.bad} damaged record${r.bad === 1 ? "" : "s"}: press CLEAR USER DATA again.`, "err");
-        else say("Done: the FM-1's user area is empty, PT/FM kept.", "done");
+        else say("Done: the FM-1's user area is empty, F8 Tracker kept.", "done");
       } catch (e) {
         const code = e && e.code;
-        if (e && e.before) say(code === PTFM_seed.RESULT.UNSAVED ? "Edits not saved on the FM-1: REVERT or SAVE them first. Nothing was erased."
+        if (e && e.before) say(code === F8_seed.RESULT.UNSAVED ? "Edits not saved on the FM-1: REVERT or SAVE them first. Nothing was erased."
           : code !== undefined ? `The FM-1 refused: ${e.message}. Nothing was erased.`
-          : `The FM-1 did not answer as PT/FM (${e && e.message}). Is PT/FM running? Nothing was erased.`, "err");
+          : `The FM-1 did not answer as F8 Tracker (${e && e.message}). Is F8 Tracker running? Nothing was erased.`, "err");
         else {
           say(`Erasing stopped: ${e && e.message}. Part of the user area may be erased already: press CLEAR USER DATA again.`, "err");
           try { await s.abort(); } catch (_) { /* the FM-1 mounts by itself after 10 s */ }
@@ -584,26 +584,26 @@ computer: USB AUDIO HERE on for its part</p>
     } finally {
       if (s) s.close();
       others.forEach((n, i) => { n.disabled = was[i]; });
-      window.PTFM_busy = clr.running = false;
+      window.F8_busy = clr.running = false;
       tell();
     }
   }
   window.addEventListener("beforeunload", (e) => { if (clr.running || partRunning) { e.preventDefault(); e.returnValue = ""; } });
 
   /* the debug part (specs/debug.md#the-debug-part): the debug build's cold code, built with this page's firmware
-     (PTFM_debug_part: its head and code), written where the FM-1's layout reports its region, through seed.js's
+     (F8_debug_part: its head and code), written where the FM-1's layout reports its region, through seed.js's
      blocks (session.write): INSTALL DEBUG FIRMWARE's last step, by itself once the install has ended well, on its key
      (no key of its own: pressed again, the install skips the firmware already in and writes the part). Until it is in,
      the FM-1 answers no FIGURES and runs no PROVE */
-  const PART = window.PTFM_debug_part ? Uint8Array.from(atob(window.PTFM_debug_part), (c) => c.charCodeAt(0)) : null;
+  const PART = window.F8_debug_part ? Uint8Array.from(atob(window.F8_debug_part), (c) => c.charCodeAt(0)) : null;
   const AGAIN = "press INSTALL DEBUG FIRMWARE again (the firmware already in is skipped, then the debug part is written)";
   let partRunning = false, partPending = false;
   async function partRun() {
-    if (!PART || partRunning || window.PTFM_busy) return;
+    if (!PART || partRunning || window.F8_busy) return;
     const others = ["go", "disk", "upload", "replace", "clean", "d-clear"].map($).filter(Boolean), was = others.map((n) => n.disabled);
     const bar = $("bar");
     told = go; before = null;
-    window.PTFM_busy = partRunning = true;
+    window.F8_busy = partRunning = true;
     others.forEach((n) => { n.disabled = true; });
     if (bar) bar.hidden = true;
     say("Installing the debug part: asking the FM-1 for its layout…");
@@ -615,7 +615,7 @@ computer: USB AUDIO HERE on for its part</p>
       const fin = pick(midi.inputs), fout = pick(midi.outputs);
       if (!fin || !fout) { say("No FM-1 found. Is it connected by USB and switched on? Then " + AGAIN + ".", "err"); return; }
       await fin.open(); await fout.open();
-      s = PTFM_seed.session(PTFM_seed.midiTransport(fin, fout), { log: (t) => console.log(t) });
+      s = F8_seed.session(F8_seed.midiTransport(fin, fout), { log: (t) => console.log(t) });
       const L = await s.hello();
       const reg = L.regions.find((r) => r.area !== "user" && r.start === 0xF7000);
       if (!reg || PART.length > reg.end - reg.start) {
@@ -626,28 +626,28 @@ computer: USB AUDIO HERE on for its part</p>
       for (let o = 0; o < PART.length; o += 4096) {
         const image = new Uint8Array(4096).fill(0xFF);
         image.set(PART.subarray(o, o + 4096));
-        blocks.push({ block: (reg.start + o) >>> 12, image, crc: PTFM_seed.crc32(image) });
+        blocks.push({ block: (reg.start + o) >>> 12, image, crc: F8_seed.crc32(image) });
       }
       await s.write({ ok: true, upToDate: false, saveNumber: L.lastSave + 1, blocks }, (p) => {
         if (bar) { bar.hidden = false; bar.value = (p.done / p.total) * 100; }
         say(`Installing the debug part: block ${p.done} of ${p.total}. Keep the FM-1 connected.`);
       });
-      say("Done: the FM-1 runs PT/FM's debug build, its debug part in: it answers FIGURES and runs PROVE.", "done");
+      say("Done: the FM-1 runs F8 Tracker's debug build, its debug part in: it answers FIGURES and runs PROVE.", "done");
     } catch (e) {
-      say(e && e.code === PTFM_seed.RESULT.UNSAVED ? "The debug part is not in: edits not saved on the FM-1. REVERT or SAVE them, then " + AGAIN + "."
+      say(e && e.code === F8_seed.RESULT.UNSAVED ? "The debug part is not in: edits not saved on the FM-1. REVERT or SAVE them, then " + AGAIN + "."
         : `The debug part is not in: ${e && e.message}. ${AGAIN[0].toUpperCase() + AGAIN.slice(1)}.`, "err");
       console.error(e);
     } finally {
       if (s) s.close();
       others.forEach((n, i) => { n.disabled = was[i]; });
-      window.PTFM_busy = partRunning = false;
+      window.F8_busy = partRunning = false;
       tell();
     }
   }
   if (go) go.addEventListener("click", () => { partPending = !!PART; });
   new MutationObserver(() => {                          /* (an install ended: the part after it, by itself) */
     const st = $("status");
-    if (!partPending || window.PTFM_busy || !st) return;
+    if (!partPending || window.F8_busy || !st) return;
     partPending = false;
     if (st.classList.contains("done")) setTimeout(partRun, 1000);
   }).observe(go || document.body, { attributes: true, attributeFilter: ["disabled"] });
@@ -656,8 +656,8 @@ computer: USB AUDIO HERE on for its part</p>
     if (dl) {
       const dt = document.createElement("dt"), dd = document.createElement("dd");
       dt.textContent = "CLEAR USER DATA";
-      dd.textContent = "Needs PT/FM running. Erases everything the FM-1 holds (your work, the settings, damaged records " +
-        "too), as CLEAN INSTALL does, without installing: an empty user area, PT/FM kept. A press counts down 3 s on " +
+      dd.textContent = "Needs F8 Tracker running. Erases everything the FM-1 holds (your work, the settings, damaged records " +
+        "too), as CLEAN INSTALL does, without installing: an empty user area, F8 Tracker kept. A press counts down 3 s on " +
         "the key; a press in them calls it off. If the FM-1 has edits not saved, it refuses: REVERT them (or SAVE) on " +
         "it, then press again.";
       dl.append(dt, dd);
@@ -801,7 +801,7 @@ computer: USB AUDIO HERE on for its part</p>
     else if (!running && !atRun) { $("a-state").textContent = "ready"; $("a-state").className = "chip"; }
   }
   function poll() {
-    if (!output || window.PTFM_busy) return;            /* (not while an install or an upload runs) */
+    if (!output || window.F8_busy) return;            /* (not while an install or an upload runs) */
     const now = Date.now();
     if (waiting && now - sentAt < 3000) return;
     if (waiting && !answered) state("no figures: not the debug build, or its debug part not in (INSTALL DEBUG FIRMWARE again)",
@@ -937,7 +937,7 @@ computer: USB AUDIO HERE on for its part</p>
     else if (b.dataset.do === "del") { S.remove(i); render(); }
     else if (b.dataset.do === "zip") {                  /* (the run's report, and its WAV when it has one) */
       const sec = S.sections[i], A = sec && runAudio.get(sec);
-      if (sec) zipKey(b, `ptfm-run-${slug(sec.name)}-${fileStamp(sec.at)}.zip`,
+      if (sec) zipKey(b, `f8tracker-run-${slug(sec.name)}-${fileStamp(sec.at)}.zip`,
         () => [textFile("report.txt", S.runReport(i, Date.now())),
                ...(A && A.bytes ? [{ name: `${slug(sec.name)}.wav`, blob: wavBlob(A.blocks, A.rate) }] : [])]);
     }
@@ -951,7 +951,7 @@ computer: USB AUDIO HERE on for its part</p>
   let atHold = null, atInput = false;                 /* (LISTEN held by a run: {was}; a scenario taking the input) */
   const lstate = (t, cls) => { $("l-state").textContent = t; $("l-state").className = "chip" + (cls ? " " + cls : ""); };
   const RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-  try { const v = localStorage.getItem("ptfm.listen.volume"); if (v !== null) $("l-vol").value = v; } catch (e) { /* */ }
+  try { const v = localStorage.getItem("f8tracker.listen.volume") ?? localStorage.getItem("ptfm.listen.volume"); if (v !== null) $("l-vol").value = v; } catch (e) { /* */ }
   const volGain = () => Math.pow(+$("l-vol").value / 50, 2);   /* 50: as it comes; 100: +12 dB */
   const inputLive = () => lstream && lstream.getAudioTracks().some((t) => t.readyState === "live");
   function listenOff(why) {
@@ -1036,14 +1036,14 @@ computer: USB AUDIO HERE on for its part</p>
   $("l-on").addEventListener("change", () => { if ($("l-on").checked) listenOn(); else listenOff(); });
   $("l-vol").addEventListener("input", () => {
     if (lgain) lgain.gain.value = volGain();
-    try { localStorage.setItem("ptfm.listen.volume", $("l-vol").value); } catch (e) { /* */ }
+    try { localStorage.setItem("f8tracker.listen.volume", $("l-vol").value); } catch (e) { /* */ }
   });
 
   /* ---- recording the input: LISTEN's one recording (RECORD, STOP, SAVE WAV) and AUTOTEST's RECORD AUDIO (a WAV a
      scenario, in a zip with the run's report). A context of its own, made in the click: the input's source into a
      worklet with no outputs, which sends back blocks of 16-bit stereo (a mono input on both sides) at the context's
      rate; LISTEN's sound plays apart, so LISTEN on or off records the same. While it records, the input stays open. */
-  const REC_WORKLET = `class PtfmRec extends AudioWorkletProcessor {
+  const REC_WORKLET = `class F8Rec extends AudioWorkletProcessor {
     constructor() { super(); this.b = new Int16Array(4096); this.n = 0; }
     process(ins) {
       const i = ins[0];
@@ -1058,7 +1058,7 @@ computer: USB AUDIO HERE on for its part</p>
       return true;
     }
   }
-  registerProcessor("ptfm-rec", PtfmRec);`;
+  registerProcessor("f8-rec", F8Rec);`;
   let rctx = null, rmod = null, rnode = null, rsrc = null, rsrcOf = null, recWant = false;
   const rsinks = new Set();                             /* (who takes the blocks: LISTEN's slot, a RUNS run, an autotest run) */
   const recording = () => rsinks.size > 0;
@@ -1080,7 +1080,7 @@ computer: USB AUDIO HERE on for its part</p>
     if (!st) return false;
     try { await rmod; } catch (e) { return false; }
     if (!rnode) {
-      rnode = new AudioWorkletNode(rctx, "ptfm-rec", { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2,
+      rnode = new AudioWorkletNode(rctx, "f8-rec", { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2,
         channelCountMode: "explicit", channelInterpretation: "speakers" });
       rnode.port.onmessage = (e) => { for (const s of rsinks) s(e.data); };   /* (a block, the same to each) */
     }
@@ -1167,7 +1167,7 @@ computer: USB AUDIO HERE on for its part</p>
     if (!save.hidden && !lrec.url) {
       lrec.url = URL.createObjectURL(wavBlob(lrec.blocks, lrec.rate));
       save.href = lrec.url;
-      save.download = `ptfm-listen-${fileStamp(lrec.at)}.wav`;
+      save.download = `f8tracker-listen-${fileStamp(lrec.at)}.wav`;
     }
   }
   function lrecDrop() { if (lrec && lrec.url) URL.revokeObjectURL(lrec.url); lrec = null; }
@@ -1238,8 +1238,8 @@ computer: USB AUDIO HERE on for its part</p>
      times, and the measured parts' still the songs' 30 s) */
   let atTimes = {}, atTests = {};
   try {
-    atTimes = JSON.parse(localStorage.getItem("ptfm.autotest.times4") || "{}") || {};
-    atTests = JSON.parse(localStorage.getItem("ptfm.autotest.tests4") || "{}") || {};
+    atTimes = JSON.parse(localStorage.getItem("f8tracker.autotest.times4") || "{}") || {};
+    atTests = JSON.parse(localStorage.getItem("f8tracker.autotest.tests4") || "{}") || {};
   } catch (e) { /* */ }
   const skipped = (s) => atRun && atRun.build === "RELEASE" && s.debug;
   const kept = (m, s, est) => { const v = m[keyOf(s)]; return v && v.est === est && v.ms > 0 ? v.ms : 0; };
@@ -1319,7 +1319,7 @@ computer: USB AUDIO HERE on for its part</p>
       atInput = true;
       if (!inputLive()) {
         const was = $("a-now").textContent;            /* (back once answered) */
-        $("a-now").textContent = `AUTOTEST: ALLOW THE FM-1'S INPUT IN THE BROWSER'S PROMPT, "LINE (FM-1 PT/FM)" (2 MIN, THEN SKIPPED; THE RUN'S CLOCK WAITS)`;
+        $("a-now").textContent = `AUTOTEST: ALLOW THE FM-1'S INPUT IN THE BROWSER'S PROMPT, "LINE (FM-1 F8 Tracker)" (2 MIN, THEN SKIPPED; THE RUN'S CLOCK WAITS)`;
         let answered = false;
         openInput().then(() => { answered = true; });
         atPause(true);                                  /* (the run's clock waits for the prompt's answer) */
@@ -1392,7 +1392,7 @@ computer: USB AUDIO HERE on for its part</p>
     if (audio) {
       atStarting = true;
       buttons();
-      $("a-now").textContent = `AUTOTEST: RECORD AUDIO: ALLOW THE FM-1'S INPUT IN THE BROWSER'S PROMPT, "LINE (FM-1 PT/FM)"`;
+      $("a-now").textContent = `AUTOTEST: RECORD AUDIO: ALLOW THE FM-1'S INPUT IN THE BROWSER'S PROMPT, "LINE (FM-1 F8 Tracker)"`;
       const A = { rate: 0, scen: new Map(), refused: false, all: true };
       const ok = await recStart(atSink);              /* (the blocks kept once the run's audio is A, below) */
       if (ok) A.rate = recRate(); else { recStop(atSink); A.refused = true; A.all = false; }
@@ -1426,8 +1426,8 @@ computer: USB AUDIO HERE on for its part</p>
         if (r.testMs > 0) atTests[keyOf(s)] = { ms: r.testMs, est: s.tsecs || s.secs || 0 };
       }
       try {
-        localStorage.setItem("ptfm.autotest.times4", JSON.stringify(atTimes));
-        localStorage.setItem("ptfm.autotest.tests4", JSON.stringify(atTests));
+        localStorage.setItem("f8tracker.autotest.times4", JSON.stringify(atTimes));
+        localStorage.setItem("f8tracker.autotest.tests4", JSON.stringify(atTests));
       } catch (e) { /* */ }
       countTicked();
       const n = R.results.filter((r) => r.status === "FAILED").length;
@@ -1480,7 +1480,7 @@ computer: USB AUDIO HERE on for its part</p>
   const slug = (s) => String(s).replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "run";
   const textFile = (name, text) => ({ name, blob: new Blob([text], { type: "text/plain" }) });
   function saveZip(R, b) {
-    zipKey(b, `ptfm-autotest-${fileStamp(R.started)}.zip`, () => {
+    zipKey(b, `f8tracker-autotest-${fileStamp(R.started)}.zip`, () => {
       const files = [textFile("report.txt", R.lines().join("\n") + "\n")];
       let k = 0;
       for (const r of R.results) {
@@ -1589,6 +1589,6 @@ computer: USB AUDIO HERE on for its part</p>
   window.addEventListener("resize", graph);
   render(); buttons(); renderRuns();
   /* (from the browser's console, or a test: the runs, the autotests' runs, a message as if it came from the FM-1) */
-  window.PTFM_figs = { session: S, autotests: atRuns, feed: (bytes) => onMessage({ data: Uint8Array.from(bytes) }), render };
+  window.F8_figs = { session: S, autotests: atRuns, feed: (bytes) => onMessage({ data: Uint8Array.from(bytes) }), render };
 })();
 </script>

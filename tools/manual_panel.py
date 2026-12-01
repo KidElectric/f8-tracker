@@ -3,7 +3,7 @@
 """The manual's FM-1 (specs/manual.md section 2): the panel drawn as SVG from panel/layout.js's numbers, and the map
 from the manual's key names to the drawing's elements.
 
-  layout() -> dict                  panel/layout.js's PTFM.LAYOUT, evaluated by node (no number copied here)
+  layout() -> dict                  panel/layout.js's F8.LAYOUT, evaluated by node (no number copied here)
   ELEMENTS                          the drawing's element ids: k-MASTER k-SELECT k-PRESETS k-ALGORITHM k-K1..k-K4,
                                     b-<button> (b-OCT- ... b-REC), bk-<print> (bk-OP1 ... bk-POLY, bk-BLANK), w-1..w-16
   panel_svg(style, crop, callouts)  style "web" (the dark panel, each element data-p, lit by the class "lit") or
@@ -26,7 +26,7 @@ CROP = {"full": "-10 -10 1425 857", "keys": "40 470 1330 320"}
 def layout():
     js = ("const vm = require('vm'), fs = require('fs'); const ctx = {}; ctx.window = ctx;"
           "vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8'), ctx);"
-          "process.stdout.write(JSON.stringify(ctx.PTFM.LAYOUT));")
+          "process.stdout.write(JSON.stringify(ctx.F8.LAYOUT));")
     out = subprocess.run(["node", "-e", js, str(ROOT / "panel" / "layout.js")], capture_output=True, text=True,
                          check=True)
     return json.loads(out.stdout)

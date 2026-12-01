@@ -4,23 +4,23 @@
  * session gathered into sections, the statistics, and the report to copy. No DOM, no MIDI: debug.html does
  * those; Node runs this as it is (fw/tests/figures_test.js).
  *
- *   PTFM_figures.ask(flags)          -> Uint8Array: 30 FIGURES? (flags: RESET 1, FREEZE 2, UNFREEZE 4)
- *   PTFM_figures.decode(message)     -> a window's figures, or null (not a FIGURES message); its dj: the decks as
+ *   F8_figures.ask(flags)          -> Uint8Array: 30 FIGURES? (flags: RESET 1, FREEZE 2, UNFREEZE 4)
+ *   F8_figures.decode(message)     -> a window's figures, or null (not a FIGURES message); its dj: the decks as
  *                                       they play and DJ's record (a section DJ played in lists its settings); win:
  *                                       the window's number
- *   PTFM_figures.decode2(message)    -> core 2's window (37 FIGURES 2), or null; join(fig, c2) puts it in its window
+ *   F8_figures.decode2(message)    -> core 2's window (37 FIGURES 2), or null; join(fig, c2) puts it in its window
  *                                       (fig.c2) when their numbers match (true), as the 37 comes right after its 31
- *   PTFM_figures.c2Text(c2)          -> core 2's state as a word (STARTING, ON, OFF, STOPPED: FAULT ...)
- *   PTFM_figures.session()          -> the RUNS: { add(fig, now): kept while recording, last: the latest always;
+ *   F8_figures.c2Text(c2)          -> core 2's state as a word (STARTING, ON, OFF, STOPPED: FAULT ...)
+ *   F8_figures.session()          -> the RUNS: { add(fig, now): kept while recording, last: the latest always;
  *                                         record(name, now), stop(now), recording, reset(), sections (the runs),
  *                                         all, of(i), remove(i), stats(list), runReport(i, now), report(now) }
  *   A run's figures count only the windows the FM-1 played in (the stopped ones left out, and said so),
  *   unless it never played.
- *   PTFM_figures.sectionLines(name, stats) -> a run's (or an autotest's measured stretch's) report lines
- *   PTFM_figures.unsentIn(windows)   -> the FIGURES answers the FM-1 could not send between the first and the last
- *   PTFM_figures.proveAsk(what)      -> Uint8Array: 35 PROVE (0 the records, 1 the watchdog test, 2 the main loop's
+ *   F8_figures.sectionLines(name, stats) -> a run's (or an autotest's measured stretch's) report lines
+ *   F8_figures.unsentIn(windows)   -> the FIGURES answers the FM-1 could not send between the first and the last
+ *   F8_figures.proveAsk(what)      -> Uint8Array: 35 PROVE (0 the records, 1 the watchdog test, 2 the main loop's
  *                                       stack's overflow, 3 the interrupts')
- *   PTFM_figures.decodeRecords(msg)  -> a 36 RECORDS, or null; PTFM_figures.recordsLines(r) -> its lines
+ *   F8_figures.decodeRecords(msg)  -> a 36 RECORDS, or null; F8_figures.recordsLines(r) -> its lines
  */
 (function (root) {
 "use strict";
@@ -494,7 +494,7 @@ function session() {
     S.stats = stats;
     const head = (now, n) => {
         const v = S.last ? S.last.version : "?", t = now ? new Date(now) : new Date();
-        return `PT/FM FIGURES  firmware ${v}  ${t.toISOString().slice(0, 16).replace("T", " ")} UTC  ${n} windows`;
+        return `F8 Tracker FIGURES  firmware ${v}  ${t.toISOString().slice(0, 16).replace("T", " ")} UTC  ${n} windows`;
     };
     S.runReport = (i, now) => {
         const list = S.of(i), sec = S.sections[i];
@@ -572,7 +572,7 @@ function recordsLines(r) {
                (s.checkUs ? `its CRC-32 of the firmware ${(s.checkUs / 1000).toFixed(1)} ms` : "the firmware not read") +
                `; ${s.starts} start${s.starts === 1 ? "" : "s"} since the power-on (the update loader's since the firmware's: ${s.tries})` +
                `; it read the reset reasons ${s.p3.toString(2).padStart(8, "0")}`);
-        L.push(`the update loader in the staging: ${s.loader === 1 ? "PT/FM's, kept" : s.loader === 0 ? "NONE KEPT" : "not read"}; ` +
+        L.push(`the update loader in the staging: ${s.loader === 1 ? "F8 Tracker's, kept" : s.loader === 0 ? "NONE KEPT" : "not read"}; ` +
                `the debug part: ${s.part ? "in" : "NOT IN"}`);
     }
     return L;
@@ -582,5 +582,5 @@ const F = { ask, decode, decode2, join, c2Text, unpack7, stats, session, quantil
             INSIDE, ENGINES, LEN, LEN2, C2_STATE, C2_WHY, RESET: 1, FREEZE: 2, UNFREEZE: 4, proveAsk, decodeRecords,
             recordsLines };
 if (typeof module !== "undefined" && module.exports) module.exports = F;
-else root.PTFM_figures = F;
+else root.F8_figures = F;
 })(typeof window !== "undefined" ? window : globalThis);

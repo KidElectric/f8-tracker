@@ -5,7 +5,7 @@
  * measured through FIGURES (fw/web/figures.js). No DOM, no MIDI: the page (debug.html) gives an io, and Node runs
  * the same against the firmware built for the browser (fw/tests/autotest_test.js).
  *
- *   PTFM_autotest.SCENARIOS                  [{group, name, debug, artifact, input, streams, records, secs, what, run(t)}]:
+ *   F8_autotest.SCENARIOS                  [{group, name, debug, artifact, input, streams, records, secs, what, run(t)}]:
  *                                               the scenarios, in order (a run takes the input ones first: the
  *                                               browser asks for the input at its start, the hand still there);
  *                                               artifact: it makes a file (unticked at first), input: it takes the
@@ -14,12 +14,12 @@
  *                                               click), secs: about how long it takes on the FM-1 (the run's
  *                                               counter); tsecs: its test alone, from its first measured
  *                                               stretch to its end (the scenario's counter)
- *   PTFM_autotest.run(io, list, opts)        -> a run: {lines(), results}; io below; opts.scale shortens the
+ *   F8_autotest.run(io, list, opts)        -> a run: {lines(), results}; io below; opts.scale shortens the
  *                                               times measured (the tests' 0.05), opts.version the page's;
  *                                               opts.recordAudio: the page records the FM-1's USB audio all run
  *                                               (the report says so), opts.audioRefused: it was not allowed to
- *   PTFM_autotest.decodeState(message)       -> the state, or null (not a 41 STATE)
- *   PTFM_autotest.hello(on), btn(id, down), key(k, down), knob(id, clicks), ASK, TONE(on): the messages
+ *   F8_autotest.decodeState(message)       -> the state, or null (not a 41 STATE)
+ *   F8_autotest.hello(on), btn(id, down), key(k, down), knob(id, clicks), ASK, TONE(on): the messages
  *
  * The io: send(bytes) a MIDI message or SysEx to the FM-1; sleep(ms) the time passing; ask() -> Promise of the
  * state (null: no answer); measure(name) starts a measured stretch, measured() ends it -> its FIGURES windows;
@@ -40,9 +40,9 @@
  * ms its whole time, testMs its test's. */
 (function (root) {
 "use strict";
-const FG = typeof module !== "undefined" && module.exports ? require("./figures.js") : root.PTFM_figures;
+const FG = typeof module !== "undefined" && module.exports ? require("./figures.js") : root.F8_figures;
 
-/* ---- MIRROR's messages (the PT/FM controller's mirror mode, channel 16) ---- */
+/* ---- MIRROR's messages (the F8 Tracker controller's mirror mode, channel 16) ---- */
 const CH = 15;
 const B = { OCTM: 0, OCTP: 1, FX: 2, SEL: 3, ENV: 4, LFO: 5, EDIT: 6, GLO: 7, HOME: 8, SAVE: 9, ARP: 10, SEQ: 11, PLAY: 12, REC: 13 };
 const K = { SELECT: 0, ALG: 1, K1: 2, K2: 3, K3: 4, K4: 5, PRESETS: 6 };
@@ -1516,7 +1516,7 @@ const SCENARIOS = [
             const w = t.windows("USB OUT"), sent = w.filter((f) => f.usb && (f.usb.on || f.usb.pkts)).length;
             const checked = u.check && w.length > 0;        /* (the release build sends no FIGURES: not checked) */
             if (checked) t.check(sent * 2 >= w.length, `THE FM-1 SENT ITS USB AUDIO IN ${sent} OF ${w.length} WINDOWS: ` +
-                                 `PICK "LINE (FM-1 PT/FM)" IN THE BROWSER'S PROMPT OR ITS MICROPHONE SETTING`);
+                                 `PICK "LINE (FM-1 F8 Tracker)" IN THE BROWSER'S PROMPT OR ITS MICROPHONE SETTING`);
             t.note(`input: ${u.name}; ${checked ? `USB audio in ${sent} of ${w.length} windows` : "its USB audio not checked"}`);
         } finally { await t.usbIn(false); }
     } },
@@ -1700,7 +1700,7 @@ const mmss = (ms) => { const s = Math.round(ms / 1000); return `${String(Math.fl
 function reportLines(R) {
     const L = [], at = new Date(R.started).toISOString().slice(0, 16).replace("T", " ");
     const n = (st) => R.results.filter((r) => r.status === st).length;
-    L.push(`PT/FM AUTOTEST  firmware ${R.version || "?"} (${R.build || "?"})  ${at} UTC`);
+    L.push(`F8 Tracker AUTOTEST  firmware ${R.version || "?"} (${R.build || "?"})  ${at} UTC`);
     L.push(`  ${R.results.length} scenarios: ${n("PASSED")} passed, ${n("FAILED")} failed, ${n("SKIPPED")} skipped` +
            (n("STOPPED") ? `, stopped` : "") + (R.ended ? `; ${mmss(R.ms)}` : "; under way"));
     if (R.recordAudio) L.push("  RECORD AUDIO: a WAV a scenario; USB audio sent all run, so the figures include it (~8 % CPU)");
@@ -1743,5 +1743,5 @@ function wrapLines(L) {
 
 const A = { SCENARIOS, run, decodeState, hello, btn, key, knob, ASK, TONE, B, K, WHITE, BLACK, CH, wrapLines };
 if (typeof module !== "undefined" && module.exports) module.exports = A;
-else root.PTFM_autotest = A;
+else root.F8_autotest = A;
 })(typeof window !== "undefined" ? window : globalThis);

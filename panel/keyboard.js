@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* PT/FM panel: the computer keyboard plays the FM-1's 27 keys, as a piano on two tiers:
+/* F8 Tracker panel: the computer keyboard plays the FM-1's 27 keys, as a piano on two tiers:
  *   Z X C V B N M , . /  = F3-A4, with S D F  H J  L ; '  as the black keys between them;
  *   Q W E R T Y          = B4-G5, with 3 4  6 as the black keys between them;
  * and works its 14 buttons, held as the keys are: OCT- OCT+ on 1 2, the other twelve as the panel's two rows,
@@ -65,7 +65,7 @@
         }
     }
 
-    PTFM.attachKeyboard = function (dev) {
+    F8.attachKeyboard = function (dev) {
         keymaps();
         const held = new Set();
         const idOf = code => CODES[code] !== undefined ? dev.NOTE0 + CODES[code] : BUTTONS[code];

@@ -1,6 +1,6 @@
-# FM-8
+# F8 Tracker
 
-An M8-style tracker firmware for the M-VAVE FM-1: song, chains, phrases, tables and instruments as on the
+An M8-style tracker firmware for the M-VAVE FM-1 (developed as FM-8; the code's names still say so): song, chains, phrases, tables and instruments as on the
 Dirtywave M8, on the FM-1's keys, knobs and 240 x 240 screen.
 
 **Status: early.** The tracker core runs in the browser emulator (and renders on the host); the FM-1 build is next.

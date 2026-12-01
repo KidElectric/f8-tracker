@@ -9,7 +9,7 @@
 
 const HS_QUERY = [0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0xF7];
 const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
-// the same to PT/FM's own update loader ("ota-FM-1_901" on): this page answers its hash reads too, a read at
+// the same to F8 Tracker's own update loader ("ota-FM-1_901" on): this page answers its hash reads too, a read at
 // 0xD0000000 | offset asking the CRC-32 of the package's 4 KB there, so it fetches only the blocks that differ
 const UPGRADE_HASHES = [0xF0, 0x22, 0x24, 0x35, 0x7C, 0xF7];
 const HASHES = (id) => /^ota-FM-1_9(0[1-9]|[1-9]\d)$/i.test(id.text);
@@ -22,8 +22,9 @@ const IS_OTA = (id) => /^ota-/i.test(id.model);
 // the port names an FM-1 shows, its update loader's too (the ports probed first; others only when hunting the loader)
 // FM-8's own name too: its MIDI streaming interface carries iInterface = string 3 = "FM-8", and macOS names a
 // USB audio device's MIDI ports from the interface, so the port can be "FM-8" alone -- which is not the
-// device's iProduct ("FM-1 FM-8") that this filter was written for
-const FM1_PORT = /fm-1|fm-8|felucca|ota|composite|sinco|usb-midi/i;
+// device's iProduct ("FM-1 FM-8") that this filter was written for. Since the name F8 Tracker the device is
+// "FM-1 F8 Tracker" (its maker "F8 Tracker"); fm-8 stays for a device on an older build
+const FM1_PORT = /fm-1|fm-8|f8 tracker|felucca|ota|composite|sinco|usb-midi/i;
 // the update loader this package carries, and the same loader under its other numbers ("ota-FM-1_9XX"). A
 // device left in the update mode of another
 // firmware (the stock updater's loader) is never written: its loader may lay the image out differently.
@@ -198,7 +199,7 @@ export class Updater {
     // (A write that changes nothing transfers almost nothing, and looked the same as a full one.)
     let sent = 0, checked = 0;
     const done = (o) => Object.assign({ served, sent, checked }, o);
-    // (with hashes, PT/FM's loader fetches only the blocks that differ: the progress then follows its place in the
+    // (with hashes, F8 Tracker's loader fetches only the blocks that differ: the progress then follows its place in the
     // firmware slot, as reads of a whole install (the head's 32, then 8 a block), so the page's bar moves as the FM-1's:
     // through its CHECKING, then through its WRITING, the blocks found equal skipped)
     let slotAt = -1, slotRead = false;
@@ -218,7 +219,7 @@ export class Updater {
         if (r.addr === finishAddr) return done({ finished: true });
         continue;
       }
-      if ((r.addr & 0xF0000000) >>> 0 === HASH_AT && r.len === 4) {    // a block's hash (PT/FM's loader asks)
+      if ((r.addr & 0xF0000000) >>> 0 === HASH_AT && r.len === 4) {    // a block's hash (F8 Tracker's loader asks)
         const off = r.addr & 0x0FFFFFFF;
         if (off + 4096 > image.length) throw fail("badreq", `bad hash request ${r.addr.toString(16)}`);
         const c = crc32(image.subarray(off, off + 4096));

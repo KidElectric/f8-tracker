@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* PT/FM panel: the real FM-1 as the virtual one's controller, over Web MIDI, with the controller
+/* F8 Tracker panel: the real FM-1 as the virtual one's controller, over Web MIDI, with the controller
  * firmware in its mirror mode (specs/controller.md: the protocol, the pairing).
  *
- * const midi = PTFM.attachMidi(dev, {onState}) watches dev's LEDs from now on, and returns:
+ * const midi = F8.attachMidi(dev, {onState}) watches dev's LEDs from now on, and returns:
  *   midi.enable(), midi.disable(), midi.toggle()
  *   midi.state          "off", "looking", "mirror" or "general"; midi.label its words for the page
  *   onState(state, label, why)   at every change (why: the reason MIDI could not start, if so)
@@ -29,13 +29,13 @@
     const ASK = [0xF0, 0x7D, 0x50, 0x54, 0x43, 0x01, 0xF7];
     const ANSWER = [0xF0, 0x7D, 0x50, 0x54, 0x43, 0x02];    /* then mode, version, (version 2) channel, F7 */
     const LABEL = { off: "MIDI: OFF", looking: "LOOKING", mirror: "FM-1 MIRROR", general: "FM-1 GENERAL (ignored)" };
-    const STORE = "ptfm.midi";
+    const STORE = "f8tracker.midi";
     const ASK_AFTER_MS = 100;                                /* a port appeared: ask when its device's others have too */
 
     /* an LED's level (0-1) as the FM-1 takes it: 0 off, 1-63 dim, 64-127 lit */
     const ledValue = level => level >= 0.5 ? 127 : level > 0 ? 32 : 0;
 
-    PTFM.attachMidi = function (dev, opts = {}) {
+    F8.attachMidi = function (dev, opts = {}) {
         const onState = opts.onState || (() => {});
         const request = opts.requestMIDIAccess ||
             (typeof navigator !== "undefined" && navigator.requestMIDIAccess ? o => navigator.requestMIDIAccess(o) : null);
@@ -200,7 +200,7 @@
         }
 
         let on = false;
-        try { on = !!storage && storage.getItem(STORE) === "on"; } catch (_) { /* storage off */ }
+        try { on = !!storage && (storage.getItem(STORE) ?? storage.getItem("ptfm.midi")) === "on"; } catch (_) { /* storage off */ }
         if (on) enable();
         return api;
     };

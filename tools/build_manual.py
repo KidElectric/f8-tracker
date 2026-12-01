@@ -2,12 +2,12 @@
 # Copyright (C) 2026 Vasily Kazantsev
 """The manual's build (specs/manual.md): the screenshots made anew by fw/tests/manual_shots.c, then the chapters
 (manual/src/*.html, in the order of their names) rendered twice: the page, dist/manual/manual.html, and the print page,
-build/manual/print.html, which --pdf prints to dist/manual/ptfm-manual.pdf (twice: the contents' and the index's page
+build/manual/print.html, which --pdf prints to dist/manual/f8tracker-manual.pdf (twice: the contents' and the index's page
 numbers from the first print; the dates and the tagged structure's node ids pinned, so a build is the same byte for
 byte; SOURCE_DATE_EPOCH sets the dates). Each screenshot is also a file for the web site, site/screens/manual/ID.png,
 the screen's own 240 x 240 pixels.
 
-    python3 -I tools/build_manual.py [--pdf] [--no-shots] [--src DIR] [--work DIR]      (from ptfm/)
+    python3 -I tools/build_manual.py [--pdf] [--no-shots] [--src DIR] [--work DIR]      (from the repository's root)
 
   --no-shots   the screenshots made last (build/manual/shots) taken as they are
   --src DIR    the chapters from DIR instead of manual/src
@@ -40,14 +40,14 @@ MAN = ROOT / "manual"
 WORK = ROOT / "build" / "manual"
 DIST = ROOT / "dist" / "manual"
 SITE_SHOTS = ROOT / "site" / "screens" / "manual"       # the screenshots as files, for the web site (specs/site.md)
-DISK = ROOT / "dist" / "firmware" / "demo.ptfmdsk"
-TITLE = "PT/FM OWNER'S MANUAL"
-LOGO = "".join('<b class="c-%s">%s</b>' % (c, l) for c, l in zip("ptsfm", "PT/FM"))   # (the header's mark: the
+DISK = ROOT / "dist" / "firmware" / "demo.f8dsk"
+TITLE = "F8 Tracker OWNER'S MANUAL"
+LOGO = "".join('<b class="c-%s">%s</b>' % (c, l) for c, l in zip("ptsfm", "F8 Tracker"))   # (the header's mark: the
                                                                                     # start screen's colours)
 LICENCE = "<!-- SPDX-License-Identifier: GPL-3.0-only\n     Copyright (C) 2026 Vasily Kazantsev -->\n"
 GROUPS = [("00", "START"), ("06", "THE SCREENS"), ("16", "CONNECTIONS"), ("A", "REFERENCE")]
-PANEL_SCREEN = "status-ptfm"                            # what the FM-1 drawn on the page shows on its screen
-PDF_NAME = "ptfm-manual.pdf"                            # the PDF, beside the page (the header's DOWNLOAD PDF MANUAL)
+PANEL_SCREEN = "status-f8tracker"                            # what the FM-1 drawn on the page shows on its screen
+PDF_NAME = "f8tracker-manual.pdf"                            # the PDF, beside the page (the header's DOWNLOAD PDF MANUAL)
 
 
 class BuildError(Exception):
@@ -80,7 +80,7 @@ def shots_program():
     core = ROOT / "fw" / "core"
     inc = ["-I" + str(d) for d in sorted([core] + [d for d in core.rglob("*") if d.is_dir()])]
     src = sorted(str(p) for p in core.rglob("*.c"))
-    cmd = [os.environ.get("CC", "cc"), "-std=gnu11", "-D_DEFAULT_SOURCE", '-DPTFM_VERSION="%s"' % version(),
+    cmd = [os.environ.get("CC", "cc"), "-std=gnu11", "-D_DEFAULT_SOURCE", '-DFM8_VERSION="%s"' % version(),
            "-O1", "-g", "-Wall", "-Wextra",
            "-Wno-unused-parameter", "-Wno-unused-function", "-Wno-type-limits", "-Wno-missing-field-initializers",
            "-fno-omit-frame-pointer", "-fsanitize=address,undefined", "-fno-sanitize=shift-base",
@@ -355,8 +355,8 @@ def web_page(chs, ids):
             '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
             "<title>%s</title>\n<style>\n%s\n</style>\n</head>\n<body class=\"manual\">\n"
             '<header class="mtop"><button class="menu" type="button" aria-label="Contents">&#9776;</button>'
-            '<a class="mark" href="https://hitosu.github.io/ptfm/" title="PT/FM\'s page" aria-label="PT/FM\'s page">%s</a>'
-            '<span class="mt">%s</span><span class="mv">for PT/FM %s</span>'
+            '<a class="mark" href="https://github.com/KidElectric/m-vave-fm-8" title="F8 Tracker\'s page" aria-label="F8 Tracker\'s page">%s</a>'
+            '<span class="mt">%s</span><span class="mv">for F8 Tracker %s</span>'
             '<a class="pdf" href="%s" download><span class="long">DOWNLOAD PDF MANUAL</span><span class="short">PDF'
             '</span></a></header>\n'
             '<nav class="side" aria-label="Contents"><input class="search" type="search" placeholder="Search the manual"'
@@ -367,7 +367,7 @@ def web_page(chs, ids):
             '<p class="hint">Point at a key in the text, or a row of a key table: it lights here.</p>'
             '<div class="pshot" aria-live="polite"></div></div></aside>\n'
             "<script>\n%s\n</script>\n</body>\n</html>\n") % (
-        TITLE, css, LOGO, TITLE.replace("PT/FM ", "", 1), version(), PDF_NAME, "".join(toc), body,
+        TITLE, css, LOGO, TITLE.replace("F8 Tracker ", "", 1), version(), PDF_NAME, "".join(toc), body,
         manual_panel.panel_svg("web", screen=shot_png(PANEL_SCREEN, "web") if PANEL_SCREEN in ids else None,
                                say=True), js)
 

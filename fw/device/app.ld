@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
  * Copyright (C) 2026 Vasily Kazantsev (the RAM laid out anew: specs/files/ram.md#the-layout) */
-/* PT/FM's memory map (specs/files/ram.md, The layout). Code and constants execute in place from XIP, from 0x02001000
+/* F8 Tracker's memory map (specs/files/ram.md, The layout). Code and constants execute in place from XIP, from 0x02001000
  * (app.bin's offset 0xEE0: the start check, fw/stub, comes first, at 0x02000120, and the mark last: build.py puts the
  * slot together). In RAM:
  *   0x01C00000   4,096  RAMTEXT: .ram_text, the code that must run while the flash is busy (the flash driver);

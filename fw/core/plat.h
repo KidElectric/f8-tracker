@@ -2,8 +2,8 @@
  * Copyright (C) 2026 Vasily Kazantsev */
 /* What the app (fw/core) needs from the hardware. fw/device/ gives it on the FM-1, emulator/ in a
  * browser, fw/tests/ on the PC. Nothing in fw/core touches a register or a fw/hal header: only this. */
-#ifndef PTFM_PLAT_H
-#define PTFM_PLAT_H
+#ifndef FM8_PLAT_H
+#define FM8_PLAT_H
 #include <stdint.h>
 
 #define PLAT_RATE   44100   /* output frames a second */
@@ -133,7 +133,7 @@ int plat_flash_prog(uint32_t addr, const void *src, uint32_t n);
 uint32_t plat_fw_end(void);             /* where the firmware's image ends (ROM's free part starts after) */
 
 /* ---- USB-MIDI SysEx ----
- * PT/FM's messages (F0 7D 50 54 ... F7) reach app_sysex(); the platform keeps the update protocol's.
+ * F8 Tracker's messages (F0 7D 50 54 ... F7) reach app_sysex(); the platform keeps the update protocol's.
  * plat_sysex_send() returns 0 once the message is queued, -1 if busy (try again next pass). */
 int plat_sysex_send(const uint8_t *msg, uint32_t n);
 
@@ -177,7 +177,7 @@ int plat_usb_power(void);
 /* plat_fast: fn from now on every millisecond in the platform's timer interrupt, with the input as it is then (the
  * knobs' clicks since the last call: plat_input no longer gets them) and the time in ms; NULL: no more. 1 the
  * platform does (the FM-1), 0 it cannot (fn never runs: the caller ticks from the main loop). For the controller
- * inside PT/FM (ctlmode.c), whose keys must not wait for the main loop. What fn may call: plat_midi_tx (the
+ * inside F8 Tracker (ctlmode.c), whose keys must not wait for the main loop. What fn may call: plat_midi_tx (the
  * controller alone sends then), plat_led; nothing else of plat.h. Main loop only. */
 int plat_fast(void (*fn)(const plat_input_t *in, uint32_t ms));
 
@@ -201,7 +201,7 @@ int plat_fast(void (*fn)(const plat_input_t *in, uint32_t ms));
 #ifndef PLAT_DBG
 #define PLAT_DBG
 #endif
-#ifdef PTFM_DEBUG
+#ifdef FM8_DEBUG
 int plat_dbg_part(void);
 void plat_dbg_part_recheck(void);
 void plat_dbg_part_stop(void);          /* (nothing calls into it until the next recheck: a seeding may write it) */

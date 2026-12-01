@@ -9,8 +9,8 @@
  * (OUT_LINE_REF: a full-scale sample at -2 dBFS). Peaks above 0.8 of full scale are rounded off toward it,
  * never past it: y = knee + r - r^2 / (e + r), e the excess over the knee, r what is left above it; in
  * units of 256, so the square fits 32 bits. */
-#ifndef PTFM_OUT_H
-#define PTFM_OUT_H
+#ifndef FM8_OUT_H
+#define FM8_OUT_H
 #include <stdint.h>
 
 #ifndef OUT_C2                           /* the includer's mark for what a block's job runs of it (main.c: core 2's */

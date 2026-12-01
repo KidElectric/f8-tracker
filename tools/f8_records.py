@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Vasily Kazantsev
-"""PT/FM's records, byte for byte as specs/files/ say, both ways: what tools/pack.py writes and what its
+"""F8 Tracker's records, byte for byte as specs/files/ say, both ways: what tools/pack.py writes and what its
 --check reads back. This file is the reference for the bytes the firmware reads.
 
 Conventions (specs/files/README.md):
@@ -1157,7 +1157,7 @@ def disk_sort_key(f):
 
 
 def pack_disk(files):
-    """files: [(kind, number, sub, payload)] -> a .ptfmdsk (disk.md): each (kind, number, sub) once, in order, each of
+    """files: [(kind, number, sub, payload)] -> a .f8dsk (disk.md): each (kind, number, sub) once, in order, each of
     its kind's current version; a file (kind, number, sub, payload, version) keeps its own (an older form's)"""
     seen = set()
     out = bytearray(DISK_MAGIC + bytes([DISK_LAYOUT, 0, 0, 0]) + struct.pack("<I", len(files)))
@@ -1174,9 +1174,9 @@ def pack_disk(files):
 
 
 def unpack_disk(b):
-    """a .ptfmdsk -> [(kind, number, sub, version, payload)], every CRC checked"""
+    """a .f8dsk -> [(kind, number, sub, version, payload)], every CRC checked"""
     if b[0:8] != DISK_MAGIC or b[8] != DISK_LAYOUT:
-        raise ValueError("not a PT/FM disk (layout 1)")
+        raise ValueError("not an F8 Tracker disk (layout 1)")
     n, at, files = struct.unpack_from("<I", b, 12)[0], 16, []
     for _ in range(n):
         kind, num, sub, ver = b[at:at + 4]

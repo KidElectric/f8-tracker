@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* The emulator's audio worklet: the firmware (ptfm.wasm, fw/core with emulator/plat_web.c) runs here.
+/* The emulator's audio worklet: the firmware (f8tracker.wasm, fw/core with emulator/plat_web.c) runs here.
  * Each render quantum asks it for audio, and making the audio runs the device's time (app_audio every
  * 256 frames, app_poll every millisecond: plat_web.c). Between quanta the page's input goes in; up to
  * 60 times a second the screen's changed rows and the LEDs go out, and the SysEx the device sends at
  * once; the flash goes out a second after its last write, for the page to keep.
  *
  * A page opened from file:// can load a worklet only from a data: URL, so this file is a classic
- * script: it gives the page the worklet's source (PTFM.emuWorkletSource), the text of the function
+ * script: it gives the page the worklet's source (F8.emuWorkletSource), the text of the function
  * below, run in the worklet's scope.
  *
  * Messages in:  {t: "load", wasm, flash, master}   the WebAssembly; the kept flash (1 MiB) or null
@@ -27,9 +27,9 @@
  *               {t: "disk", list, image, unsaved}   the live records (3 words each: plat_web.c's web_disk) and the
  *                                                   flash they are in; {t: "disk", saving: true} while a save writes
  *               {t: "unsaved", v} */
-window.PTFM = window.PTFM || {};
+window.F8 = window.F8 || {};
 
-PTFM.emuWorklet = function () {
+F8.emuWorklet = function () {
     "use strict";
     const RATE = 44100;                                   /* the FM-1's */
     const QUANTUM = 128;
@@ -231,7 +231,7 @@ PTFM.emuWorklet = function () {
         }
     }
 
-    registerProcessor("ptfm-emulator", Emulator);
+    registerProcessor("f8tracker-emulator", Emulator);
 };
 
-PTFM.emuWorkletSource = "(" + PTFM.emuWorklet.toString() + ")();\n";
+F8.emuWorkletSource = "(" + F8.emuWorklet.toString() + ")();\n";

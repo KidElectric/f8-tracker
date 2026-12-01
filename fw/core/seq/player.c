@@ -263,7 +263,7 @@ static int keys_steps(int t, int8_t *steps, int *crd)   /* crd: 1 when a bank ch
 /* ---- MIDI IN: the incoming clock (app.c's poll feeds it, the audio context reads it) ----
  * The main loop writes several fields, the audio context reads them a block at a time, and the audio context is
  * an interrupt on the same core -- so it can preempt a write. A seqlock: the writer makes seq odd, writes, makes
- * it even; the reader takes the values only if seq did not change and is even. This is PT/FM's handoff
+ * it even; the reader takes the values only if seq did not change and is even. This is F8 Tracker's handoff
  * (fw/core/play/player.c's player_ext_clock), and its clock lock is what the correction below ports. */
 static volatile struct { uint32_t seq, n, at_ms, per_us; } ext;
 static volatile uint8_t ext_on;         /* 1: the song follows the outside clock */
@@ -1435,7 +1435,7 @@ void player_peak_clear(void) { view.mix_peak = 0; view.clip = 0; memset(view.sco
  * place is its count since START/CONTINUE (one clock is one tick: the M8's PPQ and FM8_PPQ are both 24) plus
  * the time since its last one; the player's is the ticks it has played plus the part of the one in hand. Their
  * difference shortens or lengthens the next ticks a little -- about 4% a tick apart, 5% at most -- which is what
- * holds the rows ON the clock over minutes instead of drifting from it: PT/FM measured 2 ms after 90 s against
+ * holds the rows ON the clock over minutes instead of drifting from it: F8 Tracker measured 2 ms after 90 s against
  * 30 ms for a follower that only matches the tempo, and this smooths the clock's own jitter besides. A beat or
  * more apart is a jump, not drift, so the clock's place is simply taken. */
 static int32_t ext_tick_step(void)

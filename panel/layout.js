@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* PT/FM panel: where everything is on the FM-1's panel.
+/* F8 Tracker panel: where everything is on the FM-1's panel.
  *
  * Measured from M-VAVE's official image of the black FM-1 (1000 x 1000 px; the panel 899 x 536 px
  * at 51, 232; the screen's active area 153.5 px square at 313.3, 301.5), scaled so the screen is
@@ -9,15 +9,15 @@
  * marks are centres. Font sizes are in the same units.
  * Ids are the firmware's (fw/hal/fm1_input.h): buttons 0-13, encoders 0-6, note keys
  * 0-26 = F3-G5. */
-window.PTFM = window.PTFM || {};
+window.F8 = window.F8 || {};
 
-PTFM.noteName = function (note) {
+F8.noteName = function (note) {
     const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
     const midi = 53 + note;                              /* note 0 = F3 */
     return NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
 };
 
-PTFM.LAYOUT = (function () {
+F8.LAYOUT = (function () {
     "use strict";
     const COL = [809.1, 896.7, 984.2, 1071.8, 1159.3, 1246.9];   /* the 12 buttons' centres */
     const ROW = [285.3, 373.7];
