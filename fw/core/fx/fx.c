@@ -180,10 +180,10 @@ static void fx_derive(void)
 {
     if (!SIN) SIN = snd_sin_tab();
     for (int s = 0; s < 2; s++) d_n[s] = time_frames(s);
-    /* 0.03 .. 3.2 Hz for the flanger and the phaser, whose sweeps want to be slow; the chorus from 0.25 Hz. Below
-     * that a chorus does not move: at 0.08 Hz (FREQ 20, the default it had) its pitch swung a quarter of a cent,
-     * and what was heard was the line standing still -- a comb, the "chorus seemed off" of 2026-11-29 */
-    lfo_step[0] = lfo_rate(prj.fx_p[FXE_MOD][FXP_FREQ], prj.fx_p[FXE_MOD][FXP_TYPE] == MX_CHORUS ? 64 : 8);
+    /* the chorus 0.25 .. 3.4 Hz; the flanger and the phaser, whose sweeps want to be slower, from 0.125 Hz. (Both
+     * started at 0.03 Hz: at the defaults a chorus whose pitch swung a quarter of a cent -- a comb standing still,
+     * "the chorus seemed off" -- and a sweep of 10-30 s, a flanger or a phaser that "did nothing", 2026-11-29) */
+    lfo_step[0] = lfo_rate(prj.fx_p[FXE_MOD][FXP_FREQ], prj.fx_p[FXE_MOD][FXP_TYPE] == MX_CHORUS ? 64 : 32);
     /* SIZE: the room, as a share of a line's longest read -- half at 00 (a room), all of it at FF (a hall). The
      * lines walk to the target a frame a sample, so turning it is a glide and not a click. */
     int sz = prj.fx_p[FXE_REV][FXP_SIZE];
@@ -293,21 +293,32 @@ static PLAT_C2 void run_mod(int chain_n)
     int dep = prj.fx_p[FXE_MOD][FXP_DEPTH];
     int w = prj.fx_p[FXE_MOD][FXP_WIDTH];
     if (type == MX_PHASER) {
+        /* The stages' coefficient, Q15: y = a(x - y[n-1]) + x[n-1] turns a quarter of a cycle at the frequency
+         * where a = (tan(w/2) - 1) / (tan(w/2) + 1) -- negative, for anything under a quarter of the rate: -.749 at
+         * 2 kHz, -.972 at 200 Hz. Four stages, summed with the dry, notch where they have turned half a cycle, so
+         * the sweep from 2 kHz down (DEPTH FF: to 200 Hz) is where the notches travel. (It swept 0 .. +.73, which
+         * puts them at 11 kHz and above: a phaser that did nothing anyone could hear, and DEPTH read by nobody) */
+        const int32_t span = (7209 * dep) / 255;         /* -.749 .. -.972, as far as DEPTH says */
         for (int i = 0; i < SND_BLOCK; i++) {
             int32_t v = lfo(0);
-            int32_t a = ((v + 32768) * 24000) >> 16;     /* the pole: 0 .. 24000 = 0 .. .73 */
+            int32_t a = ((v + 32768) * span) >> 16;      /* 0 .. span */
             int32_t res[2];
             for (int c = 0; c < 2; c++) {
-                int32_t aa = c ? a : 24000 - a;          /* the sides' notches on the way past each other */
-                if (aa < 0) aa = 0; if (aa > 30000) aa = 30000;
+                int32_t aa = -24547 - (c ? a : span - a);   /* the sides' notches on the way past each other */
                 int32_t x = fx_send[FXE_MOD][2 * i + c], dry = x;
                 for (int s = 0; s < 4; s++) {
-                    /* y = a(x - y[n-1]) + x[n-1]: an all-pass, its phase the thing that moves */
-                    int32_t y = q15(x - m_ap[c][s][0], aa) + m_ap[c][s][1];
+                    /* y = a(x - y[n-1]) + x[n-1]: an all-pass, its phase the thing that moves (64 bits: a stage's
+                     * output can pass full scale for a while, and twice that times 31,756 does not fit 32) */
+                    int32_t y = (int32_t)(((int64_t)(x - m_ap[c][s][0]) * aa) >> 15) + m_ap[c][s][1];
                     m_ap[c][s][0] = y; m_ap[c][s][1] = x;
                     x = y;
                 }
-                res[c] = (dry >> 1) + (x >> 1);          /* dry and swept, summed */
+                /* the swept less the dry, halved: with the instrument's own dry beside it in the mix that is
+                 * (dry + swept) / 2, the phaser, notched to nothing where the stages have turned half a cycle (at
+                 * a send as loud as the dry; shallower as the send is turned down, as any send). Heard alone, DRY
+                 * 00, it is the same sweep as peaks. (It was dry and swept summed in the wet, and the instrument's
+                 * dry added on top left notches 6 dB deep at best) */
+                res[c] = (x - dry) >> 1;
             }
             int32_t ol, or_;
             widen(res[0], res[1], w, &ol, &or_);
@@ -317,12 +328,14 @@ static PLAT_C2 void run_mod(int chain_n)
         return;
     }
     int fl = type == MX_FLANGER;
-    /* frames away and how far it swings: the flanger 0.55 ms + 0.45; the chorus 5 ms + up to 6 (DEPTH FF), the
-     * classic ensemble's ground -- a swing of ±3 ms at a fraction of a Hertz is several cents of pitch, which is
-     * the chorus. (It swung 96 frames at most, ±1.1 ms: at DEPTH 40 a quarter of a millisecond, nearly still) */
-    int base = fl ? 24 : 220;
-    int full = fl ? 20 : 264;
-    int fb = fl ? 14000 : 0;                             /* the flanger's comb; a chorus has none */
+    /* frames away and how far it swings: the flanger 0.2 ms + up to 5 (DEPTH FF), its comb's notches swept from
+     * 2.8 kHz apart to 100 Hz -- the jet; the chorus 5 ms + up to 6, the classic ensemble's ground -- a swing of
+     * ±3 ms at a fraction of a Hertz is several cents of pitch, which is the chorus. (The flanger swung 0.55 -
+     * 1 ms, its notches moving inside an octave up top; the chorus ±1.1 ms at most, at DEPTH 40 a quarter of a
+     * millisecond: both nearly still, 2026-11-29) */
+    int base = fl ? 8 : 220;
+    int full = fl ? 220 : 264;
+    int fb = fl ? 19660 : 0;                             /* the flanger's comb (.6); a chorus has none */
     if (base + full >= FXM_LN - 2) { base = FXM_LN - 3 - full; }   /* (never: both kinds are far inside) */
     for (int i = 0; i < SND_BLOCK; i++) {
         int32_t v = lfo(0), rw[2];

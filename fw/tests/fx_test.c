@@ -445,6 +445,34 @@ int main(void)
             if (!d) pv[0] = lv[d];
         }
         OK(lv[1] > lv[0], "MOD DEPTH FF moves the level over time; 00 holds it");
+
+        /* The flanger and the phaser are heard: a steady 700 Hz, its dry beside the wet as the mix has it (a send
+         * as loud as the dry), rises and falls by more than 6 dB as the sweep passes over it. (The phaser swept its
+         * notches at 11 kHz and up, and its wet carried half the dry, which filled them in; the flanger's comb moved
+         * inside an octave up top, over 10-30 s: both "did nothing" on the FM-1, 2026-11-30, while every test
+         * above passed -- they only asked that the kinds differ and that something moved) */
+        for (int t = MX_FLANGER; t <= MX_PHASER; t++) {
+            fx_start(); player_init();
+            prj.fx_p[FXE_MOD][FXP_TYPE] = (uint8_t)t;
+            prj.fx_p[FXE_MOD][FXP_DEPTH] = 0xFF;
+            prj.fx_p[FXE_MOD][FXP_FREQ] = 0x60;          /* (a sweep in under 3 s) */
+            const int nb = 2700;                          /* 3.9 s */
+            sine(FXE_MOD, nb, 700.0, 8000.0);
+            double hi = 0, lo = 1e30;
+            for (int w = 4410; w + 2205 <= nb * SND_BLOCK; w += 2205) {   /* 50 ms windows, from 0.1 s */
+                double e = 0;
+                for (int i = w; i < w + 2205; i++) {
+                    double d = 8000.0 * sin(2.0 * 3.14159265358979 * 700.0 * i / PLAT_RATE) + out[2 * i];
+                    e += d * d;
+                }
+                if (e > hi) hi = e;
+                if (e < lo) lo = e;
+            }
+            double db = 10.0 * log10(hi / (lo + 1.0));
+            printf("  %s at 700 Hz, DEPTH FF: the level swings %.1f dB\n", t == MX_FLANGER ? "flanger" : "phaser", db);
+            OK(db > 6.0, t == MX_FLANGER ? "the flanger's sweep is heard: a tone rises and falls by more than 6 dB"
+                                         : "the phaser's sweep is heard: a tone rises and falls by more than 6 dB");
+        }
     }
 
     /* ---- 9. the shimmer reads the tail at twice the rate ----
