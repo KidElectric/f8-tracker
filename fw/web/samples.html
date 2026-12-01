@@ -681,6 +681,9 @@ function emulator() {
   try { if (window.parent !== window && window.parent.F8_page) return window.parent.F8_page.emulator(); } catch (_) { /* */ }
   return null;
 }
+/* MIDI from the one page when this runs in its frame (F8_page.midi: the browser asks there, at the top -- a
+ * frame's own request is refused unasked when the page is a file), else from the browser as alone */
+const midiAccess = (o) => { try { const P = window.parent !== window && window.parent.F8_page; if (P && P.midi) return P.midi(o); } catch (_) { /* */ } return navigator.requestMIDIAccess(o); };
 async function connect() {
   if (target === "emu") {
     const emu = emulator();
@@ -698,7 +701,7 @@ async function connect() {
   }
   if (!navigator.requestMIDIAccess) throw new Error("This browser has no MIDI for web pages: use Chrome or Edge.");
   let midi;
-  try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
+  try { midi = await midiAccess({ sysex: true }); }
   catch (e) { throw new Error("MIDI was not allowed: allow it for this page (with SysEx) and CONNECT again."); }
   const ins = [...midi.inputs.values()], outs = [...midi.outputs.values()];
   const cands = outs.filter((o) => FM1_PORT.test(o.name || "")).concat(outs.filter((o) => !FM1_PORT.test(o.name || "")));

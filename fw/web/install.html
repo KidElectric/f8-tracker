@@ -262,6 +262,9 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     $("gosub").textContent = cleanOn() ? "clean: F8 Tracker, then an empty user area" : "F8 Tracker onto the FM-1, your work kept";
   }
 
+/* MIDI from the one page when this runs in its frame (F8_page.midi: the browser asks there, at the top -- a
+   * frame's own request is refused unasked when the page is a file), else from the browser as alone */
+  const midiAccess = (o) => { try { const P = window.parent !== window && window.parent.F8_page; if (P && P.midi) return P.midi(o); } catch (_) { /* */ } return navigator.requestMIDIAccess(o); };
   async function checkPackage() {
     if (!navigator.requestMIDIAccess) { status("This browser has no MIDI for web pages: open this page in Chrome or Edge.", "err"); return; }
     try {
@@ -352,7 +355,7 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     installedAs = null;
     lock(true);
     let midi, installed = false;
-    try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
+    try { midi = await midiAccess({ sysex: true }); }
     catch (e) { status("MIDI was not allowed. Allow it for this page and press INSTALL FIRMWARE again.", "err"); lock(false); return; }
     try {
       const up = new Updater(midi, (t) => console.log(t));
@@ -551,7 +554,7 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     lock(true);
     $("bar").hidden = true;
     let midi, s = null, asked = false;
-    try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
+    try { midi = await midiAccess({ sysex: true }); }
     catch (e) { status(`MIDI was not allowed. Allow it for this page and press ${key} again.`, "err"); lock(false); return; }
     try {
       s = await f8Session(midi);

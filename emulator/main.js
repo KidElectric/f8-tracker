@@ -361,10 +361,13 @@
         /* MIDI is asked for when a list is first opened, not at load (the browser's question comes when the user
          * wants MIDI); a browser that allows it already fills the lists at once */
         let asked = false;
+        /* MIDI from the one page when this runs in its frame (F8_page.midi: the browser asks there, at the top -- a
+         * frame's own request is refused unasked when the page is a file), else from the browser as alone */
+        const midiAccess = (o) => { try { const P = window.parent !== window && window.parent.F8_page; if (P && P.midi) return P.midi(o); } catch (_) { /* */ } return navigator.requestMIDIAccess(o); };
         function ask() {
             if (asked) return;
             asked = true;
-            navigator.requestMIDIAccess({ sysex: false }).then(a => { access = a; a.onstatechange = fill; fill(); },
+            midiAccess({ sysex: false }).then(a => { access = a; a.onstatechange = fill; fill(); },
                 () => { selIn.disabled = selOut.disabled = true; });
         }
         for (const sel of [selIn, selOut]) {

@@ -112,7 +112,19 @@ const PAGES = /*PAGES*/;
   });
   window.addEventListener("hashchange", () => show(location.hash.slice(1)));
   // (SAMPLES writes to the emulator: its frame's emu, the emulated FM-1 -- once the EMULATOR tab has been opened)
+  // MIDI for the tabs' frames, asked for here at the top (where the browser shows its question; from a frame of a
+  // page opened as a file it says no without asking). One access for all: SysEx's once given, it serves the rest.
+  let midiP = null, midiSysex = false;
   window.F8_page = {
+    midi(o) {
+      const sx = !!(o && o.sysex);
+      if (!midiP || (sx && !midiSysex)) {
+        midiSysex = sx;
+        midiP = navigator.requestMIDIAccess({ sysex: sx });
+        midiP.catch(() => { midiP = null; midiSysex = false; });
+      }
+      return midiP;
+    },
     emulator() { const f = document.querySelector("iframe#p-emulator"); try { return f && f.contentWindow && f.contentWindow.emu || null; } catch (_) { return null; } },
   };
   show(location.hash.slice(1));
