@@ -706,8 +706,11 @@ html then we can have fewer save slots").
    emulator's `plat_web` through the same path.
 2. **Fewer slots, a sample bank** -- **2a done 2026-11-30**: `SAVE_SLOTS` 8 (`SAVE_SLOTS_ALL` 22: slots 9-22
    are OLD -- they load, delete and download, the LOAD list shows them as OLD_0xx, SAVE and uploads refuse them);
-   every copy still read and written, a save going past the bank's region (copies 0-13) first. Still to do: the
-   bank itself and its claim (2b), the SAMPLER reading it (2c). (`save.c`, `settings.c`'s map comment). Decided: **8 project
+   every copy still read and written, a save going past the bank's region (copies 0-13) first. **2b done
+   2026-11-30**: `store/bank.h` (the format: a header block of 16 entries of 32 B, the data IMA ADPCM in blocks of
+   128 samples from 0x94000), CLAIM (a slot's project in the region moved out, FULL if no room, then the region
+   erased and an empty bank), the bank as slot 80 in READ / BEGIN-CHUNK-END / ERASE, LIST's bank fields and each
+   slot's in-region bit; xfer.js claim/readBank/writeBank/eraseBank. Still to do: the SAMPLER reading it (2c). (`save.c`, `settings.c`'s map comment). Decided: **8 project
    slots** in 9 copies (the 6 at `0xE5000-0xFD000` and 3 at `0xCB000-0xD7000`), freeing **`0x93000-0xCB000`,
    224 KB, contiguous**, for the bank. In **4-bit IMA ADPCM** (LOOM-8's, its checkpoints for random access): ~20 s
    at 22 kHz, ~28 s at 16 kHz; 2-bit (fm1-lofi's) would double that, rougher. The bank: a header (`"FM8S"`, a

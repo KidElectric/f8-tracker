@@ -35,6 +35,7 @@
 #include <string.h>
 #include "plat.h"
 #include "save.h"
+#include "bank.h"
 
 #define COPY_BYTES 0x4000u
 #define COPIES 23
@@ -51,8 +52,9 @@
 #define IFORMAT 12
 #define IREVISION 4                     /* the library's REVISION (ih.rsv[0]; 0 reads as 1): as REVISION */
 
-/* Copies 0-13 are 0x93000-0xCB000, where the sample bank is to go (PLAN.md step 2): a save goes to a free copy
- * from 14 on first, so that region holds as few as can be when the bank claims it */
+/* Copies 0-13 are 0x93000-0xCB000, the sample bank's region (bank.h). Until the bank claims it a save may still go
+ * there, but to a free copy from 14 on first, so it holds as few as can be when the bank does; once claimed, those
+ * copies are neither read nor written (save_region_free moved what was there) */
 #define BANK_COPIES 14
 static uint32_t copy_at(int c) { return c < 17 ? 0x93000u + (uint32_t)c * COPY_BYTES : 0xE5000u + (uint32_t)(c - 17) * COPY_BYTES; }
 
@@ -566,9 +568,10 @@ static int read_hdr(int c)              /* 1: copy c's header is whole and right
 }
 static void scan(void)
 {
+    int from = bank_claimed() ? BANK_COPIES : 0;   /* (the bank's region: not the projects' any more) */
     for (int c = 0; c < COPIES; c++) {
         copy_slot[c] = -1;
-        if (read_hdr(c)) { copy_slot[c] = (int8_t)hdr.slot; copy_seq[c] = hdr.seq; }
+        if (c >= from && read_hdr(c)) { copy_slot[c] = (int8_t)hdr.slot; copy_seq[c] = hdr.seq; }
     }
 }
 static int newest(int slot)             /* the copy that counts for slot, or -1 */
@@ -601,11 +604,55 @@ static int free_copy(void)              /* a copy no slot's newest save is in, p
     int used[COPIES];
     for (int c = 0; c < COPIES; c++) used[c] = 0;
     for (int s = 0; s < SAVE_SLOTS_ALL; s++) { int c = newest(s); if (c >= 0) used[c] = 1; }
-    for (int k = 0; k < COPIES; k++) {
+    int n = bank_claimed() ? COPIES - BANK_COPIES : COPIES;
+    for (int k = 0; k < n; k++) {
         int c = (k + BANK_COPIES) % COPIES;
         if (!used[c]) return c;
     }
     return -1;
+}
+
+/* bank_claim's first half: each slot's project saved in the bank's region copied to a free copy outside it -- its
+ * stream's pages first, its header page last, with the NEXT sequence number, so a cut leaves it whole in the region
+ * or whole outside and counting (on equal numbers the region's copy, the lower one, would win -- and the claim's
+ * erase can leave a region copy's header over erased data). Old slots' saves there are not moved (the page offered
+ * them for download). SAVE_E_BIG: not room outside for every one, and nothing done */
+int save_region_free(void)
+{
+    save_file_abort();
+    scan();
+    int used[COPIES], from[SAVE_SLOTS], to[SAVE_SLOTS], n = 0;
+    for (int c = 0; c < COPIES; c++) used[c] = 0;
+    for (int s = 0; s < SAVE_SLOTS_ALL; s++) { int c = newest(s); if (c >= 0) used[c] = 1; }
+    for (int s = 0; s < SAVE_SLOTS; s++) {
+        int c = newest(s);
+        if (c < 0 || c >= BANK_COPIES) continue;
+        int t = -1;
+        for (int k = BANK_COPIES; k < COPIES && t < 0; k++) if (!used[k]) t = k;
+        if (t < 0) return SAVE_E_BIG;
+        used[t] = 1; from[n] = c; to[n] = t; n++;
+    }
+    uint32_t seq = 0;
+    for (int c = 0; c < COPIES; c++) if (copy_slot[c] >= 0 && (int32_t)(copy_seq[c] - seq) >= 0) seq = copy_seq[c];
+    for (int i = 0; i < n; i++) {
+        uint32_t src = copy_at(from[i]), dst = copy_at(to[i]);
+        if (!read_hdr(from[i])) return SAVE_E_FLASH;
+        uint32_t len = 256u + hdr.len;
+        for (uint32_t b = 0; b < (len + 4095u) / 4096u; b++)
+            if (plat_flash_erase(dst + b * 4096u)) return SAVE_E_FLASH;
+        for (uint32_t at = 256u; at < len; at += 256u) {
+            uint32_t k = len - at < 256u ? len - at : 256u;
+            if (plat_flash_read(src + at, pg, k) || plat_flash_prog(dst + at, pg, k)) return SAVE_E_FLASH;
+        }
+        if (plat_flash_read(src, pg, 256u)) return SAVE_E_FLASH;
+        hdr_t h;
+        memcpy(&h, pg, sizeof h);
+        h.seq = ++seq;                  /* (above every copy: the moved one counts from the moment it is whole) */
+        h.hcrc = crc_upd(0, (const uint8_t *)&h, offsetof(hdr_t, hcrc));
+        memcpy(pg, &h, sizeof h);
+        if (plat_flash_prog(dst, pg, 256u) || !read_hdr(to[i]) || hdr.seq != seq) return SAVE_E_FLASH;
+    }
+    return SAVE_OK;
 }
 
 int save_write(int slot)
@@ -670,6 +717,8 @@ void save_wipe(void)                    /* every copy, every slot (FACTORY RESET
     for (int c = 0; c < COPIES; c++) plat_flash_erase(copy_at(c));
     memset(copy_slot, -1, sizeof copy_slot);
     cur_slot = -1;
+    bank_init();                        /* (copy 0's block is the bank's header: the bank is gone too, and unclaimed --
+                                         * its state in RAM read again, not left saying otherwise until a restart) */
 }
 
 int save_load(int slot)
@@ -796,7 +845,15 @@ int save_file_end(const uint8_t *head, uint32_t n)   /* the file's header (its f
     return SAVE_OK;
 }
 
-void save_file_abort(void) { fw_.on = 0; }   /* (the copy has no header: free, as it was) */
+void save_file_abort(void) { fw_.on = 0; }
+
+int save_file_in_region(int slot)       /* 1: the slot's save is in the bank's region (a CLAIM moves or loses it) */
+{
+    if (slot < 0 || slot >= SAVE_SLOTS_ALL || bank_claimed()) return 0;
+    scan();
+    int c = newest(slot);
+    return c >= 0 && c < BANK_COPIES;
+}   /* (the copy has no header: free, as it was) */
 
 /* ---- the instruments' library ----
  * 0xD7000-0xE0000: 9 blocks of 4 KB, 8 groups of 15 instruments and one block always free. A block: its first page

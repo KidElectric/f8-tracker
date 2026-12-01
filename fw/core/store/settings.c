@@ -3,7 +3,8 @@
 /* The system settings' record (settings.h). Main loop only (the flash's erase and program hold the
  * audio off while they run: a write makes a moment of silence).
  *
- * Where: the user area's end. The projects' copies are 0x93000-0xD7000 and 0xE5000-0xFD000 (save.c),
+ * Where: the user area's end. The projects' copies are 0x93000-0xD7000 and 0xE5000-0xFD000 (save.c; 0x93000-
+ * 0xCB000 the sample bank's once it is claimed, bank.h),
  * the instruments' library 0xD7000-0xE0000, the update's staging 0xE0000-0xE5000 (ota.c's own: an
  * install writes nothing here, so the record outlives updates) -- and 0xFD000-0xFF000 is the user
  * area's (main.c's FL_USER2) last 8 KB, nothing's. Two 4 KB blocks there, one always free, as the

@@ -4,6 +4,7 @@
 #include <string.h>
 #include "xfer.h"
 #include "save.h"
+#include "bank.h"
 #include "plat.h"
 
 static const uint8_t PFX[4] = { 0xF0, 0x7D, 0x50, 0x54 };
@@ -38,9 +39,10 @@ static uint32_t rd32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (ui
 static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 
 /* The buffers are on the main loop's stack, not static: RAM is the FM-1's scarcest thing, and a message is handled
- * whole in one call. BODY_MAX: the largest payload either way -- LISTED's, 5 + 21 a slot -- and a reply on the wire,
+ * whole in one call. BODY_MAX: the largest payload either way -- LISTED's, 19 + 21 a slot, or the bank's header in its END -- and a reply on the wire,
  * the device's frame (640) at most */
-#define BODY_MAX (5u + SAVE_SLOTS_ALL * (9u + FM8_NAME))
+#define LIST_MAX (19u + SAVE_SLOTS_ALL * (9u + FM8_NAME))
+#define BODY_MAX (LIST_MAX > sizeof(bank_hdr_t) ? LIST_MAX : sizeof(bank_hdr_t))   /* (END of the bank: its header) */
 typedef char body_fits[BODY_MAX >= 5u + XFER_DATA && 6u + (BODY_MAX + 6u) / 7u * 8u <= 640u ? 1 : -1];
 
 static void send(uint8_t cmd, const uint8_t *p, uint32_t n)
@@ -68,6 +70,18 @@ static uint8_t result_of(int rc)
     default: return XR_FLASH;
     }
 }
+static uint8_t bank_result(int rc)
+{
+    switch (rc) {
+    case BANK_OK: return XR_OK;
+    case BANK_E_FULL: return XR_FULL;
+    case BANK_E_BAD: return XR_BAD_FILE;
+    case BANK_E_UNCLAIMED: return XR_UNCLAIMED;
+    case BANK_E_NONE: return XR_NOT_BEGUN;
+    default: return XR_FLASH;
+    }
+}
+static uint8_t writing;                 /* what BEGIN began: 0 a project slot's file, 1 the bank's */
 
 static void list(uint32_t flags, int cur)
 {
@@ -78,12 +92,21 @@ static void list(uint32_t flags, int cur)
     b[n++] = (uint8_t)(cur < 0 ? 0xFF : cur);
     b[n++] = SAVE_SLOTS_ALL;
     b[n++] = SAVE_SLOTS;                /* (the ones a file may be written into; past them the old slots) */
+    {   /* the bank: bit 0 claimed, bit 1 usable; its entries; its file's bytes and data CRC; the region's room */
+        uint32_t crc = 0, total = bank_file_total(&crc);
+        const bank_hdr_t *h = bank_usable();
+        b[n++] = (uint8_t)(bank_claimed() | (h ? 2u : 0u));
+        b[n++] = h ? h->count : 0;
+        wr32(b + n, total); n += 4;
+        wr32(b + n, crc); n += 4;
+        wr32(b + n, BANK_BYTES); n += 4;
+    }
     save_slot_t sl[SAVE_SLOTS_ALL];
     save_scan(sl);
     for (int s = 0; s < SAVE_SLOTS_ALL; s++) {
         uint32_t total = 0, crc = 0;
         int ok = 0, there = save_file_info(s, &total, &crc, &ok);
-        b[n++] = (uint8_t)(!there ? 0 : ok ? 1 : 2);
+        b[n++] = (uint8_t)((!there ? 0 : ok ? 1 : 2) | (there && save_file_in_region(s) ? 0x10u : 0u));
         wr32(b + n, there ? total : 0); n += 4;
         wr32(b + n, there ? crc : 0); n += 4;
         memset(b + n, 0, FM8_NAME);
@@ -110,6 +133,18 @@ void xfer_sysex(const uint8_t *m, uint32_t n, uint32_t flags, int cur)
         int slot = body[0];
         uint32_t off = rd32(body + 1), len = body[5] | (uint32_t)body[6] << 8;
         if (len > XFER_DATA) len = XFER_DATA;
+        if (slot == XFER_BANK) {
+            uint32_t bc, bt = bank_file_total(&bc);
+            if (!bt) { ack(cmd, XR_UNCLAIMED, off); return; }
+            if (off > bt) { ack(cmd, XR_BAD_MSG, off); return; }
+            if (len > bt - off) len = bt - off;
+            uint8_t r[5 + XFER_DATA];
+            r[0] = (uint8_t)slot; wr32(r + 1, off);
+            int rc = bank_file_read(off, r + 5, len);
+            if (rc != BANK_OK) { ack(cmd, bank_result(rc), off); return; }
+            send(XF_DATA, r, 5u + len);
+            return;
+        }
         uint32_t total, crc;
         int ok;
         if (!save_file_info(slot, &total, &crc, &ok)) { ack(cmd, XR_NONE, off); return; }
@@ -123,29 +158,39 @@ void xfer_sysex(const uint8_t *m, uint32_t n, uint32_t flags, int cur)
         return; }
     case XF_BEGIN:                      /* u8 slot, u32 total */
         if (k < 5u) { ack(cmd, XR_BAD_MSG, 0); return; }
-        if (busy) { save_file_abort(); ack(cmd, XR_BUSY, 0); return; }
-        ack(cmd, result_of(save_file_begin(body[0], rd32(body + 1))), 0);
+        if (busy) { save_file_abort(); bank_file_abort(); ack(cmd, XR_BUSY, 0); return; }
+        save_file_abort(); bank_file_abort();
+        writing = body[0] == XFER_BANK;
+        if (writing) ack(cmd, bank_result(bank_file_begin(rd32(body + 1))), 0);
+        else ack(cmd, result_of(save_file_begin(body[0], rd32(body + 1))), 0);
         return;
     case XF_CHUNK: {                    /* u32 offset, the bytes */
         if (k < 5u) { ack(cmd, XR_BAD_MSG, 0); return; }
         uint32_t off = rd32(body);
-        if (busy) { save_file_abort(); ack(cmd, XR_BUSY, off); return; }
+        if (busy) { save_file_abort(); bank_file_abort(); ack(cmd, XR_BUSY, off); return; }
+        if (writing) { ack(cmd, bank_result(bank_file_page(off, body + 4, k - 4u)), off); return; }
         int rc = save_file_page(off, body + 4, k - 4u);
         ack(cmd, rc == SAVE_E_NONE ? XR_NOT_BEGUN : result_of(rc), off);
         return; }
     case XF_END: {                      /* the file's header (its first bytes: hdr_t, 40 at least) */
-        if (busy) { save_file_abort(); ack(cmd, XR_BUSY, 0); return; }
+        if (busy) { save_file_abort(); bank_file_abort(); ack(cmd, XR_BUSY, 0); return; }
+        if (writing) { ack(cmd, bank_result(bank_file_end(body, k)), 0); return; }
         int rc = save_file_end(body, k);
         ack(cmd, rc == SAVE_E_NONE ? XR_NOT_BEGUN : result_of(rc), 0);
         return; }
     case XF_ERASE:                      /* u8 slot */
         if (k < 1u) { ack(cmd, XR_BAD_MSG, 0); return; }
         if (busy) { ack(cmd, XR_BUSY, 0); return; }
+        if (body[0] == XFER_BANK) { ack(cmd, bank_result(bank_erase()), 0); return; }
         if (body[0] >= SAVE_SLOTS_ALL) { ack(cmd, XR_NONE, 0); return; }
         ack(cmd, result_of(save_delete(body[0])), 0);
         return;
+    case XF_CLAIM:                      /* the bank's region from the projects (bank.h) */
+        if (busy) { ack(cmd, XR_BUSY, 0); return; }
+        ack(cmd, bank_result(bank_claim()), 0);
+        return;
     case XF_ABORT:
-        save_file_abort();
+        save_file_abort(); bank_file_abort();
         ack(cmd, XR_OK, 0);
         return;
     default:

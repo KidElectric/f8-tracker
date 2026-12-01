@@ -6,13 +6,21 @@
 //
 //   const s = F8_xfer.session({ send(bytes), listen(fn) -> unlisten })   send: a whole SysEx (F0 .. F7);
 //                                                                        listen: fn(bytes) for each one received
-//   await s.list()             -> { version, playing, unsaved, current, writable, slots: [{ slot, state: "empty" |
-//                                  "ok" | "other", bytes, crc, name, old }] }   (writable: the slots a file may be
-//                                  written into, 0 .. writable-1; the others are old: read and erased only)
+//   await s.list()             -> { version, playing, unsaved, current, writable, bank: { claimed, usable, count,
+//                                  bytes, crc, room }, slots: [{ slot, state: "empty" | "ok" | "other", bytes, crc,
+//                                  name, old, inRegion }] }   (writable: the slots a file may be written into,
+//                                  0 .. writable-1, the others old: read and erased only; inRegion: the save is in
+//                                  the bank's region, which claim() erases -- a writable slot's is moved first)
 //   await s.read(slot, p?)     -> Uint8Array, the slot's file (p(done, total) as it comes)
 //   await s.write(slot, file, p?)   the file into the slot; checked after against LIST's CRC
 //   await s.erase(slot)
-//   F8_xfer.check(file)        -> { ok, name, bytes, crc, why }: a file as the device will judge it
+//   await s.claim(givingUp)    the bank's region from the projects. Old slots' saves in the region are LOST: the
+//                              caller names each one it knowingly gives up (downloaded, or the user said so) in
+//                              givingUp, an array of slot numbers; any it does not name and claim() refuses
+//                              ("unconfirmed"), sending nothing
+//   await s.readBank(p?), s.writeBank(file, p?), s.eraseBank()   the sample bank as a file (fw/core/store/bank.h)
+//   F8_xfer.check(file)        -> { ok, name, bytes, crc, why }: a project file as the device will judge it
+//   F8_xfer.checkBank(file)    -> { ok, count, bytes, crc, why }: a bank file the same
 // Errors: an Error with .code ("timeout", "busy", "none", "big", "badfile", "flash", "badmsg", "notbegun") and a
 // message the page can show.
 (function (root) {
@@ -20,8 +28,9 @@
 
 const PREFIX = [0xF0, 0x7D, 0x50, 0x54];
 const CMD = { LIST: 0x50, LISTED: 0x51, READ: 0x52, DATA: 0x53, BEGIN: 0x54, CHUNK: 0x55, END: 0x56, ERASE: 0x57,
-    ACK: 0x5E, ABORT: 0x5F };
-const CODE = ["ok", "badmsg", "none", "busy", "big", "badfile", "notbegun", "flash"];
+    CLAIM: 0x58, ACK: 0x5E, ABORT: 0x5F };
+const CODE = ["ok", "badmsg", "none", "busy", "big", "badfile", "notbegun", "flash", "full", "unclaimed"];
+const BANK = 0x80, BANK_DATA = 0x1000, BANK_BYTES = 0x38000, BANK_HDR = 16 + 16 * 32 + 4;
 const TEXT = {
     timeout: "the FM-1 did not answer",
     busy: "the FM-1 is playing: stop it first",
@@ -29,6 +38,9 @@ const TEXT = {
     big: "the file is bigger than a slot",
     badfile: "not a whole F8 Tracker project (or a page was lost on the way): nothing was changed",
     flash: "the FM-1's flash refused a write: the slot keeps its last save",
+    full: "no room for the projects outside the bank's region: delete an old slot or two first",
+    unclaimed: "the FM-1 has no sample bank yet: claim its room first",
+    unconfirmed: "old projects are in the room the samples need: download them (or say they can go) first",
     badmsg: "the FM-1 did not understand a message (an older firmware?)",
     notbegun: "the write was not under way any more (the FM-1 restarted?)",
 };
@@ -74,6 +86,20 @@ function check(f) {
     if (crc32(f, PAGE, f.length) !== r32(f, 16)) return bad("damaged: its contents do not match its check");
     return { ok: true, name: text(f, 24, NAME), bytes: f.length, crc: r32(f, 16), format: f[4], revision: f[6] };
 }
+// a bank file (bank.h's bank_hdr_t: magic 0, version 4, count 5, total 8, the data's CRC 12, 16 entries of 32 from
+// 16 -- name 10, slices, flags, off, len, frames, slice_at, rate u16, id u16 --, its own CRC at 528 over the 528
+// before it), as bank.c judges it
+function checkBank(f) {
+    const bad = (why) => ({ ok: false, why });
+    if (!f || f.length < BANK_DATA) return bad("too short to be a sample bank");
+    if (f.length > BANK_BYTES) return bad("bigger than the FM-1's room for samples");
+    if (text(f, 0, 4) !== "FM8S" || f[4] !== 1) return bad("not an F8 Tracker sample bank");
+    if (crc32(f, 0, BANK_HDR - 4) !== r32(f, BANK_HDR - 4)) return bad("its header is damaged");
+    if (r32(f, 8) !== f.length) return bad("its length is not the file's: cut short?");
+    if (f[5] > 16) return bad("more than 16 samples");
+    if (crc32(f, BANK_DATA, f.length) !== r32(f, 12)) return bad("damaged: its contents do not match its check");
+    return { ok: true, count: f[5], bytes: f.length, crc: r32(f, 12) };
+}
 
 function session(transport, opts = {}) {
     const timeout = opts.timeout || 2000, tries = opts.tries || 3;
@@ -86,17 +112,19 @@ function session(transport, opts = {}) {
         if (w.accept(cmd, unpack7(m.slice(5, m.length - 1)))) { waiting = null; clearTimeout(w.timer); w.resolve(w.got); }
     });
     // one message, its answer: accept(cmd, body) returns true when it is the one (and keeps it in w.got)
-    function once(cmd, payload, accept) {
+    // (a CLAIM, or the bank's BEGIN, erases up to 55 blocks of the flash before it answers: seconds on the FM-1)
+    const LONG = opts.longTimeout || 20000;
+    function once(cmd, payload, accept, wait = timeout) {
         return new Promise((resolve, reject) => {
             const w = { resolve, got: null, accept: (c, b) => { const r = accept(c, b); if (r !== undefined) { w.got = r; return true; } return false; } };
-            w.timer = setTimeout(() => { if (waiting === w) waiting = null; reject(fail("timeout")); }, timeout);
+            w.timer = setTimeout(() => { if (waiting === w) waiting = null; reject(fail("timeout")); }, wait);
             waiting = w;
             transport.send(Uint8Array.from([...PREFIX, cmd, ...pack7(payload), 0xF7]));
         });
     }
-    async function ask(cmd, payload, accept, retry = true) {
+    async function ask(cmd, payload, accept, retry = true, wait = timeout) {
         for (let t = 1; ; t++) {
-            try { return await once(cmd, payload, accept); }
+            try { return await once(cmd, payload, accept, wait); }
             catch (e) { if (e.code !== "timeout" || !retry || t >= tries) throw e; }
         }
     }
@@ -112,16 +140,17 @@ function session(transport, opts = {}) {
     async function list() {
         const b = unwrap(await ask(CMD.LIST, [], guard((c, b) => c === CMD.LISTED ? b : undefined)));
         const n = b[3], writable = b[4], slots = [];
+        const bank = { claimed: !!(b[5] & 1), usable: !!(b[5] & 2), count: b[6], bytes: r32(b, 7), crc: r32(b, 11), room: r32(b, 15) };
         for (let s = 0; s < n; s++) {
-            const o = 5 + s * 21;
-            slots.push({ slot: s, state: ["empty", "ok", "other"][b[o]] || "other", bytes: r32(b, o + 1), crc: r32(b, o + 5),
-                name: text(b, o + 9, NAME), old: s >= writable });
+            const o = 19 + s * 21;
+            slots.push({ slot: s, state: ["empty", "ok", "other"][b[o] & 15] || "other", bytes: r32(b, o + 1), crc: r32(b, o + 5),
+                name: text(b, o + 9, NAME), old: s >= writable, inRegion: !!(b[o] & 0x10) });
         }
-        return { version: b[0], playing: !!(b[1] & 1), unsaved: !!(b[1] & 2), current: b[2] === 0xFF ? -1 : b[2], writable, slots };
+        return { version: b[0], playing: !!(b[1] & 1), unsaved: !!(b[1] & 2), current: b[2] === 0xFF ? -1 : b[2], writable, bank, slots };
     }
-    async function read(slot, progress) {
-        const l = await list(), e = l.slots[slot];
-        if (!e || e.state === "empty") throw fail("none");
+    // a file read out page by page: its bytes and the CRC of its part from `from` on
+    async function readOut(slot, bytes, crc, from, progress) {
+        const e = { bytes };
         const f = new Uint8Array(e.bytes);
         for (let off = 0; off < e.bytes; off += PAGE) {
             const d = unwrap(await ask(CMD.READ, [slot, ...w32(off), PAGE & 255, PAGE >> 8], guard((c, b) => {
@@ -133,35 +162,62 @@ function session(transport, opts = {}) {
             f.set(d, off);
             if (progress) progress(off + d.length, e.bytes);
         }
-        if (crc32(f, PAGE) !== e.crc) throw fail("badfile", "read back");
+        if (crc32(f, from) !== crc) throw fail("badfile", "read back");
         return f;
     }
-    async function write(slot, f, progress) {
-        const c = check(f);
-        if (!c.ok) throw Object.assign(new Error(c.why), { code: "badfile" });
-        unwrap(await ask(CMD.BEGIN, [slot, ...w32(f.length)], guard(acked(CMD.BEGIN))));
+    async function read(slot, progress) {
+        const e = (await list()).slots[slot];
+        if (!e || e.state === "empty") throw fail("none");
+        return readOut(slot, e.bytes, e.crc, PAGE, progress);
+    }
+    async function readBank(progress) {
+        const b = (await list()).bank;
+        if (!b.claimed) throw fail("unclaimed");
+        return readOut(BANK, b.bytes, b.crc, BANK_DATA, progress);
+    }
+    // a file written in: BEGIN, its pages from `from` on, END with its first page(s) (the header)
+    async function writeIn(slot, f, from, head, progress) {
+        unwrap(await ask(CMD.BEGIN, [slot, ...w32(f.length)], guard(acked(CMD.BEGIN)), true, slot === BANK ? LONG : timeout));
         try {
-            for (let off = PAGE; off < f.length; off += PAGE) {   // (a page twice is the same page: a retry is safe)
+            for (let off = from; off < f.length; off += PAGE) {   // (a page twice is the same page: a retry is safe)
                 unwrap(await ask(CMD.CHUNK, [...w32(off), ...f.subarray(off, Math.min(off + PAGE, f.length))],
                     guard(acked(CMD.CHUNK))));
                 if (progress) progress(Math.min(off + PAGE, f.length), f.length);
             }
             // END once only: a second after a first that worked would find nothing begun -- LIST says what happened
-            try { unwrap(await ask(CMD.END, [...f.subarray(0, PAGE)], guard(acked(CMD.END)), false)); }
+            try { unwrap(await ask(CMD.END, [...f.subarray(0, head)], guard(acked(CMD.END)), false)); }
             catch (e) { if (e.code !== "timeout" && e.code !== "notbegun") throw e; }
         } catch (e) {
             try { await once(CMD.ABORT, [], (cc, b) => (cc === CMD.ACK && b[0] === CMD.ABORT ? 0 : undefined)); } catch (_) { /* */ }
             throw e;
         }
+    }
+    async function write(slot, f, progress) {
+        const c = check(f);
+        if (!c.ok) throw Object.assign(new Error(c.why), { code: "badfile" });
+        await writeIn(slot, f, PAGE, PAGE, progress);
         const after = (await list()).slots[slot];
         if (!after || after.state === "empty" || after.crc !== c.crc || after.bytes !== f.length)
             throw fail("badfile", "not there after the write");
     }
+    async function writeBank(f, progress) {
+        const c = checkBank(f);
+        if (!c.ok) throw Object.assign(new Error(c.why), { code: "badfile" });
+        await writeIn(BANK, f, BANK_DATA, BANK_HDR, progress);
+        const b = (await list()).bank;
+        if (!b.usable || b.crc !== c.crc || b.bytes !== f.length) throw fail("badfile", "the bank is not there after the write");
+    }
     async function erase(slot) { unwrap(await ask(CMD.ERASE, [slot], guard(acked(CMD.ERASE)))); }
-    return { list, read, write, erase, close: unlisten };
+    async function eraseBank() { unwrap(await ask(CMD.ERASE, [BANK], guard(acked(CMD.ERASE)))); }
+    async function claim(givingUp = []) {
+        const lost = (await list()).slots.filter((e) => e.old && e.inRegion && e.state !== "empty" && !givingUp.includes(e.slot));
+        if (lost.length) throw fail("unconfirmed", "slots " + lost.map((e) => e.slot + 1).join(", "));
+        unwrap(await ask(CMD.CLAIM, [], guard(acked(CMD.CLAIM)), true, LONG));   // (again: OK)
+    }
+    return { list, read, write, erase, claim, readBank, writeBank, eraseBank, close: unlisten };
 }
 
-const api = { session, check, crc32, pack7, unpack7, CMD };
+const api = { session, check, checkBank, crc32, pack7, unpack7, CMD, BANK_DATA, BANK_BYTES };
 if (typeof module === "object" && module.exports) module.exports = api;
 else root.F8_xfer = api;
 })(typeof window !== "undefined" ? window : globalThis);

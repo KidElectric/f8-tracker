@@ -5,12 +5,14 @@
  * into another slot it loads as the same project; a write refused, short of a page, with a bad header or cut by the
  * power at any point leaves the slot's last save; nothing answers longer than the device's 640-byte frame. */
 #include <stdio.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include "plat.h"
 #include "seq/model.h"
 #include "store/save.h"
 #include "store/xfer.h"
+#include "store/bank.h"
 #include "fake_flash.h"
 
 static int fails, checks;
@@ -50,17 +52,20 @@ static uint32_t r32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uin
 static void w32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 static int acked(uint8_t cmd) { return rx_cmd == XF_ACK && rx_n >= 6 && rx[0] == cmd ? rx[1] : -1; }   /* its result */
 
-typedef struct { int state; uint32_t total, crc; char name[FM8_NAME + 1]; } slot_t;
+typedef struct { int state, in_region; uint32_t total, crc; char name[FM8_NAME + 1]; } slot_t;
 static slot_t L[SAVE_SLOTS_ALL];
+static struct { int claimed, usable, count; uint32_t total, crc, room; } B;
 static int list(void)
 {
     msg(XF_LIST, 0, 0);
-    if (rx_cmd != XF_LISTED || rx_n < 5 || rx[0] != XFER_VERSION || rx[4] != SAVE_SLOTS) return 0;
+    if (rx_cmd != XF_LISTED || rx_n < 19 || rx[0] != XFER_VERSION || rx[4] != SAVE_SLOTS) return 0;
     int n = rx[3];
-    if (rx_n != 5u + (uint32_t)n * 21u) return 0;
+    if (rx_n != 19u + (uint32_t)n * 21u) return 0;
+    B.claimed = rx[5] & 1; B.usable = (rx[5] >> 1) & 1; B.count = rx[6];
+    B.total = r32(rx + 7); B.crc = r32(rx + 11); B.room = r32(rx + 15);
     for (int s = 0; s < n && s < SAVE_SLOTS_ALL; s++) {
-        const uint8_t *e = rx + 5 + s * 21;
-        L[s].state = e[0]; L[s].total = r32(e + 1); L[s].crc = r32(e + 5);
+        const uint8_t *e = rx + 19 + s * 21;
+        L[s].state = e[0] & 15; L[s].in_region = (e[0] >> 4) & 1; L[s].total = r32(e + 1); L[s].crc = r32(e + 5);
         memcpy(L[s].name, e + 9, FM8_NAME); L[s].name[FM8_NAME] = 0;
     }
     return n;
@@ -106,6 +111,206 @@ static void song(int tempo, const char *name)   /* a project with something in i
     model_inst_default(&prj.insts[3], IT_FMSYNTH);
     for (int s = 0; s < 16; s += 2) { prj.phrases[5].s[s].note = (uint8_t)(48 + s); prj.phrases[5].s[s].inst = 3; }
     prj.song[0][0] = 2; prj.chains[2].phrase[0] = 5;
+}
+
+/* ---- the sample bank (store/bank.h) ---- */
+static uint32_t crc32b(uint32_t c, const uint8_t *p, uint32_t n)
+{
+    c = ~c;
+    while (n--) { c ^= *p++; for (int k = 0; k < 8; k++) c = c & 1u ? (c >> 1) ^ 0xEDB88320u : c >> 1; }
+    return ~c;
+}
+static void rename_copy(uint32_t at, int slot)  /* a copy in the fake flash renamed to slot (its header's CRC again) */
+{
+    ff_mem[at + 5] = (uint8_t)slot;
+    uint32_t c = crc32b(0, ff_mem + at, 36);
+    memcpy(ff_mem + at + 36, &c, 4);
+}
+static uint32_t copy_addr(int c) { return c < 17 ? 0x93000u + (uint32_t)c * 0x4000u : 0xE5000u + (uint32_t)(c - 17) * 0x4000u; }
+static uint32_t copy_of(int slot)       /* where slot's copy is (the newest: these tests make one), 0 none */
+{
+    uint32_t at = 0, best = 0;
+    for (int c = 0; c < 23; c++) {
+        uint32_t a = copy_addr(c), seq;
+        memcpy(&seq, ff_mem + a + 8, 4);
+        if (!memcmp(ff_mem + a, "FM8P", 4) && ff_mem[a + 5] == slot && (!at || seq > best)) { at = a; best = seq; }
+    }
+    return at;
+}
+static uint8_t bankf[BANK_BYTES];
+static uint32_t make_bank(int count, uint8_t seed)   /* a bank file: count entries of noise; entry 1 sliced by a table */
+{
+    memset(bankf, 0xFF, BANK_DATA);
+    bank_hdr_t h;
+    memset(&h, 0, sizeof h);
+    memcpy(h.magic, "FM8S", 4); h.version = 1; h.count = (uint8_t)count;
+    uint32_t at = BANK_DATA;
+    for (int i = 0; i < count; i++) {
+        bank_entry_t *e = &h.e[i];
+        memcpy(e->name, "SMP0", 4); e->name[3] = (char)('0' + i);
+        e->frames = 1000u + 700u * (uint32_t)i;
+        e->len = (e->frames + 127u) / 128u * BANK_BLOCK_BYTES;
+        e->off = at; e->rate = 22050;
+        for (uint32_t k = 0; k < e->len; k++) bankf[at + k] = (uint8_t)(seed + k * 7u + (uint32_t)i);
+        at += e->len;
+        if (i == 1) { e->slices = 4; e->slice_at = at; for (int q = 0; q < 4; q++) { uint32_t v = (uint32_t)q * 400u; memcpy(bankf + at, &v, 4); at += 4; } }
+    }
+    h.total = at;
+    h.crc = crc32b(0, bankf + BANK_DATA, at - BANK_DATA);
+    h.hcrc = crc32b(0, (const uint8_t *)&h, offsetof(bank_hdr_t, hcrc));
+    memcpy(bankf, &h, sizeof h);
+    return at;
+}
+static int write_bank(const uint8_t *f, uint32_t total)   /* END's result, or -1 earlier */
+{
+    uint8_t q[5 + 256];
+    q[0] = XFER_BANK; w32(q + 1, total);
+    msg(XF_BEGIN, q, 5);
+    if (acked(XF_BEGIN) != XR_OK) return -1;
+    for (uint32_t off = BANK_DATA; off < total; off += 256) {
+        uint32_t k = total - off < 256 ? total - off : 256;
+        w32(q, off); memcpy(q + 4, f + off, k);
+        msg(XF_CHUNK, q, 4 + k);
+        if (acked(XF_CHUNK) != XR_OK) return -1;
+    }
+    msg(XF_END, f, sizeof(bank_hdr_t));
+    return acked(XF_END);
+}
+static void bank_tests(void)
+{
+    ff_reset(0xFF); bank_init(); model_new();
+    /* unclaimed: the bank answers UNCLAIMED */
+    WANT(list() && !B.claimed && B.total == 0 && B.room == BANK_BYTES, "LIST before a claim: claimed %d total %u", B.claimed, B.total);
+    uint8_t q[8] = { XFER_BANK };
+    w32(q + 1, 0x2000);
+    msg(XF_BEGIN, q, 5);
+    WANT(acked(XF_BEGIN) == XR_UNCLAIMED, "BEGIN of the bank unclaimed: %d", acked(XF_BEGIN));
+    w32(q + 1, 0); q[5] = 0; q[6] = 1;
+    msg(XF_READ, q, 7);
+    WANT(acked(XF_READ) == XR_UNCLAIMED, "READ of the bank unclaimed: %d", acked(XF_READ));
+
+    /* the eight slots saved (all outside the region), slot 2's then moved into it; an old slot 16 there too; and an
+     * old slot 17 outside, which leaves no room outside for slot 2: CLAIM answers FULL and changes nothing */
+    for (int sl = 0; sl < SAVE_SLOTS; sl++) { song(100 + sl, "S"); WANT(save_write(sl) == SAVE_OK, "bank: save %d", sl); }
+    uint32_t c2 = copy_of(2), c5 = copy_of(5);
+    memcpy(ff_mem + 0x97000, ff_mem + c2, 0x4000); memset(ff_mem + c2, 0xFF, 0x4000);       /* slot 2: in the region */
+    memcpy(ff_mem + 0x9B000, ff_mem + c5, 0x4000); rename_copy(0x9B000, 16);                /* old 16: in the region */
+    memcpy(ff_mem + c2, ff_mem + c5, 0x4000); rename_copy(c2, 17);                          /* old 17: outside */
+    for (int c = 14; c < 23; c++)                                       /* old 18: the last copy outside left free */
+        if (memcmp(ff_mem + copy_addr(c), "FM8P", 4)) { memcpy(ff_mem + copy_addr(c), ff_mem + c5, 0x4000); rename_copy(copy_addr(c), 18); break; }
+    WANT(list() && L[2].in_region && L[16].in_region && !L[17].in_region && !L[3].in_region,
+         "LIST: in the region 2 %d 16 %d 17 %d", L[2].in_region, L[16].in_region, L[17].in_region);
+    uint32_t w0 = ff_writes;
+    msg(XF_CLAIM, 0, 0);
+    WANT(acked(XF_CLAIM) == XR_FULL && ff_writes == w0, "CLAIM with no room outside: %d, %u writes", acked(XF_CLAIM), ff_writes - w0);
+    q[0] = 17;
+    msg(XF_ERASE, q, 1);
+    WANT(acked(XF_ERASE) == XR_OK, "ERASE old 17");
+    flags_now = XFER_PLAYING;
+    msg(XF_CLAIM, 0, 0);
+    WANT(acked(XF_CLAIM) == XR_BUSY, "CLAIM while playing: %d", acked(XF_CLAIM));
+    flags_now = 0;
+    msg(XF_CLAIM, 0, 0);
+    WANT(acked(XF_CLAIM) == XR_OK, "CLAIM: %d", acked(XF_CLAIM));
+    WANT(list() && B.claimed && B.usable && B.count == 0 && B.total == BANK_DATA, "LIST after the claim: %d %d %d %u", B.claimed, B.usable, B.count, B.total);
+    WANT(L[2].state == 1 && !L[2].in_region && L[16].state == 0, "after the claim: slot 2 %d (in region %d), old 16 %d", L[2].state, L[2].in_region, L[16].state);
+    model_new();
+    WANT(save_load(2) == SAVE_OK && prj.tempo == 102, "slot 2 after the claim: tempo %d", prj.tempo);
+    int dirty = 0;
+    for (uint32_t a = BANK_AT + 0x1000; a < BANK_END; a++) dirty |= ff_mem[a] != 0xFF;
+    WANT(!dirty, "the region past the bank's header is not erased");
+    /* claimed: the saves never go there */
+    for (int k = 0; k < 4; k++) for (int sl = 0; sl < SAVE_SLOTS; sl++) { song(200 + sl, "T"); save_write(sl); }
+    int in = 0;
+    for (uint32_t a = BANK_AT; a < BANK_END; a += 0x4000) in += !memcmp(ff_mem + a, "FM8P", 4);
+    WANT(in == 0, "claimed: %d copies saved into the region", in);
+
+    /* a bank written, listed, read back; usable after a power-on */
+    uint32_t bt = make_bank(3, 11);
+    WANT(write_bank(bankf, bt) == XR_OK, "the bank's write: %d", acked(XF_END));
+    WANT(list() && B.usable && B.count == 3 && B.total == bt && B.crc == crc32b(0, bankf + BANK_DATA, bt - BANK_DATA),
+         "LIST after the bank: usable %d count %d total %u", B.usable, B.count, B.total);
+    static uint8_t back[BANK_BYTES];
+    int same = 1;
+    for (uint32_t off = 0; off < bt; off += 256) {
+        uint8_t r[7] = { XFER_BANK };
+        w32(r + 1, off); r[5] = 0; r[6] = 1;
+        msg(XF_READ, r, 7);
+        uint32_t want = bt - off < 256 ? bt - off : 256;
+        if (rx_cmd != XF_DATA || rx_n != 5 + want) { same = 0; break; }
+        memcpy(back + off, rx + 5, want);
+    }
+    WANT(same && !memcmp(back + BANK_DATA, bankf + BANK_DATA, bt - BANK_DATA) && !memcmp(back, bankf, sizeof(bank_hdr_t)), "the bank read back differs");
+    bank_init();
+    WANT(bank_usable() && bank_usable()->count == 3 && bank_usable()->e[1].slices == 4, "the bank after a power-on");
+    /* a bad bank: refused, and an empty bank left (still claimed) */
+    static uint8_t bad[BANK_BYTES];
+    memcpy(bad, bankf, bt); bad[BANK_DATA + 100] ^= 1;
+    WANT(write_bank(bad, bt) == XR_BAD_FILE, "a damaged bank: %d", acked(XF_END));
+    WANT(list() && B.claimed && B.usable && B.count == 0, "after a damaged bank: claimed %d count %d", B.claimed, B.count);
+    /* the power cut at every write of a bank's upload: claimed, and the bank empty or whole, never broken */
+    uint32_t w1 = ff_writes;
+    WANT(write_bank(bankf, bt) == XR_OK, "the bank again");
+    uint32_t writes = ff_writes - w1, bad_cuts = 0;
+    for (uint32_t cut = 0; cut < writes; cut += 7) {
+        ff_fail_after = (int)cut;
+        write_bank(bankf, bt);
+        ff_fail_after = -1;
+        msg(XF_ABORT, 0, 0);
+        bank_init();
+        const bank_hdr_t *h = bank_usable();
+        int ok = bank_claimed() && (!h || h->count == 0 || h->count == 3);
+        if (!ok) bad_cuts++;
+    }
+    WANT(bad_cuts == 0, "a power cut in a bank's upload left it broken %u times", bad_cuts);
+    WANT(write_bank(bankf, bt) == XR_OK, "the bank after the cuts");
+    /* ERASE: an empty bank, still claimed */
+    q[0] = XFER_BANK;
+    msg(XF_ERASE, q, 1);
+    WANT(acked(XF_ERASE) == XR_OK && list() && B.claimed && B.count == 0, "ERASE of the bank: %d %d", B.claimed, B.count);
+
+    /* ERASE DATA (save_wipe) with a bank: copy 0's block is its header -- unclaimed at once, not at the next start */
+    WANT(write_bank(bankf, bt) == XR_OK, "a bank before the wipe");
+    save_wipe();
+    WANT(!bank_claimed() && !bank_usable(), "after save_wipe the bank still reads claimed %d / usable %d", bank_claimed(), !!bank_usable());
+
+    /* the power cut at every write of a CLAIM, with a slot's only save in copy 0 (0x93000, the bank's header block):
+     * after each, a power-on, the slot loads; a CLAIM again, it still loads */
+    {
+        uint32_t writes = 0, bad = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            for (uint32_t cut = 0; pass == 0 ? cut < 1 : cut <= writes; cut++) {
+                ff_reset(0xFF); bank_init();
+                song(123, "ZERO");                        /* (bigger than a block: its stream past 0x94000) */
+                for (int ph = 10; ph < 60; ph++)
+                    for (int st = 0; st < 16; st++) { prj.phrases[ph].s[st].note = (uint8_t)(30 + (ph + st) % 60); prj.phrases[ph].s[st].vel = (uint8_t)(st * 5); }
+                WANT(save_write(4) == SAVE_OK && save_size() > 4096u, "claim cuts: save 4 (%u bytes)", save_size());
+                uint32_t at = copy_of(4);
+                memcpy(ff_mem + 0x93000, ff_mem + at, 0x4000); memset(ff_mem + at, 0xFF, 0x4000);
+                for (int sl = 0; sl < 3; sl++) { song(60 + sl, "X"); save_write(sl); }
+                if (pass == 0) {                          /* (counted: the claim's writes) */
+                    uint32_t w0 = ff_writes;
+                    msg(XF_CLAIM, 0, 0);
+                    writes = ff_writes - w0;
+                    continue;
+                }
+                ff_fail_after = (int)cut;
+                msg(XF_CLAIM, 0, 0);
+                ff_fail_after = -1;
+                bank_init();                              /* (a power-on) */
+                model_new();
+                int r1 = save_load(4), t1 = prj.tempo;
+                msg(XF_CLAIM, 0, 0);
+                int again = acked(XF_CLAIM);
+                bank_init(); model_new();
+                int r2 = save_load(4), t2 = prj.tempo;
+                if (r1 != SAVE_OK || t1 != 123 || again != XR_OK || r2 != SAVE_OK || t2 != 123) {
+                    if (bad++ < 3) printf("  cut after %u writes: load %d tempo %d, claim again %d, load %d tempo %d\n", cut, r1, t1, again, r2, t2);
+                }
+            }
+        }
+        WANT(writes > 50 && bad == 0, "a power cut in a CLAIM lost the slot's project %u times of %u", bad, writes + 1);
+    }
 }
 
 int main(void)
@@ -273,6 +478,7 @@ int main(void)
     plat_busy = 1; msg(XF_LIST, 0, 0); plat_busy = 0;
     WANT(list() == SAVE_SLOTS_ALL, "LIST after a refused send");
 
+    bank_tests();
     printf("xfer: %d checks, %s\n", checks, fails ? "FAILED" : "all passed");
     return fails != 0;
 }

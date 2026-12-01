@@ -24,7 +24,9 @@ const transport = {
   send(m) {
     sent++;
     new Uint8Array(ex.memory.buffer, ex.web_sysex_stage(), m.length).set(m);
-    ex.web_sysex_out_clear(); ex.web_sysex_push(m.length); run(30);
+    ex.web_sysex_out_clear(); ex.web_sysex_push(m.length);
+    // the emulator runs until its answer is out (a CLAIM's erases take the main loop a while of the FM-1's time)
+    for (let ms = 0; ms < 8000 && !(ex.web_sysex_out_len() && new Uint8Array(ex.memory.buffer, ex.web_sysex_out(), ex.web_sysex_out_len()).includes(0xF7)); ms += 10) run(10);
     const o = Array.from(new Uint8Array(ex.memory.buffer, ex.web_sysex_out(), ex.web_sysex_out_len()));
     ex.web_sysex_out_clear();
     for (let i = 0; i < o.length;) { const j = o.indexOf(0xF7, i); if (j < 0) break; if (listener) listener(Uint8Array.from(o.slice(i, j + 1))); i = j + 1; }
@@ -67,6 +69,34 @@ try {
   threw = null;
   try { await s.read(9); } catch (e) { threw = e; }
   want(threw && threw.code === "none", "read of an empty slot: " + (threw && threw.code));
+  // the sample bank: claimed (a new FM-1 has nothing in the region), written, read back, erased
+  let b = (await s.list()).bank;
+  want(!b.claimed && b.room === X.BANK_BYTES, "a new FM-1's bank: unclaimed");
+  await s.claim();
+  b = (await s.list()).bank;
+  want(b.claimed && b.usable && b.count === 0, "after claim(): " + JSON.stringify(b));
+  const bf = new Uint8Array(X.BANK_DATA + 2 * 68 * 10).fill(0xFF, 0, X.BANK_DATA);
+  for (let i = X.BANK_DATA; i < bf.length; i++) bf[i] = (i * 13) & 255;
+  const bv = new DataView(bf.buffer);
+  bf.set([0x46, 0x4D, 0x38, 0x53, 1, 2, 0, 0]);                 // "FM8S", version 1, 2 entries
+  bv.setUint32(8, bf.length, true); bv.setUint32(12, X.crc32(bf, X.BANK_DATA), true);
+  bf.fill(0, 16, 528);
+  for (let i = 0; i < 2; i++) {                                  // (entries of 32: name 10, slices, flags, off, len, frames ...)
+    const o = 16 + i * 32;
+    bf.set([...Buffer.from("TONE" + i)], o);
+    bv.setUint32(o + 12, X.BANK_DATA + i * 680, true); bv.setUint32(o + 16, 680, true); bv.setUint32(o + 20, 1280, true);
+    bv.setUint16(o + 28, 22050, true);
+  }
+  bv.setUint32(528, X.crc32(bf, 0, 528), true);
+  want(X.checkBank(bf).ok, "the test's bank: " + X.checkBank(bf).why);
+  await s.writeBank(bf);
+  b = (await s.list()).bank;
+  want(b.usable && b.count === 2 && b.bytes === bf.length, "after writeBank: " + JSON.stringify(b));
+  const bb = await s.readBank();
+  want(Buffer.compare(Buffer.from(bb), Buffer.from(bf)) === 0, "readBank: not the bank written");
+  await s.eraseBank();
+  b = (await s.list()).bank;
+  want(b.claimed && b.count === 0, "after eraseBank: " + JSON.stringify(b));
 } catch (e) {
   want(false, "threw: " + e.message);
 }

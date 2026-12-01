@@ -6,6 +6,7 @@
 #include "store/save.h"
 #include "store/settings.h"
 #include "store/xfer.h"
+#include "store/bank.h"
 #include "plat.h"
 #include "seq/model.h"
 #include "seq/player.h"
@@ -45,6 +46,7 @@ void midi_poll(void);
 void app_init(void)
 {
     model_new();
+    bank_init();                        /* (before the saves: a claimed bank's region is not theirs) */
     save_boot();                        /* (the newest save, if any) */
     settings_boot();                    /* (the system settings: a first power-on is the defaults) */
     snd_init();

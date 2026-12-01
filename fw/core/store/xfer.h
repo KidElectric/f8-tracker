@@ -10,7 +10,10 @@
  *   50 LIST                  -> 51 LISTED: u8 version (1), u8 flags (bit 0 playing, bit 1 edits not saved),
  *                               u8 the slot last loaded or saved (FF none), u8 slots N, u8 slots W a file may be
  *                               written into (0 .. W-1; W .. N-1 are OLD slots: read and erased, never written --
- *                               save.h), then N x 21: u8 state (0
+ *                               save.h); the bank (bank.h): u8 bit 0 claimed, bit 1 usable, u8 its entries, u32 its
+ *                               file's bytes (0: unclaimed), u32 its data's CRC, u32 the region's bytes; then
+ *                               N x 21: u8 state (bit 4: the save is in the bank's region, which CLAIM erases; low
+ *                               bits 0
  *                               empty, 1 a save this firmware loads, 2 a save of another format), u32 the file's
  *                               bytes, u32 the stream's CRC-32 (zlib's), 12 bytes the project's NAME (0-padded)
  *   52 READ  u8 slot, u32 offset, u16 n (256 at most)
@@ -20,6 +23,10 @@
  *   56 END   the file's first bytes (its header: 40 at least; the whole first page is fine)
  *            (read back against the header's CRC; then the header, with this device's slot and next number) -> ACK
  *   57 ERASE u8 slot                                                                  -> ACK
+ *   58 CLAIM the bank's region from the projects: a slot's project there moved out, then the region erased and an
+ *            empty bank written (FULL: no room outside for every one, nothing done)  -> ACK
+ * Slot 80 is the bank (bank.h: its file the region, header block and data) in READ, BEGIN (and the CHUNKs and END
+ * after it) and ERASE (an empty bank); UNCLAIMED until a CLAIM.
  *   5F ABORT the write under way dropped (the slot keeps its last save)               -> ACK
  *   5E ACK   u8 the command answered, u8 result (XR_), u32 extra
  * BEGIN, CHUNK, END and ERASE are refused (BUSY) while the player runs, and a refused one drops the write under
@@ -31,9 +38,10 @@
 
 #define XFER_VERSION 1
 #define XFER_DATA 256                   /* a message's data at most: a page */
-enum { XF_LIST = 0x50, XF_LISTED, XF_READ, XF_DATA, XF_BEGIN, XF_CHUNK, XF_END, XF_ERASE,
+enum { XF_LIST = 0x50, XF_LISTED, XF_READ, XF_DATA, XF_BEGIN, XF_CHUNK, XF_END, XF_ERASE, XF_CLAIM,
        XF_ACK = 0x5E, XF_ABORT = 0x5F };
-enum { XR_OK, XR_BAD_MSG, XR_NONE, XR_BUSY, XR_BIG, XR_BAD_FILE, XR_NOT_BEGUN, XR_FLASH };
+enum { XR_OK, XR_BAD_MSG, XR_NONE, XR_BUSY, XR_BIG, XR_BAD_FILE, XR_NOT_BEGUN, XR_FLASH, XR_FULL, XR_UNCLAIMED };
+#define XFER_BANK 0x80                  /* the slot that is the bank */
 #define XFER_PLAYING 1u                 /* flags: the player runs */
 #define XFER_UNSAVED 2u                 /* flags: edits not saved */
 
