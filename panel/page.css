@@ -201,6 +201,7 @@ body * { scrollbar-width: thin; scrollbar-color: var(--dgrey) #000; }
     overflow: hidden;
 }
 .keymap.piano span { font-size: 9px; padding-inline: 0; }
+.keymap[hidden] { display: none; }
 .keymap span.black { background: var(--line); letter-spacing: -0.07em; }   /* (C#5 in a cap's width) */
 .keymap span b { display: block; font: 13px/15px var(--sans); letter-spacing: 0; }
 

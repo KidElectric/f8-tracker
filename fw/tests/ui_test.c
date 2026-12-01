@@ -1144,5 +1144,33 @@ int main(int argc, char **argv)
         WANT(prj.phrases[0].s[0].note != FM8_NONE, "the note column wrote no note with no instrument to take (%02X)",
              prj.phrases[0].s[0].note);
     }
+    {   /* the input's own pad (the emulator's computer keyboard, plat.h PAD_*): the pad in NOTES mode too, and no
+         * note written by it */
+        player_stop(); run(50);
+        model_new();
+        model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        prj.phrases[0].s[0].note = 48; prj.phrases[0].s[0].inst = 0;
+        for (int i = 0; i < 3 && ui_keys_mode() != 1; i++) key(25);
+        WANT(ui_keys_mode() == 1, "own pad: NOTES not reached (mode %d)", ui_keys_mode());
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_EDIT);
+        turn(K_ALG, -20); turn(K_SELECT, -20);
+        int v0 = ui_view();
+        next_in.pad = 1u << PAD_SHIFT; run(60);
+        next_in.pad |= 1u << PAD_UP; run(60); next_in.pad &= ~(1u << PAD_UP); run(60);
+        next_in.pad = 0; run(60);
+        WANT(ui_view() == 13, "own pad SHIFT + UP from PHRASE (keys NOTES): view %d, not GROOVE", ui_view());
+        next_in.pad = 1u << PAD_SHIFT; run(60);
+        next_in.pad |= 1u << PAD_DOWN; run(60); next_in.pad &= ~(1u << PAD_DOWN); run(60);
+        next_in.pad = 0; run(60);
+        WANT(ui_view() == v0, "own pad SHIFT + DOWN: view %d, not back to %d", ui_view(), v0);
+        next_in.pad = 1u << PAD_DOWN; run(700); next_in.pad = 0; run(60);   /* (held: it repeats) */
+        int notes = 0; for (int r = 1; r < 16; r++) notes += prj.phrases[0].s[r].note != FM8_NONE;
+        WANT(notes == 0, "own pad: %d note(s) written by the pad's keys", notes);
+        WANT(ui_view() == v0, "own pad DOWN moved the view (%d)", ui_view());
+        for (int i = 0; i < 3 && ui_keys_mode() != 0; i++) key(25);
+    }
     return fails || !cpu_ok ? 1 : 0;
 }

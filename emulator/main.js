@@ -17,7 +17,13 @@
     "use strict";
     const $ = id => document.getElementById(id);
     const dev = F8.createDevice($("fm1"));
-    F8.attachKeyboard(dev);
+    /* the computer keyboard: the panel's keys and buttons, and the M8's pad (its own input to the firmware: plat.h PAD_*) */
+    const padHeld = new Set();
+    F8.attachKeyboard(dev, { pad: (id, down) => {
+        if (down) padHeld.add(id); else padHeld.delete(id);
+        send({ t: "pad", id, down });
+        if (down) askForSound();
+    } });
     window.fm1 = dev;
     /* the page's frame (the sidebar, ZOOM, the status line, the sign until it is switched on) and MIDI, the real
      * FM-1 as the controller: panel/page.js's, as the playground's. MIDI's key's click switches on too, as any
@@ -182,6 +188,7 @@
             power();
             for (let id = 0; id < 14; id++) if (dev.state.buttons >> id & 1) send({ t: "btn", id, down: true });
             for (let n = 0; n < 27; n++) if (dev.state.notes >> n & 1) send({ t: "note", id: n, down: true });
+            for (const id of padHeld) send({ t: "pad", id, down: true });
             emu.waiting.splice(0).forEach(fn => fn());
         } else if (m.t === "fault") {
             emu.on = false;

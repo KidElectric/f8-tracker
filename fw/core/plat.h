@@ -30,7 +30,11 @@ typedef struct {
                                          * key down since the last call): taken before the presses, the rest after.
                                          * The caller zeroes the struct: 0 where a platform cannot tell */
     uint16_t master;                    /* MASTER, 0..1023 */
+    uint8_t pad;                        /* the M8's pad held apart from the keys, bit PAD_*: a computer keyboard's
+                                         * arrows and U I J K (the emulator); the pad in every keys mode, and no
+                                         * key taken from the notes. 0 on the FM-1 (its pad is on the keys) */
 } plat_input_t;
+enum { PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_EDIT, PAD_SHIFT, PAD_OPTION, PAD_PLAY, PAD_COUNT };
 void plat_input(plat_input_t *in);
 uint32_t plat_notes(void);              /* the note keys held now (any context) */
 

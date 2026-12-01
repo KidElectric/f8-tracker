@@ -3010,7 +3010,9 @@ static int key_note(int n) { return clampi(53 + n + (octave - 3) * 12, 0, 127); 
  *   black key (KEY_MODE, always lit) or OCT- and OCT+ together. With the pad on, the keys that are not the pad
  *   still write notes and still light as notes, so the pad costs eight keys rather than the keyboard; switch it off
  *   to have those eight back as the top of the keyboard. The rest key works in both modes. ---- */
-enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_OPTION, PK_PLAY, PK_COUNT };   /* (EDIT: SEL; from it on, held keys) */
+enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_OPTION, PK_PLAY, PK_COUNT };   /* (EDIT: SEL; from it on, held keys;
+                                         * PK_x is plat.h's PAD_x + 1: the input's own pad, bit by bit) */
+#define ARROW_PAD 32                    /* arrow_key past the keys: the input's own pad's arrow (ARROW_PAD + PAD_x) */
 /* The keys' mode, one switch through three (KEY_MODE, or OCT- + OCT+): the M8's pad, plain notes, and KEYS: CHORD
  * -- notes too, but each key a root that plays the chord in force on the cursor's track (keys_chord_of). */
 static uint8_t keys_mode = KM_PAD;      /* every view */
@@ -3034,16 +3036,16 @@ static int pad_here(int n) { return pad_of(n) != PK_NONE; }    /* a key the pad 
 /* ---- the I column's keys: a bank's instruments ----
  * Keyboard mode: keys 0-15 are x0-xF, side by side. Pad mode: the drums stay clear of the pad, a dead key each
  * side of it -- six below (keys 0-5, F-4 to A#4; B-4 the gap) and four above (the gap after the pad, then
- * PAD_UP[]) -- so the arrows move the rows and the drums go in, in one view. Ten keys for sixteen: OCT moves them,
+ * PAD_ABOVE[]) -- so the arrows move the rows and the drums go in, in one view. Ten keys for sixteen: OCT moves them,
  * x0-x9 at OCT 3 and under, x6-xF above. The pitch is not OCT's here: a row keeps its note, an empty one takes the
  * last. -1: not an instrument key now. */
-static const int8_t PAD_UP[4] = { 20, 21, 22, 23 };   /* (the four above: one table, if they are a key off) */
+static const int8_t PAD_ABOVE[4] = { 20, 21, 22, 23 };   /* (the four above: one table, if they are a key off) */
 static int key_window(void) { return pad_on() && octave > 3 ? 6 : 0; }
 static int key16(int n)
 {
     if (!pad_on()) return n >= 0 && n < 16 ? n : -1;
     if (n >= 0 && n < 6) return n + key_window();
-    for (int k = 0; k < 4; k++) if (n == PAD_UP[k]) return 6 + k + key_window();
+    for (int k = 0; k < 4; k++) if (n == PAD_ABOVE[k]) return 6 + k + key_window();
     return -1;
 }
 /* the phrase's I column: the sixteen keys are a bank's instruments (step 9), the bank the high digit of the
@@ -3377,6 +3379,7 @@ static void chord_key_up(int kind)      /* SHIFT (MOM_MUTE) or PLAY (MOM_SOLO) u
 }
 
 static void tap(int b);
+static int pad_act(int a, int n, int down);
 static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
 {
     int a = pad_of(n);
@@ -3384,6 +3387,11 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
         if (!down && n == arrow_key) arrow_key = -1;
         return 0;
     }
+    return pad_act(a, n, down);
+}
+/* a pad function a (PK_*) pressed or let go: from key n, or from the input's own pad (n: ARROW_PAD + its bit) */
+static int pad_act(int a, int n, int down)
+{
     if (a >= PK_EDIT) pad_held[a] = (uint8_t)down;
     switch (a) {
     case PK_UP: case PK_DOWN: case PK_LEFT: case PK_RIGHT:
@@ -3741,6 +3749,15 @@ static void save_input(void)
         else if (n == 9) save_move(1);
         else if (n == 17) save_go();
         else if (n == 15) save_back();
+        if (!sv_open) return;
+    }
+    uint32_t pdown = in.pad & ~last.pad;   /* (the input's own pad: always the places) */
+    for (int b = 0; b < PAD_COUNT; b++) {
+        if (!(pdown >> b & 1)) continue;
+        if (b == PAD_UP) save_move(-1);
+        else if (b == PAD_DOWN) save_move(1);
+        else if (b == PAD_EDIT) save_go();
+        else if (b == PAD_OPTION) save_back();
         if (!sv_open) return;
     }
 }
@@ -4383,14 +4400,14 @@ void ui_poll(void)
     if (erase_busy) erase_run();         /* (the ERASING page was out; the wipe runs here, and the page behind) */
     settings_flush();                   /* (the settings' record, if a change is due: one write a moment) */
     {   /* an input this pass: what it may change, watched for the undo (undo_end at poll_tail) */
-        int any = in.buttons != last.buttons || in.notes != last.notes || arrow_key >= 0;
+        int any = in.buttons != last.buttons || in.notes != last.notes || in.pad != last.pad || arrow_key >= 0;
         for (int k = 0; k < K_COUNT; k++) any |= in.knob[k] != 0;
         if (any && !splash_open && !sv_open && !about_open && !erase_open) { undo_begin(); undo_watch_view(); }
     }
     if (splash_open) {                  /* the splash: its time, or anything pressed, closes it -- and does only that
                                          * (a button's release then no tap; a key or knob held on is not the view's) */
         uint32_t pressed = in.buttons & ~last.buttons;
-        int any = pressed || (in.notes & ~last.notes);
+        int any = pressed || (in.notes & ~last.notes) || (in.pad & ~last.pad);
         for (int k = 0; k < K_COUNT; k++) any |= in.knob[k] != 0;
         for (int b = 0; b < B_COUNT; b++) if (pressed & (1u << b)) { btn_t[b] = now; btn_used[b] = 1; }
         if (any || (int32_t)(now - splash_until) >= 0) { splash_open = 0; dirty = 1; }
@@ -4494,9 +4511,18 @@ void ui_poll(void)
         if (kdown & (1u << n)) { key(n, 1); dirty = 1; }
         if (kup & (1u << n)) key(n, 0);
     }
+    {   /* the input's own pad (the emulator's computer keyboard): the pad's functions, whatever the keys' mode */
+        uint32_t pdown = in.pad & ~last.pad, pup = last.pad & ~in.pad;
+        for (int b = 0; b < PAD_COUNT; b++) {
+            if (pdown >> b & 1) { pad_act(b + 1, ARROW_PAD + b, 1); dirty = 1; }
+            if (pup >> b & 1) pad_act(b + 1, ARROW_PAD + b, 0);
+        }
+    }
     if (arrow_key >= 0) {               /* an arrow held: again every 70 ms */
-        int a = pad_of(arrow_key);
-        if (!a || a > PK_RIGHT || !((in.notes >> arrow_key) & 1)) arrow_key = -1;
+        int own = arrow_key >= ARROW_PAD;
+        int a = own ? arrow_key - ARROW_PAD + 1 : pad_of(arrow_key);
+        int held = own ? in.pad >> (arrow_key - ARROW_PAD) & 1 : in.notes >> arrow_key & 1;
+        if (!a || a > PK_RIGHT || !held) arrow_key = -1;
         else if ((int32_t)(now - arrow_next) >= 0) { pad_arrow(a, 1); arrow_next = now + 70; dirty = 1; }
     }
     }
@@ -4506,7 +4532,7 @@ poll_tail:
         int knobs = 0;
         for (int k = 0; k < K_COUNT; k++) knobs |= in.knob[k] != 0;
         uint32_t key = 0;
-        if (knobs && in.buttons == last.buttons && in.notes == last.notes) {
+        if (knobs && in.buttons == last.buttons && in.notes == last.notes && in.pad == last.pad) {
             int r = 0, c = 0;
             switch (view) {
             case V_SONG: r = song_row; c = cur_track; break;

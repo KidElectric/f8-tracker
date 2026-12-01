@@ -53,7 +53,7 @@ static void web_busy(uint32_t us)        /* the main loop is taken this long (dr
 }
 
 /* --------------------------------------------------------------- input --- */
-static uint32_t web_buttons, web_notes;
+static uint32_t web_buttons, web_notes, web_pad;
 static int32_t web_knobs[K_COUNT];
 static uint16_t web_master = 512;
 
@@ -75,6 +75,7 @@ void plat_input(plat_input_t *in)
     int k;
     in->buttons = web_buttons;
     in->notes = web_notes;
+    in->pad = (uint8_t)web_pad;
     for (k = 0; k < K_COUNT; k++) {
         in->knob[k] = web_clamp16(web_knobs[k]);
         in->knob_pre[k] = web_clamp16(web_pre_on ? web_knobs_pre[k] : web_knobs[k]);
@@ -563,6 +564,16 @@ WEB_EXPORT("web_note") void web_note(uint32_t n, uint32_t down)
     if (down && !(web_notes & 1u << n))
         web_pressed();
     web_notes = down ? web_notes | 1u << n : web_notes & ~(1u << n);
+}
+
+/* the M8's pad from the computer's keyboard (plat.h's PAD_*: the arrows, U I J K), apart from the keys */
+WEB_EXPORT("web_pad") void web_pad_set(uint32_t b, uint32_t down)
+{
+    if (b >= PAD_COUNT)
+        return;
+    if (down && !(web_pad & 1u << b))
+        web_pressed();
+    web_pad = down ? web_pad | 1u << b : web_pad & ~(1u << b);
 }
 
 WEB_EXPORT("web_knob") void web_knob(uint32_t id, int32_t step)
