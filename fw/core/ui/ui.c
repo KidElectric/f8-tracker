@@ -1765,7 +1765,7 @@ static void draw_fields(void)
         const fm8_inst_t *in = &prj.insts[cur_inst()];
         int n = snd_sample_slices(in->p[SP_SAMPLE]);
         if (snd_sample_missing(in)) put(26, 5, "MISSING", C_LCYAN);
-        else if (n) { put(26, 5, "SLICES", C_DGREY); put(33, 5, hex2(n), C_DGREY); }
+        else if (n) { put(26, 5, "SLICES", C_DGREY); put(33, 5, dec(n), C_DGREY); }   /* (a count: decimal) */
     }
 }
 
