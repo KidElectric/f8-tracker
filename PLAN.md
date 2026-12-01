@@ -751,7 +751,12 @@ html then we can have fewer save slots").
 4. **The page's SAMPLES part**: drop WAVs (mono-mixed, resampled, normalised, ADPCM-encoded in the page),
    name, slices (even N or the WAV's cue markers), a meter of the 224 KB, playback *after* the encoding (what the
    FM-1 will play), WRITE to the FM-1 or the emulator, save/load the bank as a file (`.fm8smp`).
-5. **One page**: `fw/tools/make_page.py` (replacing `make_installer.py` and `emulator/build.py --page`'s page
+5. **One page** -- **the shell done 2026-11-30**: `fw/tools/make_page.py` writes `build/fw/f8tracker.html` (dev) /
+   `dist/f8tracker.html` (release), `fw/web/page.html` with tabs INSTALL (the install page as it is built), EMULATOR
+   (`emulator.html`, every emulator build writes it now) and SAMPLES (a note until 1-4 exist); each page in a srcdoc
+   frame made the first time its tab opens (its origin the page's: IndexedDB and Web MIDI as alone; no style or id
+   shared). Both builds call it last. Still to do, as below: one shared look and one MIDI connection instead of two
+   pages framed. The plan: `fw/tools/make_page.py` (replacing `make_installer.py` and `emulator/build.py --page`'s page
    output) builds `dist/f8tracker.html`, one file, offline: a header (F8 Tracker, the build, the connected FM-1),
    then three parts -- **DEVICE** (install firmware, clean install, demo/custom disk, the official-firmware
    return), **SAMPLES** (above), **EMULATOR** (the virtual FM-1 of `panel/`, its disk upload/download, record,

@@ -1,0 +1,122 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 FM-8 contributors
+     F8 Tracker's one page (PLAN.md, F8 TRACKER, step 5): a header and three tabs -- INSTALL (the install page,
+     fw/web/install.html as fw/tools/make_installer.py builds it), EMULATOR (emulator/index.html as one file,
+     emulator/build.py's page()) and SAMPLES (not yet: the firmware has no transfer). fw/tools/make_page.py writes the
+     two pages in at the PAGES mark (base64, so nothing in them can end this page's script) and the build at META.
+     Each tab's page runs in its own frame, made the first time the tab is opened, from srcdoc: a srcdoc frame has
+     this page's origin, so the emulator's flash (IndexedDB) and Web MIDI work in it as they do opened alone, and
+     neither page's styles, ids or scripts can reach the other's. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>F8 Tracker</title>
+<style>
+:root {
+  --k: #000; --lgrey: #B4B4AC; --dgrey: #5C5C5C; --white: #F4F4EC; --lred: #F87C74; --lcyan: #84E8E8;
+  --lgreen: #84E884; --yellow: #F0E074; --line: #2E2E2E;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--k); color: var(--lgrey); font: 14px/1.4 var(--sans); }
+body { display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 18px; padding: 0 14px; height: 48px; flex: none;
+         border-bottom: 1px solid var(--line); }
+.mark { font: 700 22px/1 var(--sans); letter-spacing: .02em; text-decoration: none; white-space: nowrap; }
+.mark b { font-weight: inherit; }
+.c-f { color: var(--lred); } .c-8 { color: var(--lcyan); } .c-t { color: var(--lgreen); }
+nav { display: flex; gap: 4px; height: 100%; }
+nav button { all: unset; cursor: pointer; padding: 0 14px; height: 100%; display: flex; align-items: center;
+             font: 600 13px/1 var(--sans); letter-spacing: .08em; color: var(--lgrey);
+             border-bottom: 2px solid transparent; }
+nav button:hover { color: var(--white); }
+nav button:focus-visible { outline: 1px solid var(--lcyan); outline-offset: -4px; }
+nav button[aria-selected="true"] { color: var(--white); border-bottom-color: var(--yellow); }
+.ver { margin-left: auto; color: var(--dgrey); font-size: 12px; white-space: nowrap; }
+main { position: relative; flex: 1; min-height: 0; }
+main > iframe, main > .note { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+main > [hidden] { display: none; }
+.note { display: grid; place-content: center; text-align: center; padding: 24px; gap: 10px; }
+.note h2 { margin: 0; color: var(--white); font: 600 18px/1.2 var(--sans); letter-spacing: .06em; }
+.note p { margin: 0; max-width: 34em; }
+.note code { color: var(--lcyan); }
+@media (max-width: 560px) {
+  header { gap: 8px; padding: 0 8px; }
+  .mark { font-size: 18px; }
+  nav button { padding: 0 8px; font-size: 12px; letter-spacing: .04em; }
+  .ver { display: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <a class="mark" href="https://github.com/KidElectric/m-vave-fm-8" title="F8 Tracker's page" aria-label="F8 Tracker's page"><b class="c-f">F</b><b class="c-8">8</b> <b class="c-t">TRACKER</b></a>
+  <nav role="tablist" aria-label="the page's parts">
+    <button role="tab" id="t-install" data-tab="install" aria-controls="p-install">INSTALL</button>
+    <button role="tab" id="t-emulator" data-tab="emulator" aria-controls="p-emulator">EMULATOR</button>
+    <button role="tab" id="t-samples" data-tab="samples" aria-controls="p-samples">SAMPLES</button>
+  </nav>
+  <span class="ver" id="ver"></span>
+</header>
+<main>
+  <div class="note" id="p-install" role="tabpanel" aria-labelledby="t-install" hidden></div>
+  <div class="note" id="p-emulator" role="tabpanel" aria-labelledby="t-emulator" hidden></div>
+  <div class="note" id="p-samples" role="tabpanel" aria-labelledby="t-samples" hidden>
+    <h2>SAMPLES: COMING</h2>
+    <p>Your own samples for the SAMPLER, written to the FM-1 (or the emulator) while it runs. It needs the firmware's
+      transfer and a sample bank in the flash first; until then the SAMPLER has its fifteen built-in samples.</p>
+  </div>
+</main>
+<script>
+"use strict";
+const META = /*META*/;
+const PAGES = /*PAGES*/;
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const TABS = ["install", "emulator", "samples"];
+  const BUILD = { install: "sh fw/build.sh", emulator: "python3 -I emulator/build.py" };
+  if (META.version) $("ver").textContent = "VERSION " + META.version + (META.build ? "  BUILD " + META.build : "");
+  const text = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+  const made = {};
+  function open(tab) {
+    if (made[tab] || !(tab in PAGES)) return;
+    made[tab] = true;
+    const at = $("p-" + tab);
+    if (!PAGES[tab]) {                        // (not in this build: say how to get it)
+      at.innerHTML = `<h2>${tab.toUpperCase()}: NOT IN THIS BUILD</h2><p>Build it with <code>${BUILD[tab]}</code>, then this page again.</p>`;
+      return;
+    }
+    const f = document.createElement("iframe");
+    f.id = at.id; f.setAttribute("role", "tabpanel"); f.setAttribute("aria-labelledby", "t-" + tab);
+    f.title = tab === "install" ? "install F8 Tracker on the FM-1" : "the FM-1, emulated";
+    f.allow = "midi; autoplay; clipboard-write";  // (Web MIDI and the emulator's sound inside the frame)
+    f.srcdoc = text(PAGES[tab]);
+    at.replaceWith(f);
+  }
+  function show(tab) {
+    if (!TABS.includes(tab)) tab = "install";
+    open(tab);
+    for (const t of TABS) {
+      $("t-" + t).setAttribute("aria-selected", String(t === tab));
+      $("t-" + t).tabIndex = t === tab ? 0 : -1;
+      $("p-" + t).hidden = t !== tab;
+    }
+    if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
+  }
+  for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => show(b.dataset.tab));
+  document.querySelector("nav").addEventListener("keydown", (e) => {   // (arrows move along the tabs)
+    const i = TABS.indexOf(document.activeElement && document.activeElement.dataset.tab);
+    if (i < 0 || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    const t = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+    show(t); $("t-" + t).focus(); e.preventDefault();
+  });
+  window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+})();
+</script>
+</body>
+</html>

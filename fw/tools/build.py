@@ -59,6 +59,7 @@ import buildcode  # noqa: E402
 import fm1pkg_make  # noqa: E402
 import lz4blk  # noqa: E402
 import make_installer  # noqa: E402
+import make_page  # noqa: E402
 import stackdepth  # noqa: E402
 
 SLOT_XIP = 0x02000120               # app.bin offset 0 in the XIP map; the SPL jumps here: the start check
@@ -1040,6 +1041,8 @@ def main():
     print(f"package  {dest / (name + '.fwsc')}  {len(pkg)} B, identity {PRODUCT}, "
           f"sha256 {hashlib.sha256(pkg).hexdigest()[:16]}…")
     print(f"page     {page}" + ("" if demo.exists() else "  (no dist/firmware/demo.f8dsk yet: UPLOAD DEMO DISK is off)"))
+    if not (debug or bringup):                      # (F8 Tracker's one page, its INSTALL tab this page: make_page.py)
+        make_page.make(release=release, version=ver, build=code)
     return 0
 
 

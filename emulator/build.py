@@ -9,7 +9,8 @@ compiled to WebAssembly, written as a classic script the page loads from the fil
     python3 -I emulator/build.py --page       only dist/emulator/emulator.html, from dist/emulator's scripts
 
 Beside it, demo.f8dsk.js: the demo disk (dist/firmware/demo.f8dsk) as a script, for the page's UPLOAD DEMO DISK button
-(a page opened from file:// cannot read a file by itself). --release also writes dist/emulator/emulator.html: the
+(a page opened from file:// cannot read a file by itself). Every build also writes emulator.html beside it (--release:
+dist/emulator/emulator.html), and then fw/tools/make_page.py's one page with it as the EMULATOR tab: the
 emulator as one self-contained page to pass on as a single file, emulator/index.html with every stylesheet and script
 it loads written in, in order, the firmware and the demo disk before main.js (which takes a firmware the page
 already carries). The same sources give the same bytes.
@@ -119,6 +120,9 @@ def main():
     a = ap.parse_args()
     if a.page:
         page(ROOT / "dist" / "emulator")
+        sys.path.insert(0, str(ROOT / "fw" / "tools"))
+        import make_page                                # noqa: E402
+        make_page.make(release=True)
         return
 
     work = Path(a.out).resolve() if a.out else ROOT / "build" / "fw" / "web"
@@ -183,8 +187,11 @@ def main():
         print(f"demo.f8dsk.js  {out / 'demo.f8dsk.js'}  ({len(d)} B)")
     else:
         print("demo.f8dsk.js  not made: no dist/firmware/demo.f8dsk yet (tools/pack.py makes it)")
-    if a.release:
-        page(out)
+    page(out)                                           # (dev builds too: the one page carries it)
+    if not a.out:                                       # (the tests' own builds elsewhere leave the page alone)
+        sys.path.insert(0, str(ROOT / "fw" / "tools"))
+        import make_page                                # noqa: E402
+        make_page.make(release=a.release)
 
 
 if __name__ == "__main__":
