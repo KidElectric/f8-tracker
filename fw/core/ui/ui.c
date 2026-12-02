@@ -3484,6 +3484,12 @@ static int keys_chord_ok(void)
     int t = i >= 0 && i < FM8_INSTS ? prj.insts[i].type : IT_NONE;
     return t == IT_MIDIOUT || t == IT_HYPERSYN;
 }
+static void rec_toggle(void)            /* PHRASE: the keys write (REC on) or only play (off) */
+{
+    rec_on = !rec_on;
+    say(rec_on ? "REC ON: KEYS WRITE" : "REC OFF: KEYS ONLY PLAY");
+    dirty = 1;
+}
 static void keys_to_pad(void)           /* (go: out of PHRASE) */
 {
     if (keys_mode == KM_PAD) return;
@@ -3851,7 +3857,14 @@ static int note_inst(void)
 }
 static void key(int n, int down)
 {
-    if (n == KEY_MODE) { if (down) pad_switch(); return; }   /* (always: never a note) */
+    if (n == KEY_MODE) {                /* (always: never a note) */
+        /* SHIFT (the pad's) or SEL held, in PHRASE: REC on / off, as REC held -- without the hold (the user's ask,
+         * 2026-12-01); SEL then does not act on its release */
+        int sel = (in.buttons >> B_SEL) & 1;
+        if (down && view == V_PHRASE && (pad_held[PK_SHIFT] || sel)) { if (sel) btn_used[B_SEL] = 1; rec_toggle(); }
+        else if (down) pad_switch();
+        return;
+    }
     if (pad_key(n, down)) return;
     int note = key_note(n);
     
@@ -4535,11 +4548,9 @@ void ui_poll(void)
             if (!btn_used[b] && b != B_PLAY) {   /* (SEL, REC held half a second: their held action) */
                 if ((b == B_SEL || b == B_REC) && now - btn_t[b] >= 500) {
                     if (b == B_SEL) sel_held_act();
-                    else if (view == V_PHRASE) {   /* REC held in PHRASE: recording on / off (emptying the phrase
-                                                    * stays the pad's SHIFT + EDIT) */
-                        rec_on = !rec_on;
-                        say(rec_on ? "REC ON: KEYS WRITE" : "REC OFF: KEYS ONLY PLAY");
-                    } else rec_held_act();
+                    else if (view == V_PHRASE) rec_toggle();   /* REC held in PHRASE: recording on / off (emptying
+                                                    * the phrase stays the pad's SHIFT + EDIT) */
+                    else rec_held_act();
                 }
                 else tap(b);
                 dirty = 1;
