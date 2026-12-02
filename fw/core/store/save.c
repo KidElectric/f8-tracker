@@ -1094,8 +1094,11 @@ int inst_lib_file_page(uint32_t off, const uint8_t *d, uint32_t n)
     if (j < IB_PER) return SAVE_OK;
     /* the group's last page: the group in place */
     ib_scan();
-    if (lw.blank) {                     /* emptied: every block of it erased */
-        for (int b = 0; b < IB_BLOCKS; b++) if (ib_group[b] == g) plat_flash_erase(ib_at(b));
+    if (lw.blank) {                     /* emptied: every block of it erased, the newest last (a cut between: an
+                                         * older copy left would come back as the group) */
+        int nb = ib_newest(g);
+        for (int b = 0; b < IB_BLOCKS; b++) if (ib_group[b] == g && b != nb) plat_flash_erase(ib_at(b));
+        if (nb >= 0) plat_flash_erase(ib_at(nb));
         lw.done |= (uint8_t)(1u << g);
         return SAVE_OK;
     }

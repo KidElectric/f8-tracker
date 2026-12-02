@@ -361,6 +361,8 @@ static void lib_put(int slot, const char *name)
 static int lib_name_is(int slot, const char *name)
 {
     fm8_inst_t in;
+    static inst_slot_t sl[INST_SLOTS];
+    inst_lib_scan(sl);                  /* (peek reads the last scan's blocks) */
     return inst_lib_peek(slot, &in) == SAVE_OK && !strncmp(in.name, name, FM8_NAME);
 }
 static void lib_tests(void)
@@ -429,6 +431,45 @@ static void lib_tests(void)
         }
     }
     WANT(writes > 12 && bad == 0, "a power cut in a library's upload broke a group %u times (of %u cuts)", bad, writes);
+    /* an empty library over a full one, cut at every write; each group full (the old) or empty, never an older copy.
+     * Group 1 given a stale second block first (a copy left by an earlier cut: the same entries, an older number) */
+    {
+        static uint8_t empty[INST_LIB_FILE];
+        memset(empty, 0xFF, sizeof empty);
+        uint32_t w2 = ff_writes;
+        WANT(write_lib(liby, 0) == XR_OK && write_lib(empty, 0) == XR_OK, "an empty library written");
+        uint32_t n2 = ff_writes - w2, bad2 = 0;
+        for (uint32_t cut = 0; cut < n2 + 4; cut++) {
+            WANT(write_lib(libx, 0) == XR_OK, "cuts (empty): the first library");
+            /* a stale copy of group 1: STALE saved, its block kept aside with sequence number 1, PAD saved over it
+             * (which erases the STALE block), then the kept block put back into a free one */
+            static uint8_t blk[4096];
+            lib_put(16, "STALE");
+            uint32_t from = 0, to = 0;
+            for (int b = 0; b < 9; b++) {
+                uint32_t a = 0xD7000u + (uint32_t)b * 4096u;
+                if (!memcmp(ff_mem + a, "FM8I", 4) && ff_mem[a + 5] == 1) from = a;
+            }
+            if (from) { memcpy(blk, ff_mem + from, 4096); w32(blk + 8, 1); w32(blk + 20, crc32b(0, blk, 20)); }
+            lib_put(16, "PAD");
+            for (int b = 8; b >= 0 && !to; b--) {   /* (the highest free block: after the newest, by index) */
+                uint32_t a = 0xD7000u + (uint32_t)b * 4096u;
+                int blank = 1;
+                for (int i = 0; i < 4096 && blank; i++) blank = ff_mem[a + i] == 0xFF;
+                if (blank) to = a;
+            }
+            if (from && to) memcpy(ff_mem + to, blk, 4096);
+            WANT(from && to && lib_name_is(16, "PAD"), "cuts (empty): the stale copy made (from %X to %X, PAD %d)", from, to, lib_name_is(16, "PAD"));
+            ff_fail_after = (int)cut;
+            write_lib(empty, 0);
+            ff_fail_after = -1;
+            msg(XF_ABORT, 0, 0);
+            if (lib_name_is(16, "STALE")) bad2++;
+            /* (clean up: the stale block gone for the next round) */
+            write_lib(empty, 0);
+        }
+        WANT(bad2 == 0, "emptying the library: a cut brought back an older copy %u times (of %u)", bad2, n2 + 4);
+    }
     printf("xfer: the library through %u power cuts\n", writes);
 }
 
