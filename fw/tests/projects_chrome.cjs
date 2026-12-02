@@ -47,6 +47,15 @@ const PF = `const W = document.querySelector("iframe#p-projects").contentWindow,
   // upload into slot 3 (empty: no question)
   await ev(PF + `const b = Uint8Array.from(atob("${GOLDEN}"), (c) => c.charCodeAt(0)); W.__golden = b; await P.uploadSlot(2, new W.File([b], "golden.f8prj"));`);
   r.afterUpload = await ev(PF + `return P.last.slots[2].name + " " + P.last.slots[2].state + " / " + D.getElementById("status").textContent`);
+  // renamed through its dialog: typed (lower case and a "!" cleaned away), RENAME
+  await ev(PF + `D.querySelector('.row[data-slot="2"] [data-do="rename"]').click();`);
+  await until(PF + `return !!D.getElementById("new-name")`);
+  await ev(PF + `const i = D.getElementById("new-name"); i.value = "amen jam!"; i.dispatchEvent(new W.Event("input")); 0`);
+  r.typed = await ev(PF + `return D.getElementById("new-name").value`);
+  await shot("projects-rename");
+  await ev(PF + `[...D.querySelectorAll("#ask .btns button")].find((b) => b.textContent === "RENAME").click();`);
+  await until(PF + `return !P.busy && P.last.slots[2].name === "AMEN JAM"`, 15000);
+  r.renamed = await ev(PF + `return P.last.slots[2].name + " / " + D.getElementById("status").textContent`);
   await shot("projects-1");
   // back up
   await ev(PF + `D.getElementById("backup").click();`);

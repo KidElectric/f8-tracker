@@ -213,6 +213,7 @@ async function connect() { const c = await L.connect(target); sess = c.session; 
 async function refresh() {
   if (!sess) { status("Connecting…"); await connect(); }
   last = await sess.list();
+  for (const e of last.slots) e.name = X.showName(e.name);   // (shown without the FM-1's "-" padding)
   draw();
   return last;
 }
@@ -266,6 +267,7 @@ function draw() {
       <span class="n${has ? "" : " empty"}">${has ? esc(e.name || "(no name)") : "empty"}${tag}</span>
       <span class="m">${has ? kb(e.bytes) : ""}</span>
       <span class="acts">
+        ${e.old ? "" : `<button class="btn small" data-do="rename" ${has && e.state === "ok" && !busy ? "" : "disabled"}>RENAME…</button>`}
         <button class="btn small" data-do="down" ${has && !busy ? "" : "disabled"}>DOWNLOAD</button>
         ${e.old ? "" : `<button class="btn small" data-do="up" ${busy ? "disabled" : ""}>UPLOAD…</button>`}
         <button class="btn small danger" data-do="erase" ${has && !busy ? "" : "disabled"}>ERASE</button>
@@ -292,6 +294,7 @@ document.addEventListener("click", (ev) => {
   if (btn.dataset.do === "down") run(() => downloadSlot(slot));
   else if (btn.dataset.do === "up") { pendingSlot = slot; $("prjfile").click(); }
   else if (btn.dataset.do === "erase") run(() => eraseSlot(slot));
+  else if (btn.dataset.do === "rename") run(() => renameSlot(slot));
   else if (btn.dataset.do === "bank") run(downloadBank);
 });
 
@@ -317,6 +320,35 @@ async function eraseSlot(slot) {
   await refresh();
   status(`Slot ${slot + 1} erased.`, "done");
 }
+/* a slot's project renamed: read, its name changed in the header and in the project (xfer.js renamed()), written back */
+async function renameSlot(slot) {
+  const l = await refresh(), e = l.slots[slot];
+  if (l.playing) throw new Error("It is playing: stop it first.");
+  const open = slot === l.current;
+  let v = "";
+  const go = await ask(`<h2>Rename slot ${slot + 1}</h2>
+    <p><input type="text" id="new-name" maxlength="11" size="14" spellcheck="false" autocomplete="off" value="${esc(e.name)}"
+      style="font: 16px/1.3 var(--mono); background: var(--k); color: var(--white); border: 1px solid var(--dgrey); padding: 6px 8px; text-transform: uppercase"></p>
+    <p class="hint">Up to 11 characters: A-Z, 0-9, space, - and . (as the FM-1's NAME takes them).</p>` +
+    (open ? `<p>Slot ${slot + 1} is the song the FM-1 has open${l.unsaved ? ", with unsaved edits" : ""}: the open song keeps its old name,
+      and its next SAVE writes that name back. LOAD the slot on the FM-1 after renaming${l.unsaved ? " (SAVE your edits first)" : ""}.</p>` : ""),
+    [{ label: "CANCEL", value: false }, { label: "RENAME", value: true, kind: "go",
+      check: (box) => { v = X.cleanName(box.querySelector("#new-name").value); return !!v.trim(); } }],
+    (box) => {
+      const inp = box.querySelector("#new-name");
+      inp.addEventListener("input", () => { const p = inp.selectionStart, v = X.cleanName(inp.value); if (v !== inp.value) { inp.value = v; inp.setSelectionRange(p, p); } });
+      inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") box.querySelector(".btns .go").click(); });
+      setTimeout(() => { inp.focus(); inp.select(); }, 0);
+    });
+  if (!go) { status("Not renamed.", ""); return; }
+  if (v === e.name) { status("The same name: nothing to do.", ""); return; }
+  status(`Renaming slot ${slot + 1}…`);
+  const f = await sess.read(slot, (d, t) => progress(d, 2 * t));
+  await sess.write(slot, X.renamed(f, v), (d, t) => progress(t + d, 2 * t));
+  await refresh();
+  status(`Slot ${slot + 1} is now ${X.showName(last.slots[slot].name)}.`, "done");
+}
+
 let pendingSlot = null;
 $("prjfile").addEventListener("change", (ev) => {
   const f = ev.target.files[0], slot = pendingSlot;
@@ -335,7 +367,7 @@ async function uploadSlot(slot, file) {
   if (slot === l.current) notes.push(`Slot ${slot + 1} is the song the FM-1 has open${l.unsaved ? ", with unsaved edits" : ""}: the open song stays as it is
     until you LOAD the slot on the FM-1${l.unsaved ? ", and its next SAVE would write over this upload" : ""}.`);
   if (notes.length) {
-    const go = await ask(`<h2>Upload ${esc(c.name || file.name)} into slot ${slot + 1}?</h2>` + notes.map((n) => `<p>${n}</p>`).join(""),
+    const go = await ask(`<h2>Upload ${esc(X.showName(c.name) || file.name)} into slot ${slot + 1}?</h2>` + notes.map((n) => `<p>${n}</p>`).join(""),
       [{ label: "CANCEL", value: false }, { label: "UPLOAD", value: true, kind: e.state !== "empty" ? "danger" : "go" }]);
     if (!go) { status("Nothing uploaded.", ""); return; }
   }
@@ -343,7 +375,7 @@ async function uploadSlot(slot, file) {
   await sess.write(slot, bytes, (d, t) => progress(d, t));
   const after = (await refresh()).slots[slot];
   if (after.state === "other") status(`Uploaded into slot ${slot + 1}, but this firmware cannot load it (saved by another version).`, "warn");
-  else status(`Uploaded ${c.name || file.name} into slot ${slot + 1}. LOAD it on the FM-1 to open it.`, "done");
+  else status(`Uploaded ${X.showName(c.name) || file.name} into slot ${slot + 1}. LOAD it on the FM-1 to open it.`, "done");
 }
 // a project file dropped on a slot
 document.addEventListener("dragover", (ev) => {
@@ -397,7 +429,7 @@ async function restoreFrom(file) {
   const opt = { emptyOthers: true };
   const LINE = { write: "WRITE", erase: "EMPTY", same: "SAME", skip: "SKIP", bank: "WRITE", library: "WRITE", claim: "ROOM" };
   const describe = (a) => a.what === "claim" ? "make the room for samples (asked next)"
-    : a.slot !== undefined && a.slot < 0x80 ? `slot ${a.slot + 1}: ${a.name || "(no name)"}${a.over ? ` (over ${a.over})` : ""}` : a.name;
+    : a.slot !== undefined && a.slot < 0x80 ? `slot ${a.slot + 1}: ${X.showName(a.name) || "(no name)"}${a.over ? ` (over ${X.showName(a.over)})` : ""}` : a.name;
   const listHtml = (plan) => plan.map((a) => `<div><span>${esc(describe(a))}${a.why ? `<br><small class="s">${esc(a.why)}</small>` : ""}</span>
       <span class="${a.what === "erase" ? "x" : a.what === "same" || a.what === "skip" ? "s" : "w"}">${LINE[a.what]}</span></div>`).join("");
   const made = b.info && b.info.made ? new Date(b.info.made).toLocaleString() : "";

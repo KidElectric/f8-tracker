@@ -29,6 +29,10 @@
 //   await F8_xfer.restore(s, b, { emptyOthers, claim(list) -> bool, progress(text, done, total) })   the plan done,
 //                                         returned (the bank's step a "skip" if claim() said no)
 //   F8_xfer.check(file)        -> { ok, name, bytes, crc, why }: a project file as the device will judge it
+//   F8_xfer.renamed(file, name) -> a copy of a project file under another NAME (its header's and its NAME record's,
+//                              as the FM-1 writes them: 11 characters of " A-Z0-9-.", padded with "-"), the CRCs
+//                              made again; F8_xfer.cleanName(text) -> the name as the FM-1 takes it
+//   F8_xfer.showName(name)     -> a name without the FM-1's padding (its trailing "-" and spaces)
 //   F8_xfer.checkBank(file)    -> { ok, count, bytes, crc, why }: a bank file the same
 // Errors: an Error with .code ("timeout", "busy", "none", "big", "badfile", "flash", "badmsg", "notbegun") and a
 // message the page can show.
@@ -99,6 +103,32 @@ function check(f) {
     if (PAGE + len !== f.length) return bad("its length is not the file's: cut short?");
     if (crc32(f, PAGE, f.length) !== r32(f, 16)) return bad("damaged: its contents do not match its check");
     return { ok: true, name: text(f, 24, NAME), bytes: f.length, crc: r32(f, 16), format: f[4], revision: f[6] };
+}
+// a project's NAME: 11 characters of the FM-1's (ui.c's NAME_CHARS), the rest "-" as a new project's, then a 0
+const NAME_CHARS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.";
+function cleanName(t) { return [...String(t || "").toUpperCase()].filter((c) => NAME_CHARS.includes(c)).join("").slice(0, NAME - 1); }
+function showName(n) { return String(n || "").replace(/[-\s]+$/, ""); }
+const T_NAME = 0x0101;                  // (save.c: T_PRJ + PRJ_F's id 1, the project's name, FM8_NAME bytes)
+function renamed(f, name) {
+    const c = check(f);
+    if (!c.ok) throw Object.assign(new Error(c.why), { code: "badfile" });
+    const n = cleanName(name);
+    if (!n.trim()) throw new Error("a name needs a letter or a number");
+    const bytes = new Uint8Array(NAME);
+    for (let i = 0; i < NAME - 1; i++) bytes[i] = (i < n.length ? n : "-".repeat(NAME)).charCodeAt(i < n.length ? i : 0);
+    const out = f.slice();
+    let at = -1;
+    for (let o = PAGE; o + 4 <= out.length;) {          // (the stream: records of a u16 tag, a u16 length, the bytes)
+        const tag = out[o] | (out[o + 1] << 8), len = out[o + 2] | (out[o + 3] << 8);
+        if (tag === T_NAME && len === NAME) { at = o + 4; break; }
+        o += 4 + len;
+    }
+    if (at < 0) throw Object.assign(new Error("its NAME record was not found (a save of another format?)"), { code: "badfile" });
+    out.set(bytes, at);
+    out.set(bytes, 24); out[24 + NAME - 1] = 0;
+    out.set(w32(crc32(out, PAGE)), 16);
+    out.set(w32(crc32(out, 0, 36)), 36);
+    return out;
 }
 // a bank file (bank.h's bank_hdr_t: magic 0, version 4, count 5, total 8, the data's CRC 12, 16 entries of 32 from
 // 16 -- name 10, slices, flags, off, len, frames, slice_at, rate u16, id u16 --, its own CRC at 528 over the 528
@@ -353,7 +383,7 @@ async function restore(s, b, opt = {}) {
 }
 
 const api = { session, check, checkBank, crc32, pack7, unpack7, CMD, BANK_DATA, BANK_BYTES, LIB_BYTES,
-    packBackup, unpackBackup, backup, restorePlan, restore, libCrc };
+    packBackup, unpackBackup, backup, restorePlan, restore, libCrc, renamed, cleanName, showName };
 if (typeof module === "object" && module.exports) module.exports = api;
 else root.F8_xfer = api;
 })(typeof window !== "undefined" ? window : globalThis);

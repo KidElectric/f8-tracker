@@ -767,7 +767,10 @@ html then we can have fewer save slots").
    `fw/web/link.js` is now the SAMPLES and PROJECTS tabs' one way to the FM-1 or the emulator, every request through
    `F8_page.serial` (two tabs on one port took each other's answers). Tests: xfer_test (the library: read, write
    with retries, damaged, out of order, busy, cuts), xfer_web_test (library, backup, restore, a new FM-1's claim),
-   `projects_chrome.cjs` (optional). Not yet run against the FM-1 itself.
+   `projects_chrome.cjs` (optional). Not yet run against the FM-1 itself. **RENAME** (2026-12-01): a slot's project
+   read, its NAME changed in the header and in its NAME record (`xfer.js` renamed(): 11 of the FM-1's characters,
+   padded with "-" as the FM-1 pads), written back; names shown without the padding. xfer_test loads a project the
+   page renamed and finds the new NAME.
 4. **The page's SAMPLES part** -- **done 2026-12-01**: `fw/web/samples.html` (the SAMPLES tab; `make_page.py` writes xfer.js and `bank.js` in): sounds dropped on slots U01-U16 (any the browser decodes; mono, resampled, normalised, encoded by `bank.js` as the FM-1 decodes), slots swapped by dragging, a name, a rate per slot, trim, slices by hand (shift-click, drag, right-click), EVEN N or the hits found; heard as encoded; the room's meter; WRITE / LOAD to the FM-1 (Web MIDI, the port that answers LIST) or the emulator tab (page.html's `F8_page.emulator()`), the CLAIM asked once (old slots listed, each downloadable as `.f8prj`); a bank file `.f8smp`; the work kept in IndexedDB. An unchanged sample keeps its bytes and id. Tests: `bank_web_test.mjs`, the C/JS encoders byte for byte, xfer_web_test's page-built bank, `samples_chrome.cjs` (optional, headless Chrome). Not yet run against the FM-1 itself. The plan was:  drop WAVs (mono-mixed, resampled, normalised, ADPCM-encoded in the page),
    name, slices (even N or the WAV's cue markers), a meter of the 224 KB, playback *after* the encoding (what the
    FM-1 will play), WRITE to the FM-1 or the emulator, save/load the bank as a file (`.fm8smp`).

@@ -60,6 +60,15 @@ try {
        "read back: the stream differs");
   want(back[5] === 4 && X.check(back).ok, "read back: the header has this device's slot and checks");
   await s.write(6, back);
+  // renamed: the header's name and the NAME record's, as the FM-1 pads it; LIST shows it, the stream's CRC new
+  const rn = X.renamed(back, "my song 2!");
+  want(X.check(rn).ok && X.check(rn).name === "MY SONG 2--" && X.check(rn).crc !== X.check(back).crc, "renamed: " + JSON.stringify(X.check(rn)));
+  want(Buffer.from(rn.subarray(256, 256 + 16)).toString("latin1").startsWith("\x01\x01\x0c\x00MY SONG 2--\x00"), "renamed: its NAME record");
+  await s.write(4, rn);
+  want((await s.list()).slots[4].name === "MY SONG 2--" && X.showName("MY SONG 2--") === "MY SONG 2", "renamed in slot 4: " + (await s.list()).slots[4].name);
+  let threwN = null;
+  try { X.renamed(back, "!!!"); } catch (e) { threwN = e; }
+  want(threwN, "an empty name refused");
   await s.erase(4);
   l = await s.list();
   want(l.slots[4].state === "empty" && l.slots[6].state === "ok" && l.slots[6].name === "GOLDEN", "after erase 4 / write 6");

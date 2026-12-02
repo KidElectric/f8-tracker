@@ -484,7 +484,7 @@ static void watch_write(uint32_t a, uint32_t n, int erase)
     if (live && (a < BANK_AT + BANK_DATA || live->count)) live_bad++;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     ff_reset(0xFF);
     bank_on_change(watch_live);
@@ -653,6 +653,15 @@ int main(void)
 
     bank_tests();
     lib_tests();
+    /* a project renamed by the page (xfer.js renamed(), run_xfer.sh makes it): written, loaded, its NAME the new one */
+    if (argc > 1) {
+        FILE *fp = fopen(argv[1], "rb");
+        uint32_t n = fp ? (uint32_t)fread(file, 1, sizeof file, fp) : 0;
+        if (fp) fclose(fp);
+        WANT(n > 256 && write_file(1, file, n, -1) == XR_OK, "the page's renamed project: written (%u bytes)", n);
+        WANT(save_load(1) == SAVE_OK && !memcmp(prj.name, "AMEN JAM---", 12), "the page's renamed project loads as %.11s", prj.name);
+        WANT(list() && !strcmp(L[1].name, "AMEN JAM---"), "the page's renamed project listed as %s", L[1].name);
+    }
     /* the sound was off the bank at every write to its region (CLAIM, uploads, ERASE, the wipe, the cut ones) */
     WANT(live_bad == 0, "%u writes to the bank's region with the sound on a bank", live_bad);
     WANT(region_writes > 1000 && live_sets > 10, "the watch saw %u region writes, %u banks published", region_writes, live_sets);
