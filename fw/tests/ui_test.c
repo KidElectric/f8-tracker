@@ -1144,6 +1144,45 @@ int main(int argc, char **argv)
         WANT(prj.phrases[0].s[0].note != FM8_NONE, "the note column wrote no note with no instrument to take (%02X)",
              prj.phrases[0].s[0].note);
     }
+    {   /* the keys' lights while the song plays (2026-12-01): with the pad on, no track's notes on them; with the keys as
+         * notes, in CHAIN and PHRASE only the tracks playing the chain / phrase shown. And out of PHRASE the pad comes
+         * back on. Track 1 plays 55 (chain 0), track 2 plays 57 (chain 1). */
+        player_stop(); run(50);
+        model_new();
+        model_inst_default(&prj.insts[0], IT_WAVSYNTH); model_inst_default(&prj.insts[1], IT_WAVSYNTH);
+        prj.song[0][0] = 0; prj.song[0][1] = 1; prj.chains[0].phrase[0] = 0; prj.chains[1].phrase[0] = 1;
+        for (int r = 0; r < 16; r++) {
+            prj.phrases[0].s[r].note = 55; prj.phrases[0].s[r].inst = 0;
+            prj.phrases[1].s[r].note = 57; prj.phrases[1].s[r].inst = 1;
+        }
+        for (int i = 0; i < 3 && ui_keys_mode() != 0; i++) key(25);
+        int oc = (ui_octave() - 3) * 12, k55 = 55 - 53 - oc, k57 = 57 - 53 - oc;
+        WANT(k55 >= 0 && k57 < 7, "the lights' test: the octave %d puts its notes off the keys", ui_octave());
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        player_play_song(0); run(400);
+        player_view_t lv; player_view(&lv);
+        WANT(lv.note[0] == 55 && lv.note[1] == 57, "the lights' test: the tracks sound %d %d", lv.note[0], lv.note[1]);
+        WANT(led[LED_NOTE(k55)] != 255 && led[LED_NOTE(k57)] != 255, "the pad on: the song's notes lit the keys (%d %d)",
+             led[LED_NOTE(k55)], led[LED_NOTE(k57)]);
+        tap(B_ARP);                                       /* (track 1's chain 0) */
+        key(25); run(200);                                /* (the keys as notes) */
+        WANT(ui_view() == 1 && ui_keys_mode() == 1, "the lights' test: CHAIN with the keys as notes (view %d, mode %d)", ui_view(), ui_keys_mode());
+        WANT(led[LED_NOTE(k55)] == 255 && led[LED_NOTE(k57)] != 255, "CHAIN: not only its chain's note lit (%d, the other track's %d)",
+             led[LED_NOTE(k55)], led[LED_NOTE(k57)]);
+        tap(B_EDIT); run(200);
+        WANT(ui_view() == 2 && ui_keys_mode() == 1, "the lights' test: PHRASE, the keys still notes (view %d, mode %d)", ui_view(), ui_keys_mode());
+        WANT(led[LED_NOTE(k55)] == 255 && led[LED_NOTE(k57)] != 255, "PHRASE: not only its phrase's note lit (%d, the other track's %d)",
+             led[LED_NOTE(k55)], led[LED_NOTE(k57)]);
+        tap(B_ARP);
+        WANT(ui_view() == 1 && ui_keys_mode() == 0, "ARP out of PHRASE: the pad not back on (view %d, mode %d)", ui_view(), ui_keys_mode());
+        tap(B_HOME); run(200);                            /* (SONG: every track's notes, with the keys as notes) */
+        key(25); run(200);
+        WANT(led[LED_NOTE(k55)] == 255 && led[LED_NOTE(k57)] == 255, "SONG, keys as notes: every track's notes not lit (%d %d)",
+             led[LED_NOTE(k55)], led[LED_NOTE(k57)]);
+        for (int i = 0; i < 3 && ui_keys_mode() != 0; i++) key(25);
+        player_stop(); run(100);
+    }
     {   /* the input's own pad (the emulator's computer keyboard, plat.h PAD_*): the pad in NOTES mode too, and no
          * note written by it */
         player_stop(); run(50);

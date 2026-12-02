@@ -279,15 +279,21 @@ int main(void)
         turn(K_SELECT, -20); key(26);
         WANT(prj.phrases[pp].s[0].note == FM8_NONE, "the rest key did not clear the step with the pad on (%02X)",
              prj.phrases[pp].s[0].note);
-        /* One switch, everywhere: the mode is not remembered per view, so it survives walking away and back */
+        /* The keys as notes in the phrase view: C-5 writes. Out of the phrase (SEQ) the pad comes back on, and
+         * stays on back in the phrase (2026-12-01: notes are for writing a phrase; elsewhere the keys move about) */
         press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
+        for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = FM8_NONE;
+        turn(K_SELECT, -20); key(P_LEFT);
+        now = 0; for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) now++;
+        WANT(now == 1, "the keys as notes: C-5 wrote no note (%d notes, want 1)", now);
         tap(B_SEQ); tap(B_EDIT);
         for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = FM8_NONE;
         turn(K_SELECT, -20); key(P_LEFT);
         now = 0; for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) now++;
-        WANT(now == 1, "the pad-off mode did not follow into the phrase view (%d notes, want 1)", now);
+        WANT(now == 0, "out of the phrase and back: the pad not back on (%d notes, want 0)", now);
         /* the switch's third stop, KEYS: CHORD, only where a chord sounds (MIDI OUT, HYPERSYN): this instrument
-         * cannot, so the stop is skipped -- the pad comes back on */
+         * cannot, so the stop is skipped -- notes, then the pad again */
+        press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
         press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
         for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = FM8_NONE;
         turn(K_SELECT, -20); key(P_LEFT);

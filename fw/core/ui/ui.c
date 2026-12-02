@@ -2896,10 +2896,14 @@ static void move_item(int d)
     dirty = 1;
 }
 
+static void keys_to_pad(void);
 static void go(int v)
 {
     if (v == view) return;
     int from = view;
+    /* out of PHRASE (but to its GROOVE): the keys back to the M8's pad -- notes and chords are for writing a phrase;
+     * elsewhere the keys move about (the user's ask, 2026-12-01: ARP to CHAIN with the keys as notes kept them so) */
+    if (from == V_PHRASE && v != V_GROOVE) keys_to_pad();
     /* (before the view changes: cur_table() and cur_inst() read it) */
     int from_tb = from == V_TABLE && tb_num >= 0 && tb_num < FM8_INSTS ? tb_num : -1;
     view = v;
@@ -3479,6 +3483,14 @@ static int keys_chord_ok(void)
     int i = cur_inst();
     int t = i >= 0 && i < FM8_INSTS ? prj.insts[i].type : IT_NONE;
     return t == IT_MIDIOUT || t == IT_HYPERSYN;
+}
+static void keys_to_pad(void)           /* (go: out of PHRASE) */
+{
+    if (keys_mode == KM_PAD) return;
+    keys_mode = KM_PAD;
+    memset(pad_held, 0, sizeof pad_held);
+    arrow_key = -1;
+    say("KEYS: M8 PAD");
 }
 static void pad_switch(void)            /* KEY_MODE or OCT- + OCT+: the keys, pad -> notes -> chord (every view; the
                                          * chord's stop only where it sounds) */
@@ -4272,12 +4284,24 @@ static void leds(void)
         }
     }
     const int flash_on = (plat_ms() / 250u) & 1u;   /* (2 Hz: a quarter second lit, a quarter dark) */
+    /* Which tracks' notes light the keys: none with the pad on (the keys are buttons then: notes flashing across
+     * them only confused), in CHAIN and PHRASE the tracks playing the chain / phrase shown (the song playing,
+     * the other tracks' notes are not this one's), elsewhere every track. A key held lights whatever the mode. */
+    uint8_t mine = 0;
+    if (!pad_on())
+        for (int t = 0; t < FM8_TRACKS; t++) {
+            if (view == V_CHAIN && (cur_chain() == FM8_NONE || pv.chain[t] != cur_chain())) continue;
+            if (view == V_PHRASE && (cur_phrase() == FM8_NONE || pv.phrase[t] != cur_phrase())) continue;
+            mine |= (uint8_t)(1u << t);
+        }
     for (int n = 0; n < 27; n++) {
         int note = key_note(n);
-        int lit = 0;
-        for (int t = 0; t < FM8_TRACKS; t++) if (pv.note[t] == note) lit = 1;
-        if (pv.chord_lit[note >> 3] >> (note & 7) & 1) lit = 1;   /* (a chord's added tones: the keys' and the
-                                                                    * tracks') */
+        int lit = (in.notes >> n & 1) != 0;
+        int chord = 0;
+        for (int t = 0; t < FM8_TRACKS; t++) if (mine >> t & 1 && pv.note[t] != FM8_NONE) { chord = 1; if (pv.note[t] == note) lit = 1; }
+        if (!pad_on() && (chord || (view != V_CHAIN && view != V_PHRASE)) && pv.chord_lit[note >> 3] >> (note & 7) & 1)
+            lit = 1;                    /* (a chord's added tones -- the keys' and the tracks'; in CHAIN and PHRASE
+                                         * while a track of these sounds, as the lit set is not per track) */
         if (n == KEY_MODE) { plat_led(LED_NOTE(n), 204); continue; }   /* (80%: the keys' mode switch) */
         if (n == KEY_REST && view == V_PHRASE) { plat_led(LED_NOTE(n), 128); continue; }   /* (the rest key, lit in both modes) */
         if (pad_here(n)) {              /* the pad's keys, lit (a held SEL, SHIFT, HOME: full). The rest of the
