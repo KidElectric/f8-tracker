@@ -182,45 +182,39 @@ static int sc_rows_needed(int i)
     int tlen = (int)strlen(s->trigger);
     int x = tlen < 12 ? 12 : tlen + 2;
     if (x > 30) x = 30;
-    int avail = SCREEN_COLS - x;        /* columns available for action on first line */
+    int cont_avail = SCREEN_COLS - x;   /* columns for continuation lines */
     int alen = (int)strlen(s->action);
     int rows = 1;
-    int remaining = alen;
     int pos = 0;
-    /* first line */
-    if (remaining > avail) {
-        /* find last space within avail */
-        int brk = -1;
-        for (int j = 0; j < avail; j++) {
-            if (s->action[j] == ' ') brk = j;
-        }
-        if (brk >= 0) {
-            pos = brk + 1;              /* skip the space */
-            remaining = alen - pos;
-        } else {
-            pos = avail;
-            remaining = alen - avail;
-        }
-        rows++;
+    /* first line: limited space after trigger */
+    int first_avail = SCREEN_COLS - x;
+    if (alen <= first_avail) {
+        return 1;                       /* fits on one line */
     }
-    /* subsequent lines: full width minus the action column */
-    int cont_avail = SCREEN_COLS - x;
-    while (remaining > 0) {
+    int brk = -1;
+    for (int j = 0; j < first_avail; j++) {
+        if (s->action[j] == ' ') brk = j;
+    }
+    if (brk >= 0) {
+        pos = brk + 1;                  /* skip the space */
+    } else {
+        pos = first_avail;
+    }
+    rows++;
+    /* continuation lines: each advances pos */
+    while (pos < alen) {
         rows++;
-        if (remaining > cont_avail) {
-            /* find last space within cont_avail starting at pos */
-            int brk = -1;
-            for (int j = 0; j < cont_avail && pos + j < alen; j++) {
-                if (s->action[pos + j] == ' ') brk = j;
+        int remaining = alen - pos;
+        int take = remaining < cont_avail ? remaining : cont_avail;
+        if (take < remaining) {
+            int b2 = -1;
+            for (int j = 0; j < take; j++) {
+                if (s->action[pos + j] == ' ') b2 = j;
             }
-            if (brk >= 0) {
-                pos += brk + 1;
-            } else {
-                pos += cont_avail;
-            }
+            if (b2 >= 0) take = b2;
         }
-        remaining = alen - pos;
-        if (remaining <= 0) break;
+        pos += take;
+        if (pos < alen && s->action[pos] == ' ') pos++; /* skip space */
     }
     return rows;
 }
