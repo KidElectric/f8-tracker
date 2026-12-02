@@ -1144,6 +1144,83 @@ int main(int argc, char **argv)
         WANT(prj.phrases[0].s[0].note != FM8_NONE, "the note column wrote no note with no instrument to take (%02X)",
              prj.phrases[0].s[0].note);
     }
+    {   /* PHRASE selection: the rows moved (EDIT + UP / DOWN, K1), a block through the phrase, wrapping at its ends;
+         * every row: a rotation. Notes 40 + row, velocities 10 + row (only the note column selected: they stay) */
+        player_stop(); run(50);
+        model_new();
+        model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        #define RESET() for (int r = 0; r < 16; r++) { prj.phrases[0].s[r].note = (uint8_t)(40 + r); prj.phrases[0].s[r].vel = (uint8_t)(10 + r); }
+        #define N(r) prj.phrases[0].s[r].note
+        RESET();
+        for (int i = 0; i < 3 && ui_keys_mode() != 0; i++) key(25);
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_ARP); tap(B_EDIT);
+        turn(K_SELECT, -20); turn(K_ALG, -20); turn(K_SELECT, 2);   /* (row 2, the note column) */
+        next_in.notes |= 1u << 16; run(30); key(15); next_in.notes &= ~(1u << 16); run(900);   /* SHIFT + OPTION */
+        turn(K_SELECT, 2);                                /* (rows 2-4) */
+        next_in.notes |= 1u << 17; run(30); key(9); next_in.notes &= ~(1u << 17); run(60);    /* EDIT + DOWN */
+        WANT(N(2) == 45 && N(3) == 42 && N(4) == 43 && N(5) == 44 && N(6) == 46 && prj.phrases[0].s[3].vel == 13,
+             "EDIT + DOWN on rows 2-4: %d %d %d %d %d (vel %d)", N(2), N(3), N(4), N(5), N(6), prj.phrases[0].s[3].vel);
+        turn(K_K1, -2);                                   /* (K1: two rows up -- the selection followed: rows 3-5) */
+        WANT(N(1) == 42 && N(2) == 43 && N(3) == 44 && N(4) == 41 && N(5) == 45, "K1 -2 after: %d %d %d %d %d",
+             N(1), N(2), N(3), N(4), N(5));
+        tap(B_HOME);                                      /* (the selection left) */
+        /* across the edge: rows 14-15 down twice -- row 15 to 0, then both at the top; plain again, OPTION copies */
+        RESET();
+        turn(K_SELECT, 20); turn(K_SELECT, -1);           /* (row 14) */
+        next_in.notes |= 1u << 16; run(30); key(15); next_in.notes &= ~(1u << 16); run(900);
+        turn(K_SELECT, 1);
+        next_in.notes |= 1u << 17; run(30); key(9); key(9); next_in.notes &= ~(1u << 17); run(60);
+        WANT(N(0) == 54 && N(1) == 55 && N(14) == 40 && N(15) == 41 && N(2) == 42,
+             "rows 14-15 down twice: rows 0 1 %d %d, 14 15 %d %d", N(0), N(1), N(14), N(15));
+        tap(B_OPTION); run(60);                           /* (copy: the block at rows 0-1 now, not wrapped) */
+        turn(K_SELECT, 5); next_in.notes |= 1u << 16; run(30); key(17); next_in.notes &= ~(1u << 16); run(60);   /* SHIFT + EDIT: paste */
+        WANT(N(5) == 54 && N(6) == 55, "the shifted rows copied and pasted at row 5: %d %d", N(5), N(6));
+        /* whole columns (SHIFT + OPTION twice): EDIT + UP rotates all sixteen, rests and all */
+        RESET(); prj.phrases[0].s[7].note = FM8_NONE;
+        turn(K_SELECT, -20);
+        next_in.notes |= 1u << 16; run(30); key(15); run(30); key(15); next_in.notes &= ~(1u << 16); run(900);
+        next_in.notes |= 1u << 17; run(30); key(10); next_in.notes &= ~(1u << 17); run(60);    /* EDIT + UP */
+        WANT(N(0) == 41 && N(6) == FM8_NONE && N(14) == 55 && N(15) == 40, "whole column up: %d .. row 6 %d .. %d %d",
+             N(0), N(6), N(14), N(15));
+        tap(B_HOME);
+        #undef RESET
+        #undef N
+    }
+    {   /* CHAIN REC: LIVE REC on, the chain playing, PHRASE follows the playing phrase down the chain and a key writes
+         * into whichever phrase plays. SEL on empty chain rows: a new unused phrase each */
+        player_stop(); run(50);
+        model_new();
+        model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+        prj.song[0][0] = 0;
+        for (int i = 0; i < 3 && ui_keys_mode() != 0; i++) key(25);
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_ARP);
+        turn(K_SELECT, -20);
+        for (int r = 0; r < 3; r++) { tap(B_SEL); turn(K_SELECT, 1); }   /* (rows 0-2: SEL each) */
+        int a0 = prj.chains[0].phrase[0], a1 = prj.chains[0].phrase[1], a2 = prj.chains[0].phrase[2];
+        WANT(a0 != FM8_NONE && a1 != FM8_NONE && a2 != FM8_NONE && a0 != a1 && a1 != a2 && a0 != a2,
+             "SEL on empty chain rows: phrases %02X %02X %02X", a0, a1, a2);
+        prj.phrases[a0].s[0].inst = 0;
+        turn(K_SELECT, -20);
+        player_play_chain(0, 0); run(100);
+        tap(B_EDIT);
+        key(25);                                          /* (the keys as notes) */
+        player_view_t cv;
+        int moved = 0;
+        for (int i = 0; i < 400 && !moved; i++) { run(20); player_view(&cv); moved = cv.chain_pos[0] == 1; }
+        run(300);
+        WANT(moved && ui_view() == 2, "the chain never reached its second phrase (view %d)", ui_view());
+        key(0);
+        int in1 = 0, in0 = 0;
+        for (int r = 0; r < 16; r++) { in1 += prj.phrases[a1].s[r].note < FM8_NOTE_OFF; in0 += prj.phrases[a0].s[r].note < FM8_NOTE_OFF; }
+        WANT(in1 == 1 && in0 == 0, "CHAIN REC: a key while phrase 2 plays went to phrase 1 %d times, phrase 2 %d", in0, in1);
+        player_stop(); run(100);
+        for (int i = 0; i < 3 && ui_keys_mode() != 0; i++) key(25);
+    }
     {   /* the scale on the keys (2026-12-01): the keys as notes, the instrument on TRANSP, C MAJOR -- its notes dim, its
          * root brighter, the rest dark; the cursor row's CRD chord lit whole; TRANSP off, CHROMATIC: no scale lit */
         player_stop(); run(50);
@@ -1155,7 +1232,7 @@ int main(int argc, char **argv)
         prj.key = 0; prj.scale = 1;                       /* (C MAJOR) */
         tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
         turn(K_SELECT, -200); turn(K_ALG, -20);
-        tap(B_ARP); tap(B_EDIT);
+        tap(B_ARP); turn(K_SELECT, -20); tap(B_EDIT);
         turn(K_SELECT, -20);
         for (int i = 0; i < 3 && ui_keys_mode() != 1; i++) key(25);
         run(100);

@@ -97,6 +97,7 @@ static plat_input_t in, last;
 static uint32_t btn_t[B_COUNT];
 static uint8_t btn_used[B_COUNT];
 static uint32_t sel_tap_t;
+static int sel_tap_at = -1;             /* (the cell SEL's first tap was on: a double tap is on the same one) */
 static int sel_tap_view = -1;         /* the view SEL was last tapped in */
 static int preview_note = -1;
 /* the FX command help popup (M8: OPTION on an FX column, or holding EDIT or SHIFT with UP/DOWN on one) */
@@ -127,6 +128,9 @@ static void fx_help_move(int dx, int dy);
 static void fx_help_insert(void);
 static void fx_help_draw(void);
 static int live_row(int *ahead);        /* (key() records through it; the MIDI recorder does too) */
+static int live_ph;                     /* the phrase live_row's row is in: the shown one, or (the chain playing) its
+                                         * neighbour in the chain when the note rounds past the phrase's end or start */
+
 
 uint32_t ui_unsaved(void) { return unsaved; }
 int ui_view(void) { return view; }
@@ -395,8 +399,18 @@ static uint8_t sel_mode, sel_wide;
 static uint32_t sel_chord_t;   /* when the way-in's keys let go: a quick EDIT after it is the M8's clone */
 static uint8_t sel_chord_live;  /* the way-in's two keys are still being held */
 static int sel_r0, sel_c0;
+/* a selection shifted across the phrase's top or bottom (sel_shift): its rows wrap, sel_bk of them from sel_bt
+ * (-1: none); valid while the cursor stays on sel_brow -- moved, the selection is plain again from its top */
+static int sel_bt = -1, sel_bk, sel_brow;
+static void sel_wrap_check(void)
+{
+    if (sel_bt < 0) return;
+    if (!sel_mode || view != V_PHRASE) { sel_bt = -1; return; }
+    if (ph_row != sel_brow) { sel_r0 = sel_bt; sel_bt = -1; }
+}
 static void sel_box(int *r0, int *r1, int *c0, int *c1)
 {
+    sel_wrap_check();
     int r = grid_row(), c = grid_col();
     *r0 = r < sel_r0 ? r : sel_r0; *r1 = r < sel_r0 ? sel_r0 : r;
     *c0 = c < sel_c0 ? c : sel_c0; *c1 = c < sel_c0 ? sel_c0 : c;
@@ -408,6 +422,7 @@ static int in_sel(int r, int c)
     if (!sel_mode || !grid_view(view)) return 0;
     int r0, r1, c0, c1;
     sel_box(&r0, &r1, &c0, &c1);
+    if (sel_bt >= 0) return ((r - sel_bt) & 15) < sel_bk && c >= c0 && c <= c1;
     return r >= r0 && r <= r1 && c >= c0 && c <= c1;
 }
 static int cmode(int r, int c, int cur) { return cur ? 1 : in_sel(r, c) ? 2 : 0; }   /* (cell's sel: 1 the cursor, 2 selected) */
@@ -2185,7 +2200,10 @@ static void draw_footer(void)
 {
     const char *h = "";
     int p = cur_phrase();
-    if (sel_mode && grid_view(view)) h = "OPT COPY  EDIT+OPT CUT  SHIFT+OPT WIDER";   /* (selection mode) */
+    if (sel_mode && grid_view(view))    /* (selection mode: two lines in turn, two seconds each -- ui_poll redraws) */
+        h = (plat_ms() / 2000u) & 1u ? (view == V_PHRASE ? "EDIT+UP/DN OR K1: MOVE  SHIFT+OPT: WIDER"
+                                                          : "SHIFT+OPT: WIDER  HOME: LEAVE")
+                                     : "OPT COPY  EDIT+OPT CUT  SHIFT+EDIT PASTE";
     else if (view == V_PHRASE && p != FM8_NONE && ph_col >= 3) h = cmd_help(prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].cmd);
     else if (view == V_PHRASE && p != FM8_NONE && ph_col == 2) {   /* the I column: the bank the keys play, and
                                                                        * what the cell names */
@@ -2775,9 +2793,17 @@ static void sel_start(void)
     else if (sel_wide < 2) { sel_wide++; say(sel_wide == 1 ? "SELECT: WHOLE COLUMNS" : "SELECT: ALL"); }
     dirty = 1;
 }
+static int sel_wrapped(void)                /* a wrapped selection copies and cuts nothing (no block of rows) */
+{
+    sel_wrap_check();
+    if (sel_bt < 0) return 0;
+    say("WRAPPED: MOVE IT OFF THE EDGE");
+    return 1;
+}
 static void sel_copy(void)                  /* OPTION in selection mode: copied, the mode left */
 {
     int r0, r1, c0, c1;
+    if (sel_wrapped()) return;
     sel_box(&r0, &r1, &c0, &c1);
     clip_take(r0, r1, c0, c1);
     sel_mode = 0;
@@ -2791,6 +2817,7 @@ static void grid_cut(void)
     if (!grid_view(view)) { clear_value(); return; }
     if (sel_mode) {
         int r0, r1, c0, c1;
+        if (sel_wrapped()) return;
         sel_box(&r0, &r1, &c0, &c1);
         clip_take(r0, r1, c0, c1);
         for (int r = r0; r <= r1; r++) for (int c = c0; c <= c1; c++) grid_clear(r, c);
@@ -2821,6 +2848,37 @@ static void grid_paste(void)
         }
     changed();
     sel_say("PASTED", n);
+}
+
+/* PHRASE, selection mode: the selected rows moved a row up (d -1) or down (+1) -- EDIT + UP / DOWN, or K1. The
+ * block moves and the row it moves onto goes round to its other side (nothing is lost); past the phrase's top or
+ * bottom it wraps to the other end, the selection with it. Every row selected: the column rotates, rests and all.
+ * Only the selected columns move (a command and its value together). */
+static void sel_shift(int d)
+{
+    int p = cur_phrase();
+    if (!sel_mode || view != V_PHRASE || p == FM8_NONE) return;
+    int r0, r1, c0, c1;
+    sel_box(&r0, &r1, &c0, &c1);
+    int t = sel_bt >= 0 ? sel_bt : r0, k = sel_bt >= 0 ? sel_bk : r1 - r0 + 1;
+    int anchor_top = sel_bt >= 0 ? 0 : sel_r0 <= ph_row;
+    if (c0 >= 3 && ((c0 - 3) & 1)) c0--;             /* (a value's command with it, and a command's value) */
+    if (c1 >= 3 && !((c1 - 3) & 1)) c1++;
+    if (c1 > 8) c1 = 8;
+    int start = k >= 16 ? 0 : d < 0 ? (t - 1) & 15 : t, len = k >= 16 ? 16 : k + 1;
+    for (int c = c0; c <= c1; c++) {
+        uint8_t v[16];
+        for (int i = 0; i < len; i++) v[i] = *grid_cell((start + i) & 15, c);
+        for (int i = 0; i < len; i++) *grid_cell((start + i) & 15, c) = d < 0 ? v[(i + 1) % len] : v[(i + len - 1) % len];
+    }
+    changed();
+    if (k >= 16) { say(d < 0 ? "ROWS UP" : "ROWS DOWN"); return; }
+    t = (t + d) & 15;
+    if (t + k <= 16) {                  /* a plain block: anchor and cursor at its ends, as they were */
+        sel_bt = -1;
+        if (anchor_top) { sel_r0 = t; ph_row = t + k - 1; } else { ph_row = t; sel_r0 = t + k - 1; }
+    } else { sel_bt = t; sel_bk = k; ph_row = sel_brow = (t + k - 1) & 15; }   /* (across the edge: wrapped) */
+    say(d < 0 ? "ROWS UP" : "ROWS DOWN");
 }
 
 /* ---- navigation ---- */
@@ -3170,6 +3228,7 @@ static void pad_arrow(int a, int repeat)
     }
     if (pad_held[PK_EDIT]) {
         pad_edit_used = 1;
+        if (sel_mode && view == V_PHRASE && (a == PK_UP || a == PK_DOWN)) { sel_shift(a == PK_UP ? -1 : 1); return; }
         if (a == PK_DOWN && !repeat && view == V_PHRASE && ph_col == 2 && cur_phrase() != FM8_NONE &&
             prj.phrases[cur_phrase()].s[ph_row].inst == 0) { go(V_INST_POOL); return; }   /* (the M8's: EDIT + DOWN
                                                                                           * on 00, the pool) */
@@ -3889,6 +3948,7 @@ static void key(int n, int down)
     int live = -1, ahead = 0;
     if (live_rec) live = live_row(&ahead);
     int row = live >= 0 ? live : ph_row;
+    if (live >= 0) p = live_ph;         /* (CHAIN REC: a note rounded past the phrase's end goes to the next phrase) */
     fm8_fx_t kc[3];
     int kc_src = keys_chord_of(row, kc);   /* (before the row is written: a chord it has not got is the last's) */
     keys_chord_push(row);
@@ -4002,6 +4062,7 @@ static int live_row(int *ahead)
 {
     int p = cur_phrase();
     *ahead = 0;
+    live_ph = p;
     if (!(view == V_PHRASE && p != FM8_NONE && pv.mode != PM_STOP && pv.playing[cur_track] &&
           pv.phrase[cur_track] == p)) return -1;
     int st = pv.step_ticks[cur_track] ? pv.step_ticks[cur_track] : 1;
@@ -4010,7 +4071,18 @@ static int live_row(int *ahead)
     int32_t rel = pv.tick_in_step[cur_track] * 256 + pv.tick_frac - lat_q8 + st * 128;   /* (+ half a step: rounds) */
     int32_t span = st * 256, idx = rel >= 0 ? rel / span : -((-rel + span - 1) / span);
     *ahead = idx > 0;
-    return (pv.step[cur_track] + idx) & 15;
+    int row = pv.step[cur_track] + idx, c = cur_chain();
+    if ((row > 15 || row < 0) && (pv.mode == PM_CHAIN || pv.mode == PM_SONG) && c != FM8_NONE) {
+        /* CHAIN REC: past the phrase's end, the chain's next phrase (its first row); before its start, the
+         * previous one's last -- the phrase the player is (or was) in then. None there: this phrase, wrapped. */
+        int d = row > 15 ? 1 : -1;
+        for (int r = chain_row + d; r >= 0 && r < FM8_STEPS; r += d)
+            if (prj.chains[c].phrase[r] != FM8_NONE) { live_ph = prj.chains[c].phrase[r]; break; }
+        if (live_ph == p && d > 0 && pv.mode == PM_CHAIN)   /* (the chain loops: its first phrase) */
+            for (int r = 0; r < chain_row; r++)
+                if (prj.chains[c].phrase[r] != FM8_NONE) { live_ph = prj.chains[c].phrase[r]; break; }
+    }
+    return row & 15;
 }
 
 /* MIDI IN's note recorder (app.c's poll). The M8 wants the phrase view showing the playing phrase -- which is
@@ -4026,6 +4098,7 @@ static void midi_record_note(int chan, int note, int vel, int on)
     if (on) {
         row = live_row(&ahead);
         if (row < 0) return;
+        p = live_ph;
         fm8_step_t *s = &prj.phrases[p].s[row];
         fm8_fx_t kc[3];
         int kc_src = keys_chord_of(row, kc);   /* (KEYS: CHORD: a note in is a root, as a key's) */
@@ -4188,6 +4261,10 @@ static void knob(int k, int steps, int coarse)
         else prj.scale = (uint8_t)clampi(prj.scale + (steps > 0 ? 1 : -1), 0, 15);
         dirty = 1; changed(); return;
     }
+    if (sel_mode && view == V_PHRASE && k == K_K1) {   /* (selection mode: K1 moves the selected rows) */
+        for (int i = 0; i < (steps < 0 ? -steps : steps); i++) sel_shift(steps > 0 ? 1 : -1);
+        return;
+    }
     switch (k) {
     case K_SELECT: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_row(steps > 0 ? 1 : -1); break;
     case K_ALG: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_col(steps > 0 ? 1 : -1); break;
@@ -4248,7 +4325,9 @@ static void tap(int b)
     case B_SEL: {
         if (view == V_INST_POOL) { go(V_INST); break; }   /* the pool: open the highlighted one (the pad's EDIT too) */
         uint32_t now = plat_ms();
-        if (now - sel_tap_t < 400 && sel_tap_view == view) {   /* (a double tap: in one view, not across two) */
+        int here = grid_view(view) ? (grid_row() << 8 | grid_col() << 4 | cur_track) : -1;
+        if (now - sel_tap_t < 400 && sel_tap_view == view && sel_tap_at == here) {   /* (a double tap: on one cell --
+                                             * SEL, a row down, SEL fills two rows, as 2026-12-01 asked) */
             if (view == V_SONG && prj.song[song_row][cur_track] != FM8_NONE) {   /* SEL SEL: the last chain */
                 prj.song[song_row][cur_track] = (uint8_t)prev_chain; last_chain = prev_chain; changed(); say("LAST CHAIN");
             } else if (view == V_CHAIN && cur_chain() != FM8_NONE && chain_col == 0) {   /* ... the last phrase */
@@ -4257,7 +4336,7 @@ static void tap(int b)
             } else insert_new();
             sel_tap_t = 0;
         }
-        else { insert_value(); sel_tap_t = now; sel_tap_view = view; }
+        else { insert_value(); sel_tap_t = now; sel_tap_view = view; sel_tap_at = here; }
         break; }
     case B_REC: clear_value(); break;
     case B_SAVE: save_tap(0); break;
@@ -4449,6 +4528,22 @@ void ui_poll(void)
 {
     uint32_t now = plat_ms();
     if (view == V_PROJECT && now - cpu_drawn >= 250) { cpu_drawn = now; dirty = 1; }   /* (the CPU figures, live) */
+    /* CHAIN REC: LIVE REC on, REC on, the chain (or the song) playing on the cursor's track and PHRASE showing its
+     * chain -- PHRASE follows the playing phrase down the chain (and the song down its rows), so live notes go into
+     * whichever phrase plays, not one phrase looped. PLAY from PHRASE loops the one phrase, as before. */
+    if (view == V_PHRASE && live_rec && rec_on && !sel_mode && (pv.mode == PM_CHAIN || pv.mode == PM_SONG) &&
+        pv.playing[cur_track]) {
+        int sr = pv.song_row[cur_track];
+        if (pv.mode == PM_SONG && sr != song_row && sr < FM8_SONG_ROWS && prj.song[sr][cur_track] == pv.chain[cur_track]) {
+            song_row = sr; dirty = 1;
+        }
+        if (cur_chain() == pv.chain[cur_track] && pv.chain_pos[cur_track] != chain_row &&
+            prj.chains[cur_chain()].phrase[pv.chain_pos[cur_track]] != FM8_NONE) { chain_row = pv.chain_pos[cur_track]; dirty = 1; }
+    }
+    {   /* the selection's footer, its two lines in turn */
+        static uint32_t sel_line;
+        if (sel_mode && grid_view(view) && now / 2000u != sel_line) { sel_line = now / 2000u; dirty = 1; }
+    }
     if (cpu_reset_at && (int32_t)(now - cpu_reset_at) >= 0) { plat_cpu_t c; plat_cpu(&c, 1); player_cpu_reset(); cpu_reset_at = 0; }
     if (keys_mode == KM_CHORD && !keys_chord_ok()) { keys_mode = KM_NOTES; dirty = 1; }   /* (the cursor moved to an
                                          * instrument that cannot sound a chord: the keys are notes there) */
