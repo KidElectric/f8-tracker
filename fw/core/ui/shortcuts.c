@@ -12,6 +12,10 @@
 
 #define CW 6      /* character cell width, as in ui.c */
 #define CH 12     /* character cell height, as in ui.c */
+#define SCREEN_COLS 40
+#define SCREEN_ROWS 20
+#define SC_FIRST_ROW 2      /* first shortcut row (below the header) */
+#define SC_LAST_ROW 19      /* last shortcut row */
 
 /* ---- the dictionary: one entry per (view, trigger) pair ---- */
 #define S_All -1
@@ -166,8 +170,60 @@ static uint8_t sc_open;                 /* 1 while the popup covers the screen *
 static int sc_view;                     /* the view the popup was opened for */
 static int sc_list[64];                 /* indices into shortcut_dict, filtered for this view */
 static int sc_count;                    /* how many entries in the list */
-static int sc_cursor;                   /* cursor within the list */
-static int sc_scroll;                   /* top row shown */
+static int sc_cursor;                   /* cursor within the list (entry index) */
+static int sc_scroll;                   /* top entry shown */
+static int sc_row_of[64];               /* starting screen row for each entry */
+static int sc_total_rows;               /* total screen rows used by all entries */
+
+/* how many screen rows entry i needs (trigger + wrapped action) */
+static int sc_rows_needed(int i)
+{
+    const shortcut_t *s = &shortcut_dict[sc_list[i]];
+    int tlen = (int)strlen(s->trigger);
+    int x = tlen < 12 ? 12 : tlen + 2;
+    if (x > 30) x = 30;
+    int avail = SCREEN_COLS - x;        /* columns available for action on first line */
+    int alen = (int)strlen(s->action);
+    int rows = 1;
+    int remaining = alen;
+    int pos = 0;
+    /* first line */
+    if (remaining > avail) {
+        /* find last space within avail */
+        int brk = -1;
+        for (int j = 0; j < avail; j++) {
+            if (s->action[j] == ' ') brk = j;
+        }
+        if (brk >= 0) {
+            pos = brk + 1;              /* skip the space */
+            remaining = alen - pos;
+        } else {
+            pos = avail;
+            remaining = alen - avail;
+        }
+        rows++;
+    }
+    /* subsequent lines: full width minus the action column */
+    int cont_avail = SCREEN_COLS - x;
+    while (remaining > 0) {
+        rows++;
+        if (remaining > cont_avail) {
+            /* find last space within cont_avail starting at pos */
+            int brk = -1;
+            for (int j = 0; j < cont_avail && pos + j < alen; j++) {
+                if (s->action[pos + j] == ' ') brk = j;
+            }
+            if (brk >= 0) {
+                pos += brk + 1;
+            } else {
+                pos += cont_avail;
+            }
+        }
+        remaining = alen - pos;
+        if (remaining <= 0) break;
+    }
+    return rows;
+}
 
 /* rebuild the list for the current view: global entries first, then view-specific */
 static void sc_rebuild(int view)
@@ -180,6 +236,32 @@ static void sc_rebuild(int view)
     sc_count = n;
     sc_cursor = 0;
     sc_scroll = 0;
+
+    /* compute starting screen row for each entry */
+    int row = SC_FIRST_ROW;
+    for (int i = 0; i < sc_count; i++) {
+        sc_row_of[i] = row;
+        row += sc_rows_needed(i);
+    }
+    sc_total_rows = row;
+}
+
+/* clamp cursor into view and adjust scroll */
+static void sc_clamp(void)
+{
+    if (sc_cursor < 0) sc_cursor = 0;
+    if (sc_cursor >= sc_count) sc_cursor = sc_count - 1;
+    /* make sure the cursor's entry is visible */
+    int cur_row = sc_row_of[sc_cursor];
+    int cur_rows = sc_rows_needed(sc_cursor);
+    int last_row = cur_row + cur_rows - 1;
+    int visible_rows = SC_LAST_ROW - SC_FIRST_ROW + 1;
+    if (cur_row < SC_FIRST_ROW + sc_scroll) {
+        sc_scroll = cur_row - SC_FIRST_ROW;
+    } else if (last_row > SC_FIRST_ROW + sc_scroll + visible_rows - 1) {
+        sc_scroll = last_row - SC_FIRST_ROW - visible_rows + 1;
+    }
+    if (sc_scroll < 0) sc_scroll = 0;
 }
 
 void shortcuts_open(void)
@@ -188,6 +270,7 @@ void shortcuts_open(void)
     sc_open = 1;
     sc_view = ui_view();
     sc_rebuild(sc_view);
+    sc_clamp();
 }
 
 void shortcuts_close(void) { sc_open = 0; }
@@ -205,13 +288,74 @@ static void sc_dec(char *b, int v)
     b[i] = 0;
 }
 
-/* draw one line: trigger at column 0, action starting at column 14 */
-static void sc_draw_line(int row, int idx, int selected)
+/* draw one entry, starting at its precomputed row; returns the next free row */
+static int sc_draw_entry(int idx, int selected)
 {
     const shortcut_t *s = &shortcut_dict[idx];
+    int start_row = sc_row_of[idx];
     int c = selected ? C_LCYAN : C_WHITE;
-    g_text(0, row * CH, &FONT_T, s->trigger, c);
-    g_text(14 * CW, row * CH, &FONT_T, s->action, selected ? C_LGREEN : C_DGREY);
+    int tlen = (int)strlen(s->trigger);
+    int x = tlen < 12 ? 12 : tlen + 2;
+    if (x > 30) x = 30;
+
+    g_text(0, start_row * CH, &FONT_T, s->trigger, c);
+
+    /* draw the action, wrapping to fit */
+    const char *action = s->action;
+    int alen = (int)strlen(action);
+    int row = start_row;
+    int col = x;
+    int pos = 0;
+
+    /* first line: limited space after trigger */
+    int avail = SCREEN_COLS - x;
+    if (alen <= avail) {
+        g_text(col, row * CH, &FONT_T, action, selected ? C_LGREEN : C_DGREY);
+        return start_row + 1;
+    }
+    /* find break point */
+    int brk = -1;
+    for (int j = 0; j < avail; j++) {
+        if (action[j] == ' ') brk = j;
+    }
+    if (brk >= 0) {
+        char chunk[41];
+        memcpy(chunk, action, brk);
+        chunk[brk] = 0;
+        g_text(col, row * CH, &FONT_T, chunk, selected ? C_LGREEN : C_DGREY);
+        pos = brk + 1;
+    } else {
+        char chunk[41];
+        int n = avail < 40 ? avail : 40;
+        memcpy(chunk, action, n);
+        chunk[n] = 0;
+        g_text(col, row * CH, &FONT_T, chunk, selected ? C_LGREEN : C_DGREY);
+        pos = avail;
+    }
+    row++;
+
+    /* continuation lines */
+    int cont_avail = SCREEN_COLS - x;
+    while (pos < alen && row <= SC_LAST_ROW) {
+        int remaining = alen - pos;
+        int take = remaining < cont_avail ? remaining : cont_avail;
+        /* try to break at a space */
+        if (take < remaining) {
+            int b2 = -1;
+            for (int j = 0; j < take; j++) {
+                if (action[pos + j] == ' ') b2 = j;
+            }
+            if (b2 >= 0) take = b2;
+        }
+        char chunk[41];
+        memcpy(chunk, action + pos, take);
+        chunk[take] = 0;
+        g_text(x, row * CH, &FONT_T, chunk, selected ? C_LGREEN : C_DGREY);
+        pos += take;
+        if (pos < alen && action[pos] == ' ') pos++; /* skip space */
+        row++;
+    }
+    return row;
 }
 
 void shortcuts_draw(void)
@@ -219,17 +363,23 @@ void shortcuts_draw(void)
     if (!sc_open) return;
     g_text(0, 0, &FONT_T, "SHORTCUTS:  HOME: BACK", C_LCYAN);
     g_text(20 * CW, 0, &FONT_T, ui_view_name(sc_view), C_WHITE);
-    /* rows 2..19 = 18 rows of shortcuts, filling the screen */
-    int rows = 18;
-    int shown = 0;
-    for (int i = sc_scroll; i < sc_count && shown < rows; i++, shown++)
-        sc_draw_line(2 + shown, sc_list[i], i == sc_cursor);
-    /* scroll hint on the right edge */
-    if (sc_scroll > 0) g_text(38 * CW, 2 * CH, &FONT_T, "^", C_DGREY);
-    if (sc_scroll + rows < sc_count) g_text(38 * CW, (2 + rows - 1) * CH, &FONT_T, "v", C_DGREY);
     char n[16];
     sc_dec(n, sc_cursor + 1); strcat(n, "/"); sc_dec(n + strlen(n), sc_count);
     g_text(32 * CW - (int)strlen(n) * CW, 1 * CH, &FONT_T, n, C_DGREY);
+
+    /* draw visible entries */
+    int visible_rows = SC_LAST_ROW - SC_FIRST_ROW + 1;
+    int row = SC_FIRST_ROW + sc_scroll;
+    int drawn = 0;
+    for (int i = 0; i < sc_count && row <= SC_LAST_ROW; i++) {
+        if (sc_row_of[i] < SC_FIRST_ROW + sc_scroll) continue;
+        int next_row = sc_draw_entry(i, i == sc_cursor);
+        drawn++;
+        row = next_row;
+    }
+    /* scroll hints */
+    if (sc_scroll > 0) g_text(38 * CW, 2 * CH, &FONT_T, "^", C_DGREY);
+    if (sc_total_rows > SC_FIRST_ROW + visible_rows) g_text(38 * CW, SC_LAST_ROW * CH, &FONT_T, "v", C_DGREY);
 }
 
 void shortcuts_input(uint32_t pressed, uint32_t released, int pad_up, int pad_down, int note_up, int note_down)
@@ -238,10 +388,10 @@ void shortcuts_input(uint32_t pressed, uint32_t released, int pad_up, int pad_do
     int up = pad_up || note_up;
     int down = pad_down || note_down;
     if (up) {
-        if (sc_cursor > 0) { sc_cursor--; if (sc_cursor < sc_scroll) sc_scroll = sc_cursor; }
+        if (sc_cursor > 0) { sc_cursor--; sc_clamp(); }
     }
     if (down) {
-        if (sc_cursor + 1 < sc_count) { sc_cursor++; if (sc_cursor >= sc_scroll + 18) sc_scroll = sc_cursor - 17; }
+        if (sc_cursor + 1 < sc_count) { sc_cursor++; sc_clamp(); }
     }
     (void)pressed; (void)released;
 }

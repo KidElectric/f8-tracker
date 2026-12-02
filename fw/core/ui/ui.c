@@ -4582,11 +4582,13 @@ void ui_poll(void)
         for (int b = 0; b < PAD_COUNT; b++) {
             if (pdown >> b & 1) { if (b == PAD_UP) pad_up = 1; else if (b == PAD_DOWN) pad_down = 1; }
         }
-        /* the FM-1's keys as arrows when the pad is on: key 9 down, key 10 up */
+        /* the FM-1's keys as arrows when the pad is on: key 9 down, key 10 up
+         * edge-triggered: only on the press, not while held */
         int note_up = 0, note_down = 0;
         if (pad_on()) {
-            if (in.notes & (1u << 10)) note_up = 1;
-            if (in.notes & (1u << 9)) note_down = 1;
+            uint32_t kdown = in.notes & ~last.notes;
+            if (kdown & (1u << 10)) note_up = 1;
+            if (kdown & (1u << 9)) note_down = 1;
         }
         if (pad_up || pad_down || note_up || note_down) {
             shortcuts_input(0, 0, pad_up, pad_down, note_up, note_down); dirty = 1;
