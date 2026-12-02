@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "note": "Dictionary of every FM-8 shortcut. Each entry: view (or \"all"), trigger, action. This is the source of truth for the in-device shortcuts popup.",
+  "global": [
+    { "view": "all", "trigger": "PLAY", "action": "Play / stop what the current view shows" },
+    { "view": "all", "trigger": "SEL + PLAY", "action": "Song from the song cursor's row; if playing, queue it to take over at the next phrase boundary" },
+    { "view": "all", "trigger": "OPTION + PLAY", "action": "Solo the cursor's track (momentary, while held)" },
+    { "view": "all", "trigger": "REC + PLAY", "action": "LIVE REC on / off: keys write where the phrase plays, not at the cursor" },
+    { "view": "all", "trigger": "SEL + REC", "action": "Mute the cursor's track" },
+    { "view": "all", "trigger": "SEL + HOME", "action": "Solo the cursor's track" },
+    { "view": "all", "trigger": "OPTION + REC", "action": "Undo" },
+    { "view": "all", "trigger": "OPTION + SEL", "action": "Redo" },
+    { "view": "all", "trigger": "OPTION (tap)", "action": "FX command help" },
+    { "view": "all", "trigger": "OCT- / OCT+", "action": "Octave down / up" },
+    { "view": "all", "trigger": "OCT- + OCT+ (together)", "action": "Switch keys mode: pad / notes / KEYS: CHORD" },
+    { "view": "all", "trigger": "last black key (F#6)", "action": "Switch keys mode: pad / notes / KEYS: CHORD" },
+    { "view": "all", "trigger": "K1-K4", "action": "On settings pages: the field at the cursor and the next three down; SEL held: bigger steps" },
+    { "view": "all", "trigger": "PRESETS", "action": "Step the track (1-8); on INST./MODS/pool: step the instrument" }
+  ],
+  "song": [
+    { "view": "song", "trigger": "SEQ", "action": "Open the SONG view" },
+    { "view": "song", "trigger": "ARP", "action": "Open the CHAIN view" },
+    { "view": "song", "trigger": "EDIT", "action": "Open the PHRASE view (make chain + phrase on empty cell)" },
+    { "view": "song", "trigger": "SEL", "action": "Insert the last value; on an empty cell: a new chain" },
+    { "view": "song", "trigger": "SEL SEL", "action": "The last chain (reuse, not new)" },
+    { "view": "song", "trigger": "REC", "action": "Clear the value (empty note -> OFF)" },
+    { "view": "song", "trigger": "K1 / K2", "action": "Value at the cursor, small / big steps" },
+    { "view": "song", "trigger": "K3 / K4", "action": "Previous / next chain; tempo" }
+  ],
+  "chain": [
+    { "view": "chain", "trigger": "SEQ", "action": "Open the SONG view" },
+    { "view": "chain", "trigger": "ARP", "action": "Open the CHAIN view" },
+    { "view": "chain", "trigger": "EDIT", "action": "Open the PHRASE view" },
+    { "view": "chain", "trigger": "SEL", "action": "Insert the last value; on an empty cell: a new phrase" },
+    { "view": "chain", "trigger": "SEL SEL", "action": "The last phrase (reuse, not new)" },
+    { "view": "chain", "trigger": "REC", "action": "Clear the value" },
+    { "view": "chain", "trigger": "K3", "action": "Next chain" },
+    { "view": "chain", "trigger": "K4", "action": "Tempo" }
+  ],
+  "phrase": [
+    { "view": "phrase", "trigger": "EDIT", "action": "Open the GROOVE view" },
+    { "view": "phrase", "trigger": "SEL", "action": "Insert the last value; on an empty cell: a new phrase" },
+    { "view": "phrase", "trigger": "SEL SEL", "action": "The last phrase (reuse, not new)" },
+    { "view": "phrase", "trigger": "REC", "action": "Clear the value (empty note -> OFF)" },
+    { "view": "phrase", "trigger": "REC held", "action": "Recording on / off (keys write into the phrase)" },
+    { "view": "phrase", "trigger": "keys", "action": "Play the instrument; in PHRASE view, write a note on the cursor's row and move down" },
+    { "view": "phrase", "trigger": "last white key (G-6)", "action": "Rest: clear the step and move on" },
+    { "view": "phrase", "trigger": "K1 / K2", "action": "Value at the cursor, small / big steps" },
+    { "view": "phrase", "trigger": "K3 / K4", "action": "Previous / next phrase; tempo" }
+  ],
+  "table": [
+    { "view": "table", "trigger": "FX", "action": "Open the MIXER view" },
+    { "view": "table", "trigger": "SEL", "action": "Insert the last value" },
+    { "view": "table", "trigger": "REC", "action": "Clear the value" },
+    { "view": "table", "trigger": "OPTION on FX column", "action": "FX command help" }
+  ],
+  "instrument": [
+    { "view": "instrument", "trigger": "ENV", "action": "Open the INST. POOL view" },
+    { "view": "instrument", "trigger": "SEL", "action": "Insert the last value; SEL SEL: a new instrument" },
+    { "view": "instrument", "trigger": "REC", "action": "Default (reset the instrument)" },
+    { "view": "instrument", "trigger": "K1-K4", "action": "The four settings at the cursor" },
+    { "view": "instrument", "trigger": "PRESETS / OPTION + LEFT/RIGHT", "action": "Step the instrument" }
+  ],
+  "mods": [
+    { "view": "mods", "trigger": "LFO", "action": "Open the MODS view" },
+    { "view": "mods", "trigger": "K1-K4", "action": "The four settings at the cursor" },
+    { "view": "mods", "trigger": "PRESETS / OPTION + LEFT/RIGHT", "action": "Step the instrument" }
+  ],
+  "project": [
+    { "view": "project", "trigger": "FX", "action": "Open the MIXER view" },
+    { "view": "project", "trigger": "GLO", "action": "Open the SYSTEM SETTINGS view (second press returns)" },
+    { "view": "project", "trigger": "SEL", "action": "Insert the last value" },
+    { "view": "project", "trigger": "K4", "action": "Tempo" },
+    { "view": "project", "trigger": "SAVE", "action": "Save the project" },
+    { "view": "project", "trigger": "SEL on SCALE field", "action": "Open the SCALE view" }
+  ],
+  "mixer": [
+    { "view": "mixer", "trigger": "FX", "action": "Open the FX (effects' setup) view" },
+    { "view": "mixer", "trigger": "SEL + REC", "action": "Mute the track under the cursor" },
+    { "view": "mixer", "trigger": "SEL + HOME", "action": "Solo the track under the cursor" },
+    { "view": "mixer", "trigger": "SEL", "action": "Open the LIMITER page" },
+    { "view": "mixer", "trigger": "PLAY", "action": "Play the song" }
+  ],
+  "fx": [
+    { "view": "fx", "trigger": "FX", "action": "Return to the MIXER view" },
+    { "view": "fx", "trigger": "SEL / U-D", "action": "Row: move between the three sends" },
+    { "view": "fx", "trigger": "K1 / K2", "action": "Value: small / big steps" }
+  ],
+  "eq": [
+    { "view": "eq", "trigger": "ALG", "action": "Band: move between EQ bands" },
+    { "view": "eq", "trigger": "SEL / U-D", "action": "Row" },
+    { "view": "eq", "trigger": "K1 / K2", "action": "Value: small / big steps" }
+  ],
+  "limiter": [
+    { "view": "limiter", "trigger": "SEL / U-D", "action": "Row" },
+    { "view": "limiter", "trigger": "K1 / K2", "action": "Value: small / big steps" },
+    { "view": "limiter", "trigger": "HOME", "action": "Back" }
+  ],
+  "settings": [
+    { "view": "settings", "trigger": "GLO", "action": "Return to PROJECT" },
+    { "view": "settings", "trigger": "SEL", "action": "Tools" },
+    { "view": "settings", "trigger": "K1 / K2", "action": "Change the setting at the cursor" }
+  ],
+  "groove": [
+    { "view": "groove", "trigger": "K3", "action": "Groove" },
+    { "view": "groove", "trigger": "K1/K2", "action": "Value at the cursor" }
+  ],
+  "scale": [
+    { "view": "scale", "trigger": "PRESETS", "action": "Step the sixteen scales" },
+    { "view": "scale", "trigger": "OPTION + LEFT/RIGHT", "action": "Previous / next scale (wrapping)" },
+    { "view": "scale", "trigger": "OPTION + UP/DOWN", "action": "First / last scale" },
+    { "view": "scale", "trigger": "EDIT + OPTION", "action": "Reset the slot to its factory scale" },
+    { "view": "scale", "trigger": "K1-K4", "action": "The field at the cursor and the next three down" }
+  ],
+  "chords": [
+    { "view": "chords", "trigger": "K1", "action": "Step" },
+    { "view": "chords", "trigger": "K2", "action": "7 (octave)" },
+    { "view": "chords", "trigger": "REC", "action": "Clear" },
+    { "view": "chords", "trigger": "K3", "action": "Chord" },
+    { "view": "chords", "trigger": "keys", "action": "Play the chord shown (KEYS: CHORD)" }
+  ],
+  "maps": [
+    { "view": "maps", "trigger": "K1 / K2", "action": "Value: small / big steps" },
+    { "view": "maps", "trigger": "REC", "action": "Delete the mapping" },
+    { "view": "maps", "trigger": "HOME", "action": "Back" }
+  ],
+  "pool": [
+    { "view": "pool", "trigger": "ENV", "action": "Open the INST. POOL view" },
+    { "view": "pool", "trigger": "SEL", "action": "Open the highlighted instrument" },
+    { "view": "pool", "trigger": "K1", "action": "Type (pick the engine)" },
+    { "view": "pool", "trigger": "EDIT", "action": "For new notes (set as the track's default instrument)" }
+  ],
+  "pad_global": [
+    { "view": "all", "trigger": "pad arrows", "action": "Move the cursor (held: repeat)" },
+    { "view": "all", "trigger": "SHIFT + arrows (pad)", "action": "View navigation: the M8's map (SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above; GROOVE/SCALE above PHRASE; MODS/pool above INST.; MIXER below; FX below mixer; EQ right of FX)" },
+    { "view": "all", "trigger": "EDIT tap (pad)", "action": "As SEL (twice: as SEL twice)" },
+    { "view": "all", "trigger": "EDIT + arrows (pad)", "action": "The value: left/right 1, up/down 16" },
+    { "view": "all", "trigger": "EDIT + ALG (pad)", "action": "The value by 1" },
+    { "view": "all", "trigger": "EDIT + SELECT (pad)", "action": "The value by 16" },
+    { "view": "all", "trigger": "OPTION + up/down (pad)", "action": "The data's stack: a phrase to its chain, a chain to its song row, and back down" },
+    { "view": "all", "trigger": "OPTION + EDIT (pad)", "action": "Cut the value under the cursor" },
+    { "view": "all", "trigger": "SHIFT + EDIT (pad)", "action": "Paste at the cursor" },
+    { "view": "all", "trigger": "OPTION + SHIFT, then EDIT (pad)", "action": "Clone: copy the row's phrase or the cell's chain to a new number" },
+    { "view": "all", "trigger": "SHIFT + OPTION (pad)", "action": "Selection mode: arrows widen; again: whole columns, then everything; HOME leaves it" },
+    { "view": "all", "trigger": "OPTION in selection mode (pad)", "action": "Copy the selection" },
+    { "view": "all", "trigger": "OPTION + up/down (pad, in PHRASE)", "action": "A phrase to its chain, a chain to its song row, and back down" },
+    { "view": "all", "trigger": "OPTION, then SHIFT (pad)", "action": "Mute / unmute the cursor's track" },
+    { "view": "all", "trigger": "OPTION + PLAY (pad)", "action": "Solo the cursor's track" },
+    { "view": "all", "trigger": "OPTION + PLAY + SHIFT (pad, all three)", "action": "Clear every mute and the solo" },
+    { "view": "all", "trigger": "PLAY (pad)", "action": "As PLAY; SHIFT + PLAY or EDIT + PLAY: the song from here" },
+    { "view": "all", "trigger": "OPTION on an FX column (pad)", "action": "Command help: arrows pick, OPTION again (or SEL/EDIT/SHIFT+LEFT) takes it" }
+  ]
+}

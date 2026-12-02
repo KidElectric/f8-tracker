@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 FM-8 contributors */
+/* The shortcuts popup: a modal overlay listing every shortcut relevant to the
+ * current view, drawn from the dictionary in shortcuts.c. Opened by a held
+ * chord (see SHORTCUTS_PLAN.md). */
+#ifndef FM8_SHORTCUTS_H
+#define FM8_SHORTCUTS_H
+#include <stdint.h>
+
+void shortcuts_open(void);      /* open the popup for the current view */
+void shortcuts_close(void);     /* close it */
+int shortcuts_is_open(void);    /* 1 while the popup covers the screen */
+void shortcuts_input(uint32_t pressed, uint32_t released, int pad_up, int pad_down);  /* input while open */
+void shortcuts_draw(void);      /* draw while open */
+
+/* A dictionary entry: one shortcut, one view (or -1 for all views). */
+typedef struct {
+    int8_t view;                /* view index, or -1 for global */
+    const char *trigger;        /* e.g. "SEL + PLAY", "OPTION + REC", "pad arrows" */
+    const char *action;         /* what it does */
+} shortcut_t;
+
+extern const shortcut_t shortcut_dict[];
+extern const int shortcut_dict_count;
+
+#endif

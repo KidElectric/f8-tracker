@@ -6,12 +6,15 @@
 #define FM8_UI_H
 #include <stdint.h>
 
+enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_SCALE, V_CHORDS, V_LIMIT, V_MAPS, V_COUNT };
+
 #define SPLASH_MS 1500                  /* the splash at power-on, unless something is pressed first */
 void ui_init(void);
 void ui_poll(void);                     /* a pass of the main loop: input, the screen, the LEDs */
 uint32_t ui_unsaved(void);              /* changes since the last save */
 int ui_minimap_ok(void);                /* (the tests) the mini-map's places against the views' moves */
 int ui_view(void);                      /* (the tests) the view shown: 0 SONG, 1 CHAIN, 2 PHRASE, ... */
+const char *ui_view_name(int v);          /* (the tests) the view's name: SONG, CHAIN, PHRASE, ... */
 int ui_theme(void);                     /* (the tests) the theme in force (g_theme's: the settings' THEME) */
 int ui_keys_mode(void);                 /* (the tests) the keys' mode: 0 the M8 pad, 1 notes, 2 KEYS: CHORD */
 int ui_octave(void);                     /* (the tests) the octave the keys play at (the settings' KEYS OCT) */

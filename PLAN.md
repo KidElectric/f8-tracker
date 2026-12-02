@@ -813,3 +813,40 @@ the 15 built-in drum samples stay beside the bank for now.
 - `--debug` builds no longer compile (no store/crc); output files are still named `ptfm.*`.
 SELECTION cursor -> should light up corresponding note on keyboard when it is in keyboard mode
 
+## Key shortcuts list screen
+
+A single screen that lists every key shortcut, in one place, so the user never has to memorise them or
+leave the instrument to look them up. Reached from the SYSTEM SETTINGS view (or a held HOME), one screen
+per category (song/chain/phrase/table editing, instrument/mods, mixer/effects, pad/keyboard, global),
+scrollable with K3/K4, PRESETS steps categories. Each line: the key/chord, what it does, and the view it
+applies in. Printed from the same help strings the UI already uses (`fm8_cmd_name`, the view's field
+labels, the pad map), so it stays in sync as commands are added. A test (`shortcuts_test`) sweeps every
+listed combination and asserts the corresponding handler exists.
+
+## Performance mode (snapshots + live key effects)
+
+A performance/play mode where the keyboard keys do something musical *while held*, beyond writing notes.
+Snapshots are part of it: a snapshot is a saved state of the song (which chain/phrase is playing, the
+tempo, transpose, mute/solo per track, the active scale, the DJ filter/limiter/OTT settings) that can be
+recalled instantly. The song is ~92 KB and RAM has ~2 KB spare after undo, so a snapshot lives in flash
+(one of the project slots or a dedicated snapshot slot), not RAM.
+
+Planned key-held effects, each a simple, immediate, audible change:
+- **Retrig / repeat the current step** at a fixed subdivision while a key is held: one key for triplet
+  retrigs (1/8 triplets), one for 1/16 note retrigs, one for 1/32. The retrig re-triggers the note on the
+  current phrase step at that rate, velocity unchanged, until the key is released.
+- **Reverse direction** while a key is held: the playing phrase steps backward instead of forward; the
+  step display follows; releasing resumes forward from the current position.
+- **Octave up/down while held** (transient transpose of the playing track, not stored).
+- **Gate / stutter while held**: the note is re-articulated very briefly on every step, creating a
+  stutter/gate effect.
+- **Freeze / hold the current step** while held: the phrase stops advancing and the current note sustains.
+
+Each effect is a momentary override (cleared on release), not a saved setting, so performance is
+reversible in real time. Snapshots let the performer save and recall a full state (which phrases are
+queued, mute/solo, tempo, effects) between songs or sections. Order: the snapshot slot/format first, then
+the recall UI, then each key effect one at a time with its own test. Blocked on nothing; the flash cost
+is small (a few hundred bytes per snapshot).
+
+**Order:** snapshots -> key effects -> shortcuts list screen. Each: tests, `fw/build.sh` (RAM check), commit.
+

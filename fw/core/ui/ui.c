@@ -20,6 +20,7 @@
 #include "ui.h"
 #include "gfx.h"
 #include "undo.h"
+#include "shortcuts.h"
 #include "../plat.h"
 #include "../seq/model.h"
 #include "../seq/player.h"
@@ -53,7 +54,6 @@ static void go(int v);                     /* the view move (insert_value's way 
 #define FM8_BUILD "--------"
 #endif
 
-enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_SCALE, V_CHORDS, V_LIMIT, V_MAPS, V_COUNT };
 static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS", "GROOVE", "SCALE", "CHORDS", "LIMITER", "MIDI MAPS" };
 
 /* the mixer's cursor cells, in the page's order: the eight tracks' volumes, the three send returns, and the
@@ -132,6 +132,7 @@ static int live_row(int *ahead);        /* (key() records through it; the MIDI r
 
 uint32_t ui_unsaved(void) { return unsaved; }
 int ui_view(void) { return view; }
+const char *ui_view_name(int v) { return v >= 0 && v < V_COUNT ? VIEW_NAMES[v] : "?"; }
 int ui_theme(void) { return g_theme_now(); }
 int ui_octave(void) { return octave; }
 static int inst_page(int v);
@@ -2307,6 +2308,7 @@ static void draw(void)
         if (splash_open) { draw_splash(); g_push(); continue; }   /* power-on: the whole screen */
         if (sv_open) { draw_save(); g_push(); continue; }
         if (fx_help) { fx_help_draw(); g_push(); continue; }   /* the FX help: the whole screen, as the M8's */
+        if (shortcuts_is_open()) { shortcuts_draw(); g_push(); continue; }   /* the shortcuts list: the whole screen */
         if (about_open) { draw_about(); g_push(); continue; }  /* the settings' ABOUT: the whole screen */
         if (ra_show) { draw_runall(); g_push(); continue; }    /* CPU TEST's RUN ALL: its figures, the whole screen */
         if (erase_open) { draw_erase(); g_push(); continue; }  /* its ERASE DATA's question, then the ERASING page */
@@ -4570,6 +4572,19 @@ void ui_poll(void)
         }
         goto poll_tail;
     }
+    if (shortcuts_is_open()) {   /* the shortcuts list: any press closes it, arrows scroll */
+        uint32_t pressed = in.buttons & ~last.buttons;
+        for (int b = 0; b < B_COUNT; b++) {
+            if (pressed & (1u << b)) { btn_t[b] = now; btn_used[b] = 1; shortcuts_close(); dirty = 1; goto poll_tail; }
+        }
+        int pad_up = 0, pad_down = 0;
+        uint32_t pdown = in.pad & ~last.pad;
+        for (int b = 0; b < PAD_COUNT; b++) {
+            if (pdown >> b & 1) { if (b == PAD_UP) pad_up = 1; else if (b == PAD_DOWN) pad_down = 1; }
+        }
+        if (pad_up || pad_down) { shortcuts_input(0, 0, pad_up, pad_down); dirty = 1; }
+        goto poll_tail;
+    }
     /* knobs */
     for (int k = 0; k < K_COUNT; k++)
         if (in.knob[k]) {
@@ -4613,6 +4628,8 @@ void ui_poll(void)
                 }
                 else play_tap(0);
                 dirty = 1;
+            } else if (b == B_HOME && (sel_held || pad_held[PK_SHIFT])) {   /* SEL/SHIFT + HOME: shortcuts popup */
+                shortcuts_open(); btn_used[B_HOME] = 1; dirty = 1;
             } else if (sel_held && b != B_SEL) {
                 btn_used[B_SEL] = 1;
                 btn_used[b] = 1;
@@ -4639,6 +4656,18 @@ void ui_poll(void)
     }
     /* SAVE held half a second: the LOAD list (its release then no tap) */
     if ((in.buttons >> B_SAVE) & 1 && !btn_used[B_SAVE] && now - btn_t[B_SAVE] >= 500) { btn_used[B_SAVE] = 1; save_tap(1); }
+    /* HOME held half a second: shortcuts popup, while still held (not on release) */
+    if (!shortcuts_is_open() && (in.buttons >> B_HOME) & 1 && !btn_used[B_HOME] && now - btn_t[B_HOME] >= 500) {
+        btn_used[B_HOME] = 1; shortcuts_open(); dirty = 1;
+    }
+    /* REC held half a second: shortcuts popup, while still held (not on release).
+     * Only in views where REC held has no action of its own (song/chain/phrase/table/groove/chords
+     * keep their REC-held delete/clear/reset behaviour). */
+    if (!shortcuts_is_open() && (in.buttons >> B_REC) & 1 && !btn_used[B_REC] && now - btn_t[B_REC] >= 500
+        && view != V_SONG && view != V_CHAIN && view != V_PHRASE && view != V_TABLE
+        && view != V_GROOVE && view != V_CHORDS) {
+        btn_used[B_REC] = 1; shortcuts_open(); dirty = 1;
+    }
     /* keys */
     keys_chord_push(ph_row);            /* (the chord a key or a MIDI IN note plays, as the cursor and the track's
                                          * last chord move) */
