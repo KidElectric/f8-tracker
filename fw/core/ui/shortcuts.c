@@ -210,9 +210,8 @@ static void sc_draw_line(int row, int idx, int selected)
 {
     const shortcut_t *s = &shortcut_dict[idx];
     int c = selected ? C_LCYAN : C_WHITE;
-    g_text(0, 2 + row, &FONT_T, s->trigger, c);
-    int x = 14 * CW;
-    g_text(x, 2 + row, &FONT_T, s->action, selected ? C_LGREEN : C_DGREY);
+    g_text(0, row * CH, &FONT_T, s->trigger, c);
+    g_text(14 * CW, row * CH, &FONT_T, s->action, selected ? C_LGREEN : C_DGREY);
 }
 
 void shortcuts_draw(void)
@@ -220,26 +219,29 @@ void shortcuts_draw(void)
     if (!sc_open) return;
     g_text(0, 0, &FONT_T, "SHORTCUTS:  HOME: BACK", C_LCYAN);
     g_text(20 * CW, 0, &FONT_T, ui_view_name(sc_view), C_WHITE);
-    int rows = 17;   /* rows 2..18 */
+    /* rows 2..19 = 18 rows of shortcuts, filling the screen */
+    int rows = 18;
     int shown = 0;
     for (int i = sc_scroll; i < sc_count && shown < rows; i++, shown++)
-        sc_draw_line(shown, sc_list[i], i == sc_cursor);
-    /* scroll hint */
-    if (sc_scroll > 0) g_text(38 * CW, 2, &FONT_T, "^", C_DGREY);
-    if (sc_scroll + rows < sc_count) g_text(38 * CW, 2 + rows - 1, &FONT_T, "v", C_DGREY);
+        sc_draw_line(2 + shown, sc_list[i], i == sc_cursor);
+    /* scroll hint on the right edge */
+    if (sc_scroll > 0) g_text(38 * CW, 2 * CH, &FONT_T, "^", C_DGREY);
+    if (sc_scroll + rows < sc_count) g_text(38 * CW, (2 + rows - 1) * CH, &FONT_T, "v", C_DGREY);
     char n[16];
     sc_dec(n, sc_cursor + 1); strcat(n, "/"); sc_dec(n + strlen(n), sc_count);
-    g_text(32 * CW - (int)strlen(n) * CW, 1, &FONT_T, n, C_DGREY);
+    g_text(32 * CW - (int)strlen(n) * CW, 1 * CH, &FONT_T, n, C_DGREY);
 }
 
-void shortcuts_input(uint32_t pressed, uint32_t released, int pad_up, int pad_down)
+void shortcuts_input(uint32_t pressed, uint32_t released, int pad_up, int pad_down, int note_up, int note_down)
 {
     if (!sc_open) return;
-    if (pad_up) {
+    int up = pad_up || note_up;
+    int down = pad_down || note_down;
+    if (up) {
         if (sc_cursor > 0) { sc_cursor--; if (sc_cursor < sc_scroll) sc_scroll = sc_cursor; }
     }
-    if (pad_down) {
-        if (sc_cursor + 1 < sc_count) { sc_cursor++; if (sc_cursor >= sc_scroll + 17) sc_scroll = sc_cursor - 16; }
+    if (down) {
+        if (sc_cursor + 1 < sc_count) { sc_cursor++; if (sc_cursor >= sc_scroll + 18) sc_scroll = sc_cursor - 17; }
     }
     (void)pressed; (void)released;
 }

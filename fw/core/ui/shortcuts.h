@@ -10,7 +10,7 @@
 void shortcuts_open(void);      /* open the popup for the current view */
 void shortcuts_close(void);     /* close it */
 int shortcuts_is_open(void);    /* 1 while the popup covers the screen */
-void shortcuts_input(uint32_t pressed, uint32_t released, int pad_up, int pad_down);  /* input while open */
+void shortcuts_input(uint32_t pressed, uint32_t released, int pad_up, int pad_down, int note_up, int note_down);  /* input while open */
 void shortcuts_draw(void);      /* draw while open */
 
 /* A dictionary entry: one shortcut, one view (or -1 for all views). */
