@@ -3879,16 +3879,19 @@ static void key(int n, int down)
     fm8_fx_t kc[3];
     int kc_src = keys_chord_of(row, kc);   /* (before the row is written: a chord it has not got is the last's) */
     keys_chord_push(row);
-    if (view == V_PHRASE && p != FM8_NONE && n == KEY_REST && rec_on) {   /* a rest: the step cleared (both key
-                                                                           * modes; REC off: nothing, below) */
+    if (view == V_PHRASE && p != FM8_NONE && n == KEY_REST) {   /* a rest: the step cleared (both key modes, and REC
+                                                 * off too -- the user's ask, 2026-12-01: REC off stops the keys
+                                                 * writing notes, not the delete key; then at the cursor's row, as
+                                                 * LIVE REC writes nothing) */
+        if (!rec_on) row = ph_row;
         prj.phrases[p].s[row].note = FM8_NONE;
-        ph_row = live >= 0 ? row : (ph_row + 1) & 15;
+        ph_row = live >= 0 && rec_on ? row : (ph_row + 1) & 15;
         changed();
         return;
     }
     /* REC off (REC held in PHRASE switches it): the keys only sound, nothing written and the cursor left where it
-     * is -- the I column's keys their instrument, a note key the row's instrument at its note; the rest key
-     * nothing. LIVE REC writes nothing either. */
+     * is -- the I column's keys their instrument, a note key the row's instrument at its note (the rest key still
+     * clears, above). LIVE REC writes nothing either. */
     int demo = view == V_PHRASE && p != FM8_NONE && !rec_on;
     if (demo && !pad_here(n)) {
         if (n == KEY_REST) return;
@@ -4274,14 +4277,31 @@ static void leds(void)
      * SELECT shows each one on the keybed (under the notes playing, which stay brightest). A note below the keys'
      * octaves flashes the lowest key, one above them the highest (the phrase view's: KEY_MODE - 1, as the last
      * two are the mode switch and the rest) */
-    int cur_note = -1, cur_flash = -1;
+    int cur_flash = -1;
+    uint8_t cur_lit[16] = { 0 };        /* (a bit a note: the cursor row's note, and its chord's) */
+    const int sk = pv.sc_key[cur_track];
+    const fm8_scale_t *sc = &prj.scales[pv.sc_scale[cur_track] < 16 ? pv.sc_scale[cur_track] : 0];
     if (view == V_PHRASE && !pad_on() && !fx_help && cur_phrase() != FM8_NONE) {
-        int c = prj.phrases[cur_phrase()].s[ph_row].note;
+        const fm8_step_t *st = &prj.phrases[cur_phrase()].s[ph_row];
+        int c = st->note;
         if (c < FM8_NOTE_OFF) {
             if (c < key_note(0)) cur_flash = 0;
             else if (c > key_note(KEY_MODE - 1)) cur_flash = KEY_MODE - 1;
-            else cur_note = c;
+            /* the row's chord (CHD / ADD / CRD), as the player sounds it: every tone on its key */
+            int8_t steps[CHORD_MAX];
+            uint8_t tone[CHORD_MAX];
+            int k = chord_tones(c, steps, chord_steps(st->fx, steps), sk, sc, tone, NULL);
+            for (int i = 0; i < k; i++) cur_lit[tone[i] >> 3] |= (uint8_t)(1u << (tone[i] & 7));
         }
+    }
+    /* The scale on the keys, dim (its root a little brighter), where the keys write against one: the keys as notes or
+     * chords, the instrument they play on TRANSP (note_entry snaps then), a scale that leaves some notes out. A key
+     * off it still writes, snapped to its neighbour. (This is the keybed's only dim light: the C markers are gone.) */
+    int scale_on = 0;
+    if (!pad_on() && !keys_inst()) {
+        int i = cur_inst(), en = 0;
+        for (int j = 0; j < 12; j++) en += sc->en[j] != 0;
+        scale_on = i >= 0 && i < FM8_INSTS && prj.insts[i].type != IT_NONE && prj.insts[i].transp && en > 0 && en < 12;
     }
     const int flash_on = (plat_ms() / 250u) & 1u;   /* (2 Hz: a quarter second lit, a quarter dark) */
     /* Which tracks' notes light the keys: none with the pad on (the keys are buttons then: notes flashing across
@@ -4323,7 +4343,9 @@ static void leds(void)
             continue;
         }
         if (n == cur_flash && !lit) { plat_led(LED_NOTE(n), flash_on ? 160 : 0); continue; }
-        plat_led(LED_NOTE(n), lit ? 255 : note == cur_note ? 160 : (note % 12 == 0 ? 48 : 0));
+        int r = floormod(note - sk, 12);
+        plat_led(LED_NOTE(n), lit ? 255 : cur_lit[note >> 3] >> (note & 7) & 1 ? 160 :
+                              scale_on && sc->en[r] ? (r == 0 ? 96 : 40) : 0);
     }
 }
 

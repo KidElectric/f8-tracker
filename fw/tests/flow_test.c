@@ -648,7 +648,8 @@ int main(void)
             bk = prj.phrases[ph[1]];
             press(B_REC); run(600); release(B_REC);      /* REC off */
             turn(K_SELECT, -20); turn(K_ALG, -10);
-            key(0); key(26);                             /* a note key and the rest key: nothing written */
+            key(0);                                      /* a note key: nothing written (the rest key still clears:
+                                                          * below, in the I column's test) */
             WANT(!memcmp(&bk, &prj.phrases[ph[1]], sizeof bk), "REC held in PHRASE, then keys: the phrase changed");
             press(B_REC); run(600); release(B_REC);      /* REC on again */
             key(0);
@@ -994,6 +995,12 @@ int main(void)
         key(0);
         WANT(s[5].note != FM8_NONE && s[5].note < FM8_NOTE_OFF,
              "the note column after the I column: a key wrote no note on row 5 (%02X)", s[5].note);
+        /* REC off: the rest key still clears the step at the cursor (2026-12-01) */
+        turn(K_SELECT, -1);                              /* (back to row 5: writing walked the cursor down) */
+        press(B_REC); run(600); release(B_REC);
+        key(26);
+        press(B_REC); run(600); release(B_REC);          /* (on again) */
+        WANT(s[5].note == FM8_NONE, "REC off: the rest key did not clear row 5 (%02X)", s[5].note);
         memcpy(prj.insts, insts_keep, sizeof insts_keep);
         memcpy(prj.phrases, phrases_keep, sizeof phrases_keep);
     }

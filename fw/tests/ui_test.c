@@ -265,7 +265,7 @@ int main(int argc, char **argv)
         turn(K_SELECT, -20);
         key(25);                         /* (KEY_MODE: the keys as notes) */
         run(60);
-        WANT(led[LED_NOTE(2)] == 160 && led[LED_NOTE(7)] == 48, "row 0's G-4 not lit: keys %d %d",
+        WANT(led[LED_NOTE(2)] == 160 && led[LED_NOTE(7)] == 0, "row 0's G-4 not lit (C-5 dark: no C markers): keys %d %d",
              led[LED_NOTE(2)], led[LED_NOTE(7)]);
         turn(K_SELECT, 1); run(60);
         WANT(led[LED_NOTE(7)] == 160 && led[LED_NOTE(2)] == 0, "row 1's C-5 not lit: keys %d %d",
@@ -1143,6 +1143,40 @@ int main(int argc, char **argv)
         WANT(made == 0, "keys and a MIDI note on an empty project made %d instrument(s)", made);
         WANT(prj.phrases[0].s[0].note != FM8_NONE, "the note column wrote no note with no instrument to take (%02X)",
              prj.phrases[0].s[0].note);
+    }
+    {   /* the scale on the keys (2026-12-01): the keys as notes, the instrument on TRANSP, C MAJOR -- its notes dim, its
+         * root brighter, the rest dark; the cursor row's CRD chord lit whole; TRANSP off, CHROMATIC: no scale lit */
+        player_stop(); run(50);
+        model_new();
+        model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
+        prj.phrases[0].s[0].note = 60; prj.phrases[0].s[0].inst = 0;
+        prj.phrases[0].s[0].fx[1].cmd = FX_CRD; prj.phrases[0].s[0].fx[1].val = 0;   /* (00: the triad, C E G) */
+        prj.key = 0; prj.scale = 1;                       /* (C MAJOR) */
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        turn(K_SELECT, -200); turn(K_ALG, -20);
+        tap(B_ARP); tap(B_EDIT);
+        turn(K_SELECT, -20);
+        for (int i = 0; i < 3 && ui_keys_mode() != 1; i++) key(25);
+        run(100);
+        int oc = (ui_octave() - 3) * 12;
+        #define KL(note) led[LED_NOTE((note) - 53 - oc)]
+        WANT(ui_view() == 2 && ui_keys_mode() == 1, "the scale's test: PHRASE, keys as notes (view %d, mode %d)", ui_view(), ui_keys_mode());
+        WANT(KL(60) == 160 && KL(64) == 160 && KL(67) == 160, "the row's CRD chord C E G not lit (%d %d %d)", KL(60), KL(64), KL(67));
+        WANT(KL(62) == 40 && KL(65) == 40 && KL(61) == 0 && KL(63) == 0, "C MAJOR's notes dim, the rest dark: D %d F %d C# %d D# %d",
+             KL(62), KL(65), KL(61), KL(63));
+        WANT(KL(72) == 96, "C MAJOR's root an octave up not brighter: %d", KL(72));
+        prj.phrases[0].s[0].fx[1].cmd = FX_NONE; run(60);
+        WANT(KL(60) == 160 && KL(64) == 40, "no chord: only the row's note lit (C %d, E %d)", KL(60), KL(64));
+        prj.insts[0].transp = 0; run(60);
+        WANT(KL(62) == 0 && KL(72) == 0, "TRANSP off: the scale still lit (D %d, C %d)", KL(62), KL(72));
+        prj.insts[0].transp = 1; prj.scale = 0; run(60);
+        WANT(KL(62) == 0 && KL(61) == 0, "CHROMATIC: keys lit as a scale (D %d, C# %d)", KL(62), KL(61));
+        prj.scale = 1;
+        for (int i = 0; i < 3 && ui_keys_mode() != 0; i++) key(25);
+        run(60);
+        WANT(KL(65) == 0, "the pad on: the scale still lit (F %d)", KL(65));
+        #undef KL
     }
     {   /* the keys' lights while the song plays (2026-12-01): with the pad on, no track's notes on them; with the keys as
          * notes, in CHAIN and PHRASE only the tracks playing the chain / phrase shown. And out of PHRASE the pad comes
