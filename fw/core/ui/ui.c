@@ -128,8 +128,6 @@ static void fx_help_move(int dx, int dy);
 static void fx_help_insert(void);
 static void fx_help_draw(void);
 static int live_row(int *ahead);        /* (key() records through it; the MIDI recorder does too) */
-static int live_ph;                     /* the phrase live_row's row is in: the shown one, or (the chain playing) its
-                                         * neighbour in the chain when the note rounds past the phrase's end or start */
 
 
 uint32_t ui_unsaved(void) { return unsaved; }
@@ -3948,7 +3946,6 @@ static void key(int n, int down)
     int live = -1, ahead = 0;
     if (live_rec) live = live_row(&ahead);
     int row = live >= 0 ? live : ph_row;
-    if (live >= 0) p = live_ph;         /* (CHAIN REC: a note rounded past the phrase's end goes to the next phrase) */
     fm8_fx_t kc[3];
     int kc_src = keys_chord_of(row, kc);   /* (before the row is written: a chord it has not got is the last's) */
     keys_chord_push(row);
@@ -4062,7 +4059,6 @@ static int live_row(int *ahead)
 {
     int p = cur_phrase();
     *ahead = 0;
-    live_ph = p;
     if (!(view == V_PHRASE && p != FM8_NONE && pv.mode != PM_STOP && pv.playing[cur_track] &&
           pv.phrase[cur_track] == p)) return -1;
     int st = pv.step_ticks[cur_track] ? pv.step_ticks[cur_track] : 1;
@@ -4071,18 +4067,7 @@ static int live_row(int *ahead)
     int32_t rel = pv.tick_in_step[cur_track] * 256 + pv.tick_frac - lat_q8 + st * 128;   /* (+ half a step: rounds) */
     int32_t span = st * 256, idx = rel >= 0 ? rel / span : -((-rel + span - 1) / span);
     *ahead = idx > 0;
-    int row = pv.step[cur_track] + idx, c = cur_chain();
-    if ((row > 15 || row < 0) && (pv.mode == PM_CHAIN || pv.mode == PM_SONG) && c != FM8_NONE) {
-        /* CHAIN REC: past the phrase's end, the chain's next phrase (its first row); before its start, the
-         * previous one's last -- the phrase the player is (or was) in then. None there: this phrase, wrapped. */
-        int d = row > 15 ? 1 : -1;
-        for (int r = chain_row + d; r >= 0 && r < FM8_STEPS; r += d)
-            if (prj.chains[c].phrase[r] != FM8_NONE) { live_ph = prj.chains[c].phrase[r]; break; }
-        if (live_ph == p && d > 0 && pv.mode == PM_CHAIN)   /* (the chain loops: its first phrase) */
-            for (int r = 0; r < chain_row; r++)
-                if (prj.chains[c].phrase[r] != FM8_NONE) { live_ph = prj.chains[c].phrase[r]; break; }
-    }
-    return row & 15;
+    return (pv.step[cur_track] + idx) & 15;
 }
 
 /* MIDI IN's note recorder (app.c's poll). The M8 wants the phrase view showing the playing phrase -- which is
@@ -4098,7 +4083,6 @@ static void midi_record_note(int chan, int note, int vel, int on)
     if (on) {
         row = live_row(&ahead);
         if (row < 0) return;
-        p = live_ph;
         fm8_step_t *s = &prj.phrases[p].s[row];
         fm8_fx_t kc[3];
         int kc_src = keys_chord_of(row, kc);   /* (KEYS: CHORD: a note in is a root, as a key's) */
