@@ -1,0 +1,460 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 FM-8 contributors
+     F8 Tracker's PROJECTS page (PLAN.md, F8 TRACKER step 3): what the FM-1 (or the emulator) keeps -- its 8 project slots,
+     the old slots of earlier versions, its sample bank and its instrument library -- to and from files over the transfer
+     (xfer.js, link.js): a project downloaded (.f8prj) or uploaded into a slot, erased; everything backed up as one file
+     (.f8bak) and restored from it. fw/tools/make_page.py writes xfer.js, bank.js and link.js in for the one page; opened
+     alone (file://) it loads them from beside it. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F8 Tracker: projects</title>
+<style>
+:root {
+  --k: #000; --blue: #4C5CD0; --green: #4AAA4A; --cyan: #3AA8A8; --red: #C84C44; --lgrey: #B4B4AC; --dgrey: #5C5C5C;
+  --lgreen: #84E884; --lcyan: #84E8E8; --lred: #F87C74; --yellow: #F0E074; --white: #F4F4EC;
+  --yellow-d: #484322; --line: #2E2E2E;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--k); color: var(--lgrey); font: 14px/1.45 var(--sans); }
+::selection { background: var(--blue); color: var(--white); }
+.wrap { max-width: 980px; margin: 0 auto; padding: 18px 16px 40px; }
+h2 { margin: 0 0 10px; font: 400 13px/1.3 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--cyan);
+  padding-bottom: 5px; border-bottom: 1px solid var(--dgrey); }
+section { margin-bottom: 22px; }
+button { font: inherit; cursor: pointer; }
+.btn { min-height: 34px; padding: 6px 12px; border: 1px solid var(--dgrey); border-radius: 0; background: var(--k);
+  color: var(--yellow); font: 600 12px/1.3 var(--sans); letter-spacing: .08em; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--lgrey); }
+.btn:active:not(:disabled) { background: var(--yellow-d); }
+.btn:disabled { color: var(--dgrey); border-color: var(--line); cursor: not-allowed; }
+.btn:focus-visible, .row:focus-visible { outline: 1px solid var(--white); outline-offset: 2px; }
+.btn.go:not(:disabled) { background: var(--green); border-color: var(--green); color: var(--k); }
+.btn.danger:not(:disabled) { color: var(--lred); }
+.btn.small { min-height: 28px; padding: 3px 9px; font-size: 11px; }
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 14px; }
+.seg { display: inline-flex; border: 1px solid var(--dgrey); }
+.seg button { all: unset; cursor: pointer; padding: 7px 12px; font: 600 12px/1.2 var(--sans); letter-spacing: .08em; color: var(--lgrey); }
+.seg button[aria-pressed="true"] { background: var(--yellow-d); color: var(--yellow); }
+.seg button:focus-visible { outline: 1px solid var(--white); outline-offset: -3px; }
+.chip { font: 12px/1.4 var(--mono); color: var(--lgrey); white-space: nowrap; }
+.chip b { color: var(--white); font-weight: 400; }
+.chip.ok { color: var(--lgreen); }
+.flags { font: 12px/1.4 var(--mono); color: var(--yellow); }
+
+/* the slots: one a row, its number, its project's name, its size, what may be done with it */
+.rows { border: 1px solid var(--dgrey); }
+.row { display: grid; grid-template-columns: 42px minmax(0, 1fr) 80px auto; gap: 0 12px; align-items: center;
+  padding: 7px 10px; border-bottom: 1px solid var(--line); min-height: 46px; }
+.row:last-child { border-bottom: 0; }
+.row .u { font: 600 13px/1 var(--mono); color: var(--lcyan); }
+.row .n { font: 14px/1.2 var(--mono); color: var(--white); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .n.empty { color: var(--dgrey); }
+.row .n small { font: 11px/1 var(--mono); color: var(--yellow); margin-left: 8px; letter-spacing: .06em; }
+.row .n small.bad { color: var(--lred); }
+.row .m { font: 12px/1.2 var(--mono); color: var(--dgrey); text-align: right; white-space: nowrap; }
+.row .acts { display: flex; gap: 6px; justify-content: flex-end; }
+.row.drop { box-shadow: inset 0 0 0 1px var(--yellow); }
+.row.busy .m { color: var(--yellow); }
+@media (max-width: 640px) { .row { grid-template-columns: 34px minmax(0, 1fr) auto; } .row .m { display: none; } }
+.none { padding: 18px 12px; color: var(--dgrey); }
+.hint { color: var(--dgrey); font-size: 12px; margin: 8px 0 0; }
+.hint b { color: var(--lgrey); font-weight: 400; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.status { margin-top: 10px; min-height: 1.45em; color: var(--white); overflow-wrap: anywhere; }
+.status.err { color: var(--lred); } .status.done { color: var(--lgreen); } .status.warn { color: var(--yellow); }
+progress { display: block; width: 100%; height: 6px; margin-top: 8px; appearance: none; border: 0; background: #1B1B1B; }
+progress::-webkit-progress-bar { background: #1B1B1B; }
+progress::-webkit-progress-value { background: var(--green); }
+progress::-moz-progress-bar { background: var(--green); }
+progress[hidden] { display: none; }
+
+.ask { position: fixed; inset: 0; background: rgba(0, 0, 0, .72); display: grid; place-items: center; padding: 16px; z-index: 5; }
+.ask[hidden] { display: none; }
+.ask .box { background: var(--k); border: 1px solid var(--lgrey); padding: 18px; max-width: 600px; width: 100%; max-height: 92vh; overflow: auto; }
+.ask .box p { margin: 0 0 10px; color: var(--lgrey); }
+.ask .box p b { color: var(--white); font-weight: 400; }
+.ask .list { margin: 10px 0; border: 1px solid var(--line); }
+.ask .list div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); font: 13px/1.3 var(--mono); color: var(--white); }
+.ask .list div:last-child { border-bottom: 0; }
+.ask .list .w { color: var(--yellow); } .ask .list .x { color: var(--lred); } .ask .list .s { color: var(--dgrey); }
+.ask .btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.ask .chk { display: flex; gap: 8px; align-items: flex-start; color: var(--white); margin-top: 8px; }
+details { margin-top: 18px; border-top: 1px solid var(--dgrey); padding-top: 10px; }
+details summary { cursor: pointer; color: var(--cyan); letter-spacing: .1em; font-size: 12px; text-transform: uppercase; }
+details li { margin: 3px 0; }
+details b { color: var(--white); font-weight: 400; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <div class="seg" role="group" aria-label="which FM-1">
+      <button id="to-fm1" aria-pressed="true">FM-1 (USB)</button>
+      <button id="to-emu" aria-pressed="false">EMULATOR</button>
+    </div>
+    <button class="btn" id="connect">CONNECT</button>
+    <button class="btn" id="refresh" disabled>REFRESH</button>
+    <span class="chip" id="link">not connected</span>
+    <span class="flags" id="flags"></span>
+  </div>
+
+  <section>
+    <h2>Projects</h2>
+    <div class="rows" id="slots"><div class="none">CONNECT to see the FM-1's project slots.</div></div>
+    <p class="hint">Drop a <b>.f8prj</b> file on a slot to upload it there. The FM-1 keeps playing what it has open: <b>LOAD</b>
+      the slot on the FM-1 to open an upload.</p>
+  </section>
+
+  <section id="old-sec" hidden>
+    <h2>Old slots</h2>
+    <div class="rows" id="old"></div>
+    <p class="hint">Saves from before there were 8 slots: they still load and download, but take no new project.</p>
+  </section>
+
+  <section>
+    <h2>Samples and instruments</h2>
+    <div class="rows" id="more"><div class="none">—</div></div>
+  </section>
+
+  <section>
+    <h2>Backup</h2>
+    <div class="actions">
+      <button class="btn go" id="backup" disabled>BACK UP EVERYTHING</button>
+      <button class="btn" id="restore" disabled>RESTORE A BACKUP…</button>
+      <input type="file" id="bakfile" accept=".f8bak" hidden>
+      <input type="file" id="prjfile" accept=".f8prj" hidden>
+    </div>
+    <p class="hint">One <b>.f8bak</b> file with every project (the old slots too), the sample bank and the instrument library.</p>
+  </section>
+
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+  <progress id="prog" max="1" value="0" hidden></progress>
+
+  <details>
+    <summary>How it works</summary>
+    <ul>
+      <li>Stop playback first: the FM-1 writes nothing while it plays.</li>
+      <li>A downloaded project is the save as the FM-1 wrote it: <b>UPLOAD</b> puts it into any slot, on this FM-1 or another.</li>
+      <li>Uploading into the slot the FM-1 has open does not change the song it is playing: LOAD the slot to hear the upload,
+        and do not SAVE the old song over it.</li>
+      <li><b>RESTORE</b> shows what it will change before it changes anything. It writes the projects into their own slots,
+        the sample bank and the library; slots that were empty in the backup are emptied unless you untick that. Old slots are
+        never written: their projects stay in the backup (upload one into a slot by hand).</li>
+      <li>Restoring the sample bank onto an FM-1 that has none asks once to make its room (as the SAMPLES tab does).</li>
+    </ul>
+  </details>
+</div>
+
+<div class="ask" id="ask" hidden><div class="box" role="dialog" aria-modal="true" id="ask-box"></div></div>
+
+<script src="xfer.js"></script>
+<script src="bank.js"></script>
+<script src="link.js"></script>
+<script>
+"use strict";
+(() => {
+const $ = (id) => document.getElementById(id);
+const X = window.F8_xfer, B = window.F8_bank, L = window.F8_link;
+let target = "fm1", sess = null, linkName = "", last = null, busy = false;
+
+/* ---- small things ---- */
+const kb = (n) => (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB";
+const p3 = (i) => String(i + 1).padStart(3, "0");
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const fileName = (s) => String(s || "").replace(/[\\/:*?"<>|]/g, "_").trim();
+function status(t, kind) { const s = $("status"); s.textContent = t; s.className = "status" + (kind ? " " + kind : ""); }
+function progress(done, total) { const p = $("prog"); if (total) { p.hidden = false; p.max = total; p.value = done; } else p.hidden = true; }
+function download(bytes, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+// a question in the page: html, then buttons [{ label, value, kind, check }] -> the value pressed (Escape: null)
+function ask(html, buttons, setup) {
+  return new Promise((resolve) => {
+    const box = $("ask-box"), wrap = $("ask");
+    box.innerHTML = html + `<div class="btns">${buttons.map((b, i) => `<button class="btn ${b.kind || ""}" data-i="${i}">${esc(b.label)}</button>`).join("")}</div>`;
+    wrap.hidden = false;
+    const done = (v) => { wrap.hidden = true; box.innerHTML = ""; document.removeEventListener("keydown", key, true); resolve(v); };
+    const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
+    document.addEventListener("keydown", key, true);
+    box.querySelectorAll(".btns button").forEach((b) => b.addEventListener("click", () => {
+      const btn = buttons[+b.dataset.i];
+      if (btn.check && !btn.check(box)) return;
+      done(btn.value);
+    }));
+    if (setup) setup(box);
+    const first = box.querySelector(".btns .go") || box.querySelector(".btns button:last-child");
+    if (first) first.focus();
+  });
+}
+const prjName = (e) => (e.old ? "OLD_" : "PROJECT_") + p3(e.slot) + (e.name ? " " + fileName(e.name) : "") + ".f8prj";
+
+/* ---- which FM-1 ---- */
+function setTarget(t) {
+  if (t === target || busy) return;
+  target = t;
+  $("to-fm1").setAttribute("aria-pressed", String(t === "fm1")); $("to-emu").setAttribute("aria-pressed", String(t === "emu"));
+  disconnect();
+}
+$("to-fm1").addEventListener("click", () => setTarget("fm1"));
+$("to-emu").addEventListener("click", () => setTarget("emu"));
+function disconnect() { if (sess) sess.close(); sess = null; linkName = ""; last = null; draw(); }
+async function connect() { const c = await L.connect(target); sess = c.session; linkName = c.name; }
+async function refresh() {
+  if (!sess) { status("Connecting…"); await connect(); }
+  last = await sess.list();
+  draw();
+  return last;
+}
+$("connect").addEventListener("click", async () => {
+  if (sess) { disconnect(); status(""); return; }
+  await run(async () => { await refresh(); status("Connected.", "done"); }, () => disconnect());
+});
+$("refresh").addEventListener("click", () => run(async () => { await refresh(); status(""); }));
+
+// one thing at a time; an error said, the list read again where it can be
+async function run(fn, onError) {
+  if (busy) return;
+  lock(true);
+  try { await fn(); }
+  catch (e) {
+    progress(0, 0);
+    status(e.message || String(e), "err");
+    if (onError) onError(e);
+    else if (sess) { try { last = await sess.list(); } catch (_) { /* */ } }
+  }
+  progress(0, 0);
+  lock(false);
+}
+function lock(on) { busy = on; draw(); }
+
+/* ---- the lists ---- */
+function draw() {
+  $("connect").textContent = sess ? "DISCONNECT" : "CONNECT";
+  $("connect").disabled = busy;
+  $("refresh").disabled = busy || !sess;
+  for (const id of ["to-fm1", "to-emu"]) $(id).disabled = busy;
+  const l = last;
+  $("backup").disabled = busy || !l;
+  $("restore").disabled = busy || !l;
+  const link = $("link");
+  if (!sess) { link.className = "chip"; link.textContent = "not connected"; }
+  else { link.className = "chip ok"; link.innerHTML = `<b>${esc(linkName)}</b>`; }
+  $("flags").textContent = !l ? "" : l.playing ? "PLAYING: stop it to write" : l.unsaved ? `UNSAVED EDITS${l.current >= 0 ? " (slot " + (l.current + 1) + ")" : ""}` : "";
+  if (!l) {
+    $("slots").innerHTML = `<div class="none">CONNECT to see the ${target === "emu" ? "emulator's" : "FM-1's"} project slots.</div>`;
+    $("old-sec").hidden = true;
+    $("more").innerHTML = `<div class="none">—</div>`;
+    return;
+  }
+  const row = (e) => {
+    const has = e.state !== "empty";
+    const tag = (e.slot === l.current ? `<small>OPEN${l.unsaved ? ", EDITED" : ""}</small>` : "") +
+      (e.state === "other" ? `<small class="bad" title="saved by another firmware version: this one cannot load it">OTHER FORMAT</small>` : "");
+    return `<div class="row" data-slot="${e.slot}">
+      <span class="u">${String(e.slot + 1).padStart(2, "0")}</span>
+      <span class="n${has ? "" : " empty"}">${has ? esc(e.name || "(no name)") : "empty"}${tag}</span>
+      <span class="m">${has ? kb(e.bytes) : ""}</span>
+      <span class="acts">
+        <button class="btn small" data-do="down" ${has && !busy ? "" : "disabled"}>DOWNLOAD</button>
+        ${e.old ? "" : `<button class="btn small" data-do="up" ${busy ? "disabled" : ""}>UPLOAD…</button>`}
+        <button class="btn small danger" data-do="erase" ${has && !busy ? "" : "disabled"}>ERASE</button>
+      </span></div>`;
+  };
+  $("slots").innerHTML = l.slots.filter((e) => !e.old).map(row).join("");
+  const old = l.slots.filter((e) => e.old && e.state !== "empty");
+  $("old-sec").hidden = !old.length;
+  $("old").innerHTML = old.map(row).join("");
+  const b = l.bank, lb = l.library;
+  $("more").innerHTML = `
+    <div class="row"><span class="u">U</span>
+      <span class="n${b.claimed && b.count ? "" : " empty"}">${!b.claimed ? "no sample bank yet (the SAMPLES tab makes one)" : b.count ? `the sample bank: U01-U${String(b.count).padStart(2, "0")}` : "the sample bank: empty"}</span>
+      <span class="m">${b.claimed && b.count ? kb(b.bytes - X.BANK_DATA) : ""}</span>
+      <span class="acts"><button class="btn small" data-do="bank" ${b.claimed && b.count && !busy ? "" : "disabled"}>DOWNLOAD</button></span></div>
+    <div class="row"><span class="u">I</span>
+      <span class="n${lb && lb.entries ? "" : " empty"}">${!lb ? "the instrument library: this firmware cannot send it (update it)" : lb.entries ? `the instrument library: ${lb.entries} instrument${lb.entries === 1 ? "" : "s"}` : "the instrument library: empty"}</span>
+      <span class="m"></span><span class="acts"></span></div>`;
+}
+document.addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button[data-do]");
+  if (!btn || btn.disabled) return;
+  const r = btn.closest("[data-slot]"), slot = r ? +r.dataset.slot : -1;
+  if (btn.dataset.do === "down") run(() => downloadSlot(slot));
+  else if (btn.dataset.do === "up") { pendingSlot = slot; $("prjfile").click(); }
+  else if (btn.dataset.do === "erase") run(() => eraseSlot(slot));
+  else if (btn.dataset.do === "bank") run(downloadBank);
+});
+
+/* ---- a slot: download, upload, erase ---- */
+async function downloadSlot(slot) {
+  const e = (await refresh()).slots[slot];
+  status(`Reading slot ${slot + 1}…`);
+  const f = await sess.read(slot, (d, t) => progress(d, t));
+  download(f, prjName(e));
+  status(`Downloaded slot ${slot + 1}${e.name ? " (" + e.name + ")" : ""}: ${prjName(e)}.`, "done");
+}
+async function eraseSlot(slot) {
+  const l = await refresh(), e = l.slots[slot];
+  if (l.playing) throw new Error("It is playing: stop it first.");
+  const open = slot === l.current;
+  const go = await ask(`<h2>Erase slot ${slot + 1}?</h2><p><b>${esc(e.name || "(no name)")}</b> (${kb(e.bytes)}) is erased from the
+    ${target === "emu" ? "emulator" : "FM-1"}. This cannot be undone: DOWNLOAD it first to keep it.</p>` +
+    (open ? `<p>It is the song the FM-1 has open: the open song stays until you load another (and SAVE writes it back).</p>` : ""),
+    [{ label: "CANCEL", value: 0 }, { label: "DOWNLOAD FIRST", value: 1 }, { label: "ERASE", value: 2, kind: "danger" }]);
+  if (go === 1) { await downloadSlot(slot); return; }
+  if (go !== 2) { status("Nothing erased.", ""); return; }
+  await sess.erase(slot);
+  await refresh();
+  status(`Slot ${slot + 1} erased.`, "done");
+}
+let pendingSlot = null;
+$("prjfile").addEventListener("change", (ev) => {
+  const f = ev.target.files[0], slot = pendingSlot;
+  ev.target.value = ""; pendingSlot = null;
+  if (f && slot != null) run(() => uploadSlot(slot, f));
+});
+async function uploadSlot(slot, file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const c = X.check(bytes);
+  if (!c.ok) throw new Error(`${file.name}: ${c.why}.`);
+  const l = await refresh(), e = l.slots[slot];
+  if (e.old) throw new Error(`Slot ${slot + 1} is an old slot: it takes no new project. Pick one of 1-${l.writable}.`);
+  if (l.playing) throw new Error("It is playing: stop it, then upload again.");
+  const notes = [];
+  if (e.state !== "empty") notes.push(`It replaces <b>${esc(e.name || "(no name)")}</b> (${kb(e.bytes)}) in slot ${slot + 1}: DOWNLOAD that first to keep it.`);
+  if (slot === l.current) notes.push(`Slot ${slot + 1} is the song the FM-1 has open${l.unsaved ? ", with unsaved edits" : ""}: the open song stays as it is
+    until you LOAD the slot on the FM-1${l.unsaved ? ", and its next SAVE would write over this upload" : ""}.`);
+  if (notes.length) {
+    const go = await ask(`<h2>Upload ${esc(c.name || file.name)} into slot ${slot + 1}?</h2>` + notes.map((n) => `<p>${n}</p>`).join(""),
+      [{ label: "CANCEL", value: false }, { label: "UPLOAD", value: true, kind: e.state !== "empty" ? "danger" : "go" }]);
+    if (!go) { status("Nothing uploaded.", ""); return; }
+  }
+  status(`Uploading ${file.name} into slot ${slot + 1}…`);
+  await sess.write(slot, bytes, (d, t) => progress(d, t));
+  const after = (await refresh()).slots[slot];
+  if (after.state === "other") status(`Uploaded into slot ${slot + 1}, but this firmware cannot load it (saved by another version).`, "warn");
+  else status(`Uploaded ${c.name || file.name} into slot ${slot + 1}. LOAD it on the FM-1 to open it.`, "done");
+}
+// a project file dropped on a slot
+document.addEventListener("dragover", (ev) => {
+  if (!ev.dataTransfer || ![...ev.dataTransfer.types].includes("Files")) return;
+  ev.preventDefault();
+  const r = ev.target.closest && ev.target.closest(".row[data-slot]");
+  document.querySelectorAll(".row.drop").forEach((x) => { if (x !== r) x.classList.remove("drop"); });
+  if (r && last && !last.slots[+r.dataset.slot].old) r.classList.add("drop");
+});
+document.addEventListener("dragleave", (ev) => { if (ev.target.classList && ev.target.classList.contains("row")) ev.target.classList.remove("drop"); });
+document.addEventListener("drop", (ev) => {
+  if (!ev.dataTransfer || !ev.dataTransfer.files.length) return;
+  ev.preventDefault();
+  document.querySelectorAll(".row.drop").forEach((x) => x.classList.remove("drop"));
+  const r = ev.target.closest && ev.target.closest(".row[data-slot]"), f = ev.dataTransfer.files[0];
+  if (/\.f8bak$/i.test(f.name)) { run(() => restoreFrom(f)); return; }
+  if (!r || !sess) { status(sess ? "Drop a project on the slot it goes into." : "CONNECT first.", "warn"); return; }
+  run(() => uploadSlot(+r.dataset.slot, f));
+});
+
+/* ---- the bank as a file ---- */
+async function downloadBank() {
+  status("Reading the sample bank…");
+  const f = await sess.readBank((d, t) => progress(d, t));
+  download(f, "f8tracker-samples.f8smp");
+  status("Downloaded the sample bank (it opens in the SAMPLES tab: OPEN BANK FILE).", "done");
+}
+
+/* ---- backup and restore ---- */
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+$("backup").addEventListener("click", () => run(async () => {
+  await refresh();
+  status("Backing up…");
+  const f = await X.backup(sess, (what, d, t) => { status(`Backing up: ${what}…`); progress(d, t); }, { from: linkName });
+  const b = X.unpackBackup(f);
+  download(f, `f8tracker-backup-${today()}.f8bak`);
+  status(`Backed up: ${b.projects.length} project${b.projects.length === 1 ? "" : "s"}${b.bank ? ", the sample bank" : ""}${b.library ? ", the instrument library" : ""} (${kb(f.length)}).`, "done");
+}));
+$("restore").addEventListener("click", () => $("bakfile").click());
+$("bakfile").addEventListener("change", (ev) => {
+  const f = ev.target.files[0];
+  ev.target.value = "";
+  if (f) run(() => restoreFrom(f));
+});
+async function restoreFrom(file) {
+  const b = X.unpackBackup(new Uint8Array(await file.arrayBuffer()));
+  if (!b.ok) throw new Error(`${file.name}: ${b.why}.`);
+  if (!sess) throw new Error("CONNECT first, then RESTORE.");
+  const l = await refresh();
+  if (l.playing) throw new Error("It is playing: stop it, then RESTORE again.");
+  const opt = { emptyOthers: true };
+  const LINE = { write: "WRITE", erase: "EMPTY", same: "SAME", skip: "SKIP", bank: "WRITE", library: "WRITE", claim: "ROOM" };
+  const describe = (a) => a.what === "claim" ? "make the room for samples (asked next)"
+    : a.slot !== undefined && a.slot < 0x80 ? `slot ${a.slot + 1}: ${a.name || "(no name)"}${a.over ? ` (over ${a.over})` : ""}` : a.name;
+  const listHtml = (plan) => plan.map((a) => `<div><span>${esc(describe(a))}${a.why ? `<br><small class="s">${esc(a.why)}</small>` : ""}</span>
+      <span class="${a.what === "erase" ? "x" : a.what === "same" || a.what === "skip" ? "s" : "w"}">${LINE[a.what]}</span></div>`).join("");
+  const made = b.info && b.info.made ? new Date(b.info.made).toLocaleString() : "";
+  const go = await ask(`<h2>Restore ${esc(file.name)}?</h2>
+    <p>${made ? `Made ${esc(made)}${b.info.from ? " from " + esc(b.info.from) : ""}. ` : ""}What changes on the ${target === "emu" ? "emulator" : "FM-1"}:</p>
+    <div class="list" id="plan"></div>
+    <label class="chk"><input type="checkbox" id="empty-others" checked> Empty the slots that were empty in the backup</label>
+    ${l.unsaved && l.current >= 0 ? `<p>The FM-1 has unsaved edits in its open song (slot ${l.current + 1}): they stay in it, and its next SAVE writes over that slot.</p>` : ""}`,
+    [{ label: "CANCEL", value: false }, { label: "RESTORE", value: true, kind: "danger" }],
+    (box) => {
+      const draw = () => { opt.emptyOthers = box.querySelector("#empty-others").checked; box.querySelector("#plan").innerHTML = listHtml(X.restorePlan(l, b, opt)) || `<div><span>nothing</span></div>`; };
+      box.querySelector("#empty-others").addEventListener("change", draw);
+      draw();
+    });
+  if (!go) { status("Nothing restored.", ""); return; }
+  const plan = await X.restore(sess, b, Object.assign({}, opt, {
+    claim: claimRoom,
+    progress: (what, d, t) => { status(`Restoring: ${what}…`); progress(d, t); },
+  }));
+  await refresh();
+  const n = (w) => plan.filter((a) => a.what === w).length;
+  const skipped = plan.filter((a) => a.what === "skip");
+  status(`Restored: ${n("write")} project${n("write") === 1 ? "" : "s"} written, ${n("erase")} emptied, ${n("same")} already the same` +
+    (n("bank") ? ", the sample bank" : "") + (n("library") ? ", the instrument library" : "") +
+    (skipped.length ? `. Skipped: ${skipped.map(describe).join("; ")}` : "") + ".", skipped.length ? "warn" : "done");
+}
+// the bank's room (as the SAMPLES tab asks): old projects in it listed, each downloadable; true once made
+async function claimRoom(l) {
+  const lost = l.slots.filter((e) => e.old && e.inRegion && e.state !== "empty");
+  const moving = l.slots.filter((e) => !e.old && e.inRegion && e.state !== "empty");
+  let html = `<h2>Room for samples</h2><p>The backup has a sample bank, and this ${target === "emu" ? "emulated FM-1" : "FM-1"} has no room
+    for one yet. Its room comes from where old projects were kept (slots 9-22 of earlier versions). This happens once.</p>`;
+  if (moving.length) html += `<p>Project slot(s) <b>${moving.map((e) => e.slot + 1).join(", ")}</b> are there now: they will be <b>moved</b>, not lost.</p>`;
+  if (lost.length) {
+    html += `<p>These old projects are there and will be <b>erased</b>. Download any you want first:</p><div class="list">` +
+      lost.map((e) => `<div><span>OLD_${p3(e.slot)} ${esc(e.name)}</span><button class="btn small" data-dl="${e.slot}">DOWNLOAD</button></div>`).join("") +
+      `</div><label class="chk"><input type="checkbox" id="ask-ok"> These old projects can be erased.</label>`;
+  } else html += `<p>Nothing will be lost.</p>`;
+  html += `<p>Making the room erases a part of the flash: several seconds, with the sound off.</p>`;
+  const ok = await ask(html, [{ label: "SKIP THE SAMPLES", value: false }, { label: "MAKE THE ROOM", value: true, kind: "go",
+    check: (box) => !lost.length || box.querySelector("#ask-ok").checked }],
+    (box) => box.querySelectorAll("[data-dl]").forEach((btn) => btn.addEventListener("click", async () => {
+      const slot = +btn.dataset.dl;
+      btn.disabled = true; btn.textContent = "READING…";
+      try { download(await sess.read(slot), prjName(l.slots[slot])); btn.textContent = "DOWNLOADED"; }
+      catch (err) { btn.textContent = "FAILED"; btn.disabled = false; }
+    })));
+  if (!ok) return false;
+  status("Making the room: erasing (several seconds)…");
+  await sess.claim(lost.map((e) => e.slot));
+  return true;
+}
+
+// (for tests: the page's state and its steps)
+window.F8_projects = { get last() { return last; }, get busy() { return busy; }, refresh: () => run(refresh), uploadSlot, restoreFrom, setTarget };
+draw();
+})();
+</script>
+</body>
+</html>

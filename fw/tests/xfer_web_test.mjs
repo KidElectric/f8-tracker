@@ -111,6 +111,72 @@ try {
   await s.eraseBank();
   b = (await s.list()).bank;
   want(b.claimed && b.count === 0, "after eraseBank: " + JSON.stringify(b));
+
+  // the instruments' library (slot 81): groups 0 and 3 made here as the firmware keeps them (save.c's ihdr_t: "FM8I",
+  // format 12, group, revision, 0, seq, the CRC of the 15 pages after it, layout, its own CRC over the 20 before it)
+  let lb = (await s.list()).library;
+  want(lb && lb.entries === 0 && lb.bytes === X.LIB_BYTES, "a new FM-1's library: " + JSON.stringify(lb));
+  const lib = new Uint8Array(X.LIB_BYTES).fill(0xFF);
+  for (const [g, used] of [[0, [0, 4]], [3, [14]]]) {
+    const at = g * 4096;
+    for (const j of used) { lib[at + 256 * (j + 1)] = 1; for (let i = 1; i < 40; i++) lib[at + 256 * (j + 1) + i] = (g * 31 + j * 7 + i) & 255; }
+    const lv = new DataView(lib.buffer, at);
+    lib.set([0x46, 0x4D, 0x38, 0x49, 12, g, 4, 0], at);
+    lv.setUint32(8, 1, true); lv.setUint32(12, X.crc32(lib, at + 256, at + 4096), true); lv.setUint32(16, 0, true);
+    lv.setUint32(20, X.crc32(lib, at, at + 20), true);
+  }
+  await s.writeLib(lib);
+  lb = (await s.list()).library;
+  want(lb.entries === 3 && lb.crc === X.libCrc(lib), "after writeLib: " + JSON.stringify(lb));
+  const lr = await s.readLib();
+  want(X.libCrc(lr) === X.libCrc(lib) && lr[4] === 12 && lr[3 * 4096 + 5] === 3, "readLib: not the library written");
+  // a backup: slots 0 and 2, the bank, the library; then the FM-1 changed (slot 0 erased, 2 another project, 5 a
+  // new one, the bank and library erased) and the backup restored: as it was, slot 5 emptied
+  await s.write(0, file); await s.write(2, back); await s.writeBank(pf);
+  for (const e of (await s.list()).slots) if (!e.old && e.state !== "empty" && e.slot !== 0 && e.slot !== 2) await s.erase(e.slot);
+  const before = await s.list();
+  const bak = await X.backup(s, null, { from: "TEST" });
+  const ub = X.unpackBackup(bak);
+  want(ub.ok && ub.projects.length === 2 && ub.bank && ub.library && ub.info.from === "TEST", "the backup unpacked: " + (ub.why || ub.projects.length));
+  const dmg = bak.slice(); dmg[dmg.length - 9] ^= 4;
+  want(!X.unpackBackup(dmg).ok, "a damaged backup taken");
+  // (another project: the golden stream with its NAME's record changed, the CRCs made again)
+  const other = file.slice(), oi = Buffer.from(other).indexOf(Buffer.from("GOLDEN"), 256);
+  other.set([...Buffer.from("OTHERS")], oi > 0 ? oi : 300);
+  new DataView(other.buffer).setUint32(16, X.crc32(other, 256), true);
+  new DataView(other.buffer).setUint32(36, X.crc32(other, 0, 36), true);
+  want(X.check(other).ok && X.check(other).crc !== X.check(file).crc, "the other project: " + X.check(other).why);
+  await s.erase(0); await s.write(2, other); await s.write(5, file); await s.eraseBank(); await s.eraseLib();
+  const plan = X.restorePlan(await s.list(), ub, { emptyOthers: true });
+  const has = (w, slot) => plan.some((a) => a.what === w && (slot === undefined || a.slot === slot));
+  want(has("write", 0) && has("write", 2) && has("erase", 5) && has("bank") && has("library") && !has("claim"),
+       "the restore's plan: " + JSON.stringify(plan.map((a) => a.what + (a.slot !== undefined ? a.slot : ""))));
+  await X.restore(s, ub, { emptyOthers: true });
+  const after = await s.list();
+  want([0, 1, 2, 3, 4, 5, 6, 7].every((i) => after.slots[i].state === before.slots[i].state && after.slots[i].crc === before.slots[i].crc),
+       "after the restore: the slots are not as backed up");
+  want(after.bank.crc === before.bank.crc && after.bank.bytes === before.bank.bytes, "after the restore: the bank");
+  want(after.library.crc === before.library.crc && after.library.entries === 3, "after the restore: the library");
+  const again = X.restorePlan(after, ub, { emptyOthers: true });
+  want(again.every((a) => a.what === "same"), "a second restore would write again: " + JSON.stringify(again.map((a) => a.what)));
+  // while playing: refused before anything is written
+  let threw2 = null;
+  const fake = { list: async () => Object.assign(await s.list(), { playing: true }) };
+  try { await X.restore(fake, ub, {}); } catch (e) { threw2 = e; }
+  want(threw2 && threw2.code === "busy", "restore while playing: " + (threw2 && threw2.code));
+  // onto a new FM-1 (its flash erased): the bank's room claimed through claim(), asked once; refused, no bank
+  ex.web_flash_reset(); ex.web_init(); run(2000);
+  let asked = 0;
+  const p2 = X.restorePlan(await s.list(), ub, { emptyOthers: true });
+  want(p2.some((a) => a.what === "claim") && p2.some((a) => a.what === "bank"), "a new FM-1's plan claims first");
+  const p3 = await X.restore(s, ub, { claim: async () => { asked++; return false; } });
+  const nb = await s.list();
+  want(p3.some((a) => a.what === "skip" && a.name === "the sample bank") && !nb.bank.claimed && nb.slots[2].crc === before.slots[2].crc,
+       "a refused claim: the bank skipped, the rest restored");
+  await X.restore(s, ub, { claim: async (l) => { asked++; await s.claim(l.slots.filter((e) => e.old && e.inRegion && e.state !== "empty").map((e) => e.slot)); return true; } });
+  const fresh = await s.list();
+  want(asked === 2 && fresh.bank.crc === before.bank.crc && fresh.library.crc === before.library.crc && fresh.slots[2].crc === before.slots[2].crc,
+       "restored onto a new FM-1: " + JSON.stringify({ asked, bank: fresh.bank.crc === before.bank.crc, lib: fresh.library.crc === before.library.crc }));
 } catch (e) {
   want(false, "threw: " + e.message);
 }

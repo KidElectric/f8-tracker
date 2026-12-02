@@ -19,6 +19,15 @@
 //                              givingUp, an array of slot numbers; any it does not name and claim() refuses
 //                              ("unconfirmed"), sending nothing
 //   await s.readBank(p?), s.writeBank(file, p?), s.eraseBank()   the sample bank as a file (fw/core/store/bank.h)
+//   await s.readLib(p?), s.writeLib(file, p?), s.eraseLib()      the instruments' library as a file (save.h: 32 KB,
+//                              its 8 groups' blocks); list().library null when the firmware has no library slot
+//   await F8_xfer.backup(s, p?)        -> Uint8Array, a .f8bak: every slot with a file (the old ones too), the bank
+//                                         (claimed), the library (when it has one)
+//   F8_xfer.unpackBackup(bytes)        -> { ok, why, info, projects: [{ slot, file, name }], bank, library }
+//   F8_xfer.restorePlan(list, b, { emptyOthers })  -> [{ what: "write" | "erase" | "same" | "skip" | "bank" |
+//                                         "library" | "claim", slot, name, why }]: what restore() will do, nothing sent
+//   await F8_xfer.restore(s, b, { emptyOthers, claim(list) -> bool, progress(text, done, total) })   the plan done,
+//                                         returned (the bank's step a "skip" if claim() said no)
 //   F8_xfer.check(file)        -> { ok, name, bytes, crc, why }: a project file as the device will judge it
 //   F8_xfer.checkBank(file)    -> { ok, count, bytes, crc, why }: a bank file the same
 // Errors: an Error with .code ("timeout", "busy", "none", "big", "badfile", "flash", "badmsg", "notbegun") and a
@@ -31,6 +40,10 @@ const CMD = { LIST: 0x50, LISTED: 0x51, READ: 0x52, DATA: 0x53, BEGIN: 0x54, CHU
     CLAIM: 0x58, ACK: 0x5E, ABORT: 0x5F };
 const CODE = ["ok", "badmsg", "none", "busy", "big", "badfile", "notbegun", "flash", "full", "unclaimed"];
 const BANK = 0x80, BANK_DATA = 0x1000, BANK_BYTES = 0x38000, BANK_HDR = 16 + 16 * 32 + 4;
+const LIB = 0x81, LIB_BYTES = 8 * 4096;
+// the library's check, as LIST gives it: its entry pages (each 4 KB group's 15 after its header page: the headers'
+// sequence numbers are the device's own, new at every write)
+function libCrc(f) { let c = 0xFFFFFFFF; for (let g = 0; g < 8; g++) for (let i = g * 4096 + PAGE; i < (g + 1) * 4096; i++) c = CRC_T[(c ^ f[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
 const TEXT = {
     timeout: "the FM-1 did not answer",
     busy: "the FM-1 is playing: stop it first",
@@ -41,6 +54,7 @@ const TEXT = {
     full: "no room for the projects outside the bank's region: delete an old slot or two first",
     unclaimed: "the FM-1 has no sample bank yet: claim its room first",
     unconfirmed: "old projects are in the room the samples need: download them (or say they can go) first",
+    nolib: "this FM-1's firmware cannot send its instrument library: update it",
     badmsg: "the FM-1 did not understand a message (an older firmware?)",
     notbegun: "the write was not under way any more (the FM-1 restarted?)",
 };
@@ -153,10 +167,12 @@ function session(transport, opts = {}) {
             slots.push({ slot: s, state: ["empty", "ok", "other"][b[o] & 15] || "other", bytes: r32(b, o + 1), crc: r32(b, o + 5),
                 name: text(b, o + 9, NAME), old: s >= writable, inRegion: !!(b[o] & 0x10) });
         }
-        return { version: b[0], playing: !!(b[1] & 1), unsaved: !!(b[1] & 2), current: b[2] === 0xFF ? -1 : b[2], writable, bank, slots };
+        const lo = 19 + n * 21;             // (the library: firmware of 2026-12-01 on)
+        const library = b.length >= lo + 6 && b[lo] === 1 ? { entries: b[lo + 1], crc: r32(b, lo + 2), bytes: LIB_BYTES } : null;
+        return { version: b[0], playing: !!(b[1] & 1), unsaved: !!(b[1] & 2), current: b[2] === 0xFF ? -1 : b[2], writable, bank, library, slots };
     }
     // a file read out page by page: its bytes and the CRC of its part from `from` on
-    async function readOut(slot, bytes, crc, from, progress) {
+    async function readOut(slot, bytes, crc, from, progress, sum) {
         const e = { bytes };
         const f = new Uint8Array(e.bytes);
         for (let off = 0; off < e.bytes; off += PAGE) {
@@ -169,7 +185,7 @@ function session(transport, opts = {}) {
             f.set(d, off);
             if (progress) progress(off + d.length, e.bytes);
         }
-        if (crc32(f, from) !== crc) throw fail("badfile", "read back");
+        if ((sum ? sum(f) : crc32(f, from)) !== crc) throw fail("badfile", "read back");
         return f;
     }
     async function read(slot, progress) {
@@ -214,6 +230,19 @@ function session(transport, opts = {}) {
         const b = (await list()).bank;
         if (!b.usable || b.crc !== c.crc || b.bytes !== f.length) throw fail("badfile", "the bank is not there after the write");
     }
+    async function readLib(progress) {
+        const lb = (await list()).library;
+        if (!lb) throw fail("nolib");
+        return readOut(LIB, LIB_BYTES, lb.crc, 0, progress, libCrc);
+    }
+    async function writeLib(f, progress) {
+        if (!f || f.length !== LIB_BYTES) throw Object.assign(new Error("not an instrument library (32 KB)"), { code: "badfile" });
+        if (!(await list()).library) throw fail("nolib");
+        await writeIn(LIB, f, 0, 0, progress);
+        const lb = (await list()).library;
+        if (!lb || lb.crc !== libCrc(f)) throw fail("badfile", "the library is not as sent after the write");
+    }
+    async function eraseLib() { unwrap(await ask(CMD.ERASE, [LIB], guard(acked(CMD.ERASE)))); }
     async function erase(slot) { unwrap(await ask(CMD.ERASE, [slot], guard(acked(CMD.ERASE)))); }
     async function eraseBank() { unwrap(await ask(CMD.ERASE, [BANK], guard(acked(CMD.ERASE)))); }
     async function claim(givingUp = []) {
@@ -221,10 +250,110 @@ function session(transport, opts = {}) {
         if (lost.length) throw fail("unconfirmed", "slots " + lost.map((e) => e.slot + 1).join(", "));
         unwrap(await ask(CMD.CLAIM, [], guard(acked(CMD.CLAIM)), true, LONG));   // (again: OK)
     }
-    return { list, read, write, erase, claim, readBank, writeBank, eraseBank, close: unlisten };
+    return { list, read, write, erase, claim, readBank, writeBank, eraseBank, readLib, writeLib, eraseLib, close: unlisten };
 }
 
-const api = { session, check, checkBank, crc32, pack7, unpack7, CMD, BANK_DATA, BANK_BYTES };
+// ---- the backup (.f8bak): one file of a device's projects, bank and library ----
+// "F8BK", u16 version 1, u16 sections, u32 the file's bytes, u32 the CRC-32 of everything after these 16; then each
+// section: u8 type, u8 slot, u16 0, u32 its bytes, the bytes, padded to 4. Types: 1 a project slot's file, 2 the
+// sample bank's, 3 the instruments' library's, 4 what made it (JSON: made, from, firmware). A reader skips a type it
+// does not know (a later one), never refuses the file for it.
+const BK = { PROJECT: 1, BANK: 2, LIBRARY: 3, INFO: 4 };
+function packBackup(parts) {            // parts: { projects: [{ slot, file }], bank, library, info }
+    const secs = [];
+    if (parts.info) secs.push([BK.INFO, 0, new TextEncoder().encode(JSON.stringify(parts.info))]);
+    for (const p of parts.projects || []) secs.push([BK.PROJECT, p.slot, p.file]);
+    if (parts.bank) secs.push([BK.BANK, 0, parts.bank]);
+    if (parts.library) secs.push([BK.LIBRARY, 0, parts.library]);
+    const total = 16 + secs.reduce((n, [, , d]) => n + 8 + ((d.length + 3) & ~3), 0);
+    const f = new Uint8Array(total);
+    f.set([0x46, 0x38, 0x42, 0x4B, 1, 0, secs.length & 255, secs.length >> 8, ...w32(total)]);
+    let o = 16;
+    for (const [type, slot, d] of secs) { f.set([type, slot, 0, 0, ...w32(d.length)], o); f.set(d, o + 8); o += 8 + ((d.length + 3) & ~3); }
+    f.set(w32(crc32(f, 16)), 12);
+    return f;
+}
+function unpackBackup(f) {
+    const bad = (why) => ({ ok: false, why });
+    if (!f || f.length < 16 || text(f, 0, 4) !== "F8BK") return bad("not an F8 Tracker backup");
+    if (f[4] !== 1) return bad("a backup of a later version: update this page");
+    if (r32(f, 8) !== f.length) return bad("its length is not the file's: cut short?");
+    if (crc32(f, 16) !== r32(f, 12)) return bad("damaged: its contents do not match its check");
+    const out = { ok: true, info: {}, projects: [], bank: null, library: null };
+    let o = 16;
+    for (let i = 0, n = f[6] | (f[7] << 8); i < n; i++) {
+        if (o + 8 > f.length) return bad("a section past its end");
+        const type = f[o], slot = f[o + 1], len = r32(f, o + 4), d = f.slice(o + 8, o + 8 + len);
+        if (o + 8 + len > f.length) return bad("a section past its end");
+        if (type === BK.PROJECT) { const c = check(d); if (!c.ok) return bad(`project slot ${slot + 1}: ${c.why}`); out.projects.push({ slot, file: d, name: c.name, crc: c.crc }); }
+        else if (type === BK.BANK) { const c = checkBank(d); if (!c.ok) return bad("its sample bank: " + c.why); out.bank = d; }
+        else if (type === BK.LIBRARY) { if (len !== LIB_BYTES) return bad("its library is not 32 KB"); out.library = d; }
+        else if (type === BK.INFO) { try { out.info = JSON.parse(new TextDecoder().decode(d)); } catch (_) { /* (only words) */ } }
+        o += 8 + ((len + 3) & ~3);
+    }
+    return out;
+}
+async function backup(s, progress, info = {}) {
+    const p = progress || (() => {});
+    const l = await s.list();
+    const projects = [];
+    for (const e of l.slots) {
+        if (e.state === "empty") continue;
+        p(`reading slot ${e.slot + 1}${e.name ? " (" + e.name + ")" : ""}`, 0, 1);
+        projects.push({ slot: e.slot, file: await s.read(e.slot, (d, t) => p(`reading slot ${e.slot + 1}`, d, t)) });
+    }
+    let bank = null, library = null;
+    if (l.bank.claimed) { p("reading the sample bank", 0, 1); bank = await s.readBank((d, t) => p("reading the sample bank", d, t)); }
+    if (l.library) { p("reading the instrument library", 0, 1); library = await s.readLib((d, t) => p("reading the instrument library", d, t)); }
+    return packBackup({ projects, bank, library, info: Object.assign({ made: new Date().toISOString() }, info) });
+}
+// what a restore does, from the device's LIST and an unpacked backup: nothing sent
+function restorePlan(l, b, opt = {}) {
+    const plan = [], inB = new Map(b.projects.map((p) => [p.slot, p]));
+    for (const e of l.slots) {
+        const p = inB.get(e.slot);
+        if (e.old) {
+            if (p) plan.push({ what: "skip", slot: e.slot, name: p.name, why: "an old slot (from before 8 slots): it takes no new project -- upload it into a slot by hand" });
+            continue;
+        }
+        if (p) plan.push(e.state !== "empty" && e.crc === p.crc && e.bytes === p.file.length ? { what: "same", slot: e.slot, name: p.name }
+                                                                                              : { what: "write", slot: e.slot, name: p.name, over: e.state !== "empty" ? e.name : null });
+        else if (e.state !== "empty" && opt.emptyOthers) plan.push({ what: "erase", slot: e.slot, name: e.name });
+    }
+    for (const p of b.projects) if (p.slot >= l.slots.length) plan.push({ what: "skip", slot: p.slot, name: p.name, why: "no such slot on this FM-1" });
+    if (b.bank) {
+        if (!l.bank.claimed) plan.push({ what: "claim" });
+        if (l.bank.claimed && l.bank.usable && l.bank.crc === r32(b.bank, 12) && l.bank.bytes === b.bank.length) plan.push({ what: "same", slot: BANK, name: "the sample bank" });
+        else plan.push({ what: "bank", name: "the sample bank" });
+    }
+    if (b.library) {
+        if (!l.library) plan.push({ what: "skip", slot: LIB, name: "the instrument library", why: "this firmware has no library transfer: update it" });
+        else if (l.library.crc === libCrc(b.library)) plan.push({ what: "same", slot: LIB, name: "the instrument library" });
+        else plan.push({ what: "library", name: "the instrument library" });
+    }
+    return plan;
+}
+async function restore(s, b, opt = {}) {
+    const p = opt.progress || (() => {});
+    let l = await s.list();
+    if (l.playing) throw fail("busy");
+    const plan = restorePlan(l, b, opt), byslot = new Map(b.projects.map((x) => [x.slot, x]));
+    let noRoom = false;
+    for (const a of plan) {
+        if (a.what === "bank" && noRoom) { a.what = "skip"; a.why = "the FM-1's room for samples was not made"; continue; }
+        if (a.what === "write") { p(`writing slot ${a.slot + 1} (${a.name || "PROJECT"})`, 0, 1); await s.write(a.slot, byslot.get(a.slot).file, (d, t) => p(`writing slot ${a.slot + 1}`, d, t)); }
+        else if (a.what === "erase") { p(`emptying slot ${a.slot + 1}`, 0, 1); await s.erase(a.slot); }
+        else if (a.what === "claim") {
+            l = await s.list();
+            noRoom = !opt.claim || !(await opt.claim(l));   // (declined: the rest restored, the bank skipped)
+        } else if (a.what === "bank") { p("writing the sample bank", 0, 1); await s.writeBank(b.bank, (d, t) => p("writing the sample bank", d, t)); }
+        else if (a.what === "library") { p("writing the instrument library", 0, 1); await s.writeLib(b.library, (d, t) => p("writing the instrument library", d, t)); }
+    }
+    return plan;
+}
+
+const api = { session, check, checkBank, crc32, pack7, unpack7, CMD, BANK_DATA, BANK_BYTES, LIB_BYTES,
+    packBackup, unpackBackup, backup, restorePlan, restore, libCrc };
 if (typeof module === "object" && module.exports) module.exports = api;
 else root.F8_xfer = api;
 })(typeof window !== "undefined" ? window : globalThis);

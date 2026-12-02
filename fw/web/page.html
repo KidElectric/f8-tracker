@@ -1,9 +1,10 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-only
      Copyright (C) 2026 FM-8 contributors
-     F8 Tracker's one page (PLAN.md, F8 TRACKER, step 5): a header and three tabs -- INSTALL (the install page,
+     F8 Tracker's one page (PLAN.md, F8 TRACKER, step 5): a header and four tabs -- INSTALL (the install page,
      fw/web/install.html as fw/tools/make_installer.py builds it), EMULATOR (emulator/index.html as one file,
-     emulator/build.py's page()) and SAMPLES (fw/web/samples.html: the sample bank made and written over the transfer).
+     emulator/build.py's page()), PROJECTS (fw/web/projects.html: the slots, the library and the bank to and from files,
+     a backup of it all) and SAMPLES (fw/web/samples.html: the sample bank made and written over the transfer).
      fw/tools/make_page.py writes the pages in at the PAGES mark (base64, so nothing in them can end this page's script) and the build at META.
      Each tab's page runs in its own frame, made the first time the tab is opened, from srcdoc: a srcdoc frame has
      this page's origin, so the emulator's flash (IndexedDB) and Web MIDI work in it as they do opened alone, and
@@ -58,6 +59,7 @@ main > [hidden] { display: none; }
   <nav role="tablist" aria-label="the page's parts">
     <button role="tab" id="t-install" data-tab="install" aria-controls="p-install">INSTALL</button>
     <button role="tab" id="t-emulator" data-tab="emulator" aria-controls="p-emulator">EMULATOR</button>
+    <button role="tab" id="t-projects" data-tab="projects" aria-controls="p-projects">PROJECTS</button>
     <button role="tab" id="t-samples" data-tab="samples" aria-controls="p-samples">SAMPLES</button>
   </nav>
   <span class="ver" id="ver"></span>
@@ -65,6 +67,7 @@ main > [hidden] { display: none; }
 <main>
   <div class="note" id="p-install" role="tabpanel" aria-labelledby="t-install" hidden></div>
   <div class="note" id="p-emulator" role="tabpanel" aria-labelledby="t-emulator" hidden></div>
+  <div class="note" id="p-projects" role="tabpanel" aria-labelledby="t-projects" hidden></div>
   <div class="note" id="p-samples" role="tabpanel" aria-labelledby="t-samples" hidden></div>
 </main>
 <script>
@@ -73,7 +76,7 @@ const META = /*META*/;
 const PAGES = /*PAGES*/;
 (() => {
   const $ = (id) => document.getElementById(id);
-  const TABS = ["install", "emulator", "samples"];
+  const TABS = ["install", "emulator", "projects", "samples"];
   const BUILD = { install: "sh fw/build.sh", emulator: "python3 -I emulator/build.py" };
   if (META.version) $("ver").textContent = "VERSION " + META.version + (META.build ? "  BUILD " + META.build : "");
   const text = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
@@ -88,7 +91,7 @@ const PAGES = /*PAGES*/;
     }
     const f = document.createElement("iframe");
     f.id = at.id; f.setAttribute("role", "tabpanel"); f.setAttribute("aria-labelledby", "t-" + tab);
-    f.title = tab === "install" ? "install F8 Tracker on the FM-1" : tab === "samples" ? "the sample bank" : "the FM-1, emulated";
+    f.title = { install: "install F8 Tracker on the FM-1", samples: "the sample bank", projects: "the projects, the library and backups" }[tab] || "the FM-1, emulated";
     f.allow = "midi; autoplay; clipboard-write";  // (Web MIDI and the emulator's sound inside the frame)
     f.srcdoc = text(PAGES[tab]);
     at.replaceWith(f);
@@ -114,7 +117,7 @@ const PAGES = /*PAGES*/;
   // (SAMPLES writes to the emulator: its frame's emu, the emulated FM-1 -- once the EMULATOR tab has been opened)
   // MIDI for the tabs' frames, asked for here at the top (where the browser shows its question; from a frame of a
   // page opened as a file it says no without asking). One access for all: SysEx's once given, it serves the rest.
-  let midiP = null, midiSysex = false;
+  let midiP = null, midiSysex = false, xferQ = Promise.resolve();
   window.F8_page = {
     midi(o) {
       const sx = !!(o && o.sysex);
@@ -125,6 +128,9 @@ const PAGES = /*PAGES*/;
       }
       return midiP;
     },
+    // one transfer at a time across the tabs (link.js runs each request through it): two tabs talking to the same
+    // FM-1 would take each other's answers
+    serial(fn) { const r = xferQ.then(fn, fn); xferQ = r.then(() => {}, () => {}); return r; },
     emulator() { const f = document.querySelector("iframe#p-emulator"); try { return f && f.contentWindow && f.contentWindow.emu || null; } catch (_) { return null; } },
   };
   show(location.hash.slice(1));

@@ -6,8 +6,8 @@
      encoded as the FM-1 plays them (bank.js), named, trimmed, sliced (by hand, evenly or at the hits found), moved
      between slots -- then written to the FM-1 over USB-MIDI or to the emulator (xfer.js), read back from either, or
      kept as a file (.f8smp). What is heard here is the encoded sound: what the FM-1 will play. The work is kept in the
-     browser (IndexedDB) between visits. fw/tools/make_page.py writes xfer.js and bank.js in for the one page; opened
-     alone (file://) it loads them from beside it. -->
+     browser (IndexedDB) between visits. fw/tools/make_page.py writes xfer.js, bank.js and link.js (the way to the
+     FM-1 or the emulator, shared with PROJECTS) in for the one page; opened alone (file://) it loads them from beside it. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -192,13 +192,13 @@ details b { color: var(--white); font-weight: 400; }
 
 <script src="xfer.js"></script>
 <script src="bank.js"></script>
+<script src="link.js"></script>
 <script>
 "use strict";
 (() => {
 const $ = (id) => document.getElementById(id);
 const B = window.F8_bank, X = window.F8_xfer;
 const RATES = [44100, 32000, 22050, 16000, 11025];
-const FM1_PORT = /f8 tracker|fm-1|fm-8|felucca|composite|sinco|usb-midi/i;
 const COLORS = ["#84E884", "#84E8E8", "#F0E074", "#E884E8", "#F87C74", "#7C8CF8"];
 const DB = "f8tracker-samples";
 
@@ -679,49 +679,9 @@ function drawLink(bank) {
   l.className = "chip ok";
   l.innerHTML = `<b>${esc(linkName)}</b>` + (bank ? (bank.claimed ? (bank.usable ? ` · ${bank.count ? "its bank: U01-" + u2(bank.count - 1) + ", " + kb(bank.bytes - B.DATA) : "its bank empty"}` : " · its bank empty") : " · no bank yet") : "");
 }
-function emulator() {
-  // the one page's EMULATOR tab (page.html's F8_page), or nothing (this page opened alone)
-  try { if (window.parent !== window && window.parent.F8_page) return window.parent.F8_page.emulator(); } catch (_) { /* */ }
-  return null;
-}
-/* MIDI from the one page when this runs in its frame (F8_page.midi: the browser asks there, at the top -- a
- * frame's own request is refused unasked when the page is a file), else from the browser as alone */
-const midiAccess = (o) => { try { const P = window.parent !== window && window.parent.F8_page; if (P && P.midi) return P.midi(o); } catch (_) { /* */ } return navigator.requestMIDIAccess(o); };
 async function connect() {
-  if (target === "emu") {
-    const emu = emulator();
-    if (!emu) throw new Error("Open the EMULATOR tab and switch the emulated FM-1 on first (this works in the one F8 Tracker page).");
-    if (!emu.on) throw new Error("The emulator is off: open the EMULATOR tab and switch it on, then CONNECT again.");
-    const mine = [];
-    const t = {
-      send(b) { emu.transport.send(b); },
-      listen(fn) { mine.push(fn); emu.sysex = [...emu.sysex, fn]; return () => { emu.sysex = emu.sysex.filter((f) => f !== fn); }; },
-    };
-    const s = X.session(t, { timeout: 3000 });
-    await s.list();
-    sess = s; linkName = "EMULATOR";
-    return;
-  }
-  if (!navigator.requestMIDIAccess) throw new Error("This browser has no MIDI for web pages: use Chrome or Edge.");
-  let midi;
-  try { midi = await midiAccess({ sysex: true }); }
-  catch (e) { throw new Error("MIDI was not allowed: allow it for this page (with SysEx) and CONNECT again."); }
-  const ins = [...midi.inputs.values()], outs = [...midi.outputs.values()];
-  const cands = outs.filter((o) => FM1_PORT.test(o.name || "")).concat(outs.filter((o) => !FM1_PORT.test(o.name || "")));
-  for (const out of cands) {
-    const input = ins.find((i) => i.name === out.name) || ins.find((i) => FM1_PORT.test(i.name || ""));
-    if (!input) continue;
-    const t = {
-      send(b) { out.send(b); },
-      listen(fn) { const h = (e) => fn(e.data); input.addEventListener("midimessage", h); return () => input.removeEventListener("midimessage", h); },
-    };
-    const s = X.session(t, { timeout: 2500, tries: 1 });
-    try { await s.list(); } catch (_) { s.close(); continue; }   // (it is the FM-1 only if F8 Tracker answers)
-    s.close();
-    sess = X.session(t, { timeout: 2500 }); linkName = out.name || "FM-1";
-    return;
-  }
-  throw new Error("No FM-1 running F8 Tracker answered: plug it in (USB), let it start, and CONNECT again.");
+  const c = await window.F8_link.connect(target);   // (link.js: the FM-1 or the emulator, shared with the PROJECTS tab)
+  sess = c.session; linkName = c.name;
 }
 async function session() {
   if (!sess) { status("Connecting…"); await connect(); }

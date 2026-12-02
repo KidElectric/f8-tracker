@@ -1015,6 +1015,117 @@ int inst_lib_load(int slot, int inst)
     return SAVE_OK;
 }
 
+/* ---- the library as a file (the transfer's, store/xfer.c): IB_GROUPS block images of 4 KB, a group's newest block
+ * as it is in the flash (its header page, then its 15 entries), a group with none all FF. Written group by group:
+ * a group's header page (kept, not written), its 15 pages into the free block, then -- its header checked, the pages
+ * read back against its CRC -- the header with the next sequence number, and the group's old block erased: each
+ * group is a save of its own (a cut leaves it as it was). A group all FF in the file: the group emptied. */
+static int ib_used_blocks(int used[IB_BLOCKS])   /* the blocks that count (a group's newest); the free one, or -1 */
+{
+    for (int b = 0; b < IB_BLOCKS; b++) used[b] = 0;
+    for (int k = 0; k < IB_GROUPS; k++) { int b = ib_newest(k); if (b >= 0) used[b] = 1; }
+    for (int b = 0; b < IB_BLOCKS; b++) if (!used[b]) return b;
+    return -1;
+}
+_Static_assert(INST_LIB_FILE == IB_GROUPS * 4096u && IB_GROUPS <= 8, "the library's file: its groups' blocks");
+uint32_t inst_lib_file_crc(int *entries)
+{
+    ib_scan();
+    uint32_t crc = 0;
+    int n = 0;
+    for (int g = 0; g < IB_GROUPS; g++) {
+        int b = ib_newest(g);
+        for (int j = 0; j < 16; j++) {
+            if (!j) continue;           /* (the headers left out: their sequence numbers are this device's) */
+            if (b < 0 || plat_flash_read(ib_at(b) + (uint32_t)j * 256u, pg, 256u)) memset(pg, 0xFF, 256u);
+            else if (pg[0] == 1) n++;
+            crc = crc_upd(crc, pg, 256u);
+        }
+    }
+    if (entries) *entries = n;
+    return crc;
+}
+int inst_lib_file_read(uint32_t off, uint8_t *out, uint32_t n)
+{
+    if (off >= INST_LIB_FILE || n > INST_LIB_FILE - off) return SAVE_E_NONE;
+    ib_scan();
+    while (n) {
+        uint32_t g = off / 4096u, in = off % 4096u, k = 4096u - in < n ? 4096u - in : n;
+        int b = ib_newest((int)g);
+        if (b < 0) memset(out, 0xFF, k);
+        else if (plat_flash_read(ib_at(b) + in, out, k)) return SAVE_E_FLASH;
+        out += k; off += k; n -= k;
+    }
+    return SAVE_OK;
+}
+static struct { uint8_t on, done; int8_t g, to; uint8_t next, blank; ihdr_t h; } lw;   /* (done: groups, a bit each) */
+void inst_lib_file_abort(void) { lw.on = 0; }
+int inst_lib_file_begin(uint32_t total)
+{
+    if (total != INST_LIB_FILE) return SAVE_E_BIG;
+    memset(&lw, 0, sizeof lw);
+    lw.on = 1; lw.g = -1;
+    return SAVE_OK;
+}
+int inst_lib_file_page(uint32_t off, const uint8_t *d, uint32_t n)
+{
+    if (!lw.on) return SAVE_E_NONE;
+    if (off % 256u || off >= INST_LIB_FILE || n != 256u) { lw.on = 0; return SAVE_E_BAD; }
+    int g = (int)(off / 4096u), j = (int)(off % 4096u / 256u);
+    if (j == 0) {                       /* a group's header: kept, and its free block made ready */
+        memcpy(&lw.h, d, sizeof lw.h);
+        lw.blank = 1;
+        for (uint32_t i = 0; i < 256u && lw.blank; i++) lw.blank = d[i] == 0xFF;
+        ib_scan();
+        int used[IB_BLOCKS];
+        lw.to = (int8_t)ib_used_blocks(used);
+        if (lw.to < 0 || plat_flash_erase(ib_at(lw.to))) { lw.on = 0; return SAVE_E_FLASH; }
+        lw.g = (int8_t)g; lw.next = 1;
+        return SAVE_OK;
+    }
+    if (g != lw.g) { lw.on = 0; return SAVE_E_BAD; }          /* (a page with no header before it) */
+    if (j == lw.next - 1) return SAVE_OK;                      /* (the last page again: a retry) */
+    if (j != lw.next) { lw.on = 0; return SAVE_E_BAD; }
+    lw.next++;
+    int blank = 1;
+    for (uint32_t i = 0; i < 256u && blank; i++) blank = d[i] == 0xFF;
+    if (lw.blank && !blank) { lw.on = 0; return SAVE_E_BAD; }  /* (an empty group's pages are empty) */
+    if (!blank && plat_flash_prog(ib_at(lw.to) + (uint32_t)j * 256u, d, 256u)) { lw.on = 0; return SAVE_E_FLASH; }
+    if (j < IB_PER) return SAVE_OK;
+    /* the group's last page: the group in place */
+    ib_scan();
+    if (lw.blank) {                     /* emptied: every block of it erased */
+        for (int b = 0; b < IB_BLOCKS; b++) if (ib_group[b] == g) plat_flash_erase(ib_at(b));
+        lw.done |= (uint8_t)(1u << g);
+        return SAVE_OK;
+    }
+    if (memcmp(lw.h.magic, "FM8I", 4) || lw.h.group != g || lw.h.format != IFORMAT || lw.h.rsv[0] > IREVISION ||
+        crc_upd(0, (const uint8_t *)&lw.h, offsetof(ihdr_t, hcrc)) != lw.h.hcrc) { lw.on = 0; return SAVE_E_BAD; }
+    uint32_t crc = 0;
+    for (int k = 1; k <= IB_PER; k++) {
+        if (plat_flash_read(ib_at(lw.to) + (uint32_t)k * 256u, pg, 256u)) { lw.on = 0; return SAVE_E_FLASH; }
+        crc = crc_upd(crc, pg, 256u);
+    }
+    if (crc != lw.h.crc) { lw.on = 0; return SAVE_E_BAD; }    /* (a page lost or changed on the way) */
+    uint32_t seq = 0;
+    for (int b = 0; b < IB_BLOCKS; b++) if (ib_group[b] >= 0 && (int32_t)(ib_seq[b] - seq) >= 0) seq = ib_seq[b];
+    ihdr_t h = lw.h;
+    h.seq = seq + 1;
+    h.hcrc = crc_upd(0, (const uint8_t *)&h, offsetof(ihdr_t, hcrc));
+    memset(pg, 0xFF, sizeof pg);
+    memcpy(pg, &h, sizeof h);
+    if (plat_flash_prog(ib_at(lw.to), pg, sizeof h) || !ib_read_hdr(lw.to) || ih.seq != seq + 1) { lw.on = 0; return SAVE_E_FLASH; }
+    for (int b = 0; b < IB_BLOCKS; b++) if (b != lw.to && ib_group[b] == g) plat_flash_erase(ib_at(b));
+    lw.done |= (uint8_t)(1u << g);
+    return SAVE_OK;
+}
+int inst_lib_file_end(void)
+{
+    if (!lw.on) return SAVE_E_NONE;
+    lw.on = 0;
+    return lw.done == (uint8_t)((1u << IB_GROUPS) - 1u) ? SAVE_OK : SAVE_E_BAD;
+}
+
 void inst_lib_wipe(void)                /* every block (FACTORY RESET): the library's whole region */
 {
     for (int b = 0; b < IB_BLOCKS; b++) plat_flash_erase(ib_at(b));

@@ -55,12 +55,14 @@ static int acked(uint8_t cmd) { return rx_cmd == XF_ACK && rx_n >= 6 && rx[0] ==
 typedef struct { int state, in_region; uint32_t total, crc; char name[FM8_NAME + 1]; } slot_t;
 static slot_t L[SAVE_SLOTS_ALL];
 static struct { int claimed, usable, count; uint32_t total, crc, room; } B;
+static struct { int has, entries; uint32_t crc; } LB;   /* the library, as LIST has it */
 static int list(void)
 {
     msg(XF_LIST, 0, 0);
     if (rx_cmd != XF_LISTED || rx_n < 19 || rx[0] != XFER_VERSION || rx[4] != SAVE_SLOTS) return 0;
     int n = rx[3];
-    if (rx_n != 19u + (uint32_t)n * 21u) return 0;
+    if (rx_n != 19u + (uint32_t)n * 21u + 6u) return 0;
+    { const uint8_t *e = rx + 19 + n * 21; LB.has = e[0]; LB.entries = e[1]; LB.crc = r32(e + 2); }
     B.claimed = rx[5] & 1; B.usable = (rx[5] >> 1) & 1; B.count = rx[6];
     B.total = r32(rx + 7); B.crc = r32(rx + 11); B.room = r32(rx + 15);
     for (int s = 0; s < n && s < SAVE_SLOTS_ALL; s++) {
@@ -315,6 +317,121 @@ static void bank_tests(void)
 
 /* the sound's view of the bank (bank_on_change): never on a bank while its region is erased or its header or
  * samples rewritten (an empty bank, no samples, may stay while the data's blocks are erased and written) */
+/* ---- the library (slot 81) ---- */
+static uint8_t libf[INST_LIB_FILE], libx[INST_LIB_FILE], liby[INST_LIB_FILE];
+static uint32_t lib_crc(const uint8_t *f)   /* LIST's: the entry pages, the headers left out */
+{
+    uint32_t c = 0;
+    for (int g = 0; g < 8; g++) c = crc32b(c, f + g * 4096 + 256, 15 * 256);
+    return c;
+}
+static int read_lib(uint8_t *out)       /* 1: the whole file read */
+{
+    for (uint32_t off = 0; off < INST_LIB_FILE; off += 256) {
+        uint8_t q[7] = { XFER_LIB };
+        w32(q + 1, off); q[5] = 0; q[6] = 1;
+        msg(XF_READ, q, 7);
+        if (rx_cmd != XF_DATA || rx_n != 5 + 256 || rx[0] != XFER_LIB || r32(rx + 1) != off) return 0;
+        memcpy(out + off, rx + 5, 256);
+    }
+    return 1;
+}
+static int write_lib(const uint8_t *f, int again)   /* END's result, or -1 earlier (again: each page sent twice) */
+{
+    uint8_t q[5 + 256];
+    q[0] = XFER_LIB; w32(q + 1, INST_LIB_FILE);
+    msg(XF_BEGIN, q, 5);
+    if (acked(XF_BEGIN) != XR_OK) return -1;
+    for (uint32_t off = 0; off < INST_LIB_FILE; off += 256) {
+        for (int t = 0; t <= again; t++) {
+            w32(q, off); memcpy(q + 4, f + off, 256);
+            msg(XF_CHUNK, q, 4 + 256);
+            if (acked(XF_CHUNK) != XR_OK) return -1;
+        }
+    }
+    msg(XF_END, 0, 0);
+    return acked(XF_END);
+}
+static void lib_put(int slot, const char *name)
+{
+    model_inst_default(&prj.insts[0], IT_WAVSYNTH);
+    memset(prj.insts[0].name, 0, FM8_NAME); memcpy(prj.insts[0].name, name, strlen(name));
+    WANT(inst_lib_write(slot, 0) == SAVE_OK, "library: write slot %d", slot);
+}
+static int lib_name_is(int slot, const char *name)
+{
+    fm8_inst_t in;
+    return inst_lib_peek(slot, &in) == SAVE_OK && !strncmp(in.name, name, FM8_NAME);
+}
+static void lib_tests(void)
+{
+    inst_lib_wipe();
+    WANT(list() && LB.has == 1 && LB.entries == 0, "LIST: the library empty (has %d, %d entries)", LB.has, LB.entries);
+    model_new();
+    lib_put(0, "KICKY"); lib_put(16, "PAD"); lib_put(119, "LAST");
+    WANT(list() && LB.entries == 3, "LIST: %d library entries, not 3", LB.entries);
+    WANT(read_lib(libx) && lib_crc(libx) == LB.crc, "the library read: its CRC not LIST's");
+    /* a second library: one renamed, one gone, one new (another group) */
+    lib_put(0, "SNARE"); inst_lib_delete(16); lib_put(30, "BASS");
+    WANT(list() && LB.entries == 3 && read_lib(liby), "the second library");
+    /* ERASE: empty */
+    uint8_t q[8] = { XFER_LIB };
+    msg(XF_ERASE, q, 1);
+    WANT(acked(XF_ERASE) == XR_OK && list() && LB.entries == 0, "ERASE of the library: %d entries", LB.entries);
+    /* the first one written back, every page twice (retries): as it was */
+    WANT(write_lib(libx, 1) == XR_OK, "the library's write: %d", acked(XF_END));
+    WANT(list() && LB.entries == 3 && read_lib(libf), "the library written back: %d entries", LB.entries);
+    WANT(lib_name_is(0, "KICKY") && lib_name_is(16, "PAD") && lib_name_is(119, "LAST") && !lib_name_is(30, "BASS"),
+         "the library's entries after the write");
+    /* the entries' pages the same (the headers' sequence numbers are the device's own) */
+    int same = 1;
+    for (int g = 0; g < 8; g++) same &= !memcmp(libf + g * 4096 + 256, libx + g * 4096 + 256, 15 * 256);
+    WANT(same, "the library's entries read back differ");
+    /* while playing: refused */
+    flags_now = XFER_PLAYING;
+    q[0] = XFER_LIB; w32(q + 1, INST_LIB_FILE);
+    msg(XF_BEGIN, q, 5);
+    WANT(acked(XF_BEGIN) == XR_BUSY, "the library's BEGIN while playing: %d", acked(XF_BEGIN));
+    flags_now = 0;
+    /* the wrong size; a page out of order; END before every group */
+    q[0] = XFER_LIB; w32(q + 1, INST_LIB_FILE - 256);
+    msg(XF_BEGIN, q, 5);
+    WANT(acked(XF_BEGIN) == XR_BIG, "the library's BEGIN of the wrong size: %d", acked(XF_BEGIN));
+    q[0] = XFER_LIB; w32(q + 1, INST_LIB_FILE);
+    msg(XF_BEGIN, q, 5);
+    { uint8_t c[4 + 256]; w32(c, 512); memcpy(c + 4, liby + 512, 256); msg(XF_CHUNK, c, 4 + 256); }
+    WANT(acked(XF_CHUNK) == XR_BAD_FILE, "a library page with no header before it: %d", acked(XF_CHUNK));
+    msg(XF_END, 0, 0);
+    WANT(acked(XF_END) == XR_NOT_BEGUN, "END after a refused page: %d", acked(XF_END));
+    /* a damaged entry in group 2 (slot 30's): groups 0-1 written, group 2 as it was, refused */
+    memcpy(libf, liby, sizeof libf);
+    libf[2 * 4096 + 256 * 1 + 7] ^= 0x40;
+    WANT(write_lib(libf, 0) == -1 && acked(XF_CHUNK) == XR_BAD_FILE, "a damaged library: not refused (%d)", acked(XF_CHUNK));
+    WANT(lib_name_is(0, "SNARE") && !lib_name_is(16, "PAD") && !lib_name_is(30, "BASS") && lib_name_is(119, "LAST"),
+         "after a damaged library: groups 0-1 the new, 2 and on the old");
+    WANT(write_lib(liby, 0) == XR_OK && list() && LB.entries == 3 && lib_name_is(30, "BASS"), "the second library whole");
+    WANT(read_lib(libf) && lib_crc(libf) == LB.crc && lib_crc(liby) == LB.crc, "LIST's library CRC is not the file's");
+    /* a power cut at every write: each group the old or the new, never broken */
+    WANT(write_lib(libx, 0) == XR_OK, "the first library again");
+    uint32_t w1 = ff_writes;
+    WANT(write_lib(liby, 0) == XR_OK, "the second library again");
+    uint32_t writes = ff_writes - w1, bad = 0;
+    for (uint32_t cut = 0; cut < writes; cut++) {
+        WANT(write_lib(libx, 0) == XR_OK, "cuts: the first library");
+        ff_fail_after = (int)cut;
+        write_lib(liby, 0);
+        ff_fail_after = -1;
+        msg(XF_ABORT, 0, 0);
+        if (!read_lib(libf)) { bad++; continue; }
+        for (int g = 0; g < 8; g++) {
+            const uint8_t *e = libf + g * 4096 + 256;
+            if (memcmp(e, libx + g * 4096 + 256, 15 * 256) && memcmp(e, liby + g * 4096 + 256, 15 * 256)) bad++;
+        }
+    }
+    WANT(writes > 12 && bad == 0, "a power cut in a library's upload broke a group %u times (of %u cuts)", bad, writes);
+    printf("xfer: the library through %u power cuts\n", writes);
+}
+
 static const bank_hdr_t *live;
 static uint32_t live_sets, region_writes, live_bad;
 static void watch_live(const bank_hdr_t *h) { live = h; live_sets += h != 0; }
@@ -494,6 +611,7 @@ int main(void)
     WANT(list() == SAVE_SLOTS_ALL, "LIST after a refused send");
 
     bank_tests();
+    lib_tests();
     /* the sound was off the bank at every write to its region (CLAIM, uploads, ERASE, the wipe, the cut ones) */
     WANT(live_bad == 0, "%u writes to the bank's region with the sound on a bank", live_bad);
     WANT(region_writes > 1000 && live_sets > 10, "the watch saw %u region writes, %u banks published", region_writes, live_sets);

@@ -15,7 +15,9 @@
  *                               N x 21: u8 state (bit 4: the save is in the bank's region, which CLAIM erases; low
  *                               bits 0
  *                               empty, 1 a save this firmware loads, 2 a save of another format), u32 the file's
- *                               bytes, u32 the stream's CRC-32 (zlib's), 12 bytes the project's NAME (0-padded)
+ *                               bytes, u32 the stream's CRC-32 (zlib's), 12 bytes the project's NAME (0-padded);
+ *                               then (2026-12-01 on; a LISTED without it: no library slot) the library: u8 1, u8 its
+ *                               entries, u32 the CRC-32 of its file's entry pages (each 4 KB group's 15 after its header page)
  *   52 READ  u8 slot, u32 offset, u16 n (256 at most)
  *                            -> 53 DATA: u8 slot, u32 offset, the bytes (fewer at the file's end); or an ACK
  *   54 BEGIN u8 slot (under W), u32 the file's bytes (a free copy erased)            -> ACK (NONE: an old slot)
@@ -26,7 +28,9 @@
  *   58 CLAIM the bank's region from the projects: a slot's project there moved out, then the region erased and an
  *            empty bank written (FULL: no room outside for every one, nothing done)  -> ACK
  * Slot 80 is the bank (bank.h: its file the region, header block and data) in READ, BEGIN (and the CHUNKs and END
- * after it) and ERASE (an empty bank); UNCLAIMED until a CLAIM.
+ * after it) and ERASE (an empty bank); UNCLAIMED until a CLAIM. Slot 81 is the instruments' library (save.h: its file
+ * the 8 groups' blocks, 32 KB) in READ, BEGIN, the CHUNKs from offset 0 (each group written as it completes: a
+ * group's header page first), END (its payload unread: OK once every group is in) and ERASE (the library emptied).
  *   5F ABORT the write under way dropped (the slot keeps its last save)               -> ACK
  *   5E ACK   u8 the command answered, u8 result (XR_), u32 extra
  * BEGIN, CHUNK, END and ERASE are refused (BUSY) while the player runs, and a refused one drops the write under
@@ -42,6 +46,7 @@ enum { XF_LIST = 0x50, XF_LISTED, XF_READ, XF_DATA, XF_BEGIN, XF_CHUNK, XF_END, 
        XF_ACK = 0x5E, XF_ABORT = 0x5F };
 enum { XR_OK, XR_BAD_MSG, XR_NONE, XR_BUSY, XR_BIG, XR_BAD_FILE, XR_NOT_BEGUN, XR_FLASH, XR_FULL, XR_UNCLAIMED };
 #define XFER_BANK 0x80                  /* the slot that is the bank */
+#define XFER_LIB 0x81                   /* the slot that is the instruments' library */
 #define XFER_PLAYING 1u                 /* flags: the player runs */
 #define XFER_UNSAVED 2u                 /* flags: edits not saved */
 

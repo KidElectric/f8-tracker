@@ -41,7 +41,7 @@ static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v
 /* The buffers are on the main loop's stack, not static: RAM is the FM-1's scarcest thing, and a message is handled
  * whole in one call. BODY_MAX: the largest payload either way -- LISTED's, 19 + 21 a slot, or the bank's header in its END -- and a reply on the wire,
  * the device's frame (640) at most */
-#define LIST_MAX (19u + SAVE_SLOTS_ALL * (9u + FM8_NAME))
+#define LIST_MAX (19u + SAVE_SLOTS_ALL * (9u + FM8_NAME) + 6u)
 #define BODY_MAX (LIST_MAX > sizeof(bank_hdr_t) ? LIST_MAX : sizeof(bank_hdr_t))   /* (END of the bank: its header) */
 typedef char body_fits[BODY_MAX >= 5u + XFER_DATA && 6u + (BODY_MAX + 6u) / 7u * 8u <= 640u ? 1 : -1];
 
@@ -81,7 +81,8 @@ static uint8_t bank_result(int rc)
     default: return XR_FLASH;
     }
 }
-static uint8_t writing;                 /* what BEGIN began: 0 a project slot's file, 1 the bank's */
+static uint8_t writing;                 /* what BEGIN began: 0 a project slot's file, 1 the bank's, 2 the library's */
+static void abort_all(void) { save_file_abort(); bank_file_abort(); inst_lib_file_abort(); }
 
 static void list(uint32_t flags, int cur)
 {
@@ -112,6 +113,13 @@ static void list(uint32_t flags, int cur)
         memset(b + n, 0, FM8_NAME);
         if (there) memcpy(b + n, sl[s].name, FM8_NAME - 1);
         n += FM8_NAME;
+    }
+    {   /* the library: there, its entries, its file's CRC */
+        int e = 0;
+        uint32_t crc = inst_lib_file_crc(&e);
+        b[n++] = 1;
+        b[n++] = (uint8_t)e;
+        wr32(b + n, crc); n += 4;
     }
     send(XF_LISTED, b, n);
 }
@@ -145,6 +153,16 @@ void xfer_sysex(const uint8_t *m, uint32_t n, uint32_t flags, int cur)
             send(XF_DATA, r, 5u + len);
             return;
         }
+        if (slot == XFER_LIB) {
+            if (off > INST_LIB_FILE) { ack(cmd, XR_BAD_MSG, off); return; }
+            if (len > INST_LIB_FILE - off) len = INST_LIB_FILE - off;
+            uint8_t r[5 + XFER_DATA];
+            r[0] = (uint8_t)slot; wr32(r + 1, off);
+            int rc = len ? inst_lib_file_read(off, r + 5, len) : SAVE_OK;
+            if (rc != SAVE_OK) { ack(cmd, result_of(rc), off); return; }
+            send(XF_DATA, r, 5u + len);
+            return;
+        }
         uint32_t total, crc;
         int ok;
         if (!save_file_info(slot, &total, &crc, &ok)) { ack(cmd, XR_NONE, off); return; }
@@ -158,30 +176,32 @@ void xfer_sysex(const uint8_t *m, uint32_t n, uint32_t flags, int cur)
         return; }
     case XF_BEGIN:                      /* u8 slot, u32 total */
         if (k < 5u) { ack(cmd, XR_BAD_MSG, 0); return; }
-        if (busy) { save_file_abort(); bank_file_abort(); ack(cmd, XR_BUSY, 0); return; }
-        save_file_abort(); bank_file_abort();
-        writing = body[0] == XFER_BANK;
-        if (writing) ack(cmd, bank_result(bank_file_begin(rd32(body + 1))), 0);
+        if (busy) { abort_all(); ack(cmd, XR_BUSY, 0); return; }
+        abort_all();
+        writing = body[0] == XFER_BANK ? 1 : body[0] == XFER_LIB ? 2 : 0;
+        if (writing == 2) ack(cmd, result_of(inst_lib_file_begin(rd32(body + 1))), 0);
+        else if (writing) ack(cmd, bank_result(bank_file_begin(rd32(body + 1))), 0);
         else ack(cmd, result_of(save_file_begin(body[0], rd32(body + 1))), 0);
         return;
     case XF_CHUNK: {                    /* u32 offset, the bytes */
         if (k < 5u) { ack(cmd, XR_BAD_MSG, 0); return; }
         uint32_t off = rd32(body);
-        if (busy) { save_file_abort(); bank_file_abort(); ack(cmd, XR_BUSY, off); return; }
-        if (writing) { ack(cmd, bank_result(bank_file_page(off, body + 4, k - 4u)), off); return; }
-        int rc = save_file_page(off, body + 4, k - 4u);
+        if (busy) { abort_all(); ack(cmd, XR_BUSY, off); return; }
+        if (writing == 1) { ack(cmd, bank_result(bank_file_page(off, body + 4, k - 4u)), off); return; }
+        int rc = writing == 2 ? inst_lib_file_page(off, body + 4, k - 4u) : save_file_page(off, body + 4, k - 4u);
         ack(cmd, rc == SAVE_E_NONE ? XR_NOT_BEGUN : result_of(rc), off);
         return; }
     case XF_END: {                      /* the file's header (its first bytes: hdr_t, 40 at least) */
-        if (busy) { save_file_abort(); bank_file_abort(); ack(cmd, XR_BUSY, 0); return; }
-        if (writing) { ack(cmd, bank_result(bank_file_end(body, k)), 0); return; }
-        int rc = save_file_end(body, k);
+        if (busy) { abort_all(); ack(cmd, XR_BUSY, 0); return; }
+        if (writing == 1) { ack(cmd, bank_result(bank_file_end(body, k)), 0); return; }
+        int rc = writing == 2 ? inst_lib_file_end() : save_file_end(body, k);
         ack(cmd, rc == SAVE_E_NONE ? XR_NOT_BEGUN : result_of(rc), 0);
         return; }
     case XF_ERASE:                      /* u8 slot */
         if (k < 1u) { ack(cmd, XR_BAD_MSG, 0); return; }
         if (busy) { ack(cmd, XR_BUSY, 0); return; }
         if (body[0] == XFER_BANK) { ack(cmd, bank_result(bank_erase()), 0); return; }
+        if (body[0] == XFER_LIB) { inst_lib_wipe(); ack(cmd, XR_OK, 0); return; }
         if (body[0] >= SAVE_SLOTS_ALL) { ack(cmd, XR_NONE, 0); return; }
         ack(cmd, result_of(save_delete(body[0])), 0);
         return;
@@ -190,7 +210,7 @@ void xfer_sysex(const uint8_t *m, uint32_t n, uint32_t flags, int cur)
         ack(cmd, bank_result(bank_claim()), 0);
         return;
     case XF_ABORT:
-        save_file_abort(); bank_file_abort();
+        abort_all();
         ack(cmd, XR_OK, 0);
         return;
     default:

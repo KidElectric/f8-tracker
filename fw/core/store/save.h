@@ -63,6 +63,18 @@ int inst_lib_peek(int slot, fm8_inst_t *out);   /* slot's instrument, as inst_li
 int inst_lib_load(int slot, int inst);   /* slot into instrument inst and its table: SAVE_OK, SAVE_E_NONE, SAVE_E_BAD */
 int inst_lib_delete(int slot);          /* slot emptied (power-cut safe as a save) */
 void inst_lib_wipe(void);               /* every block erased (FACTORY RESET's half) */
+/* the library as a file (the transfer's): INST_LIB_FILE bytes, each group's newest block (8 x 4 KB; a group with none
+ * all FF), written group by group (each group as a save: a cut leaves it as it was). page: 256 bytes at a multiple of
+ * 256, in order (the last again: a retry). end: SAVE_OK once every group is in, SAVE_E_BAD if any is missing */
+#define INST_LIB_FILE (8u * 4096u)
+uint32_t inst_lib_file_crc(int *entries);   /* the CRC-32 (zlib's) of the file's entry pages (each group's 15 after
+                                         * its header: the headers' sequence numbers are the device's own), and the
+                                         * entries it holds */
+int inst_lib_file_read(uint32_t off, uint8_t *out, uint32_t n);
+int inst_lib_file_begin(uint32_t total);
+int inst_lib_file_page(uint32_t off, const uint8_t *data, uint32_t n);
+int inst_lib_file_end(void);
+void inst_lib_file_abort(void);
 
 /* (save_test's) the stream in memory, the command ids, what the stream covers */
 uint32_t save_encode_mem(uint8_t *out, uint32_t cap);   /* prj's stream: its length, 0 no room */

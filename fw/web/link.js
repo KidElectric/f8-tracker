@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 FM-8 contributors
+// The pages' way to the FM-1 or the emulator, shared by the one page's SAMPLES and PROJECTS tabs (fw/web/xfer.js's
+// sessions over it). A classic script: window.F8_link.
+//
+//   await F8_link.connect("fm1" | "emu")  -> { session, name }   the FM-1 is whichever MIDI port answers LIST (F8
+//                                           Tracker running on it); the emulator is the one page's EMULATOR tab.
+//                                           Throws an Error whose message the page can show.
+//   F8_link.emulator()                    the EMULATOR tab's emu (switched on or not), or null
+//   F8_link.midiAccess(opts)              Web MIDI, asked for at the one page's top (a frame of a page opened as a
+//                                           file is refused without the browser asking)
+//   F8_link.serial(fn)                    fn run when no other transfer is under way, in any tab
+// A session from connect() runs each of its requests through serial(): two tabs on the same MIDI port would
+// otherwise take each other's answers (a session takes any answer of the kind it waits for).
+(function (root) {
+"use strict";
+const FM1_PORT = /f8 tracker|fm-1|fm-8|felucca|composite|sinco|usb-midi/i;
+const METHODS = ["list", "read", "write", "erase", "claim", "readBank", "writeBank", "eraseBank", "readLib", "writeLib", "eraseLib"];
+function page() { try { return window.parent !== window && window.parent.F8_page || null; } catch (_) { return null; } }
+function midiAccess(o) { const P = page(); if (P && P.midi) return P.midi(o); return navigator.requestMIDIAccess(o); }
+function emulator() { const P = page(); try { return P && P.emulator ? P.emulator() : null; } catch (_) { return null; } }
+let queue = Promise.resolve();
+function serial(fn) {
+    const P = page();
+    if (P && P.serial) return P.serial(fn);
+    const r = queue.then(fn, fn);
+    queue = r.then(() => {}, () => {});
+    return r;
+}
+function guarded(s) {
+    const g = Object.assign({}, s);
+    for (const m of METHODS) if (s[m]) g[m] = (...a) => serial(() => s[m](...a));
+    return g;
+}
+async function connect(target) {
+    const X = root.F8_xfer;
+    if (target === "emu") {
+        const emu = emulator();
+        if (!emu) throw new Error("Open the EMULATOR tab and switch the emulated FM-1 on first (this works in the one F8 Tracker page).");
+        if (!emu.on) throw new Error("The emulator is off: open the EMULATOR tab and switch it on, then CONNECT again.");
+        const t = {
+            send(b) { emu.transport.send(b); },
+            listen(fn) { emu.sysex = [...emu.sysex, fn]; return () => { emu.sysex = emu.sysex.filter((f) => f !== fn); }; },
+        };
+        const s = guarded(X.session(t, { timeout: 3000 }));
+        await s.list();
+        return { session: s, name: "EMULATOR" };
+    }
+    if (!navigator.requestMIDIAccess) throw new Error("This browser has no MIDI for web pages: use Chrome or Edge.");
+    let midi;
+    try { midi = await midiAccess({ sysex: true }); }
+    catch (e) { throw new Error("MIDI was not allowed: allow it for this page (with SysEx) and CONNECT again."); }
+    const ins = [...midi.inputs.values()], outs = [...midi.outputs.values()];
+    const cands = outs.filter((o) => FM1_PORT.test(o.name || "")).concat(outs.filter((o) => !FM1_PORT.test(o.name || "")));
+    for (const out of cands) {
+        const input = ins.find((i) => i.name === out.name) || ins.find((i) => FM1_PORT.test(i.name || ""));
+        if (!input) continue;
+        const t = {
+            send(b) { out.send(b); },
+            listen(fn) { const h = (e) => fn(e.data); input.addEventListener("midimessage", h); return () => input.removeEventListener("midimessage", h); },
+        };
+        const probe = X.session(t, { timeout: 2500, tries: 1 });
+        try { await serial(() => probe.list()); } catch (_) { probe.close(); continue; }   // (the FM-1 only if F8 Tracker answers)
+        probe.close();
+        return { session: guarded(X.session(t, { timeout: 2500 })), name: out.name || "FM-1" };
+    }
+    throw new Error("No FM-1 running F8 Tracker answered: plug it in (USB), let it start, and CONNECT again.");
+}
+root.F8_link = { connect, emulator, midiAccess, serial, FM1_PORT };
+})(typeof window !== "undefined" ? window : globalThis);

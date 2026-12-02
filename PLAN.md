@@ -754,9 +754,20 @@ html then we can have fewer save slots").
      matches the same audio as a built-in within the codec's error; slices; START mid-sample; an empty slot is
      silent; a bad bank header gives no user samples, no crash; `SAMPLE MISSING` after a slot is rewritten), and
      the emulator plays an uploaded bank.
-3. **The page's PROJECTS part**: the FM-1's slots (name, size); DOWNLOAD one (`.fm8prj`), BACK UP ALL (one
-   `.fm8bak` of the slots, the library and the bank), UPLOAD into a slot, RESTORE a backup. The same against the
-   emulator's flash.
+3. **The page's PROJECTS part** -- **done 2026-12-01**: `fw/web/projects.html` (the PROJECTS tab): the 8 slots (name,
+   size, OPEN / EDITED / OTHER FORMAT), the old slots when any hold a save, the bank and the library; per slot DOWNLOAD
+   (`.f8prj`), UPLOAD (or a file dropped on the slot; asks before replacing, warns on the open slot), ERASE (asks,
+   offers DOWNLOAD FIRST); the bank downloaded as `.f8smp`; BACK UP EVERYTHING (one `.f8bak`: every slot with a file,
+   old ones too, the bank, the library -- `xfer.js` packBackup / unpackBackup, tagged sections, unknown types
+   skipped) and RESTORE (its plan shown first: WRITE / EMPTY / SAME / SKIP, "empty the slots empty in the backup"
+   ticked; old slots never written; an unclaimed FM-1's room asked for as SAMPLES asks, declined: the bank skipped).
+   The library went over the transfer for it: **slot 81** (`xfer.h`), its file the 8 groups' blocks (32 KB), each
+   group written as a save of its own (`save.c` inst_lib_file_*; xfer_test cuts the power at every write), LISTED
+   gaining the library's entries and the CRC of its entry pages (the headers' sequence numbers are the device's).
+   `fw/web/link.js` is now the SAMPLES and PROJECTS tabs' one way to the FM-1 or the emulator, every request through
+   `F8_page.serial` (two tabs on one port took each other's answers). Tests: xfer_test (the library: read, write
+   with retries, damaged, out of order, busy, cuts), xfer_web_test (library, backup, restore, a new FM-1's claim),
+   `projects_chrome.cjs` (optional). Not yet run against the FM-1 itself.
 4. **The page's SAMPLES part** -- **done 2026-12-01**: `fw/web/samples.html` (the SAMPLES tab; `make_page.py` writes xfer.js and `bank.js` in): sounds dropped on slots U01-U16 (any the browser decodes; mono, resampled, normalised, encoded by `bank.js` as the FM-1 decodes), slots swapped by dragging, a name, a rate per slot, trim, slices by hand (shift-click, drag, right-click), EVEN N or the hits found; heard as encoded; the room's meter; WRITE / LOAD to the FM-1 (Web MIDI, the port that answers LIST) or the emulator tab (page.html's `F8_page.emulator()`), the CLAIM asked once (old slots listed, each downloadable as `.f8prj`); a bank file `.f8smp`; the work kept in IndexedDB. An unchanged sample keeps its bytes and id. Tests: `bank_web_test.mjs`, the C/JS encoders byte for byte, xfer_web_test's page-built bank, `samples_chrome.cjs` (optional, headless Chrome). Not yet run against the FM-1 itself. The plan was:  drop WAVs (mono-mixed, resampled, normalised, ADPCM-encoded in the page),
    name, slices (even N or the WAV's cue markers), a meter of the 224 KB, playback *after* the encoding (what the
    FM-1 will play), WRITE to the FM-1 or the emulator, save/load the bank as a file (`.fm8smp`).
