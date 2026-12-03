@@ -4674,12 +4674,6 @@ void ui_poll(void)
     if (!shortcuts_is_open() && (in.buttons >> B_HOME) & 1 && !btn_used[B_HOME] && now - btn_t[B_HOME] >= 500) {
         btn_used[B_HOME] = 1; shortcuts_open(); dirty = 1;
     }
-    /* REC held half a second: shortcuts popup, while still held (not on release). Only in views
-     * where REC held has no act of its own -- the excluded ones keep their delete/clear/record. */
-    if (!shortcuts_is_open() && (in.buttons >> B_REC) & 1 && !btn_used[B_REC] && now - btn_t[B_REC] >= 500
-        && !shortcuts_rec_held_excluded(view)) {
-        btn_used[B_REC] = 1; shortcuts_open(); dirty = 1;
-    }
     /* keys */
     keys_chord_push(ph_row);            /* (the chord a key or a MIDI IN note plays, as the cursor and the track's
                                          * last chord move) */

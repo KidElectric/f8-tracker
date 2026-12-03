@@ -74,7 +74,7 @@ static int static_list(int v)
     int n = 0;
     for (int i = 0; i < shortcut_dict_count; i++) {
         int ev = shortcut_dict[i].view;
-        if (ev == S_All || ev == v || (ev == S_REC_HOLDS && !shortcuts_rec_held_excluded(v))) n++;
+        if (ev == S_All || ev == v) n++;
     }
     return n;
 }
@@ -173,23 +173,17 @@ int main(int argc, char **argv)
     WANT(!shortcuts_is_open(), "a press should close the list");
     WANT(ui_view() == V_SONG, "closing moved the view (%d)", ui_view());
 
-    /* 5. REC held where no own act holds (the instrument): the list at half a second, as with HOME. */
+    /* 5. REC held never opens the list (REC held is not one of its ways in: HOME held, SEL + HOME, the pad's
+     * SHIFT + HOME are) -- not in the instrument, where REC has no held act of its own, either. */
     tap(B_ENV);
     WANT(ui_view() == V_INST, "B_ENV from the song should open the instrument (%d)", ui_view());
     press(B_REC);
-    run(300);
-    WANT(!shortcuts_is_open(), "REC opened the list before 0.3 s");
-    run(160);
-    WANT(!shortcuts_is_open(), "REC opened the list before 0.5 s");
-    run(100);
-    WANT(shortcuts_is_open(), "REC held half a second in INST. did not open the list");
+    run(700);
+    WANT(!shortcuts_is_open(), "REC held in INST. opened the list (REC held is not a way in)");
     release(B_REC);
     run(100);
-    WANT(shortcuts_is_open(), "releasing REC closed the list (it opens while held and stays open)");
+    WANT(!shortcuts_is_open(), "REC released in INST. left the list open");
     shot("07-rec-held-inst");
-    tap(B_EDIT);
-    WANT(!shortcuts_is_open(), "a press should close the list");
-    WANT(ui_view() == V_INST, "closing moved the view (%d)", ui_view());
 
     /* 6. REC held in PHRASE: its own act (recording on / off) -- the list must not open, on press or release. */
     tap(B_HOME);                      /* the instrument's HOME: back to the song */

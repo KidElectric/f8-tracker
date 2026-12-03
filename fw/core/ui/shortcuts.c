@@ -16,163 +16,225 @@
 #define SC_FIRST_ROW 2      /* first shortcut row (below the header) */
 #define SC_LAST_ROW 19      /* last shortcut row */
 
-/* the views whose REC-held press has its own act (delete / clear / reset / record) -- the popup is
- * opened there by HOME, not REC. One source of truth: ui.c's trigger and the list both ask this. */
-int shortcuts_rec_held_excluded(int v)
-{
-    return v == V_SONG || v == V_CHAIN || v == V_PHRASE || v == V_TABLE || v == V_GROOVE || v == V_CHORDS;
-}
-
 /* ---- the dictionary: one entry per (view, trigger) pair (transcribed from shortcuts.json) ---- */
 const shortcut_t shortcut_dict[] = {
-/* Every note is one or two words: the screen is 240 px, a long note would wrap and the list
- * would drown in line breaks. The full description of each shortcut lives in shortcuts.json. */
+/* Every note is a few words: the screen is 240 px, a long note would wrap and the list would drown in
+ * line breaks (the test holds each entry to one line). The full description lives in shortcuts.json.
+ * Checked against ui.c's handlers 2026-12-03: tap(), knob(), ui_poll()'s chords, pad_act(), pad_arrow(), key(). */
 
 /* --- global (every view) --- */
 { S_All, "PLAY",                "Play / stop" },
-{ S_All, "SEL + PLAY",          "Song, from here" },
-{ S_All, "OPTION + PLAY",       "Solo" },
-{ S_All, "REC + PLAY",          "Live rec" },
-{ S_All, "SEL + REC",           "Mute" },
+{ S_All, "SEL + PLAY",          "Song from cursor row" },
+{ S_All, "OPTION + PLAY",       "Solo (held: momentary)" },
+{ S_All, "REC + PLAY",          "Live rec on / off" },
+{ S_All, "SEL + REC",           "Mute track" },
 { S_All, "OPTION + REC",        "Undo" },
 { S_All, "OPTION + SEL",        "Redo" },
-{ S_All, "OPTION (tap)",        "FX help" },
+{ S_All, "SAVE",                "Save list" },
+{ S_All, "SAVE held",           "Load list" },
+{ S_All, "HOME",                "To SONG (or back)" },
 { S_All, "OCT- / OCT+",         "Octave" },
-{ S_All, "OCT- + OCT+",         "Keys mode" },
+{ S_All, "OCT- + OCT+",         "Keys: pad/notes/chord" },
 { S_All, "last black key (F#6)","Keys mode" },
-{ S_All, "K1-K4",               "Fields" },
-{ S_All, "PRESETS",             "Track step" },
-{ S_All, "pad arrows",          "Move" },
-{ S_All, "SHIFT + arrows (pad)","Views" },
+{ S_All, "PRESETS",             "Track" },
+{ S_All, "SEL + a knob",        "Bigger step" },
+{ S_All, "pad arrows",          "Move (held: repeat)" },
+{ S_All, "SHIFT + arrows (pad)","Views (map)" },
 { S_All, "EDIT tap (pad)",      "As SEL" },
-{ S_All, "EDIT + arrows (pad)", "Value" },
+{ S_All, "EDIT held (pad)",     "As SEL held" },
+{ S_All, "EDIT + arrows (pad)", "Value 1 / 16" },
 { S_All, "OPTION + up/down (pad)","Data stack" },
-{ S_All, "OPTION + EDIT (pad)", "Cut" },
-{ S_All, "SHIFT + EDIT (pad)",  "Paste" },
-{ S_All, "SHIFT + OPTION (pad)","Select" },
-{ S_All, "OPTION in selection  ","Copy" },
-{ S_All, "OPTION + PLAY (pad)  ","Solo" },
-{ S_All, "PLAY (pad) / SHIFT+PLAY","Song, from here" },
+{ S_All, "OPTION, then SHIFT (pad)","Mute track" },
+{ S_All, "OPTION + PLAY (pad)", "Solo" },
+{ S_All, "OPT+SHIFT+PLAY (pad)","All tracks on" },
+{ S_All, "SHIFT/EDIT+PLAY (pad)","Song from row" },
 
-/* --- opening this list itself (kept together, at the list's end) --- */
+/* --- opening this list itself (kept together) --- */
 { S_All, "SEL + HOME",          "This list" },
-{ S_All, "SHIFT + HOME",        "This list" },
+{ S_All, "SHIFT + HOME (pad)",  "This list" },
 { S_All, "HOME held 0.5 s",     "This list" },
-{ S_REC_HOLDS, "REC held 0.5 s","This list" },
 { S_All, "arrows",              "Scroll" },
 { S_All, "any button",          "Close" },
 
 /* --- song --- */
-{ V_SONG, "SEQ",                "Song" },
 { V_SONG, "ARP",                "Chain" },
-{ V_SONG, "EDIT",               "Phrase" },
-{ V_SONG, "SEL",                "Insert" },
-{ V_SONG, "SEL SEL",            "Last chain" },
+{ V_SONG, "EDIT",               "Phrase (made if none)" },
+{ V_SONG, "SEL (empty cell)",   "New chain" },
+{ V_SONG, "SEL SEL",            "Last chain instead" },
+{ V_SONG, "SEL held",           "Clone chain" },
 { V_SONG, "REC",                "Clear" },
-{ V_SONG, "K1 / K2",            "Value" },
-{ V_SONG, "K3 / K4",            "Chain, tempo" },
+{ V_SONG, "REC held",           "Delete chain" },
+{ V_SONG, "K1 / K2",            "Value / big step" },
+{ V_SONG, "K3",                 "Track" },
+{ V_SONG, "K4",                 "Tempo" },
+{ V_SONG, "SHIFT + OPTION (pad)","Select" },
+{ V_SONG, "OPTION (selecting)", "Copy" },
+{ V_SONG, "HOME (selecting)",   "Leave select" },
+{ V_SONG, "OPTION + EDIT (pad)","Cut" },
+{ V_SONG, "SHIFT + EDIT (pad)", "Paste" },
+{ V_SONG, "OPT+SHIFT, EDIT (pad)","Clone chain" },
 
 /* --- chain --- */
 { V_CHAIN, "SEQ",               "Song" },
-{ V_CHAIN, "ARP",               "Chain" },
-{ V_CHAIN, "EDIT",              "Phrase" },
-{ V_CHAIN, "SEL",               "Insert" },
-{ V_CHAIN, "SEL SEL",           "Last phrase" },
+{ V_CHAIN, "EDIT",              "Phrase (made if none)" },
+{ V_CHAIN, "SEL (empty row)",   "New phrase" },
+{ V_CHAIN, "SEL SEL",           "Last phrase instead" },
+{ V_CHAIN, "SEL held",          "Clone phrase" },
 { V_CHAIN, "REC",               "Clear" },
-{ V_CHAIN, "K3",                "Next chain" },
+{ V_CHAIN, "REC held",          "Delete phrase" },
+{ V_CHAIN, "K1 / K2",           "Value / big step" },
+{ V_CHAIN, "K3",                "Prev / next chain" },
 { V_CHAIN, "K4",                "Tempo" },
+{ V_CHAIN, "SHIFT + OPTION (pad)","Select" },
+{ V_CHAIN, "OPTION (selecting)","Copy" },
+{ V_CHAIN, "HOME (selecting)",  "Leave select" },
+{ V_CHAIN, "OPTION + EDIT (pad)","Cut" },
+{ V_CHAIN, "SHIFT + EDIT (pad)","Paste" },
+{ V_CHAIN, "OPT+SHIFT, EDIT (pad)","Clone phrase" },
 
 /* --- phrase --- */
 { V_PHRASE, "EDIT",             "Groove" },
-{ V_PHRASE, "SEL",              "Insert" },
-{ V_PHRASE, "SEL SEL",          "Last phrase" },
-{ V_PHRASE, "REC",              "Clear" },
-{ V_PHRASE, "REC held",         "Record" },
-{ V_PHRASE, "keys",             "Write notes" },
+{ V_PHRASE, "SEL (empty cell)", "Last value" },
+{ V_PHRASE, "SEL (filled cell)","Hear the row" },
+{ V_PHRASE, "SEL SEL (I col)",  "New instrument" },
+{ V_PHRASE, "SEL SEL (TBL value)","New table" },
+{ V_PHRASE, "REC",              "Clear (empty: OFF)" },
+{ V_PHRASE, "REC held",         "Rec on / off" },
+{ V_PHRASE, "SEL/SHIFT + F#6",  "Rec on / off" },
+{ V_PHRASE, "keys",             "Write note, go down" },
 { V_PHRASE, "last white key (G-6)","Rest" },
-{ V_PHRASE, "K1 / K2",          "Value" },
-{ V_PHRASE, "K3 / K4",          "Phrase, tempo" },
+{ V_PHRASE, "K1 / K2",          "Value / big step" },
+{ V_PHRASE, "K3",               "Prev / next phrase" },
+{ V_PHRASE, "K4",               "Tempo" },
+{ V_PHRASE, "OPTION (FX col)",  "FX help" },
+{ V_PHRASE, "SHIFT+up/dn (pad, FX)","FX help" },
+{ V_PHRASE, "EDIT+down (pad, I 00)","Inst. pool" },
+{ V_PHRASE, "SHIFT + OPTION (pad)","Select" },
+{ V_PHRASE, "OPTION (selecting)","Copy" },
+{ V_PHRASE, "HOME (selecting)", "Leave select" },
+{ V_PHRASE, "EDIT+up/dn (selecting)","Move rows" },
+{ V_PHRASE, "K1 (selecting)",   "Move rows" },
+{ V_PHRASE, "OPTION + EDIT (pad)","Cut" },
+{ V_PHRASE, "SHIFT + EDIT (pad)","Paste" },
 
 /* --- table --- */
 { V_TABLE, "FX",                "Mixer" },
-{ V_TABLE, "SEL",               "Insert" },
+{ V_TABLE, "SEL (empty cell)",  "Last value" },
 { V_TABLE, "REC",               "Clear" },
-{ V_TABLE, "OPTION on FX col",  "FX help" },
+{ V_TABLE, "REC held",          "Clear the table" },
+{ V_TABLE, "K1 / K2",           "Value / big step" },
+{ V_TABLE, "K3",                "Table" },
+{ V_TABLE, "K4",                "Tempo" },
+{ V_TABLE, "OPTION (FX col)",   "FX help" },
+{ V_TABLE, "SHIFT + OPTION (pad)","Select" },
+{ V_TABLE, "OPTION (selecting)","Copy" },
+{ V_TABLE, "HOME (selecting)",  "Leave select" },
+{ V_TABLE, "OPTION + EDIT (pad)","Cut" },
+{ V_TABLE, "SHIFT + EDIT (pad)","Paste" },
 
 /* --- instrument --- */
 { V_INST, "ENV",                "Pool" },
-{ V_INST, "SEL",                "Insert / new" },
-{ V_INST, "REC",                "Reset" },
-{ V_INST, "K1-K4",              "Fields" },
-{ V_INST, "PRESETS / OPT+L/R",  "Step" },
+{ V_INST, "K1-K4",              "Field + next 3" },
+{ V_INST, "REC",                "Field to default" },
+{ V_INST, "SEL on NAME",        "Next letter" },
+{ V_INST, "SEL on KIT",         "Make a kit" },
+{ V_INST, "SEL on CHORD",       "Chords page" },
+{ V_INST, "PRESETS",            "Instrument" },
+{ V_INST, "OPTION+arrows (pad)","Inst 1 / 16" },
+{ V_INST, "SEL + SAVE",         "Inst. library" },
+{ V_INST, "SEL + SAVE held",    "Load an instrument" },
 
 /* --- mods --- */
-{ V_MODS, "LFO",                "Mods" },
-{ V_MODS, "K1-K4",              "Fields" },
-{ V_MODS, "PRESETS / OPT+L/R",  "Step" },
+{ V_MODS, "K1-K4",              "Field + next 3" },
+{ V_MODS, "REC",                "Field to default" },
+{ V_MODS, "PRESETS",            "Instrument" },
+{ V_MODS, "OPTION+arrows (pad)","Inst 1 / 16" },
+{ V_MODS, "SEL + SAVE",         "Inst. library" },
+{ V_MODS, "SEL + SAVE held",    "Load an instrument" },
+
+/* --- pool --- */
+{ V_INST_POOL, "SEL / ENV",     "Open instrument" },
+{ V_INST_POOL, "EDIT",          "Use for new notes" },
+{ V_INST_POOL, "K1 / K2",       "Type" },
+{ V_INST_POOL, "PRESETS",       "Instrument" },
+{ V_INST_POOL, "OPTION+up/dn (pad)","Step 8" },
+{ V_INST_POOL, "OPTION+L/R (pad)","First / last" },
+{ V_INST_POOL, "keys",          "Hear it" },
 
 /* --- project --- */
 { V_PROJECT, "FX",              "Mixer" },
-{ V_PROJECT, "GLO",             "Settings" },
-{ V_PROJECT, "SEL",             "Insert" },
-{ V_PROJECT, "K4",              "Tempo" },
-{ V_PROJECT, "SAVE",            "Save" },
-{ V_PROJECT, "SEL on SCALE",    "Scale" },
+{ V_PROJECT, "GLO",             "System settings" },
+{ V_PROJECT, "K1-K4",           "Field + next 3" },
+{ V_PROJECT, "REC",             "Field to default" },
+{ V_PROJECT, "SEL on NEW",      "New song (no ask)" },
+{ V_PROJECT, "SEL on SCALE",    "Scale page" },
+{ V_PROJECT, "SEL on CHORDS",   "Chords page" },
+{ V_PROJECT, "SEL on CPU TEST", "Run it" },
+
+/* --- midi --- */
+{ V_MIDI, "K1-K4",              "Field + next 3" },
+{ V_MIDI, "REC",                "Field to default" },
+{ V_MIDI, "SEL on MAPPINGS",    "Mappings page" },
 
 /* --- mixer --- */
-{ V_MIXER, "FX",                "FX setup" },
-{ V_MIXER, "SEL + REC",         "Mute" },
-{ V_MIXER, "SEL",               "Limiter" },
-{ V_MIXER, "PLAY",              "Play song" },
+{ V_MIXER, "FX",                "Effects page" },
+{ V_MIXER, "K1-K4",             "Cell + next 3" },
+{ V_MIXER, "SEL (MIX-OTT row)", "Limiter" },
+{ V_MIXER, "SEL + REC",         "Mute cursor's track" },
+{ V_MIXER, "PLAY",              "Song" },
 
 /* --- fx --- */
-{ V_FX, "FX",                   "Mixer" },
-{ V_FX, "SEL / U-D",            "Row" },
-{ V_FX, "K1 / K2",              "Value" },
+{ V_FX, "ALG",                  "Send" },
+{ V_FX, "SELECT / up-down",     "Row" },
+{ V_FX, "K1-K4",                "Field + next 3" },
+{ V_FX, "FX",                   "Table" },
 
 /* --- eq --- */
 { V_EQ, "ALG",                  "Band" },
-{ V_EQ, "SEL / U-D",            "Row" },
-{ V_EQ, "K1 / K2",              "Value" },
+{ V_EQ, "SELECT / up-down",     "Row" },
+{ V_EQ, "K1-K4",                "Field + next 3" },
 
 /* --- limiter --- */
-{ V_LIMIT, "SEL / U-D",         "Row" },
-{ V_LIMIT, "K1 / K2",           "Value" },
-{ V_LIMIT, "HOME",              "Back" },
+{ V_LIMIT, "SELECT / up-down",  "Row" },
+{ V_LIMIT, "K1-K4",             "Field + next 3" },
+{ V_LIMIT, "HOME",              "Mixer" },
 
 /* --- settings --- */
-{ V_SETTINGS, "GLO",            "Back" },
-{ V_SETTINGS, "SEL",            "Tools" },
-{ V_SETTINGS, "K1 / K2",        "Value" },
+{ V_SETTINGS, "GLO / HOME",     "Project" },
+{ V_SETTINGS, "K1-K4",          "Field + next 3" },
+{ V_SETTINGS, "REC",            "Field to default" },
+{ V_SETTINGS, "SEL on ERASE",   "Erase page" },
+{ V_SETTINGS, "SEL on ABOUT",   "About page" },
 
 /* --- groove --- */
+{ V_GROOVE, "EDIT",             "Phrase" },
+{ V_GROOVE, "K1 / K2",          "Value / big step" },
 { V_GROOVE, "K3",               "Groove" },
-{ V_GROOVE, "K1 / K2",          "Value" },
+{ V_GROOVE, "REC",              "Clear (groove ends)" },
+{ V_GROOVE, "REC held",         "Straight 06 06" },
 
 /* --- scale --- */
-{ V_SCALE, "PRESETS",           "Step" },
-{ V_SCALE, "OPTION + LEFT/RIGHT","Prev / next" },
-{ V_SCALE, "OPTION + UP/DOWN",  "First / last" },
-{ V_SCALE, "EDIT + OPTION",     "Reset" },
-{ V_SCALE, "K1-K4",             "Fields" },
+{ V_SCALE, "PRESETS",           "Scale" },
+{ V_SCALE, "SEL + PRESETS",     "First / last" },
+{ V_SCALE, "OPTION+L/R (pad)",  "Prev / next (wraps)" },
+{ V_SCALE, "OPTION+up/dn (pad)","First / last" },
+{ V_SCALE, "OPTION, then EDIT (pad)","Reset" },
+{ V_SCALE, "K1-K4",             "Field + next 3" },
+{ V_SCALE, "HOME",              "Project" },
 
 /* --- chords --- */
-{ V_CHORDS, "K1",               "Step" },
-{ V_CHORDS, "K2",               "Octave" },
-{ V_CHORDS, "REC",              "Clear" },
+{ V_CHORDS, "K1",               "Step 1" },
+{ V_CHORDS, "K2",               "Step 7 (octave)" },
 { V_CHORDS, "K3",               "Chord" },
-{ V_CHORDS, "keys",             "Play" },
+{ V_CHORDS, "REC",              "Clear" },
+{ V_CHORDS, "REC held",         "Factory chord" },
+{ V_CHORDS, "keys",             "Play the chord" },
+{ V_CHORDS, "HOME",             "Back" },
 
 /* --- maps --- */
-{ V_MAPS, "K1 / K2",            "Value" },
-{ V_MAPS, "REC",                "Delete" },
-{ V_MAPS, "HOME",               "Back" },
-
-/* --- pool --- */
-{ V_INST_POOL, "ENV",           "Instrument" },
-{ V_INST_POOL, "SEL",           "Open" },
-{ V_INST_POOL, "K1",            "Type" },
-{ V_INST_POOL, "EDIT",          "Default" },
+{ V_MAPS, "K1 / K2",            "Value / big step" },
+{ V_MAPS, "REC",                "Delete mapping" },
+{ V_MAPS, "HOME",               "MIDI page" },
 };
 
 #define SHORTCUT_DICT_COUNT (sizeof shortcut_dict / sizeof shortcut_dict[0])
@@ -236,8 +298,7 @@ static void sc_rebuild(int view)
     int n = 0;
     for (int i = 0; i < SHORTCUT_DICT_COUNT && n < 64; i++) {
         const shortcut_t *s = &shortcut_dict[i];
-        if (s->view == S_All || s->view == view ||
-            (s->view == S_REC_HOLDS && !shortcuts_rec_held_excluded(view)))
+        if (s->view == S_All || s->view == view)
             sc_list[n++] = i;
     }
     sc_count = n;
