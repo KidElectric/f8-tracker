@@ -3820,6 +3820,7 @@ static void save_input(void)
     }
     for (int n = 0; n < 27; n++) {
         if (!(kdown & (1u << n))) continue;
+        plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);   /* (a key there is a button or an audition: it clicks) */
         if (n == KEY_MODE) { pad_switch(); continue; }
         int place = n == 8 || n == 9 || n == 10 || n == 15 || n == 17;
         if (sv_inst && sv_load && !(nav && place)) {
@@ -3835,6 +3836,7 @@ static void save_input(void)
     uint32_t pdown = in.pad & ~last.pad;   /* (the input's own pad: always the places) */
     for (int b = 0; b < PAD_COUNT; b++) {
         if (!(pdown >> b & 1)) continue;
+        plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);   /* (the places click as a key's would) */
         if (b == PAD_UP) save_move(-1);
         else if (b == PAD_DOWN) save_move(1);
         else if (b == PAD_EDIT) save_go();
