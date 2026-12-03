@@ -12,6 +12,7 @@
 #ifndef FM8_OUT_H
 #define FM8_OUT_H
 #include <stdint.h>
+#include "snd/click.h"                  /* SETTINGS' PAD CLICK: the pad key's click, after MASTER and LINE GAIN */
 
 #ifndef OUT_C2                           /* the includer's mark for what a block's job runs of it (main.c: core 2's */
 #define OUT_C2                           /* room, plat.h's PLAT_C2) */
@@ -57,38 +58,83 @@ static inline OUT_C2 int32_t out_ceiling(int32_t v)
     return v < 0 ? -a : a;
 }
 
+/* SETTINGS' PAD CLICK: the next frame of the click, mono, 0 when none is sounding. The output stage (core 2 on
+ * the device) reads the plain state click.h shares with the main loop, as it reads out_gain. */
+static inline OUT_C2 int32_t click_frame(void)
+{
+    if (click_i < 0)
+        return 0;
+    int32_t s = (int32_t)CLICK_SMP[click_i] * click_g >> 9;
+    if (++click_i >= CLICK_N)
+        click_i = -1;
+    return s;
+}
+
 /* n frames of lr (L, R, ...) into o (24-bit words, L, R, ...); g = MASTER x LINE GAIN, Q12 (<= 25844: the mono
- * sum x g fits 31 bits) */
+ * sum x g fits 31 bits). The click joins the mix after the ceiling, then the ceiling rounds it off toward the
+ * knee as it rounds the music: a click near full scale never passes it. */
 static inline void out_convert(const int16_t *lr, int32_t *o, uint32_t n, int32_t g, int mono)
 {
     uint32_t i;
     if (mono) {
         for (i = 0; i < 2u * n; i += 2u) {
             int32_t m = out_ceiling((((int32_t)lr[i] + lr[i + 1u]) * g) >> 6);
+            int32_t c = click_frame();
+            if (c) {
+                m += c;
+                m = out_ceiling(m);
+            }
             o[i] = m;
             o[i + 1u] = m;
         }
     } else {
-        for (i = 0; i < 2u * n; i++)
-            o[i] = out_ceiling((lr[i] * g) >> 5);
+        for (i = 0; i < 2u * n; i += 2u) {
+            int32_t l = out_ceiling((lr[i] * g) >> 5);
+            int32_t r = out_ceiling((lr[i + 1u] * g) >> 5);
+            int32_t c = click_frame();
+            if (c) {
+                l += c;
+                l = out_ceiling(l);
+                r += c;
+                r = out_ceiling(r);
+            }
+            o[i] = l;
+            o[i + 1u] = r;
+        }
     }
 }
 
 /* The same from a block as the player hands it out (app_audio_out): 16-bit values in int32 words, so the
  * audio interrupt writes each block into the DMA's half as it is made, and the half never holds anything
- * but finished words or silence */
+ * but finished words or silence. The click joins it as out_convert's does. */
 static inline OUT_C2 void out_convert_block(const int32_t *lr, int32_t *o, uint32_t n, int32_t g, int mono)
 {
     uint32_t i;
     if (mono) {
         for (i = 0; i < 2u * n; i += 2u) {
             int32_t m = out_ceiling(((lr[i] + lr[i + 1u]) * g) >> 6);
+            int32_t c = click_frame();
+            if (c) {
+                m += c;
+                m = out_ceiling(m);
+            }
             o[i] = m;
             o[i + 1u] = m;
         }
     } else {
-        for (i = 0; i < 2u * n; i++)
-            o[i] = out_ceiling((lr[i] * g) >> 5);
+        for (i = 0; i < 2u * n; i += 2u) {
+            int32_t l = out_ceiling((lr[i] * g) >> 5);
+            int32_t r = out_ceiling((lr[i + 1u] * g) >> 5);
+            int32_t c = click_frame();
+            if (c) {
+                l += c;
+                l = out_ceiling(l);
+                r += c;
+                r = out_ceiling(r);
+            }
+            o[i] = l;
+            o[i + 1u] = r;
+        }
     }
 }
 

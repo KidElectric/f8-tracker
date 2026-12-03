@@ -15,11 +15,13 @@ typedef struct {
     uint8_t keys_on;                  /* 1: a key's note makes sound (the preview voice); the M8's note preview */
     uint8_t keys_vol;                 /* 01-7F: a preview note's velocity (ptfm's KEYS VOLUME); 0: the default */
     uint8_t keys_oct;                 /* 0-7: the octave at power-on */
+    uint8_t click;                    /* 0-8: the pad key's click (SETTINGS' PAD CLICK); 0: none */
 } fm8_settings_t;
 
 extern fm8_settings_t settings;
 
-void settings_default(void);          /* the values as the flash is factory: theme 0, keys on, 60, octave 3 */
+void settings_default(void);          /* the values as the flash is factory: theme 0, keys on, 60, octave 3,
+                                       * click 2 */
 int settings_boot(void);              /* at start-up: the newest whole record in (1: one was there), else the
                                        * defaults (0: a first power-on, or the record gone) */
 int settings_write(void);             /* the record into the flash (the user area's end): 0, or -1 (a write

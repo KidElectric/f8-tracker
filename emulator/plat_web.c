@@ -152,6 +152,7 @@ static uint32_t web_rec_n;
 static int32_t web_usb_gain = 5157;      /* USB GAIN (Q12; its 0 dB, out.h's OUT_USB_REF, till the settings come) */
 
 void plat_usb_gain(int db) { web_usb_gain = out_usb_gain_q12(db); }
+void plat_pad_click(uint8_t level) { click_arm(level); }   /* SETTINGS' PAD CLICK: the pad key's click (out.h) */
 
 static int16_t web_usb_value(int32_t v)  /* a mix value (the clicks out) to the computer's */
 {

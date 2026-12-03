@@ -142,7 +142,7 @@ int main(int argc, char **argv)
      * pages (ABOUT and ERASE's question, both left kept), and GLO the way out -- on to the save's pages */
     tap(B_GLO); tap(B_GLO);
     shot("settings");
-    turn(K_SELECT, 5);                    /* ABOUT, the page's last field */
+    turn(K_SELECT, 6);                    /* ABOUT, the page's last field (PAD CLICK is the 5th) */
     tap(B_SEL);
     shot("settings-about");
     tap(B_HOME);

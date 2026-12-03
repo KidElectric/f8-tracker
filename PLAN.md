@@ -13,7 +13,58 @@ header lists them); a byte whose meaning changes moves `REVISION` and gets a con
 plans below that say "bump FORMAT, retire old saves" are history: that is not done any more.
 `fw/tests/save_golden.bin` (2026-11-25) must load to `save_test`'s golden project in every build.
 
+## PAD CLICK (the M8's pad key click, in SETTINGS): done (2026-12-03)
+
+Every press of a pad key in the M8 pad mode plays a short click into the **analog** out (speaker and jack)
+-- and only while the song is stopped (a click inside the music would be a metronome; pause is PM_STOP, so it
+clicks there). Never in the USB audio the computer hears (that taps the mix before the stage). Its level is a
+SETTINGS field, **PAD CLICK** 0-8, 0 none, default 2. The M8's pad clicks are the feature this implements.
+
+**Where it plays** -- the output stage (`fw/device/out.h`), after MASTER and LINE GAIN and before the soft
+ceiling, so its level never scales with either and the ceiling rounds it off as it rounds the music.
+`click_arm(level)` (plain, the main loop / core 1) sets the gain -- `level * 2048` Q16, applied `>> 9`, so
+level 8 ~6.25% of full scale (-24 dB), level 2 ~1.6% (-36 dB) -- and starts the sample; `click_frame()`
+(`OUT_C2`: the block's job runs it in core 2's room) adds the next frame of the click to every channel (mono:
+once) in `out_convert` and `out_convert_block`, then the ceiling.
+
+**The sample** -- `fw/core/snd/click.h`, made by `fw/tools/gen_click.py` (fixed seed, like `samples.h`; kept in
+the tree, no build integration): 512 frames (~11.6 ms) of 44.1 kHz int16, peak 16384 (half scale): a
+high-passed (one-pole 2.5 kHz) white-noise tick with a 2 ms decay and a damped 1.9 kHz body (1.5 ms), values
+below -60 dB zeroed. The table is marked `PLAT_C2_RO` -- core 2's code reads it, so it lies in the `.c2_rodata`
+region (1024 B there in the device image, verified in the map; the emulator's host build leaves it in
+`.rodata`).
+
+**The state, shared between the cores** -- `click.h` (included by `out.h`; one TU per build) holds the state as
+plain `volatile` data, no section mark: the main loop writes it, the output stage reads it, exactly as `out_gain`
+and `out_mono_half` already are (plain shared SRAM; core 2's reads are established). `plat_pad_click(level)` is
+the platform call (plat.h; plat_weak.c's no-op for the host tests, which have no output stage): the device
+(`main.c`) and the emulator (`plat_web.c`) both define it as `click_arm`; the OTA branch arms 0, so a click cut
+short by the update's silence is not resumed.
+
+**The settings** -- `fm8_settings_t` gains `click` (uint8, 0-8); **SET_FORMAT 1 -> 2** (a record of the previous
+build is a first power-on again: the settings' record is the user's own, not a project's save, and small; the
+clamps take a too-big value to 8, as a too-big theme goes to 0); default 2. The page's rows: THEME 2, KEYS 3,
+KEYS VEL 4, KEYS OCT 5, **PAD CLICK 6** (FK_HEX 0-8; 0 reads OFF, 1-8 their hex), ERASE DATA 8, ABOUT 9.
+The *field order* (not the rows) is what the tests' `turn(K_SELECT, n)` counts: CLICK is between OCT and ERASE,
+so ERASE is the 6th field and ABOUT the 7th (ui_test and flow_test updated).
+
+**The keys** -- `ui.c`'s `pad_act` (every pad function: the four arrows, EDIT, SHIFT, OPTION, PLAY): on its
+press, `plat_pad_click(pv.mode == PM_STOP ? settings.click : 0)`. The two button keys do the same in `key()`:
+the keyboard's switch (the last black key) and the rest key (the last white key) -- the keys the user presses
+as buttons, so they click in every keys mode. That one path covers the FM-1's key-matrix pad (the eight keys
+7-12 in KM_PAD) and the emulator's keyboard pad (`in.pad`) alike.
+
+Files: `fw/tools/gen_click.py` (new), `fw/core/snd/click.h` (new, generated), `fw/device/out.h`,
+`fw/core/plat.h`, `fw/core/plat_weak.c`, `fw/core/store/settings.{h,c}`, `fw/core/ui/ui.c` (the field, the
+press, the ABOUT screen's line), `fw/device/main.c` (the definition, the OTA arm(0)), `emulator/plat_web.c`,
+`fw/tests/settings_test.c` (format 2, the defaults, a round-trip, 0 stays 0, 9 clamps to 8),
+`fw/tests/ui_test.c` + `fw/tests/flow_test.c` (the turn counts), QUICKSTART.md (the pad table, Good to know).
+
 ## Uncommitted (commit next)
+
+- **PAD CLICK** (SETTINGS): the pad keys' click -- and the keyboard's switch key and the rest key's -- 0-8,
+  the output stage's own, never in the USB audio, only while stopped (its section above). `fm8_settings_t`
+  gained a byte; SET_FORMAT 2.
 
 - **Own identity:** package `FM-1_7108` (PT/FM is `FM-1_7101`); USB names "FM-1 FM-8", manufacturer "FM-8",
   serial "FM8" (`fw/tools/build.py`, `fw/device/main.c`, `fw/device/usb.c`). The pinned update loader is unchanged.
