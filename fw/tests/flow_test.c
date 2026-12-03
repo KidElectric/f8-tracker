@@ -454,8 +454,8 @@ int main(void)
                  c0, n1);
         }
     }
-    /* LIVE REC (on at first): track 2's phrase playing, a key lands on the step playing (or the next), not at the
-     * cursor (row 0), and the cursor goes there; REC + PLAY turns it off: then at the cursor */
+    /* Live (no switch): track 2's phrase playing, a key lands on the step playing (or the next), not at the
+     * cursor (row 0), and the cursor goes there; stopped, at the cursor */
     {
         tap(B_SEQ); turn(K_ALG, -20); turn(K_ALG, 1); turn(K_SELECT, -20);
         int lp = prj.chains[prj.song[0][1]].phrase[0];
@@ -469,16 +469,12 @@ int main(void)
         for (int r = 0; r < 16; r++) if (prj.phrases[lp].s[r].note == key_note_of_test(5)) { hit = r; hits++; }
         WANT(hits == 1 && hit >= at - 1 && hit <= at + 1 && hit != 0, "LIVE REC: the note on row %d (%d of them), playing step %d",
              hit, hits, at);
-        press(B_REC); press(B_PLAY); release(B_PLAY); release(B_REC);   /* LIVE REC off (still playing) */
+        tap(B_PLAY);                                     /* stopped: the key at the cursor */
         prj.phrases[lp].s[hit < 0 ? 1 : hit].note = FM8_NONE;
         run(200);
         key(5);
         WANT(hit >= 0 && prj.phrases[lp].s[hit].note == key_note_of_test(5),
-             "LIVE REC off: not at the cursor (left on row %d by the live note: %02X)", hit, hit < 0 ? 0 : prj.phrases[lp].s[hit].note);
-        player_view(&lv);
-        WANT(lv.mode != PM_STOP, "REC + PLAY stopped the playing");
-        tap(B_PLAY);
-        press(B_REC); press(B_PLAY); release(B_PLAY); release(B_REC);   /* on again */
+             "stopped: not at the cursor (left on row %d by the live note: %02X)", hit, hit < 0 ? 0 : prj.phrases[lp].s[hit].note);
         /* over OFFs (as the rest key leaves them): every key's note written, none left OFF where it went */
         for (int r = 0; r < 16; r++) prj.phrases[lp].s[r].note = FM8_NOTE_OFF;
         tap(B_PLAY);

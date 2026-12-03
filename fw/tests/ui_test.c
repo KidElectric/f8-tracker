@@ -162,7 +162,7 @@ int main(int argc, char **argv)
     shot("phrase-playing");
     player_view_t v; player_view(&v);
     /* MIDI note recording: a note on the record channel lands in the phrase that is playing, on the step its
-     * time implies, keeping the velocity it came with (which LIVE REC, made for the keys, never writes). */
+     * time implies, keeping the velocity it came with (which the keys' live notes never write); REC off: none. */
     {
         int ph = v.phrase[0];
         WANT(ph != FM8_NONE, "nothing is playing to record into");
@@ -180,6 +180,15 @@ int main(int argc, char **argv)
                      prj.phrases[ph].s[found].vel);
             mi_push(0x80, 67, 0x00);
             run(40);
+            press(B_REC); run(600); release(B_REC); run(40);   /* REC held in PHRASE: REC off */
+            mi_push(0x90, 69, 0x50);
+            run(40);
+            int off_hit = 0;
+            for (int r = 0; r < 16; r++) off_hit |= prj.phrases[ph].s[r].note == 69;
+            WANT(!off_hit, "REC off: a MIDI note was still recorded");
+            mi_push(0x80, 69, 0x00);
+            run(40);
+            press(B_REC); run(600); release(B_REC); run(40);   /* REC on again */
             prj.midi_rec_chan = 0;
         }
     }

@@ -78,7 +78,6 @@ static int inst_field, mods_field, proj_field, mixer_field, midi_field, fx_field
 static uint8_t fx_sel;                      /* which send the FX page shows (the page's own state, not the song's) */
 static uint8_t eq_band;                       /* which band the EQ page shows (the page's own state) */
 static int fx_time_row[2];                  /* where TIME L and TIME R landed, for the milliseconds beside them */
-static uint8_t live_rec = 1;            /* LIVE REC: keys write where the playing phrase is, not at the cursor (REC + PLAY) */
 static uint8_t rec_on = 1;              /* REC: the phrase's keys write (on) or only play (off); REC held in PHRASE
                                          * switches it, the REC LED and the footer show it */
 static int octave = 3;
@@ -3942,11 +3941,11 @@ static void key(int n, int down)
         return;
     }
     int p = cur_phrase();
-    /* LIVE REC: the phrase shown playing on the cursor's track: the key goes to the step heard (the player's place
+    /* Live: the phrase shown playing on the cursor's track (no switch: playing is live, stopped is the cursor's): the key goes to the step heard (the player's place
      * less the output's delay), rounded to the nearest; the cursor goes there. A step the player has not reached
      * yet is not sounded now (it plays it in a moment). */
     int live = -1, ahead = 0;
-    if (live_rec) live = live_row(&ahead);
+    live = live_row(&ahead);           /* (the phrase shown playing: where it plays; stopped, -1: the cursor's) */
     int row = live >= 0 ? live : ph_row;
     fm8_fx_t kc[3];
     int kc_src = keys_chord_of(row, kc);   /* (before the row is written: a chord it has not got is the last's) */
@@ -4083,6 +4082,7 @@ static void midi_record_note(int chan, int note, int vel, int on)
     int p = cur_phrase();
     if (p == FM8_NONE) return;
     if (on) {
+        if (!rec_on) return;            /* (REC off: nothing writes, MIDI IN's notes no more than the keys') */
         row = live_row(&ahead);
         if (row < 0) return;
         fm8_step_t *s = &prj.phrases[p].s[row];
@@ -4514,10 +4514,10 @@ void ui_poll(void)
 {
     uint32_t now = plat_ms();
     if (view == V_PROJECT && now - cpu_drawn >= 250) { cpu_drawn = now; dirty = 1; }   /* (the CPU figures, live) */
-    /* CHAIN REC: LIVE REC on, REC on, the chain (or the song) playing on the cursor's track and PHRASE showing its
+    /* CHAIN REC: REC on, the chain (or the song) playing on the cursor's track and PHRASE showing its
      * chain -- PHRASE follows the playing phrase down the chain (and the song down its rows), so live notes go into
      * whichever phrase plays, not one phrase looped. PLAY from PHRASE loops the one phrase, as before. */
-    if (view == V_PHRASE && live_rec && rec_on && !sel_mode && (pv.mode == PM_CHAIN || pv.mode == PM_SONG) &&
+    if (view == V_PHRASE && rec_on && !sel_mode && (pv.mode == PM_CHAIN || pv.mode == PM_SONG) &&
         pv.playing[cur_track]) {
         int sr = pv.song_row[cur_track];
         if (pv.mode == PM_SONG && sr != song_row && sr < FM8_SONG_ROWS && prj.song[sr][cur_track] == pv.chain[cur_track]) {
@@ -4616,10 +4616,6 @@ void ui_poll(void)
             if ((b == B_OCTM || b == B_OCTP) && (in.buttons >> (b == B_OCTM ? B_OCTP : B_OCTM)) & 1) {
                 btn_used[B_OCTM] = btn_used[B_OCTP] = 1;   /* (both: the keys' mode, no octave change) */
                 pad_switch();
-            } else if (b == B_PLAY && (in.buttons >> B_REC) & 1) {   /* REC + PLAY: LIVE REC on / off (no clear) */
-                btn_used[B_REC] = btn_used[B_PLAY] = 1;
-                live_rec = !live_rec;
-                say(live_rec ? "LIVE REC: KEYS WHERE IT PLAYS" : "LIVE REC OFF: KEYS AT THE CURSOR");
             } else if (b == B_SAVE) {       /* (acts at its release, or held: save_shift says which library) */
                 save_shift = (uint8_t)(sel_held || pad_held[PK_SHIFT]);
                 if (sel_held) btn_used[B_SEL] = 1;
@@ -4634,6 +4630,7 @@ void ui_poll(void)
                 if (pad_held[PK_OPTION]) pad_option_used = 1;
                 if (pad_held[PK_SHIFT]) chord_all_on(); else chord_solo(1);
             } else if (b == B_PLAY) {
+                if ((in.buttons >> B_REC) & 1) btn_used[B_REC] = 1;   /* (REC held under it: its release no act) */
                 if (sel_held || pad_held[PK_EDIT] || pad_held[PK_SHIFT]) {   /* (SEL, or the pad's EDIT or SHIFT,
                                                                               * held: the song from here) */
                     if (sel_held) btn_used[B_SEL] = 1;

@@ -21,12 +21,6 @@
     },
     {
       "view": "all",
-      "trigger": "REC + PLAY",
-      "action": "Live rec on / off",
-      "detail": "LIVE REC on / off: in PHRASE the keys write where the phrase plays, not at the cursor (hold REC, then press PLAY)"
-    },
-    {
-      "view": "all",
       "trigger": "SEL + REC",
       "action": "Mute track"
     },
@@ -384,7 +378,7 @@
       "view": "phrase",
       "trigger": "REC held",
       "action": "Rec on / off",
-      "detail": "REC on / off: keys write into the phrase, or only play. (Emptying the phrase is the pad's SHIFT + EDIT held, as REC held elsewhere)"
+      "detail": "REC on / off: keys and MIDI IN write into the phrase, or only play. (Emptying the phrase is the pad's SHIFT + EDIT held, as REC held elsewhere)"
     },
     {
       "view": "phrase",
@@ -396,7 +390,7 @@
       "view": "phrase",
       "trigger": "keys",
       "action": "Write note, go down",
-      "detail": "Write a note at the cursor (or where it plays, with LIVE REC) and move down; on the I column the keys are the bank's instruments"
+      "detail": "Write a note and move down: at the cursor when stopped, on the step heard while the phrase plays; on the I column the keys are the bank's instruments"
     },
     {
       "view": "phrase",

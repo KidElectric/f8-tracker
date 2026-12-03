@@ -26,7 +26,6 @@ const shortcut_t shortcut_dict[] = {
 { S_All, "PLAY",                "Play / stop" },
 { S_All, "SEL + PLAY",          "Song from cursor row" },
 { S_All, "OPTION + PLAY",       "Solo (held: momentary)" },
-{ S_All, "REC + PLAY",          "Live rec on / off" },
 { S_All, "SEL + REC",           "Mute track" },
 { S_All, "OPTION + REC",        "Undo" },
 { S_All, "OPTION + SEL",        "Redo" },
