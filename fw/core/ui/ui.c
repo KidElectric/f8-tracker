@@ -4573,6 +4573,10 @@ void ui_poll(void)
         goto poll_tail;
     }
     if (shortcuts_is_open()) {   /* the shortcuts list: any press closes it, arrows scroll */
+        /* the modal swallows the pad's edge handling below, so a key released under it would leave its
+         * pad_held stale (a later HOME with pad SHIFT "held" would re-open this list instead of going home).
+         * Keep pad_held honest with what the pad actually shows. */
+        for (int b = 0; b < PAD_COUNT; b++) if (b + 1 >= PK_EDIT) pad_held[b + 1] = (uint8_t)(in.pad >> b & 1);
         uint32_t pressed = in.buttons & ~last.buttons;
         for (int b = 0; b < B_COUNT; b++) {
             if (pressed & (1u << b)) { btn_t[b] = now; btn_used[b] = 1; shortcuts_close(); dirty = 1; goto poll_tail; }
@@ -4670,12 +4674,10 @@ void ui_poll(void)
     if (!shortcuts_is_open() && (in.buttons >> B_HOME) & 1 && !btn_used[B_HOME] && now - btn_t[B_HOME] >= 500) {
         btn_used[B_HOME] = 1; shortcuts_open(); dirty = 1;
     }
-    /* REC held half a second: shortcuts popup, while still held (not on release).
-     * Only in views where REC held has no action of its own (song/chain/phrase/table/groove/chords
-     * keep their REC-held delete/clear/reset behaviour). */
+    /* REC held half a second: shortcuts popup, while still held (not on release). Only in views
+     * where REC held has no act of its own -- the excluded ones keep their delete/clear/record. */
     if (!shortcuts_is_open() && (in.buttons >> B_REC) & 1 && !btn_used[B_REC] && now - btn_t[B_REC] >= 500
-        && view != V_SONG && view != V_CHAIN && view != V_PHRASE && view != V_TABLE
-        && view != V_GROOVE && view != V_CHORDS) {
+        && !shortcuts_rec_held_excluded(view)) {
         btn_used[B_REC] = 1; shortcuts_open(); dirty = 1;
     }
     /* keys */

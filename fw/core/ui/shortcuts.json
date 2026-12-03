@@ -1,13 +1,16 @@
 {
   "version": 1,
-  "note": "Dictionary of every FM-8 shortcut. Each entry: view (or \"all"), trigger, action. This is the source of truth for the in-device shortcuts popup.",
+  "note": "Dictionary of every FM-8 shortcut. Each entry: view (or \"all\", or \"rec-held-views\"), trigger, action. This is the reference with the full descriptions; shortcuts.c transcribes it for the device with each note reduced to one or two words so nothing wraps on the 240 px screen.",
   "global": [
     { "view": "all", "trigger": "PLAY", "action": "Play / stop what the current view shows" },
     { "view": "all", "trigger": "SEL + PLAY", "action": "Song from the song cursor's row; if playing, queue it to take over at the next phrase boundary" },
     { "view": "all", "trigger": "OPTION + PLAY", "action": "Solo the cursor's track (momentary, while held)" },
     { "view": "all", "trigger": "REC + PLAY", "action": "LIVE REC on / off: keys write where the phrase plays, not at the cursor" },
     { "view": "all", "trigger": "SEL + REC", "action": "Mute the cursor's track" },
-    { "view": "all", "trigger": "SEL + HOME", "action": "Solo the cursor's track" },
+    { "view": "all", "trigger": "SEL + HOME", "action": "Open this list of shortcuts" },
+    { "view": "all", "trigger": "SHIFT + HOME", "action": "Open this list of shortcuts" },
+    { "view": "all", "trigger": "HOME held 0.5 s", "action": "Open this list, half a second in, while still held" },
+    { "view": "rec-held-views", "trigger": "REC held 0.5 s", "action": "Open this list -- except in song/chain/phrase/table/groove/chords, whose REC-held press has its own act (delete/clear/record)" },
     { "view": "all", "trigger": "OPTION + REC", "action": "Undo" },
     { "view": "all", "trigger": "OPTION + SEL", "action": "Redo" },
     { "view": "all", "trigger": "OPTION (tap)", "action": "FX command help" },
@@ -77,7 +80,6 @@
   "mixer": [
     { "view": "mixer", "trigger": "FX", "action": "Open the FX (effects' setup) view" },
     { "view": "mixer", "trigger": "SEL + REC", "action": "Mute the track under the cursor" },
-    { "view": "mixer", "trigger": "SEL + HOME", "action": "Solo the track under the cursor" },
     { "view": "mixer", "trigger": "SEL", "action": "Open the LIMITER page" },
     { "view": "mixer", "trigger": "PLAY", "action": "Play the song" }
   ],
@@ -149,5 +151,9 @@
     { "view": "all", "trigger": "OPTION + PLAY + SHIFT (pad, all three)", "action": "Clear every mute and the solo" },
     { "view": "all", "trigger": "PLAY (pad)", "action": "As PLAY; SHIFT + PLAY or EDIT + PLAY: the song from here" },
     { "view": "all", "trigger": "OPTION on an FX column (pad)", "action": "Command help: arrows pick, OPTION again (or SEL/EDIT/SHIFT+LEFT) takes it" }
+  ],
+  "popup_global": [
+    { "view": "all", "trigger": "arrows (in this list)", "action": "Scroll one entry; the keys' 9/10 when the pad is on" },
+    { "view": "all", "trigger": "any button (in this list)", "action": "Close it; the view returns, nothing else happens" }
   ]
 }
