@@ -505,6 +505,44 @@ static void perf(void)
     CHECK(prj.insts[2].del == 0x20, "perf_off left the DELAY send maxed (%02X)", prj.insts[2].del);
     CHECK(prj.insts[2].cho != 0xFF, "perf_off left a send maxed (%02X)", prj.insts[2].cho);
 
+    /* reverse: the rows go back while held -- from row 0 the wrap is 15, then 14, and that row sounds */
+    prj.phrases[3].s[2].note = 64; prj.phrases[3].s[2].inst = 2;
+    prj.phrases[3].s[14].note = 62; prj.phrases[3].s[14].inst = 2;
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(500);
+    player_perf(0, PERF_REVR, 1);
+    frames(30000);
+    player_perf(0, PERF_REVR, 0);
+    player_stop();
+    CHECK(mo_find(0, 0x96, 62, -1) >= 0, "reverse did not walk the rows back to 14");
+
+    /* freeze: the row holds and the note sustains -- nothing new sounds while held; the release resumes the
+     * sequence (row 2's note comes) */
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(1000);
+    player_perf(0, PERF_FREEZE, 1);
+    frames(30000);
+    int fz = 0;
+    for (int i = 0; i < mo_n; i++) fz += mo[i][0] == 0x96 && mo[i][1] == 60;
+    CHECK(fz == 1, "frozen: %d notes struck, not 1", fz);
+    player_perf(0, PERF_FREEZE, 0);
+    frames(30000);
+    player_stop();
+    CHECK(mo_find(0, 0x96, 64, -1) >= 0, "the release did not resume the sequence (row 2 silent)");
+
+    /* gate: the row's note struck again at a short rate with a hard cut -- several strikes inside one row */
+    mo_n = 0;
+    player_perf(0, PERF_GATE, 1);
+    player_play_phrase(0, 3);
+    frames(10000);
+    player_perf(0, PERF_GATE, 0);
+    player_stop();
+    int gs = 0;
+    for (int i = 0; i < mo_n; i++) gs += mo[i][0] == 0x96 && mo[i][1] == 60;
+    CHECK(gs >= 3, "the gate struck the row %d times, not at least 3", gs);
+
     /* the retrigs: the live row's note struck again at the held key's rate -- 1/32 is three ticks, so a row
      * of six carries the note plus its retrigger -- and silent once the key is let go */
     mo_n = 0;

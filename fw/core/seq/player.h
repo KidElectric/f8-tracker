@@ -101,7 +101,8 @@ int player_snap_has(void);                   /* 1: a snapshot is saved */
  * and a send, say). The sends are the track's instrument's (max while held, back as they were on release,
  * shared instruments safe: a holder mask per send, restored when the last holder lets go); the octaves are
  * the track's (transposed while held, through track_pitch, live on the sounding note). */
-enum { PERF_CHO = 1, PERF_DEL = 2, PERF_REV = 4, PERF_OCTDN = 8, PERF_OCTUP = 16 };
+enum { PERF_CHO = 1, PERF_DEL = 2, PERF_REV = 4, PERF_OCTDN = 8, PERF_OCTUP = 16,
+       PERF_REVR = 32, PERF_GATE = 64, PERF_FREEZE = 128 };   /* reverse, gate/stutter, freeze/hold */
 void player_perf(int track, uint8_t bits, int on);
 void player_perf_off(void);                  /* every track's held effects cleared (the mode turning off) */
 

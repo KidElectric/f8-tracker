@@ -926,8 +926,18 @@ int main(int argc, char **argv)
                                                       * is held, and the release puts it back) */
         next_in.notes |= 1u << 2; run(60);
         WANT(prj.insts[0].del == 0xFF, "the held DELAY send is not max: %02X", prj.insts[0].del);
+        WANT(led[LED_NOTE(2)] == 255, "the held effect key is not lit full: %d", led[LED_NOTE(2)]);
         next_in.notes &= ~(1u << 2); run(60);
         WANT(prj.insts[0].del == 0x10, "the released DELAY send is not back: %02X", prj.insts[0].del);
+        WANT(led[LED_NOTE(2)] == 128, "the free effect key is not lit dim: %d", led[LED_NOTE(2)]);
+        WANT(led[LED_NOTE(21)] == 128, "an untouched effect key is not lit: %d", led[LED_NOTE(21)]);
+        /* the keys' switch stays the keys' switch in performance mode: a plain KEY_MODE still cycles the
+         * keys (the pad's SHIFT + it is the mode's own shortcut, and nothing else touches it) */
+        int km0 = ui_keys_mode();
+        key(25);
+        WANT(ui_keys_mode() != km0, "KEY_MODE did not switch the keys in performance mode (%d)", ui_keys_mode());
+        key(25);
+        WANT(ui_keys_mode() == km0, "KEY_MODE's cycle did not come back (%d)", ui_keys_mode());
         shot("perf");
         next_in.notes |= 1u << 16; run(60);           /* (and the pair again: off) */
         next_in.notes |= 1u << 25; run(60); next_in.notes &= ~(1u << 25); run(60);

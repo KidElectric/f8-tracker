@@ -60,6 +60,10 @@ typedef struct {
     uint8_t perf_rt, perf_rt_held;         /* the retrig sounding (PERF_RT*, 0 none) and the keys still held
                                               * (a bit each, PERF_RT32..): a release picks the next held */
     uint8_t rt_acc;                        /* ticks since the last retrigger */
+    int8_t perf_dir;                       /* performance mode: -1 while REVERSE is held -- the rows go back */
+    uint8_t perf_frozen, perf_gate;        /* FREEZE: the row holds, the note sustains. GATE: the row's note
+                                              * struck again at a short rate with a hard cut -- the stutter */
+    uint8_t gate_acc;                      /* ticks since the gate's last strike */
     chord_out_t co;                     /* the chord sounding (empty: not a MIDI OUT track sounding a chord) */
     fm8_fx_t last_chd[3];               /* the CHD / ADD / CRD columns of the last row that played a chord
                                          * (compacted, the track's CRD among them; kept past plain notes and
@@ -1186,6 +1190,23 @@ static void tick_track(int t)
             }
         }
     } else s->rt_acc = 0;
+    /* the performance gate: the live row's note struck again at a short rate, hard-cut each time -- the
+     * stutter (1/32's three ticks: struck, cut, struck) */
+    if (s->perf_gate && s->phrase != FM8_NONE && s->note != FM8_NONE) {
+        if (++s->gate_acc >= 3) {
+            s->gate_acc = 0;
+            const fm8_step_t *st = &prj.phrases[s->phrase].s[s->step];
+            if (st->note != FM8_NONE && st->note != FM8_NOTE_OFF) {
+                int det;
+                int n = track_pitch(t, &det);
+                if (n < 0) n = 0;
+                if (n > 127) n = 127;
+                track_note_kill(t);
+                int8_t no_chd[1] = { 0 };
+                trigger(t, n, s->vel, no_chd, 0, 0);
+            }
+        }
+    } else s->gate_acc = 0;
     /* the step clock */
     if (++s->tick_in_step >= s->step_ticks) {
         if (s->row_only) {              /* player_play_row's row has had its step: its note ends, nothing follows */
@@ -1196,6 +1217,18 @@ static void tick_track(int t)
         }
         if (q_kind != PM_STOP && prj.quantize && s->step + 1 < FM8_STEPS && (s->step + 1) % prj.quantize == 0) {
             q_fire = 1; return;         /* (LIVE QUANTIZE's step: what was queued takes over, tick()) */
+        }
+        if (s->perf_frozen) {           /* FREEZE: the row holds and the note sustains; release resumes it */
+            s->tick_in_step = 0;
+            return;
+        }
+        if (s->perf_dir) {              /* REVERSE: the row goes back, wrapping 0 to 15; no hop, no rotation,
+                                         * no queue's end -- the release resumes forward from here */
+            s->step = (uint8_t)((s->step + FM8_STEPS - 1) & 15);
+            s->tick_in_step = 0;
+            s->loops++;
+            if (s->phrase != FM8_NONE) play_step(t, &prj.phrases[s->phrase].s[s->step], 0);
+            return;
         }
         advance_step(t);
         if (q_fire) return;             /* (what was queued takes over: tick()) */
@@ -1571,6 +1604,9 @@ void player_perf(int track, uint8_t bits, int on)
         if (perf_bits[track] & PERF_OCTDN) oct -= 24;
         s->perf_oct = (int8_t)oct;
     }
+    if (bits & PERF_REVR) s->perf_dir = on ? -1 : 0;
+    if (bits & PERF_FREEZE) s->perf_frozen = on;
+    if (bits & PERF_GATE) { s->perf_gate = on; s->gate_acc = 0; }
     /* the sends: the track's instrument's, to max while held. The base is saved when the first track takes a
      * send and restored when the last lets it go -- two tracks sharing an instrument cannot step on each
      * other's restore. The voice holds a copy of the instrument: player_inst_changed refreshes the sounding

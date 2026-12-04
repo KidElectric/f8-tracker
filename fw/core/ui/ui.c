@@ -97,6 +97,21 @@ static uint8_t perf_on;                 /* PERFORMANCE mode (the pad's SHIFT + t
                                         * the keys are the performance controls, wherever the cursor is */
 static uint8_t perf_key_tr[32];         /* the track each held effect's key was pressed on (its release lets
                                         * go of that track's, wherever the cursor has moved since) */
+static uint32_t perf_held;              /* a bit a key: held now (the footer names the effects, the keys light) */
+/* the performance keys and the effect each holds: the footer's name line reads them, and the LED pass lights
+ * every one while the mode is on -- full while its key is held, dim when it is free */
+static const struct { uint8_t k; const char *nm; } PERF_KEYS[] = {
+    { 0, "RECALL" }, { 1, "SAVE" },
+    { 2, "DELAY" }, { 3, "REVERB" }, { 4, "CHORUS" }, { 5, "OCT DN" }, { 6, "OCT UP" },
+    { 8, "REVERSE" }, { 12, "GATE" }, { 13, "FREEZE" },
+    { 19, "RT 1/32" }, { 20, "RT 1/16" }, { 21, "RT 1/8" }, { 22, "RT 1/8T" }, { 23, "RT 1/4" }, { 24, "RT 1/4T" },
+};
+static int perf_key(int n)
+{
+    for (unsigned i = 0; i < sizeof PERF_KEYS / sizeof PERF_KEYS[0]; i++)
+        if (PERF_KEYS[i].k == n) return 1;
+    return 0;
+}
 static int keys_chord_of(int row, fm8_fx_t *out);
 static int dirty = 1;
 static uint32_t last_draw;
@@ -2237,7 +2252,24 @@ static void draw_footer(void)
 {
     const char *h = "";
     int p = cur_phrase();
-    if (sel_mode && grid_view(view))    /* (selection mode: two lines in turn, two seconds each -- ui_poll redraws) */
+    if (perf_on) {                       /* performance mode: the bottom line names the effects held (joined,
+                                          * so a retrig and a send read together), else the two keys' help */
+        static char pb[40];
+        int c = 0;
+        pb[0] = 0;
+        for (unsigned i = 0; i < sizeof PERF_KEYS / sizeof PERF_KEYS[0]; i++) {
+            if (PERF_KEYS[i].k < 2 || !(perf_held >> PERF_KEYS[i].k & 1)) continue;   /* (the snapshot keys'
+                                                                                          toasts say theirs) */
+            int l = (int)strlen(PERF_KEYS[i].nm);
+            if (c + l + (c ? 3 : 0) > 39) break;
+            if (c) { pb[c++] = ' '; pb[c++] = '+'; pb[c++] = ' '; }
+            memcpy(pb + c, PERF_KEYS[i].nm, l);
+            c += l;
+        }
+        pb[c] = 0;
+        h = c ? pb : "PERF: F#3 SAVE  F-3 RECALL";
+    }
+    else if (sel_mode && grid_view(view))    /* (selection mode: two lines in turn, two seconds each -- ui_poll redraws) */
         h = (plat_ms() / 2000u) & 1u ? (view == V_PHRASE ? "EDIT+UP/DN OR K1: MOVE  SHIFT+OPT: WIDER"
                                                           : "SHIFT+OPT: WIDER  HOME: LEAVE")
                                      : "OPT COPY  EDIT+OPT CUT  SHIFT+EDIT PASTE";
@@ -3999,7 +4031,9 @@ static void key(int n, int down)
          * switch itself keeps cycling pad / notes / chord) */
         else if (down && pad_held[PK_SHIFT]) {
             perf_on = !perf_on;
-            if (!perf_on) player_perf_off();           /* (a key held as it turned off: nothing left stranded) */
+            perf_held = 0;                              /* (a key held as it turned off: nothing lit, nothing
+                                                         * stranded -- player_perf_off cleared the player's) */
+            if (!perf_on) player_perf_off();
             say(perf_on ? "PERFORMANCE ON" : "PERFORMANCE OFF");
         }
         else if (down) pad_switch();
@@ -4017,7 +4051,7 @@ static void key(int n, int down)
      * mid-set); the other keys are the effects still to come -- until then they do nothing here. */
     if (perf_on && !pad_here(n)) {
         if (down) {
-            uint8_t b = 0;
+            uint8_t b = 0, rt = 0;
             switch (n) {
             case 1: player_snap_save(); say("SNAPSHOT SAVED"); break;
             case 0:
@@ -4029,15 +4063,20 @@ static void key(int n, int down)
             case 4: b = PERF_CHO; break;
             case 5: b = PERF_OCTDN; break;
             case 6: b = PERF_OCTUP; break;
+            /* reverse, gate, freeze: C#-4, F-4 and F#-4 -- the free keys beside the pad's */
+            case 8: b = PERF_REVR; break;
+            case 12: b = PERF_GATE; break;
+            case 13: b = PERF_FREEZE; break;
             /* the retrigs, the row above the pad's, fastest first */
-            case 19: perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, PERF_RT32, 1); return;
-            case 20: perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, PERF_RT16, 1); return;
-            case 21: perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, PERF_RT8, 1); return;
-            case 22: perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, PERF_RT8T, 1); return;
-            case 23: perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, PERF_RT4, 1); return;
-            case 24: perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, PERF_RT4T, 1); return;
+            case 19: rt = PERF_RT32; break;
+            case 20: rt = PERF_RT16; break;
+            case 21: rt = PERF_RT8; break;
+            case 22: rt = PERF_RT8T; break;
+            case 23: rt = PERF_RT4; break;
+            case 24: rt = PERF_RT4T; break;
             }
-            if (b) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf(cur_track, b, 1); }
+            if (b) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf(cur_track, b, 1); perf_held |= 1u << n; }
+            else if (rt) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, rt, 1); perf_held |= 1u << n; }
         } else {
             switch (n) {
             case 2: player_perf(perf_key_tr[n & 31], PERF_DEL, 0); break;
@@ -4045,6 +4084,9 @@ static void key(int n, int down)
             case 4: player_perf(perf_key_tr[n & 31], PERF_CHO, 0); break;
             case 5: player_perf(perf_key_tr[n & 31], PERF_OCTDN, 0); break;
             case 6: player_perf(perf_key_tr[n & 31], PERF_OCTUP, 0); break;
+            case 8: player_perf(perf_key_tr[n & 31], PERF_REVR, 0); break;
+            case 12: player_perf(perf_key_tr[n & 31], PERF_GATE, 0); break;
+            case 13: player_perf(perf_key_tr[n & 31], PERF_FREEZE, 0); break;
             case 19: player_perf_retrig(perf_key_tr[n & 31], PERF_RT32, 0); break;
             case 20: player_perf_retrig(perf_key_tr[n & 31], PERF_RT16, 0); break;
             case 21: player_perf_retrig(perf_key_tr[n & 31], PERF_RT8, 0); break;
@@ -4052,6 +4094,7 @@ static void key(int n, int down)
             case 23: player_perf_retrig(perf_key_tr[n & 31], PERF_RT4, 0); break;
             case 24: player_perf_retrig(perf_key_tr[n & 31], PERF_RT4T, 0); break;
             }
+            perf_held &= ~(1u << (n & 31));
         }
         return;
     }
@@ -4526,6 +4569,11 @@ static void leds(void)
                                            keybed still lights as notes, because it still writes them */
             int a = pad_of(n);
             plat_led(LED_NOTE(n), a >= PK_EDIT && pad_held[a] ? 255 : 128);
+            continue;
+        }
+        if (perf_on && perf_key(n)) {   /* performance mode: every effect key lit -- full while its key is
+                                         * held, dim while it is free (the footer names what is held) */
+            plat_led(LED_NOTE(n), perf_held >> n & 1 ? 255 : 128);
             continue;
         }
         if (keys_inst()) {              /* the I column: the bank's sixteen lit, the row's instrument brightest (its
