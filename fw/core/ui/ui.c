@@ -101,7 +101,7 @@ static uint32_t perf_held;              /* a bit a key: held now (the footer nam
 /* the performance keys and the effect each holds: the footer's name line reads them, and the LED pass lights
  * every one while the mode is on -- full while its key is held, dim when it is free */
 static const struct { uint8_t k; const char *nm; } PERF_KEYS[] = {
-    { 0, "RECALL" }, { 1, "SAVE" },
+    { 1, "RECALL" },
     { 2, "DELAY" }, { 3, "REVERB" }, { 4, "CHORUS" }, { 5, "OCT DN" }, { 6, "OCT UP" },
     { 8, "REVERSE" }, { 12, "GATE" }, { 13, "FREEZE" },
     { 19, "RT 1/32" }, { 20, "RT 1/16" }, { 21, "RT 1/8" }, { 22, "RT 1/8T" }, { 23, "RT 1/4" }, { 24, "RT 1/4T" },
@@ -2267,7 +2267,7 @@ static void draw_footer(void)
             c += l;
         }
         pb[c] = 0;
-        h = c ? pb : "PERF: F#3 SAVE  F-3 RECALL";
+        h = c ? pb : "PERF: OCT- OCT+ SAVE  OP1 RECALL";
     }
     else if (sel_mode && grid_view(view))    /* (selection mode: two lines in turn, two seconds each -- ui_poll redraws) */
         h = (plat_ms() / 2000u) & 1u ? (view == V_PHRASE ? "EDIT+UP/DN OR K1: MOVE  SHIFT+OPT: WIDER"
@@ -4034,6 +4034,8 @@ static void key(int n, int down)
             perf_held = 0;                              /* (a key held as it turned off: nothing lit, nothing
                                                          * stranded -- player_perf_off cleared the player's) */
             if (!perf_on) player_perf_off();
+            else player_snap_save();                    /* (the state as the mode was entered, saved at once:
+                                                         * RECALL always has somewhere safe to go back to) */
             say(perf_on ? "PERFORMANCE ON" : "PERFORMANCE OFF");
         }
         else if (down) pad_switch();
@@ -4053,8 +4055,8 @@ static void key(int n, int down)
         if (down) {
             uint8_t b = 0, rt = 0;
             switch (n) {
-            case 1: player_snap_save(); say("SNAPSHOT SAVED"); break;
-            case 0:
+            case 1:                                    /* OP1, the left black key: the snapshot back (the mode's
+                                                       * own entry saved it, and OCT- + OCT+ saves over it) */
                 if (player_snap_has()) { player_snap_load(); say("SNAPSHOT RECALLED"); }
                 else say("NO SNAPSHOT");
                 break;
@@ -4571,9 +4573,10 @@ static void leds(void)
             plat_led(LED_NOTE(n), a >= PK_EDIT && pad_held[a] ? 255 : 128);
             continue;
         }
-        if (perf_on && perf_key(n)) {   /* performance mode: every effect key lit -- full while its key is
-                                         * held, dim while it is free (the footer names what is held) */
-            plat_led(LED_NOTE(n), perf_held >> n & 1 ? 255 : 128);
+        if (perf_on && perf_key(n)) {   /* performance mode: the effect keys marked -- a faint 64 while free
+                                         * (the OPTION's dim; a half-bright 128 read as lit for no reason on the
+                                         * hardware, the user's), full only while the key is held */
+            plat_led(LED_NOTE(n), perf_held >> n & 1 ? 255 : 64);
             continue;
         }
         if (keys_inst()) {              /* the I column: the bank's sixteen lit, the row's instrument brightest (its
@@ -4794,8 +4797,11 @@ void ui_poll(void)
         if (pressed & (1u << b)) {
             btn_t[b] = now; btn_used[b] = 0;
             if ((b == B_OCTM || b == B_OCTP) && (in.buttons >> (b == B_OCTM ? B_OCTP : B_OCTM)) & 1) {
-                btn_used[B_OCTM] = btn_used[B_OCTP] = 1;   /* (both: the keys' mode, no octave change) */
-                pad_switch();
+                btn_used[B_OCTM] = btn_used[B_OCTP] = 1;   /* (both: the keys' mode, no octave change -- or,
+                                                            * in performance mode, the snapshot saved: the
+                                                            * octave pair is the save there) */
+                if (perf_on) { player_snap_save(); say("SNAPSHOT SAVED"); }
+                else pad_switch();
             } else if (b == B_SAVE) {       /* (acts at its release, or held: save_shift says which library) */
                 save_shift = (uint8_t)(sel_held || pad_held[PK_SHIFT]);
                 if (sel_held) btn_used[B_SEL] = 1;

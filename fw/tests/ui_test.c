@@ -917,11 +917,18 @@ int main(int argc, char **argv)
         next_in.notes |= 1u << 16; run(60);           /* (the pad's SHIFT, held) */
         next_in.notes |= 1u << 25; run(60); next_in.notes &= ~(1u << 25); run(60);   /* (KEY_MODE: on) */
         next_in.notes &= ~(1u << 16); run(60);
+        WANT(player_snap_has(), "entering performance mode did not save the state");
         prj.tempo = 100;
-        key(1);                                       /* (F#3: the left black key, save) */
+        key(1);                                       /* (OP1, the left black key: recall -- back to the state
+                                                      * the mode's entry saved, the tempo 120) */
+        WANT(prj.tempo == 120, "the recall did not return the state at entry: %d, not 120", prj.tempo);
+        prj.tempo = 90;
+        int km_pre = ui_keys_mode();
+        press(B_OCTM); press(B_OCTP); run(30); release(B_OCTP); release(B_OCTM); run(60);
+        WANT(ui_keys_mode() == km_pre, "the OCT pair cycled the keys in performance mode (%d)", ui_keys_mode());
         prj.tempo = 140;
-        key(0);                                       /* (F-3: recall) */
-        WANT(prj.tempo == 100, "the snapshot's tempo did not come back: %d, not 100", prj.tempo);
+        key(1);
+        WANT(prj.tempo == 90, "the OCT pair's save did not come back: %d, not 90", prj.tempo);
         prj.insts[0].del = 0x10;                      /* (the sends: G-3 holds the DELAY send at max while it
                                                       * is held, and the release puts it back) */
         next_in.notes |= 1u << 2; run(60);
@@ -929,8 +936,8 @@ int main(int argc, char **argv)
         WANT(led[LED_NOTE(2)] == 255, "the held effect key is not lit full: %d", led[LED_NOTE(2)]);
         next_in.notes &= ~(1u << 2); run(60);
         WANT(prj.insts[0].del == 0x10, "the released DELAY send is not back: %02X", prj.insts[0].del);
-        WANT(led[LED_NOTE(2)] == 128, "the free effect key is not lit dim: %d", led[LED_NOTE(2)]);
-        WANT(led[LED_NOTE(21)] == 128, "an untouched effect key is not lit: %d", led[LED_NOTE(21)]);
+        WANT(led[LED_NOTE(2)] == 64, "the free effect key is not marked dim: %d", led[LED_NOTE(2)]);
+        WANT(led[LED_NOTE(21)] == 64, "an untouched effect key is not marked: %d", led[LED_NOTE(21)]);
         /* the keys' switch stays the keys' switch in performance mode: a plain KEY_MODE still cycles the
          * keys (the pad's SHIFT + it is the mode's own shortcut, and nothing else touches it) */
         int km0 = ui_keys_mode();
