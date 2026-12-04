@@ -186,6 +186,11 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 - **PROJECT** has a CHORDS field: SEL on it opens the **CHORDS** page (HOME comes back) -- one of the song's sixteen bank chords, its six offsets and the notes each makes from the key under the cursor track's scale. K3 picks the chord, K1 moves an offset a step, K2 seven, REC clears one (`---`), SEL starts an empty one at 00, REC held puts the factory chord back. The keys play the chord shown.
 - **KEYS: CHORD** (the keys' switch, its third stop) makes each key a root for the chord in force: the cursor row's CHD/ADD/CRD, else the last chord the track played.
 
+## Performance
+
+- **PROJECT** has a PERFORM field: SEL on it opens the **PERFORMANCE** page (HOME comes back).
+- On that page the keys are performance controls, not notes: **F#3** (the left black key) **saves the snapshot** -- the tempo, transpose, mutes/solo, key/scale, master stage, scales, rotations, the mixer and effects, and the instruments in use (their params and modulation slots) -- and **F-3** (the left white key) **recalls** it, live, in RAM. One snapshot: save, change, recall. The rest of the keys are the held effects (retrigs, reverse, octave, gate, freeze), each as it is built.
+
 ## Good to know
 
 - **The pad click** (SETTINGS): a pad key's press plays a short click into the speaker and the jack, at

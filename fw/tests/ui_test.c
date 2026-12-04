@@ -907,6 +907,30 @@ int main(int argc, char **argv)
         prj.scale = 0;
         tap(B_HOME);
     }
+    /* The PERFORMANCE page (V_PERF): SEL on PROJECT's PERFORM opens it and HOME comes back; the left black key
+     * (F#3) saves the snapshot, the left white key (F-3) recalls it -- the tempo changed in between comes back,
+     * and the keys write no step here (the page takes the keys as performance controls). */
+    {
+        player_stop(); run(50);
+        model_new();
+        tap(B_GLO); if (ui_view() != 7) tap(B_GLO);
+        turn(K_SELECT, -200); turn(K_ALG, -20);       /* (the page's top: NAME) */
+        turn(K_SELECT, 13); turn(K_ALG, 1);           /* (PERFORM: one row above CHORDS, the right column) */
+        tap(B_SEL);
+        WANT(ui_view() == 18, "SEL on PROJECT's PERFORM: view %d, not the PERFORMANCE page", ui_view());
+        if (ui_view() == 18) {
+            prj.tempo = 100;
+            key(1);                                   /* (F#3: the left black key, save) */
+            key(0);                                   /* (F-3: recall -- nothing changed yet: still 100) */
+            WANT(prj.tempo == 100, "recall with no change: tempo %d, not 100", prj.tempo);
+            prj.tempo = 140;
+            key(0);
+            WANT(prj.tempo == 100, "the snapshot's tempo did not come back: %d, not 100", prj.tempo);
+            shot("perf");
+            tap(B_HOME);
+            WANT(ui_view() == 7, "HOME from PERFORMANCE: view %d, not PROJECT", ui_view());
+        }
+    }
     /* The scale page (V_SCALE): SEL on PROJECT's SCALE opens it and HOME comes back; SCALE and NEW both
      * reachable by SELECT; K1 at an EN row toggles once per detent, K2 the DET below; DET +1/-1 cent; the DET's
      * figure; the KEY's edit moves the rows' names; the pad's OPTION + arrows step and wrap the scale (PRESETS

@@ -894,6 +894,10 @@ Snapshots are part of it: a snapshot is the saved performance state (below) that
 every key on the keypad maps to a performance effect in keyboard mode -- the effects below are one key each,
 held. Snapshots are two of those keys: **save snapshot = the left black key, restore snapshot = the bottom
 left white key** (the exact key numbers to be pinned when the page is built, against the keyboard's layout).
+**Built 2026-12-04** (V_PERF, PROJECT's PERFORM row, HOME back): pinned against the key map -- **F#3 (key 1)
+saves, F-3 (key 0) recalls**, at the press; the page takes the keys as performance controls (they write no
+step), and the other keys are the effects as each is built. ui_test's PERFORMANCE block covers open/close,
+save, recall.
 
 **Storage (decided 2026-12-04, after a flash audit): RAM, not flash. One snapshot, not eight.** A snapshot
 is the performance *parameters*, not a copy of the project: tempo, transpose, mute bits, solo, prj key/scale,

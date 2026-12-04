@@ -6,7 +6,7 @@
 #define FM8_UI_H
 #include <stdint.h>
 
-enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_SCALE, V_CHORDS, V_LIMIT, V_MAPS, V_COUNT };
+enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_SCALE, V_CHORDS, V_LIMIT, V_MAPS, V_PERF, V_COUNT };
 
 #define SPLASH_MS 1500                  /* the splash at power-on, unless something is pressed first */
 void ui_init(void);
