@@ -191,7 +191,7 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 - **Performance mode** is a mode, not a page: **hold the pad's SHIFT and press the keys' switch** (KEY_MODE, the last black key; anywhere but PHRASE, where that pair is REC's). The header shows `PERF`; the pair again turns it off.
 - On, the keys are performance controls -- they write no step -- and they act **where the cursor is**: navigate to the phrase or track as usual and the keys perform on it. The pad keeps working, so you can navigate mid-set.
 - **F#3** (the left black key) **saves the snapshot** -- the tempo, transpose, mutes/solo, key/scale, master stage, scales, rotations, the mixer and effects, and the instruments in use (their params and modulation slots) -- and **F-3** (the left white key) **recalls** it, live, in RAM. One snapshot: save, change, recall.
-- The rest of the keys are the held effects, each as it is built: retrigs of the playing row (1/16, 1/8, 1/4, 1/4-triplet), momentary max sends to delay / reverb / chorus, two octaves up and down while held, reverse, gate, freeze. More than one can be held at a time (retrig + a send, say).
+- The rest of the keys are the held effects -- **G-3** holds the instrument's send to **DELAY** at max, **G#-3** to **REVERB**, **A-3** to **CHORUS** (each back where it was on release), **A#-3 / B-3** transpose **two octaves down / up** while held. More than one can be held at a time (a send and an octave, say). Still to come: retrigs of the playing row (1/16, 1/8, 1/4, 1/4-triplet), reverse, gate, freeze.
 
 ## Good to know
 

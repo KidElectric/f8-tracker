@@ -96,6 +96,15 @@ void player_snap_save(void);                 /* the state into the snapshot */
 int player_snap_load(void);                  /* the snapshot into the state: 0, or -1 (none saved) */
 int player_snap_has(void);                   /* 1: a snapshot is saved */
 
+/* Performance effects (PLAN.md, Performance mode): momentary overrides while a key is held, set on the
+ * press and cleared on its release -- independent bits, so more than one can be held at a time (a retrig
+ * and a send, say). The sends are the track's instrument's (max while held, back as they were on release,
+ * shared instruments safe: a holder mask per send, restored when the last holder lets go); the octaves are
+ * the track's (transposed while held, through track_pitch, live on the sounding note). */
+enum { PERF_CHO = 1, PERF_DEL = 2, PERF_REV = 4, PERF_OCTDN = 8, PERF_OCTUP = 16 };
+void player_perf(int track, uint8_t bits, int on);
+void player_perf_off(void);                  /* every track's held effects cleared (the mode turning off) */
+
 /* what the screens read (a copy made a half) */
 #define FM8_SCOPE 128                   /* the mix's scope: a point a block, 128 of them (about the last 186 ms) */
 typedef struct {

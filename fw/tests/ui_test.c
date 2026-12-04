@@ -922,6 +922,12 @@ int main(int argc, char **argv)
         prj.tempo = 140;
         key(0);                                       /* (F-3: recall) */
         WANT(prj.tempo == 100, "the snapshot's tempo did not come back: %d, not 100", prj.tempo);
+        prj.insts[0].del = 0x10;                      /* (the sends: G-3 holds the DELAY send at max while it
+                                                      * is held, and the release puts it back) */
+        next_in.notes |= 1u << 2; run(60);
+        WANT(prj.insts[0].del == 0xFF, "the held DELAY send is not max: %02X", prj.insts[0].del);
+        next_in.notes &= ~(1u << 2); run(60);
+        WANT(prj.insts[0].del == 0x10, "the released DELAY send is not back: %02X", prj.insts[0].del);
         shot("perf");
         next_in.notes |= 1u << 16; run(60);           /* (and the pair again: off) */
         next_in.notes |= 1u << 25; run(60); next_in.notes &= ~(1u << 25); run(60);

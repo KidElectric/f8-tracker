@@ -55,6 +55,8 @@ typedef struct {
                                               * at; FM8_NONE: the phrase's own). Performance state, like the
                                               * transpose: it stands across stops, changed only by a command
                                               * or a snapshot's recall */
+    int8_t perf_oct;                       /* performance mode: the held octave shift (-24, +24; 0: none),
+                                              * added in track_pitch -- live on the sounding note */
     chord_out_t co;                     /* the chord sounding (empty: not a MIDI OUT track sounding a chord) */
     fm8_fx_t last_chd[3];               /* the CHD / ADD / CRD columns of the last row that played a chord
                                          * (compacted, the track's CRD among them; kept past plain notes and
@@ -424,7 +426,8 @@ static int track_pitch(int t, int *det)
     const fm8_inst_t *in = &prj.insts[s->inst];
     *det = 0;
     int o = (int)s->tbl_tsp + (int)s->aux_tsp + (int)arp_offset(s) + (int)s->pit
-          + (in->transp ? (int)s->tsp + prj.transpose : 0);
+          + (in->transp ? (int)s->tsp + prj.transpose : 0)
+          + (int)s->perf_oct;              /* (the held octave, performance mode: a held shift, live) */
     if (in->transp && o != 0) {
         uint8_t key, scale;
         int n, d;
@@ -1526,6 +1529,61 @@ void player_snap_save(void)
 }
 
 int player_snap_has(void) { return snap_has; }
+
+/* ---- the performance effects: held per track, the sends held per instrument's send ---- */
+static uint8_t perf_bits[FM8_TRACKS];        /* the PERF_* bits each track holds */
+static uint8_t perf_hold[FM8_INSTS][3];      /* a bit a track: holding that send maxed (0 MOD, 1 DEL, 2 REV) */
+static uint8_t perf_base[FM8_INSTS][3];      /* the sends as they were, saved when the first holder took them */
+
+void player_perf(int track, uint8_t bits, int on)
+{
+    if (track < 0 || track >= FM8_TRACKS) return;
+    track_t *s = &tr[track];
+    uint8_t old = perf_bits[track];
+    perf_bits[track] = on ? (uint8_t)(old | bits) : (uint8_t)(old & ~bits);
+    /* the octaves: the shift from the bits' state (both held: none), through track_pitch's sum */
+    if (bits & (PERF_OCTUP | PERF_OCTDN)) {
+        int oct = 0;
+        if (perf_bits[track] & PERF_OCTUP) oct += 24;
+        if (perf_bits[track] & PERF_OCTDN) oct -= 24;
+        s->perf_oct = (int8_t)oct;
+    }
+    /* the sends: the track's instrument's, to max while held. The base is saved when the first track takes a
+     * send and restored when the last lets it go -- two tracks sharing an instrument cannot step on each
+     * other's restore. The voice holds a copy of the instrument: player_inst_changed refreshes the sounding
+     * notes at the block's edge. */
+    static const uint8_t SEND_BIT[3] = { PERF_CHO, PERF_DEL, PERF_REV };
+    for (int k = 0; k < 3; k++) {
+        if (!(bits & SEND_BIT[k])) continue;
+        uint8_t i = s->inst;
+        if (i >= FM8_INSTS) continue;
+        uint8_t *holders = &perf_hold[i][k];
+        uint8_t was = *holders;
+        *holders = on ? (uint8_t)(was | (1u << track)) : (uint8_t)(was & ~(1u << track));
+        if (*holders == was) continue;                 /* (already held or already gone) */
+        fm8_inst_t *in = &prj.insts[i];
+        uint8_t *b = k == 0 ? &in->cho : k == 1 ? &in->del : &in->rev;
+        if (*holders) {
+            if (!was) perf_base[i][k] = *b;            /* (the first holder saves what was there) */
+            *b = 0xFF;
+        } else {
+            *b = perf_base[i][k];                      /* (the last holder puts it back) */
+        }
+        player_inst_changed(i);
+    }
+}
+
+void player_perf_off(void)
+{
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        uint8_t b = perf_bits[t];
+        if (b) {
+            player_perf(t, b, 0);                      /* (restores the sends and the octave the bits hold) */
+            perf_bits[t] = 0;
+        }
+        tr[t].perf_oct = 0;
+    }
+}
 
 int player_snap_load(void)
 {

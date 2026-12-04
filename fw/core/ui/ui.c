@@ -95,6 +95,8 @@ enum { KM_PAD, KM_NOTES, KM_CHORD, KM_COUNT };   /* the keys' mode (pad_switch, 
 static uint8_t keys_mode;
 static uint8_t perf_on;                 /* PERFORMANCE mode (the pad's SHIFT + the keys' switch, outside PHRASE):
                                         * the keys are the performance controls, wherever the cursor is */
+static uint8_t perf_key_tr[32];         /* the track each held effect's key was pressed on (its release lets
+                                        * go of that track's, wherever the cursor has moved since) */
 static int keys_chord_of(int row, fm8_fx_t *out);
 static int dirty = 1;
 static uint32_t last_draw;
@@ -3997,6 +3999,7 @@ static void key(int n, int down)
          * switch itself keeps cycling pad / notes / chord) */
         else if (down && pad_held[PK_SHIFT]) {
             perf_on = !perf_on;
+            if (!perf_on) player_perf_off();           /* (a key held as it turned off: nothing left stranded) */
             say(perf_on ? "PERFORMANCE ON" : "PERFORMANCE OFF");
         }
         else if (down) pad_switch();
@@ -4005,14 +4008,35 @@ static void key(int n, int down)
     if (pad_key(n, down)) return;
     /* PERFORMANCE mode (the pad's SHIFT + the keys' switch, outside PHRASE): the keys are performance controls,
      * not notes -- the left black key (F#3) saves the snapshot, the left white key (F-3) recalls it, at the
-     * press (the user's map). The effects act where the cursor is -- the track and the phrase it shows -- so
-     * the performer navigates as usual and the keys perform on it. The pad keeps working (navigate mid-set);
-     * the other keys are the held effects, each as it is built -- until then they do nothing here. */
+     * press (the user's map); G-3, G#-3, A-3 hold the instrument's send to DELAY, REVERB, CHORUS at max, and
+     * A#-3, B-3 transpose two octaves down and up, while held. The effects act on the track the cursor is on
+     * -- so the performer navigates as usual and the keys perform on it -- and each key's track is remembered
+     * at its press, so moving the cursor mid-hold cannot strand the effect. The pad keeps working (navigate
+     * mid-set); the other keys are the effects still to come -- until then they do nothing here. */
     if (perf_on && !pad_here(n)) {
-        if (down && n == 1) { player_snap_save(); say("SNAPSHOT SAVED"); }
-        else if (down && n == 0) {
-            if (player_snap_has()) { player_snap_load(); say("SNAPSHOT RECALLED"); }
-            else say("NO SNAPSHOT");
+        if (down) {
+            uint8_t b = 0;
+            switch (n) {
+            case 1: player_snap_save(); say("SNAPSHOT SAVED"); break;
+            case 0:
+                if (player_snap_has()) { player_snap_load(); say("SNAPSHOT RECALLED"); }
+                else say("NO SNAPSHOT");
+                break;
+            case 2: b = PERF_DEL; break;
+            case 3: b = PERF_REV; break;
+            case 4: b = PERF_CHO; break;
+            case 5: b = PERF_OCTDN; break;
+            case 6: b = PERF_OCTUP; break;
+            }
+            if (b) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf(cur_track, b, 1); }
+        } else {
+            switch (n) {
+            case 2: player_perf(perf_key_tr[n & 31], PERF_DEL, 0); break;
+            case 3: player_perf(perf_key_tr[n & 31], PERF_REV, 0); break;
+            case 4: player_perf(perf_key_tr[n & 31], PERF_CHO, 0); break;
+            case 5: player_perf(perf_key_tr[n & 31], PERF_OCTDN, 0); break;
+            case 6: player_perf(perf_key_tr[n & 31], PERF_OCTUP, 0); break;
+            }
         }
         return;
     }

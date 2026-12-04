@@ -442,6 +442,71 @@ static void phrase_rotation(void)
           "the recalled ROT did not start the loops at row 4 (%d %d %d %d)", e, f, g, h);
 }
 
+/* ---- the performance effects: momentary while held, independent (more than one at a time) ---- */
+static void perf(void)
+{
+    player_stop();
+    model_new();
+    player_all_on();
+    model_inst_default(&prj.insts[2], IT_MIDIOUT); prj.insts[2].p[MP_CHAN] = 7;
+    prj.insts[2].del = 0x20;
+    memset(&prj.phrases[3], FM8_NONE, sizeof prj.phrases[3]);
+    for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[3].s[i].fx[k].cmd = FX_NONE;
+    prj.phrases[3].s[0].note = 60; prj.phrases[3].s[0].inst = 2;
+
+    /* the octaves: the note plays transposed while held, as written once let go */
+    mo_n = 0;
+    player_perf(0, PERF_OCTUP, 1);
+    player_play_phrase(0, 3);
+    frames(2000);
+    player_stop();
+    CHECK(mo_find(0, 0x96, 84, -1) >= 0, "PERF_OCTUP: the note did not play two octaves up");
+    player_perf(0, PERF_OCTUP, 0);
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(2000);
+    player_stop();
+    CHECK(mo_find(0, 0x96, 60, -1) >= 0, "the release did not put the octave back");
+    mo_n = 0;
+    player_perf(0, PERF_OCTDN, 1);
+    player_play_phrase(0, 3);
+    frames(2000);
+    player_stop();
+    CHECK(mo_find(0, 0x96, 36, -1) >= 0, "PERF_OCTDN: the note did not play two octaves down");
+    /* both octaves at once: they cancel -- the note as written */
+    player_perf(0, PERF_OCTUP, 1);
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(2000);
+    player_stop();
+    CHECK(mo_find(0, 0x96, 60, -1) >= 0, "both octaves held: the note is %d, not 60", 60);
+    player_perf(0, PERF_OCTUP | PERF_OCTDN, 0);
+
+    /* the sends: max while held, back as they were; two tracks sharing the instrument -- the last holder
+     * restores, not the first to let go */
+    CHECK(prj.insts[2].del == 0x20, "the send's base is not 0x20 (%02X)", prj.insts[2].del);
+    prj.chains[0].phrase[0] = 3;
+    prj.song[0][0] = prj.song[0][1] = 0;
+    mo_n = 0;
+    player_play_song(0);
+    frames(2000);                       /* (both tracks on phrase 3: their instrument is 2) */
+    player_perf(0, PERF_DEL, 1);
+    CHECK(prj.insts[2].del == 0xFF, "the held DELAY send is not max (%02X)", prj.insts[2].del);
+    player_perf(1, PERF_DEL, 1);
+    player_perf(0, PERF_DEL, 0);        /* (track 1 still holds it) */
+    CHECK(prj.insts[2].del == 0xFF, "the send came back while a second track still holds it (%02X)",
+          prj.insts[2].del);
+    player_perf(1, PERF_DEL, 0);
+    CHECK(prj.insts[2].del == 0x20, "the last holder did not put the send back (%02X)", prj.insts[2].del);
+    /* and off clears everything held (the mode turning off mid-hold) */
+    player_perf(0, (uint8_t)(PERF_CHO | PERF_DEL), 1);
+    player_perf(1, PERF_OCTUP, 1);
+    player_perf_off();
+    CHECK(prj.insts[2].del == 0x20, "perf_off left the DELAY send maxed (%02X)", prj.insts[2].del);
+    CHECK(prj.insts[2].cho != 0xFF, "perf_off left a send maxed (%02X)", prj.insts[2].cho);
+    player_stop();
+}
+
 /* A REP live at the stop does not carry into the next song's start (step 2 dropped the memset from
  * track_start_song while merging lines): a ramp running at the stop, its commands removed, the song replayed
  * -- the note comes out plain. The ramp is read from the voice's pitch (a PIT's ramp moves the pitch under
@@ -1743,6 +1808,7 @@ int main(void)
     scales();
     snapshots();
     phrase_rotation();
+    perf();
     rep_carry();
     chords();
     keys_chords();
