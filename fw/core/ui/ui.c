@@ -55,7 +55,7 @@ static void go(int v);                     /* the view move (insert_value's way 
 #define FM8_BUILD "--------"
 #endif
 
-static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS", "GROOVE", "SCALE", "CHORDS", "LIMITER", "MIDI MAPS", "PERFORMANCE" };
+static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS", "GROOVE", "SCALE", "CHORDS", "LIMITER", "MIDI MAPS" };
 
 /* the mixer's cursor cells, in the page's order: the eight tracks' volumes, the three send returns, and the
  * master's block (MIX, LIM, DJF, OTT) */
@@ -93,6 +93,8 @@ static uint32_t toast_t;
 static player_view_t pv;
 enum { KM_PAD, KM_NOTES, KM_CHORD, KM_COUNT };   /* the keys' mode (pad_switch, below) */
 static uint8_t keys_mode;
+static uint8_t perf_on;                 /* PERFORMANCE mode (the pad's SHIFT + the keys' switch, outside PHRASE):
+                                        * the keys are the performance controls, wherever the cursor is */
 static int keys_chord_of(int row, fm8_fx_t *out);
 static int dirty = 1;
 static uint32_t last_draw;
@@ -837,8 +839,6 @@ static uint8_t new_go;                  /* (the PROJECT page's NEW row: nothing 
 static const char *new_name(int v) { (void)v; return "SEL: NEW SONG"; }   /* (as CPU TEST's "SEL: RESET MAX") */
 static uint8_t chords_go;               /* (the PROJECT page's CHORDS row: a way in, as NEW's) */
 static const char *chords_name(int v) { (void)v; return "SEL: EDIT"; }
-static uint8_t perf_go;                 /* (the PROJECT page's PERFORM row: a way in, as CHORDS') */
-static const char *perf_name(int v) { (void)v; return "SEL: PAGE"; }
 /* LIVE QUANTIZE: where SEL + PLAY's queue takes over (player.c: q_due_at_end) */
 static const char *live_quant_name(int v) { return v ? "STEPS" : "CHAIN END"; }
 static void proj_fields(void)
@@ -860,7 +860,6 @@ static void proj_fields(void)
     field("REVERB", 17, 0, FK_HEX, &prj.vol_rev, 0, 255, 0, 255);
     field("SCALE", 17, 14, FK_HEX, &prj.scale, 0, 15, scale_slot_name, 0);   /* (SEL: open V_SCALE) */
     field("CHORDS", 16, 14, FK_ONOFF, &chords_go, 0, 1, chords_name, 0);   /* (SEL: open V_CHORDS, the bank) */
-    field("PERFORM", 15, 14, FK_ONOFF, &perf_go, 0, 1, perf_name, 0);   /* (SEL: open V_PERF, the page) */
     field("NEW", 14, 0, FK_ONOFF, &new_go, 0, 1, new_name, 0);   /* (a trigger, not a value: SEL makes the song; its
                                                                   * own byte, so no knob or REC upsets a real setting,
                                                                   * and the pointer says which field it is; the name
@@ -1195,20 +1194,6 @@ static void header_meter(void)
         if (pk > 0 && pk > lit) g_rect(X + (pk - 1) * SEG, y, SEG - 1, H, C_WHITE);   /* (the held peak) */
     }
 }
-/* The performance page (V_PERF): the snapshot at a press -- the left black key (F#3) saves it, the left white
- * key (F-3) recalls it (the user's map). The rest of the keyboard is the held effects, each as it is built
- * (PLAN.md's performance mode); until then the keys do nothing here, so the page never writes a step by
- * accident. Opened from PROJECT's PERFORM row; HOME goes back. */
-static void draw_perf(void)
-{
-    int has = player_snap_has();
-    put(0, 2, "SNAPSHOT:", C_LGREY);
-    put(10, 2, has ? "SAVED" : "EMPTY", has ? C_LGREEN : C_DGREY);
-    put(0, 4, "F#3  LEFT BLACK KEY: SAVE", C_WHITE);
-    put(0, 5, "F-3  LEFT WHITE KEY: RECALL", C_WHITE);
-    put(0, 7, "THE OTHER KEYS: THE EFFECTS,", C_DGREY);
-    put(0, 8, "EACH AS IT IS BUILT (PLAN)", C_DGREY);
-}
 
 static void draw_header(void)
 {
@@ -1227,6 +1212,8 @@ static void draw_header(void)
     case V_MAPS: put(col, 0, dec(prj.n_maps), C_LCYAN); put(col + (prj.n_maps > 99 ? 4 : prj.n_maps > 9 ? 3 : 2), 0, "OF 128", C_DGREY); break;
     case V_INST: case V_MODS: put(col, 0, hex2(cur_inst()), C_LCYAN); break;
     }
+    put(14, 0, perf_on ? "PERF" : "    ", perf_on ? C_YELLOW : C_DGREY);   /* (performance mode's mark, clear of
+                                                                             * the meter at col 23) */
     put(33, 0, pv.mode != PM_STOP ? ">" : " ", C_LGREEN);
     put(34, 0, "T", C_LGREY);
     put(35, 0, dec(pv.tempo), C_WHITE);
@@ -2308,7 +2295,6 @@ static void draw_footer(void)
     }
     else if (view == V_PROJECT) h = "K4: TEMPO  SAVE: SAVE THE PROJECT";
     else if (view == V_SETTINGS) h = "K1/K2: CHANGE  SEL: TOOLS  GLO: BACK";
-    else if (view == V_PERF) h = "F#3: SAVE  F-3: RECALL  HOME: BACK";
     else if (view == V_EQ) h = "ALG: BAND  SEL/U-D: ROW  K1/K2: VALUE";
     else if (view == V_FX) h = "ALG: SEND  SEL/U-D: ROW  K1/K2: VALUE";
     else if (view == V_MIXER) {     /* 40 columns: the mini-map sits at rows 15-17, columns 35-39, so the footer's
@@ -2384,7 +2370,6 @@ static void draw(void)
         case V_FX: draw_fxpage(); break;
         case V_EQ: draw_eqpage(); break;
         case V_SETTINGS: draw_settings(); break;
-        case V_PERF: draw_perf(); break;
         case V_GROOVE: draw_groove(); break;
         }
         if (view <= V_TABLE || view == V_GROOVE) draw_tracks_pane();
@@ -2691,7 +2676,6 @@ static void insert_value(void)
             }
             if (fields[*fc].p == &prj.scale) { go(V_SCALE); return; }   /* (the SCALE field: the scale page) */
             if (fields[*fc].p == &chords_go) { ch_back = V_PROJECT; go(V_CHORDS); return; }   /* (the bank's page) */
-            if (fields[*fc].p == &perf_go) { go(V_PERF); return; }   /* (the performance page) */
         }
         if (view == V_INST && prj.insts[cur_inst()].type == IT_HYPERSYN) {   /* CHORD: the CHORDS page, at it */
             build_fields();
@@ -4009,14 +3993,22 @@ static void key(int n, int down)
          * 2026-12-01); SEL then does not act on its release */
         int sel = (in.buttons >> B_SEL) & 1;
         if (down && view == V_PHRASE && (pad_held[PK_SHIFT] || sel)) { if (sel) btn_used[B_SEL] = 1; rec_toggle(); }
+        /* the pad's SHIFT + the switch, elsewhere: PERFORMANCE mode on / off (its own shortcut -- the keys'
+         * switch itself keeps cycling pad / notes / chord) */
+        else if (down && pad_held[PK_SHIFT]) {
+            perf_on = !perf_on;
+            say(perf_on ? "PERFORMANCE ON" : "PERFORMANCE OFF");
+        }
         else if (down) pad_switch();
         return;
     }
     if (pad_key(n, down)) return;
-    /* the performance page: the keys are performance controls, not notes -- the left black key (F#3) saves the
-     * snapshot, the left white key (F-3) recalls it, at the press (the user's map). The other keys are the
-     * held effects, each as it is built; until then they do nothing here. */
-    if (view == V_PERF) {
+    /* PERFORMANCE mode (the pad's SHIFT + the keys' switch, outside PHRASE): the keys are performance controls,
+     * not notes -- the left black key (F#3) saves the snapshot, the left white key (F-3) recalls it, at the
+     * press (the user's map). The effects act where the cursor is -- the track and the phrase it shows -- so
+     * the performer navigates as usual and the keys perform on it. The pad keeps working (navigate mid-set);
+     * the other keys are the held effects, each as it is built -- until then they do nothing here. */
+    if (perf_on && !pad_here(n)) {
         if (down && n == 1) { player_snap_save(); say("SNAPSHOT SAVED"); }
         else if (down && n == 0) {
             if (player_snap_has()) { player_snap_load(); say("SNAPSHOT RECALLED"); }
@@ -4390,7 +4382,7 @@ static void tap(int b)
     case B_HOME:
         /* home is the song: every page goes there (a level at a time is SHIFT + arrows', the M8's map); SONG
          * and SETTINGS go on to PROJECT; V_SCALE goes to PROJECT too (its only exit) */
-        go(view == V_CHORDS ? ch_back : view == V_LIMIT ? V_MIXER : view == V_MAPS ? V_MIDI : view == V_SONG || view == V_SETTINGS || view == V_SCALE || view == V_PERF ? V_PROJECT : V_SONG);
+        go(view == V_CHORDS ? ch_back : view == V_LIMIT ? V_MIXER : view == V_MAPS ? V_MIDI : view == V_SONG || view == V_SETTINGS || view == V_SCALE ? V_PROJECT : V_SONG);
         break;
 
     case B_OPTION:   /* M8: FX helper/chooser */

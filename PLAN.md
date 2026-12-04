@@ -890,14 +890,30 @@ listed combination and asserts the corresponding handler exists.
 A performance/play mode where the keyboard keys do something musical *while held*, beyond writing notes.
 Snapshots are part of it: a snapshot is the saved performance state (below) that can be recalled instantly.
 
-**The page and the keys (user's calls, 2026-12-04):** performance mode gets its own page. On that page,
-every key on the keypad maps to a performance effect in keyboard mode -- the effects below are one key each,
-held. Snapshots are two of those keys: **save snapshot = the left black key, restore snapshot = the bottom
-left white key** (the exact key numbers to be pinned when the page is built, against the keyboard's layout).
-**Built 2026-12-04** (V_PERF, PROJECT's PERFORM row, HOME back): pinned against the key map -- **F#3 (key 1)
-saves, F-3 (key 0) recalls**, at the press; the page takes the keys as performance controls (they write no
-step), and the other keys are the effects as each is built. ui_test's PERFORMANCE block covers open/close,
-save, recall.
+**The mode and the keys (user's calls, 2026-12-04):** performance mode is **a mode, not a page** -- the
+user navigates to the phrase or track they want to perform on and the effects act where the cursor is.
+Its own shortcut: **the pad's SHIFT + the keys' switch (KEY_MODE), outside PHRASE** (there the pair is
+REC's); the header shows `PERF` while it is on. On, the keypad's keys map to performance effects (in
+keyboard terms the keys are the keyboard, not the pad); the pad keeps navigating. Two keys are wired:
+**F#3 (key 1, the left black key) saves the snapshot, F-3 (key 0, the left white key) recalls it**, at the
+press. The other keys are the effects as each is built.
+
+**The effects (user's list, 2026-12-04):** while the phrase plays you see which row is playing -- the
+retrigs act on **that** row, not the cursor's:
+- **Retrig / repeat the playing row** at a fixed subdivision while a key is held: one key each for
+  **1/16, 1/8, 1/4 and 1/4 triplets**. The note re-triggers at that rate, velocity unchanged, until release.
+- **Momentary max send to DELAY**, and the same for **REVERB** and **CHORUS** -- the active instrument's
+  send goes to max while held, back where it was on release.
+- **Two octaves up / two octaves down while held** (transient transpose; the plan's octave pair, doubled).
+- **Reverse direction** while a key is held: the phrase steps backward; releasing resumes forward.
+- **Gate / stutter while held**; **freeze / hold the current row** while held.
+- **More than one effect held at a time** (retrig + a reverb send, say): the effects are independent
+  momentary flags per track, set on the key's press and cleared on its release -- not a mode each.
+
+Each effect is a momentary override (cleared on release), not a saved setting, so performance is
+reversible in real time. Snapshots let the performer save and recall the full state between songs or
+sections. Order: the snapshot done (2026-12-04), then the mode + its two snapshot keys (done 2026-12-04),
+then each key effect one at a time with its own test.
 
 **Storage (decided 2026-12-04, after a flash audit): RAM, not flash. One snapshot, not eight.** A snapshot
 is the performance *parameters*, not a copy of the project: tempo, transpose, mute bits, solo, prj key/scale,
@@ -912,20 +928,4 @@ next start, a loaded SCG until the next stop -- so a live set's snapshot is save
 rotation is performance state (stands across stops; a recalled rotation survives the stop every play start
 runs). Done in player.{c,h} + player_test's snapshots() + phrase_rotation(). Snapshots do not survive a
 power-off (yet): if they should, a T_SNAP record in the save stream is the established append-only route.
-
-Planned key-held effects, each a simple, immediate, audible change:
-- **Retrig / repeat the current step** at a fixed subdivision while a key is held (user's rates,
-  2026-12-04): one key each for **1/16, 1/8, 1/4, and 1/4 triplets**. The retrig re-triggers the note on
-  the current phrase step at that rate, velocity unchanged, until the key is released.
-- **Reverse direction** while a key is held: the playing phrase steps backward instead of forward; the
-  step display follows; releasing resumes forward from the current position.
-- **Octave up/down while held** (transient transpose of the playing track, not stored).
-- **Gate / stutter while held**: the note is re-articulated very briefly on every step, creating a
-  stutter/gate effect.
-- **Freeze / hold the current step** while held: the phrase stops advancing and the current note sustains.
-
-Each effect is a momentary override (cleared on release), not a saved setting, so performance is
-reversible in real time. Snapshots let the performer save and recall the full state between songs or
-sections. Order: the snapshot done (2026-12-04), then the page + its key map (save/restore first -- the
-snapshot API is done), then each key effect one at a time with its own test.
 
