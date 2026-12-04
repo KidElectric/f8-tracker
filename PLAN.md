@@ -901,7 +901,8 @@ press. The other keys are the effects as each is built.
 **The effects (user's list, 2026-12-04):** while the phrase plays you see which row is playing -- the
 retrigs act on **that** row, not the cursor's:
 - **Retrig / repeat the playing row** at a fixed subdivision while a key is held: one key each for
-  **1/16, 1/8, 1/4 and 1/4 triplets**. The note re-triggers at that rate, velocity unchanged, until release.
+  **1/32, 1/16, 1/8, 1/8 triplet, 1/4 and 1/4 triplet** (the user's additions, same day: 1/8t above 1/8,
+  1/4t above 1/4, 1/32 above 1/16). The note re-triggers at that rate, velocity unchanged, until release.
 - **Momentary max send to DELAY**, and the same for **REVERB** and **CHORUS** -- the active instrument's
   send goes to max while held, back where it was on release.
 - **Two octaves up / two octaves down while held** (transient transpose; the plan's octave pair, doubled).

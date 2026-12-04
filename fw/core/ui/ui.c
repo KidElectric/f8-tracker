@@ -4009,7 +4009,9 @@ static void key(int n, int down)
     /* PERFORMANCE mode (the pad's SHIFT + the keys' switch, outside PHRASE): the keys are performance controls,
      * not notes -- the left black key (F#3) saves the snapshot, the left white key (F-3) recalls it, at the
      * press (the user's map); G-3, G#-3, A-3 hold the instrument's send to DELAY, REVERB, CHORUS at max, and
-     * A#-3, B-3 transpose two octaves down and up, while held. The effects act on the track the cursor is on
+     * A#-3, B-3 transpose two octaves down and up, while held; and the row above the pad's -- C-5 to F-5 --
+     * are the retrigs of the live row, fastest first: 1/32, 1/16, 1/8, 1/8-triplet, 1/4, 1/4-triplet. The
+     * effects act on the track the cursor is on
      * -- so the performer navigates as usual and the keys perform on it -- and each key's track is remembered
      * at its press, so moving the cursor mid-hold cannot strand the effect. The pad keeps working (navigate
      * mid-set); the other keys are the effects still to come -- until then they do nothing here. */
@@ -4027,6 +4029,13 @@ static void key(int n, int down)
             case 4: b = PERF_CHO; break;
             case 5: b = PERF_OCTDN; break;
             case 6: b = PERF_OCTUP; break;
+            /* the retrigs, the row above the pad's, fastest first */
+            case 19: perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, PERF_RT32, 1); return;
+            case 20: perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, PERF_RT16, 1); return;
+            case 21: perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, PERF_RT8, 1); return;
+            case 22: perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, PERF_RT8T, 1); return;
+            case 23: perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, PERF_RT4, 1); return;
+            case 24: perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, PERF_RT4T, 1); return;
             }
             if (b) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf(cur_track, b, 1); }
         } else {
@@ -4036,6 +4045,12 @@ static void key(int n, int down)
             case 4: player_perf(perf_key_tr[n & 31], PERF_CHO, 0); break;
             case 5: player_perf(perf_key_tr[n & 31], PERF_OCTDN, 0); break;
             case 6: player_perf(perf_key_tr[n & 31], PERF_OCTUP, 0); break;
+            case 19: player_perf_retrig(perf_key_tr[n & 31], PERF_RT32, 0); break;
+            case 20: player_perf_retrig(perf_key_tr[n & 31], PERF_RT16, 0); break;
+            case 21: player_perf_retrig(perf_key_tr[n & 31], PERF_RT8, 0); break;
+            case 22: player_perf_retrig(perf_key_tr[n & 31], PERF_RT8T, 0); break;
+            case 23: player_perf_retrig(perf_key_tr[n & 31], PERF_RT4, 0); break;
+            case 24: player_perf_retrig(perf_key_tr[n & 31], PERF_RT4T, 0); break;
             }
         }
         return;

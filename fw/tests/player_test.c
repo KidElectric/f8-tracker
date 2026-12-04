@@ -504,6 +504,26 @@ static void perf(void)
     player_perf_off();
     CHECK(prj.insts[2].del == 0x20, "perf_off left the DELAY send maxed (%02X)", prj.insts[2].del);
     CHECK(prj.insts[2].cho != 0xFF, "perf_off left a send maxed (%02X)", prj.insts[2].cho);
+
+    /* the retrigs: the live row's note struck again at the held key's rate -- 1/32 is three ticks, so a row
+     * of six carries the note plus its retrigger -- and silent once the key is let go */
+    mo_n = 0;
+    player_perf_retrig(0, PERF_RT32, 1);
+    player_play_phrase(0, 3);
+    frames(5000);                       /* (about five ticks: inside row 0's six) */
+    player_stop();
+    int held_n = 0;
+    for (int i = 0; i < mo_n; i++) held_n += mo[i][0] == 0x96 && mo[i][1] == 60;
+    CHECK(held_n >= 2, "the held 1/32 retrig did not strike the row again (%d note%s)", held_n,
+          held_n == 1 ? "" : "s");
+    player_perf_retrig(0, PERF_RT32, 0);
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(5000);
+    player_stop();
+    int plain_n = 0;
+    for (int i = 0; i < mo_n; i++) plain_n += mo[i][0] == 0x96 && mo[i][1] == 60;
+    CHECK(plain_n == 1, "the retrig sounded without the key held (%d notes)", plain_n);
     player_stop();
 }
 

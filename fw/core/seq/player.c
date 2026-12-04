@@ -57,6 +57,9 @@ typedef struct {
                                               * or a snapshot's recall */
     int8_t perf_oct;                       /* performance mode: the held octave shift (-24, +24; 0: none),
                                               * added in track_pitch -- live on the sounding note */
+    uint8_t perf_rt, perf_rt_held;         /* the retrig sounding (PERF_RT*, 0 none) and the keys still held
+                                              * (a bit each, PERF_RT32..): a release picks the next held */
+    uint8_t rt_acc;                        /* ticks since the last retrigger */
     chord_out_t co;                     /* the chord sounding (empty: not a MIDI OUT track sounding a chord) */
     fm8_fx_t last_chd[3];               /* the CHD / ADD / CRD columns of the last row that played a chord
                                          * (compacted, the track's CRD among them; kept past plain notes and
@@ -1124,6 +1127,10 @@ static void start_step(int t)
     if (s->phrase != FM8_NONE) play_step(t, &prj.phrases[s->phrase].s[s->step], 0);
 }
 
+/* ---- the retrigs: the live row's note re-articulated at the held key's rate, the sequence under it ---- */
+static const uint8_t RT_TICKS[] = { 0, 3, 6, 12, 8, 24, 16 };   /* the index PERF_RT*: 1/32, 1/16, 1/8,
+                                                                  * 1/8t, 1/4, 1/4t -- ticks a quarter is 24 */
+
 static void tick_track(int t)
 {
     track_t *s = &tr[t];
@@ -1163,6 +1170,22 @@ static void tick_track(int t)
         if (++s->aux_cnt >= s->aux_tic) { s->aux_cnt = 0; aux_advance(t); }
     }
     apply_pitch(t);
+    /* the performance retrig: the live row's note struck again at the held key's rate, the sequence going on
+     * under it (the root only -- a chord sounds once; its tones are the row's own, not the retrig's) */
+    if (s->perf_rt && s->phrase != FM8_NONE && s->note != FM8_NONE) {
+        if (++s->rt_acc >= RT_TICKS[s->perf_rt]) {
+            s->rt_acc = 0;
+            const fm8_step_t *st = &prj.phrases[s->phrase].s[s->step];
+            if (st->note != FM8_NONE && st->note != FM8_NOTE_OFF) {
+                int det;
+                int n = track_pitch(t, &det);
+                if (n < 0) n = 0;
+                if (n > 127) n = 127;
+                int8_t no_chd[1] = { 0 };
+                trigger(t, n, s->vel, no_chd, 0, 0);
+            }
+        }
+    } else s->rt_acc = 0;
     /* the step clock */
     if (++s->tick_in_step >= s->step_ticks) {
         if (s->row_only) {              /* player_play_row's row has had its step: its note ends, nothing follows */
@@ -1582,6 +1605,26 @@ void player_perf_off(void)
             perf_bits[t] = 0;
         }
         tr[t].perf_oct = 0;
+        player_perf_retrig(t, PERF_RT32 | PERF_RT16 | PERF_RT8 | PERF_RT8T | PERF_RT4 | PERF_RT4T, 0);
+    }
+}
+
+/* ---- the retrigs: held per track, the rate the last key pressed sounding ---- */
+void player_perf_retrig(int track, uint8_t divs, int on)
+{
+    if (track < 0 || track >= FM8_TRACKS) return;
+    track_t *s = &tr[track];
+    if (on) {
+        s->perf_rt_held |= divs;
+        s->perf_rt = divs;                           /* (the last key pressed sounds) */
+        s->rt_acc = 0;
+    } else {
+        s->perf_rt_held &= (uint8_t)~divs;
+        if (s->perf_rt & divs) {                     /* (the sounding one let go: the next still held, or none) */
+            uint8_t next = s->perf_rt_held;
+            s->perf_rt = next ? (uint8_t)(next & (uint8_t)(0 - next)) : 0;   /* (the lowest held bit) */
+            s->rt_acc = 0;
+        }
     }
 }
 

@@ -105,6 +105,13 @@ enum { PERF_CHO = 1, PERF_DEL = 2, PERF_REV = 4, PERF_OCTDN = 8, PERF_OCTUP = 16
 void player_perf(int track, uint8_t bits, int on);
 void player_perf_off(void);                  /* every track's held effects cleared (the mode turning off) */
 
+/* The retrigs: while a key is held, the LIVE row's note re-articulates at the chosen rate and the sequence
+ * keeps playing under it (the rate is the note's own length, in ticks -- FM8_PPQ 24 a quarter: 1/32 three,
+ * 1/16 six, 1/8-twelve, 1/8-triplet eight, 1/4-twenty-four, 1/4-triplet sixteen). One rate sounds a track at
+ * a time: a second key's press takes over, and its release picks the next one still held. */
+enum { PERF_RT32 = 1, PERF_RT16, PERF_RT8, PERF_RT8T, PERF_RT4, PERF_RT4T };
+void player_perf_retrig(int track, uint8_t div, int on);
+
 /* what the screens read (a copy made a half) */
 #define FM8_SCOPE 128                   /* the mix's scope: a point a block, 128 of them (about the last 186 ms) */
 typedef struct {
