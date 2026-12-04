@@ -41,7 +41,7 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | SEL held (½ s) | **copy**: in CHAIN, the row's phrase becomes a copy with a new number (edit it, the original stays); in SONG, the cell's chain becomes a copy, its phrases copied too |
 | REC held (½ s) in PHRASE | **recording on / off**: off, the keys only play (nothing written); the REC LED is lit while on |
 | REC held (½ s) elsewhere | in TABLE: **empty** it (a phrase: select all and cut, below); in CHAIN: **delete** the row's phrase (emptied, its number free again; if another row or chain plays it, only taken out of this row); in SONG: delete the cell's chain and its phrases no other chain plays (if another cell plays it, only taken out) |
-| PLAY | play / stop what the view shows; **SEL + PLAY**: queue what the view shows — in SONG the song from this row, in CHAIN this chain, elsewhere this phrase (a chain or phrase alone on its track). Stopped: at once; playing: it takes over in time, where PROJECT's LIVE QUANT says — `00` at the end of the chain playing, else every that many steps (a queued song's row flashes in SONG until then) |
+| PLAY | play / stop what the view shows; **SEL + PLAY**: the song from the song cursor's row, from any view — stopped: at once; playing: it takes over in time, where PROJECT's LIVE QUANT says — `00` at the end of the chain playing, else every that many steps (a queued song's row flashes in SONG until then) |
 | SEL + REC | mute the track (on the mixer: the strip under the cursor); solo is OPTION + PLAY |
 | HOME held / SEL + HOME | the shortcuts for the screen shown (the pad's SHIFT + HOME too); any button closes the list |
 | SEL on MIX / LIM / DJF / OTT | in the mixer: the **LIMITER** page — SOFT CLIP, the limiter's ATK and REL (00 AUTO), the DJ filter's TYPE (LP/HP, LP/BS, BS/HP) and RES. HOME goes back |
@@ -79,7 +79,7 @@ a row of four keys: **C left, D down, the black key up, E right** -- one down, n
 | OPTION, then SHIFT | **mute / unmute** the cursor's track — on the mixer, the strip under the cursor (release OPTION first to hold it; SHIFT first: only while held). OPTION: the pad's key or the button |
 | OPTION + PLAY | **solo** the cursor's track, or the mixer's (release OPTION first to hold it; PLAY first: only while held). OPTION and PLAY: the pad's keys or the buttons |
 | OPTION + SHIFT + PLAY | clear every mute and the solo |
-| PLAY | as PLAY; SHIFT + PLAY or EDIT + PLAY (EDIT is the pad's SEL): as SEL + PLAY — queue what the view shows |
+| PLAY | as PLAY; SHIFT + PLAY or EDIT + PLAY (EDIT is the pad's SEL): as SEL + PLAY — the song from the song row |
 | any pad key | the pad click — a short tap into the speaker (SETTINGS' **PAD CLICK**, 0-8, its level), while the song is stopped |
 
 (These last three are the M8's, in the M8's orders: the *other* order of OPTION and SHIFT enters selection mode.)
@@ -135,6 +135,10 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   hear (the nearest; the output's delay allowed for), not at the cursor, and the cursor jumps there. Play along and
   the phrase fills in where you played; the rest key clears the step you hear. Stopped, keys write at the cursor and
   it moves down. No switch: REC (held in PHRASE, or SEL + F#6) decides whether the keys and MIDI IN write at all.
+  **Recording across phrases**: with the song or chain playing (started from the SONG or CHAIN page) and the
+  phrase page open, the page follows the playing phrase down the chain (and the song down its rows), so notes go
+  into whichever phrase sounds. Play started from the phrase page (SEL + PLAY) keeps the page on the phrase
+  entered instead.
 - **MIDI IN** (PROJECT, then SHIFT + UP: the MIDI page), all off in a new song. SYNC IN follows another
   device's CLOCK, its TRANSPORT (START / STOP / CONTINUE) and its song position (SPP), in any combination. REC NOTE
   CH records the notes arriving on that channel into the phrase playing, on the step they land on (REC VELOCITY

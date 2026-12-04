@@ -1198,8 +1198,9 @@ int main(int argc, char **argv)
         #undef RESET
         #undef N
     }
-    {   /* CHAIN REC: LIVE REC on, the chain playing, PHRASE follows the playing phrase down the chain and a key writes
-         * into whichever phrase plays. SEL on empty chain rows: a new unused phrase each */
+    {   /* CHAIN REC: LIVE REC on, the chain playing (started from the chain page: the follow's way in), PHRASE follows
+         * the playing phrase down the chain and a key writes into whichever phrase plays. SEL on empty chain rows:
+         * a new unused phrase each */
         player_stop(); run(50);
         model_new();
         model_inst_default(&prj.insts[0], IT_WAVSYNTH);
@@ -1215,7 +1216,7 @@ int main(int argc, char **argv)
              "SEL on empty chain rows: phrases %02X %02X %02X", a0, a1, a2);
         prj.phrases[a0].s[0].inst = 0;
         turn(K_SELECT, -20);
-        player_play_chain(0, 0); run(100);
+        tap(B_PLAY); run(100);                     /* (from the chain page: the start the follow wants) */
         tap(B_EDIT);
         key(25);                                          /* (the keys as notes) */
         player_view_t cv;

@@ -60,6 +60,17 @@ press, the ABOUT screen's line), `fw/device/main.c` (the definition, the OTA arm
 `fw/tests/settings_test.c` (format 2, the defaults, a round-trip, 0 stays 0, 9 clamps to 8),
 `fw/tests/ui_test.c` + `fw/tests/flow_test.c` (the turn counts), QUICKSTART.md (the pad table, Good to know).
 
+## CHAIN REC's follow: only a start from the SONG or CHAIN page (done 2026-12-04)
+
+The phrase page's record-across-phrases follow (REC on, the song or chain playing on the cursor's track,
+PHRASE open: the page follows the playing phrase down the chain, and the song down its rows) keyed on the
+player's mode alone -- so a play started *from the phrase page* (SEL + PLAY starts the song from the song
+row) dragged the page after the song while the user was working in one phrase. `play_tap` now records the
+view the play command came from (`play_from`); the follow runs only for a start from the SONG or CHAIN
+page. A play from the phrase page leaves the page on the phrase entered: while the song happens to play
+that phrase, live recording into it still works (the live-row is a separate gate); once the song moves on,
+keys write at the cursor, as stopped.
+
 ## Uncommitted (commit next)
 
 - **PAD CLICK** (SETTINGS): the pad keys' click -- and the keyboard's switch key and the rest key's -- 0-8,

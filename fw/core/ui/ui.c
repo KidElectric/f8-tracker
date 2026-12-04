@@ -80,6 +80,8 @@ static uint8_t eq_band;                       /* which band the EQ page shows (t
 static int fx_time_row[2];                  /* where TIME L and TIME R landed, for the milliseconds beside them */
 static uint8_t rec_on = 1;              /* REC: the phrase's keys write (on) or only play (off); REC held in PHRASE
                                          * switches it, the REC LED and the footer show it */
+static int play_from = -1;              /* the view the last play command came from (play_tap): CHAIN REC's follow
+                                         * follows the playing phrase only for a start from the song or chain page */
 static int octave = 3;
 static int last_chain, last_phrase, last_inst, last_note = 60, last_vel = FM8_VEL_DEFAULT, last_cmd = FX_ARP;
 static int prev_chain, prev_phrase;     /* the last ones before SEL made a new one (SEL SEL puts them back) */
@@ -3028,6 +3030,7 @@ static void play_tap(int continue_song)
                                          * when the phrase playing ends, in time (the M8's Live Mode; the row
                                          * flashes in SONG till then). (For a while it played what the view shows,
                                          * as PLAY does: that left no way to the song from a phrase) */
+        play_from = view;               /* (where the play comes from: the phrase page's follow keys on it) */
         if (pv.mode == PM_STOP) {
             char t[24];
             strcpy(t, "SONG FROM ROW "); strcat(t, hex2(song_row));
@@ -3039,15 +3042,15 @@ static void play_tap(int continue_song)
         player_queue_song(song_row); say(t);
         return;
     }
-    if (pv.mode != PM_STOP) { player_stop(); return; }
+    if (pv.mode != PM_STOP) { player_stop(); play_from = -1; return; }
     switch (view) {
-    case V_CHAIN: { int c = cur_chain(); if (c == FM8_NONE) { say("NO CHAIN"); return; } player_play_chain(cur_track, c); break; }
+    case V_CHAIN: { int c = cur_chain(); if (c == FM8_NONE) { say("NO CHAIN"); return; } play_from = view; player_play_chain(cur_track, c); break; }
     /* the phrase's own pages: the phrase (the M8's: PLAY plays what the view is in) */
     case V_PHRASE: case V_TABLE: case V_INST: case V_MODS: case V_INST_POOL: case V_GROOVE: case V_CHORDS:
-        { int p = cur_phrase(); if (p == FM8_NONE) { say("NO PHRASE"); return; } player_play_phrase(cur_track, p); break; }
+        { int p = cur_phrase(); if (p == FM8_NONE) { say("NO PHRASE"); return; } play_from = view; player_play_phrase(cur_track, p); break; }
     /* SONG, and every page under or beside it -- the mixer, the effects, EQ, LIMITER, PROJECT, MIDI, the settings:
      * the song, from the song's cursor row (PLAY in the mixer played a phrase: it hung under PHRASE then) */
-    default: player_play_song(song_row);
+    default: play_from = view; player_play_song(song_row);
     }
 }
 
@@ -4524,11 +4527,14 @@ void ui_poll(void)
 {
     uint32_t now = plat_ms();
     if (view == V_PROJECT && now - cpu_drawn >= 250) { cpu_drawn = now; dirty = 1; }   /* (the CPU figures, live) */
-    /* CHAIN REC: REC on, the chain (or the song) playing on the cursor's track and PHRASE showing its
-     * chain -- PHRASE follows the playing phrase down the chain (and the song down its rows), so live notes go into
-     * whichever phrase plays, not one phrase looped. PLAY from PHRASE loops the one phrase, as before. */
+    /* CHAIN REC: REC on, the chain (or the song) playing on the cursor's track, PHRASE showing its chain --
+     * PHRASE follows the playing phrase down the chain (and the song down its rows), so live notes go into
+     * whichever phrase plays, not one phrase looped. Only when the play was started from the song or chain page
+     * (play_tap's play_from): SEL + PLAY from PHRASE starts the song from there, and the page stays on the phrase
+     * entered -- one the song does not play, which following would leave behind mid-recording. PLAY from PHRASE
+     * loops the one phrase, as before. */
     if (view == V_PHRASE && rec_on && !sel_mode && (pv.mode == PM_CHAIN || pv.mode == PM_SONG) &&
-        pv.playing[cur_track]) {
+        pv.playing[cur_track] && (play_from == V_CHAIN || play_from == V_SONG)) {
         int sr = pv.song_row[cur_track];
         if (pv.mode == PM_SONG && sr != song_row && sr < FM8_SONG_ROWS && prj.song[sr][cur_track] == pv.chain[cur_track]) {
             song_row = sr; dirty = 1;
