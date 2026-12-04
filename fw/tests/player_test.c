@@ -289,6 +289,159 @@ static void scales(void)
     memset(prj.chains[0].phrase, FM8_NONE, 16); memset(prj.chains[1].phrase, FM8_NONE, 16);
 }
 
+/* ---- snapshots (PLAN.md, Performance mode): the performance parameters, and the runtime scales ---- */
+static void snapshots(void)
+{
+    player_stop();
+    model_new();                       /* (a clean project: the parameters below are all the section sets) */
+    /* the parameters: set a state, save it, change everything, load it back (the one snapshot: save, change,
+     * recall -- and nothing else) */
+    CHECK(!player_snap_has(), "a snapshot is saved before one was saved");
+    prj.tempo = 132; prj.transpose = 3; prj.key = 2; prj.scale = 4;
+    prj.djf = 0x40; prj.lim = 0x20; prj.ott = 0x30;
+    player_all_on();
+    player_mute(2, 1);
+    player_solo(5);
+    player_snap_save();
+    CHECK(player_snap_has(), "a save did not make a snapshot");
+    prj.tempo = 90; prj.transpose = -4; prj.key = 7; prj.scale = 0;
+    prj.djf = 0x00; prj.lim = 0xFF; prj.ott = 0x80;
+    player_all_on();
+    player_solo(1);
+    CHECK(player_snap_load() == 0, "loading the snapshot failed");
+    CHECK(prj.tempo == 132 && prj.transpose == 3, "the tempo or transpose did not come back (%d %d)",
+          prj.tempo, prj.transpose);
+    CHECK(prj.key == 2 && prj.scale == 4, "the key or scale did not come back (%d %d)", prj.key, prj.scale);
+    CHECK(prj.djf == 0x40 && prj.lim == 0x20 && prj.ott == 0x30, "the master stage did not come back (%02X %02X %02X)",
+          prj.djf, prj.lim, prj.ott);
+    CHECK(player_muted(2) && !player_muted(0) && !player_muted(3), "the mute did not come back");
+    CHECK(player_soloed(5) && !player_soloed(1), "the solo did not come back");
+
+    /* the runtime scales: saved while they are live (a stop clears them, as it clears SCA and SCG), loaded
+     * stopped -- and what the screens read (the view's sc_key / sc_scale, from sc_active) is what a note would
+     * snap against, so it is the proof the state came back */
+    prj.key = 0;
+    prj.phrases[5].s[0].fx[0] = (fm8_fx_t){ FX_SCA, 0x01 };   /* (key C, MAJOR on the track) */
+    prj.phrases[6].s[0].fx[0] = (fm8_fx_t){ FX_SCG, 0x07 };   /* (key C, BLUES on the song) */
+    memset(prj.chains[0].phrase, FM8_NONE, 16); prj.chains[0].phrase[0] = 5;
+    memset(prj.chains[1].phrase, FM8_NONE, 16); prj.chains[1].phrase[0] = 6;
+    for (int t = 0; t < 8; t++) prj.song[0][t] = t == 0 ? 0 : t == 1 ? 1 : FM8_NONE;
+    player_play_song(0);
+    frames(8000);                       /* (step 0's first tick runs both commands; inside step 1 at 132) */
+    player_snap_save();
+    player_stop();
+    player_view_t v;
+    frames(PLAT_HALF);
+    player_view(&v);
+    CHECK(v.sc_scale[0] == prj.scale && v.sc_scale[1] == prj.scale,
+          "the scales' state survived a stop, where it should clear to the project's (%d %d)",
+          v.sc_scale[0], v.sc_scale[1]);
+    CHECK(player_snap_load() == 0, "loading the scales' snapshot failed");
+    frames(PLAT_HALF);
+    player_view(&v);
+    CHECK(v.sc_key[0] == 0 && v.sc_scale[0] == 1, "the SCA did not come back (%d %d)", v.sc_key[0], v.sc_scale[0]);
+    CHECK(v.sc_key[1] == 0 && v.sc_scale[1] == 7, "the SCG did not come back (%d %d)", v.sc_key[1], v.sc_scale[1]);
+    player_stop();
+
+    /* the sound of the set: an instrument in use (its params and a mod slot), the mixer's volumes, the
+     * effects' rows -- saved for the instruments the session names, and only those (100 is nobody's) */
+    model_inst_default(&prj.insts[3], IT_WAVSYNTH);
+    prj.insts[3].p[0] = 0x21; prj.insts[3].mod[1].amt = 0x33;
+    prj.phrases[5].s[1].inst = 3;                  /* (phrase 5 names it: the scan finds it in use) */
+    prj.vol_track[2] = 0x40; prj.vol_del = 0x22;
+    prj.fx_p[FXE_DEL][FXP_FB] = 0x31;
+    prj.eq_gain[0] = -100; prj.ott_time = 0x41;
+    prj.insts[100].p[0] = 0x5A;                    /* (not in use: not saved, and the load must not touch it) */
+    player_snap_save();
+    prj.vol_track[2] = 0; prj.vol_del = 0; prj.fx_p[FXE_DEL][FXP_FB] = 0;
+    prj.eq_gain[0] = 0; prj.ott_time = 0;
+    prj.insts[3].p[0] = 0x7F; prj.insts[3].mod[1].amt = 0;
+    prj.insts[100].p[0] = 0x11;
+    CHECK(player_snap_load() == 0, "loading the sound's snapshot failed");
+    CHECK(prj.vol_track[2] == 0x40 && prj.vol_del == 0x22, "the mixer's volumes did not come back (%d %d)",
+          prj.vol_track[2], prj.vol_del);
+    CHECK(prj.fx_p[FXE_DEL][FXP_FB] == 0x31 && prj.eq_gain[0] == -100 && prj.ott_time == 0x41,
+          "the effects or the EQ did not come back (%d %d %d)",
+          prj.fx_p[FXE_DEL][FXP_FB], prj.eq_gain[0], prj.ott_time);
+    CHECK(prj.insts[3].p[0] == 0x21 && prj.insts[3].mod[1].amt == 0x33,
+          "the instrument did not come back (%d %d)", prj.insts[3].p[0], prj.insts[3].mod[1].amt);
+    CHECK(prj.insts[100].p[0] == 0x11, "a load reached an instrument the session does not use (%d)",
+          prj.insts[100].p[0]);
+
+    player_all_on();                     /* (the loads' mutes and solo are the state they came back as: cleared,
+                                          * or the next test's tracks would be gated by them) */
+}
+
+/* ---- the phrase's rotation: the loop starts at the phrase's rot and wraps back to it, every pass ---- */
+static void phrase_rotation(void)
+{
+    player_stop();
+    model_new();
+    player_all_on();                     /* (the snapshots' loads leave their mutes and solo: this track must
+                                          * sound, and the solo gate is trigger's) */
+    model_inst_default(&prj.insts[2], IT_MIDIOUT); prj.insts[2].p[MP_CHAN] = 7;
+    memset(&prj.phrases[3], FM8_NONE, sizeof prj.phrases[3]);
+    for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[3].s[i].fx[k].cmd = FX_NONE;
+    prj.phrases[3].s[0].note = 60; prj.phrases[3].s[0].inst = 2;
+    prj.phrases[3].s[5].note = 62; prj.phrases[3].s[5].inst = 2;
+    prj.phrases[3].rot = 4;
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(200000);                      /* (two loops at the default tempo: 62, 60, then 62, 60 again) */
+    player_stop();
+    /* two loops: the first plays rows 4..15 (62 at 5) then 0..3 (60 at 0); a wrap to row 0 instead of the
+     * rotation would make the second pass 60 first -- the order tells */
+    int a = mo_find(0, 0x96, 62, -1);
+    int b = a >= 0 ? mo_find(a, 0x96, 60, -1) : -1;
+    int c = b >= 0 ? mo_find(b, 0x96, 62, -1) : -1;
+    int d = c >= 0 ? mo_find(c, 0x96, 60, -1) : -1;
+    CHECK(a >= 0 && b > a && c > b && d > c, "rot 4: the loop did not start at row 4 and wrap to it (%d %d %d %d)",
+          a, b, c, d);
+
+    /* the track's live ROT: a command sets it (00-0F: the row its phrase starts at; any other value: the
+     * phrase's own), a snapshot carries it, and it is performance state -- it stands across the stops, so a
+     * recalled rotation survives the stop every play start runs. The phrase's own rot goes back to 0:
+     * everything below is the track's layer */
+    prj.phrases[3].rot = 0;
+    prj.phrases[3].s[0].note = FM8_NONE;              /* (row 0 carries the command only) */
+    prj.phrases[3].s[0].fx[0] = (fm8_fx_t){ FX_ROT, 0x04 };
+    prj.phrases[3].s[2].note = 60; prj.phrases[3].s[2].inst = 2;
+    prj.phrases[3].s[8].note = 62; prj.phrases[3].s[8].inst = 2;
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(2000);                       /* (row 0's tick ran: the command set the track's ROT) */
+    player_snap_save();
+    player_stop();
+
+    /* FX_ROT FF clears it: a short play runs the command (the start was already chosen), and the play after
+     * starts at the phrase's own row 0 -- the first note tells */
+    prj.phrases[3].s[0].fx[0] = (fm8_fx_t){ FX_ROT, 0xFF };
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(200000);                      /* (the loop starts at 4 -- row 0, where the command is, comes at its
+                                          * end: a whole loop's worth of frames to reach it) */
+    player_stop();
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(200000);
+    player_stop();
+    int first = -1;
+    for (int i = 0; i < mo_n; i++) if (mo[i][0] == 0x96) { first = mo[i][1]; break; }
+    CHECK(first == 60, "with the ROT cleared the loop did not start at row 0 (first note %d)", first);
+
+    /* the recall: the snapshot's rotation stands across the stops in between, and every loop starts there --
+     * each pass is 62 (row 8), 60 (row 2), starting at row 4 like the live track it came from */
+    CHECK(player_snap_load() == 0, "loading the ROT's snapshot failed");
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(200000);                      /* (two loops: each starts at the recalled row 4) */
+    player_stop();
+    int e = mo_find(0, 0x96, 62, -1), f = e >= 0 ? mo_find(e, 0x96, 60, -1) : -1;
+    int g = f >= 0 ? mo_find(f, 0x96, 62, -1) : -1, h = g >= 0 ? mo_find(g, 0x96, 60, -1) : -1;
+    CHECK(e >= 0 && f > e && g > f && h > g,
+          "the recalled ROT did not start the loops at row 4 (%d %d %d %d)", e, f, g, h);
+}
+
 /* A REP live at the stop does not carry into the next song's start (step 2 dropped the memset from
  * track_start_song while merging lines): a ramp running at the stop, its commands removed, the song replayed
  * -- the note comes out plain. The ramp is read from the voice's pitch (a PIT's ramp moves the pitch under
@@ -1588,6 +1741,8 @@ int main(void)
     }
 
     scales();
+    snapshots();
+    phrase_rotation();
     rep_carry();
     chords();
     keys_chords();

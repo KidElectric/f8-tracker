@@ -29,6 +29,7 @@ int ui_fields_dropped(void);
 int ui_field_at(int *row, int *col);   /* (the tests) the cursor's field on a page of fields: its index, row, column */
 int ui_inst_set(int i);            /* (the tests) fields a page asked for past the table's room */
 int ui_inst(void);                      /* (the tests) the instrument in hand: INST./MODS/pool's, else the cursor's */
+int ui_track(void);                     /* (the tests) the cursor's track, 0-7 (PRESETS' wherever it steps) */
 int ui_key16(int n);                    /* (the tests) the hex digit key n is in the I column, or -1 */
 const char *ui_cents_str(int c);        /* (the tests) the cents' figure, as the scale page's DET draws it */
 const char *ui_scale_row_name(int i);   /* (the tests) the scale page's interval row i's name, against the key */

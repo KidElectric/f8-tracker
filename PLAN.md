@@ -888,15 +888,31 @@ listed combination and asserts the corresponding handler exists.
 ## Performance mode (snapshots + live key effects)
 
 A performance/play mode where the keyboard keys do something musical *while held*, beyond writing notes.
-Snapshots are part of it: a snapshot is a saved state of the song (which chain/phrase is playing, the
-tempo, transpose, mute/solo per track, the active scale, the DJ filter/limiter/OTT settings) that can be
-recalled instantly. The song is ~92 KB and RAM has ~2 KB spare after undo, so a snapshot lives in flash
-(one of the project slots or a dedicated snapshot slot), not RAM.
+Snapshots are part of it: a snapshot is the saved performance state (below) that can be recalled instantly.
+
+**The page and the keys (user's calls, 2026-12-04):** performance mode gets its own page. On that page,
+every key on the keypad maps to a performance effect in keyboard mode -- the effects below are one key each,
+held. Snapshots are two of those keys: **save snapshot = the left black key, restore snapshot = the bottom
+left white key** (the exact key numbers to be pinned when the page is built, against the keyboard's layout).
+
+**Storage (decided 2026-12-04, after a flash audit): RAM, not flash. One snapshot, not eight.** A snapshot
+is the performance *parameters*, not a copy of the project: tempo, transpose, mute bits, solo, prj key/scale,
+djf/lim/ott, SCG, each track's SCA and rotation (ROT), the mixer and the effects (volumes, soft clip,
+limiter ATK/REL, DJ res/type, OTT time/color, the 3-band EQ, the send effects' rows), and up to 16
+**in-use** instruments (params + mod slots; the bank's other slots are not saved). `fm8_snap_t` is one static
+(~1.6 KB, `.bss.snap` 0x618); the API is `player_snap_save(void)/load(void)/has(void)` -- no slot numbers.
+The in-use set is scanned (each track's + the ones the phrases name, cap SNAP_INSTS 16); load writes the
+instruments back and flags `player_inst_changed` so sounding notes take the recalled sound. The scales are
+runtime state like the commands that set them: a stop clears SCA/SCG, a loaded SCA stands until its track's
+next start, a loaded SCG until the next stop -- so a live set's snapshot is saved while it plays. The
+rotation is performance state (stands across stops; a recalled rotation survives the stop every play start
+runs). Done in player.{c,h} + player_test's snapshots() + phrase_rotation(). Snapshots do not survive a
+power-off (yet): if they should, a T_SNAP record in the save stream is the established append-only route.
 
 Planned key-held effects, each a simple, immediate, audible change:
-- **Retrig / repeat the current step** at a fixed subdivision while a key is held: one key for triplet
-  retrigs (1/8 triplets), one for 1/16 note retrigs, one for 1/32. The retrig re-triggers the note on the
-  current phrase step at that rate, velocity unchanged, until the key is released.
+- **Retrig / repeat the current step** at a fixed subdivision while a key is held (user's rates,
+  2026-12-04): one key each for **1/16, 1/8, 1/4, and 1/4 triplets**. The retrig re-triggers the note on
+  the current phrase step at that rate, velocity unchanged, until the key is released.
 - **Reverse direction** while a key is held: the playing phrase steps backward instead of forward; the
   step display follows; releasing resumes forward from the current position.
 - **Octave up/down while held** (transient transpose of the playing track, not stored).
@@ -905,10 +921,7 @@ Planned key-held effects, each a simple, immediate, audible change:
 - **Freeze / hold the current step** while held: the phrase stops advancing and the current note sustains.
 
 Each effect is a momentary override (cleared on release), not a saved setting, so performance is
-reversible in real time. Snapshots let the performer save and recall a full state (which phrases are
-queued, mute/solo, tempo, effects) between songs or sections. Order: the snapshot slot/format first, then
-the recall UI, then each key effect one at a time with its own test. Blocked on nothing; the flash cost
-is small (a few hundred bytes per snapshot).
-
-**Order:** snapshots -> key effects -> shortcuts list screen. Each: tests, `fw/build.sh` (RAM check), commit.
+reversible in real time. Snapshots let the performer save and recall the full state between songs or
+sections. Order: the snapshot done (2026-12-04), then the page + its key map (save/restore first -- the
+snapshot API is done), then each key effect one at a time with its own test.
 

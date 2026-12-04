@@ -100,7 +100,7 @@ int main(void)
     tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);
     key(0); key(2); key(5);
     dump("after writing both phrases:");
-    tap(B_ENV); turn(K_SELECT, -20); turn(K_K1, 2);    /* TYPE: WAVSYNTH -> SAMPLER */
+    tap(B_ENV); turn(K_SELECT, -20); turn(K_SELECT, 1); turn(K_K1, 2);    /* (the top is INST now) TYPE: WAVSYNTH -> SAMPLER */
     dump("after track 2's inst -> SAMPLER:");
     tap(B_SEQ);
     press(B_PLAY); release(B_PLAY); run(800);
@@ -166,12 +166,14 @@ int main(void)
     turn(K_K1, 1);                      /* chain */
     tap(B_ARP); turn(K_K1, 1);          /* phrase */
     tap(B_EDIT); tap(B_ENV);
+    turn(K_SELECT, -20); turn(K_SELECT, 1);            /* (the top is INST now: one down, TYPE) */
     turn(K_K1, -10); turn(K_K1, IT_FMSYNTH);    /* TYPE: down to NONE, up to FMSYNTH */
     tap(B_EDIT); key(0); key(13);
     tap(B_SEQ); turn(K_ALG, 1);
     turn(K_K1, 1);
     tap(B_ARP); turn(K_K1, 1);
     tap(B_EDIT); tap(B_ENV);
+    turn(K_SELECT, -20); turn(K_SELECT, 1);            /* (the top is INST now: one down, TYPE) */
     turn(K_K1, IT_SAMPLER);             /* from NONE (a free one), at TYPE */
     tap(B_EDIT); key(0); key(2);
     c0 = prj.song[0][0]; c1 = prj.song[0][1];
@@ -217,18 +219,23 @@ int main(void)
     v1 = prj.vol_track[1];
     turn(K_K1, -1);
     WANT(prj.vol_track[1] == (uint8_t)(v1 - 1), "arrow left: not TRACK 2 (%02X)", prj.vol_track[1]);
-    /* the scale page: down to REVERB's row, right to the SCALE field, SEL opens it; PRESETS steps the sixteen
-     * (at the ends, held), the pad's OPTION + arrows walk them wrapping; HOME comes back */
+    /* the scale page: down to REVERB's row, right to the SCALE field, SEL opens it; PRESETS is the track (the
+     * scale is the page's own field), the pad's OPTION + arrows walk the sixteen wrapping; HOME comes back */
     for (int i = 0; i < 15; i++) turn(K_SELECT, 1);
     turn(K_ALG, 1);
     run(400); tap(B_SEL);
     WANT(ui_view() == 14, "SEL on the SCALE field: view %d, not the scale page (14)", ui_view());
     shot("scale");
     uint8_t sc = prj.scale;
+    int trk0 = ui_track();
+    turn(K_PRESETS, -200);
+    WANT(ui_track() == 0, "PRESETS past the start: track %d, want 0", ui_track());
     turn(K_PRESETS, 1);
-    WANT(prj.scale == (uint8_t)(sc < 15 ? sc + 1 : 15), "PRESETS: %d, not the next scale", prj.scale);
+    WANT(ui_track() == 1, "PRESETS: track %d, not 1", ui_track());
+    WANT(prj.scale == sc, "PRESETS touched the scale: %d, not %d", prj.scale, sc);
     turn(K_PRESETS, -1);
-    WANT(prj.scale == sc, "PRESETS back: %d, not %d", prj.scale, sc);
+    WANT(ui_track() == 0, "PRESETS back: track %d, not 0", ui_track());
+    turn(K_PRESETS, trk0);                /* (the track as it was) */
     khold(P_OPTION); key(P_LEFT); key(P_RIGHT); krel(P_OPTION);
     WANT(prj.scale == sc, "OPTION + left, right: %d, not %d (wrapping the sixteen)", prj.scale, sc);
     tap(B_HOME);
@@ -668,7 +675,7 @@ int main(void)
     {
         static fm8_inst_t snap[FM8_INSTS];
         tap(B_EDIT); tap(B_LFO);
-        turn(K_ALG, -5); turn(K_SELECT, -30);           /* MOD1 */
+        turn(K_ALG, -5); turn(K_SELECT, -30); turn(K_SELECT, 1);   /* (the top is INST now) MOD1 */
         memcpy(snap, prj.insts, sizeof snap);
         turn(K_K1, MT_ADSR - MT_AHD);                   /* (new instruments' MOD1: AHD) */
         int in = -1;
@@ -700,7 +707,7 @@ int main(void)
      * the header's TYPE and NAME keep K1/K2; FMSYNTH's and SAMPLER's: on FILTER, K2 CUTOFF, K3 RES */
     {
         static fm8_inst_t snap[FM8_INSTS];
-        tap(B_ENV); turn(K_ALG, -5); turn(K_SELECT, -30);   /* TYPE */
+        tap(B_ENV); turn(K_ALG, -5); turn(K_SELECT, -30); turn(K_SELECT, 1);   /* (the top is INST now) TYPE */
         memcpy(snap, prj.insts, sizeof snap);
         turn(K_K1, -10); turn(K_K1, IT_MACROSYN);
         int in = -1;
@@ -766,7 +773,8 @@ int main(void)
                  x->p[FP_MOD]);
             #undef OPS
             #undef WOPS
-            turn(K_SELECT, -30); turn(K_SELECT, 10);     /* TYPE NAME SCALE+TRP ALGO, A-D, MOD1 MOD3: the tenth, FILTER */
+            turn(K_SELECT, -30); turn(K_SELECT, 11);    /* (the top is INST now) TYPE NAME SCALE+TRP ALGO, A-D,
+                                                         * MOD1 MOD3: the eleventh, FILTER */
             w = *x;
             turn(K_K2, -3); turn(K_K3, 2);
             WANT(x->cutoff == (uint8_t)(w.cutoff - 3) && x->res == (uint8_t)(w.res + 2) && x->filter == w.filter,
@@ -775,9 +783,10 @@ int main(void)
         tap(B_EDIT);
     }
     /* Which instrument INST. edits (INSTRUMENT_PLAN.md steps 1-3). It is chosen on the way in and changes only
-     * on purpose: PRESETS steps it (never the track there); K3 and K4 on a field no knob names do nothing (they
-     * used to step the instrument and set the tempo); MODS, the pool and back keep it; looking at instruments
-     * does not change what an empty I cell gets. */
+     * on purpose: the INST field under K1 (a normal parameter now); PRESETS is the track everywhere, and on the
+     * instrument pages re-derives the one shown -- that track's at the cursor's phrase and row; the pool's
+     * SELECT steps its pick; MODS, the pool and back keep it; looking at instruments does not change what an
+     * empty I cell gets. */
     {
         static fm8_phrase_t ph_snap[FM8_PHRASES];
         tap(B_SEQ); turn(K_ALG, -20); turn(K_SELECT, -20);    /* track 1, song row 0 */
@@ -792,35 +801,54 @@ int main(void)
         tap(B_ENV);
         WANT(ui_view() == 4 && ui_inst() == x, "ENV from the phrase: view %d instrument %02X, want INST. %02X",
              ui_view(), ui_inst(), x);
-        turn(K_SELECT, -30);             /* TYPE: no knob names it */
+        turn(K_SELECT, -30);             /* the page's top: the INST field */
         int tempo = prj.tempo, type = prj.insts[x].type;
-        turn(K_K3, 2); turn(K_K4, 3);
+        turn(K_K1, 1);
+        WANT(ui_inst() == x + 1, "K1 on the INST field: instrument %02X, want %02X", ui_inst(), x + 1);
+        turn(K_K1, -1);
         WANT(ui_inst() == x && prj.tempo == tempo && prj.insts[x].type == type,
-             "K3/K4 on TYPE: instrument %02X (was %02X), tempo %d (was %d), type %d (was %d)",
+             "K1 back on the INST field: instrument %02X (was %02X), tempo %d (was %d), type %d (was %d)",
              ui_inst(), x, prj.tempo, tempo, prj.insts[x].type, type);
         memcpy(ph_snap, prj.phrases, sizeof ph_snap);
+        int trk = ui_track();
         turn(K_PRESETS, 3);
-        WANT(ui_inst() == x + 3, "PRESETS +3 on INST.: instrument %02X, want %02X", ui_inst(), x + 3);
+        WANT(ui_track() == trk + 3, "PRESETS +3 on INST.: track %d, want %d", ui_track(), trk + 3);
+        WANT(ui_inst() == x, "PRESETS: track %d's instrument at the cursor's phrase and row: %02X, want %02X",
+             ui_track(), ui_inst(), x);
         WANT(!memcmp(ph_snap, prj.phrases, sizeof ph_snap), "PRESETS on INST. changed a phrase");
+        turn(K_PRESETS, -3);
+        WANT(ui_track() == trk, "PRESETS -3 back: track %d, want %d", ui_track(), trk);
         tap(B_LFO);                      /* MODS */
-        WANT(ui_view() == 5 && ui_inst() == x + 3, "INST. -> MODS: instrument %02X, want %02X", ui_inst(), x + 3);
+        WANT(ui_view() == 5 && ui_inst() == x, "INST. -> MODS: instrument %02X, want %02X", ui_inst(), x);
         tap(B_ENV);                      /* back to INST. */
-        WANT(ui_view() == 4 && ui_inst() == x + 3, "MODS -> INST.: instrument %02X, want %02X", ui_inst(), x + 3);
+        WANT(ui_view() == 4 && ui_inst() == x, "MODS -> INST.: instrument %02X, want %02X", ui_inst(), x);
         tap(B_ENV);                      /* the pool */
-        turn(K_PRESETS, -1);
-        WANT(ui_view() == 6 && ui_inst() == x + 2, "PRESETS in the pool: view %d instrument %02X, want %02X",
-             ui_view(), ui_inst(), x + 2);
+        int tp = ui_track();
+        int cell = prj.song[0][tp + 1];  /* (the song here carries earlier sections' chains: put track 1 on
+                                            * track 0's for the turn, so the re-derivation lands on the phrase
+                                            * the cursor is in, and its row 0's instrument x) */
+        prj.song[0][tp + 1] = prj.song[0][0];
+        turn(K_PRESETS, 1);
+        WANT(ui_view() == 6 && ui_track() == tp + 1 && ui_inst() == x,
+             "PRESETS in the pool: view %d track %d pick %02X, want the track %d and the pick %02X",
+             ui_view(), ui_track(), ui_inst(), tp + 1, x);
+        turn(K_PRESETS, -1);               /* (back to the track as it was -- before the pick moves below, or
+                                            * the re-derivation would pull the pick back) */
+        prj.song[0][tp + 1] = cell;
+        turn(K_SELECT, 1);               /* the pool's pick: SELECT steps it */
+        WANT(ui_inst() == x + 1, "the pool's SELECT: pick %02X, want %02X", ui_inst(), x + 1);
+        turn(K_SELECT, -1);
         tap(B_ENV);                      /* the pool's pick, opened */
-        WANT(ui_view() == 4 && ui_inst() == x + 2, "pool -> INST.: instrument %02X, want the pool's %02X",
-             ui_inst(), x + 2);
-        turn(K_PRESETS, -200);           /* held at 00 */
-        WANT(ui_inst() == 0, "PRESETS past the start: instrument %02X, want 00", ui_inst());
-        turn(K_PRESETS, x);
+        WANT(ui_view() == 4 && ui_inst() == x, "pool -> INST.: instrument %02X, want the pool's %02X",
+             ui_inst(), x);
+        turn(K_K1, -200);                /* the INST field: held at 00 */
+        WANT(ui_inst() == 0, "INST field past the start: instrument %02X, want 00", ui_inst());
+        turn(K_K1, x);
         tap(B_FX);                       /* TABLE: the edited instrument's own table */
         WANT(ui_view() == 3, "FX from INST.: view %d, want TABLE", ui_view());
         tap(B_ENV);                      /* and back: the same instrument, not the phrase cursor's */
         WANT(ui_inst() == x, "INST. -> TABLE -> INST.: instrument %02X, want %02X", ui_inst(), x);
-        turn(K_PRESETS, 5);
+        turn(K_K1, 5);                   /* (look at x + 5: the slot shown, not the one last edited) */
         tap(B_EDIT);                     /* the phrase: an empty I cell takes the last value edited (x), not
                                           * the one last looked at (x + 5) */
         turn(K_SELECT, 15);              /* row 15's I */
@@ -919,7 +947,7 @@ int main(void)
         /* step 10: MAKE KIT from a DRUMSYN: the first free bank, twelve drums named after their models */
         tap(B_SEQ); turn(K_ALG, -20); turn(K_SELECT, -20); tap(B_ARP); turn(K_SELECT, -20); tap(B_EDIT);
         int p = prj.chains[prj.song[0][0]].phrase[0];
-        tap(B_ENV); turn(K_SELECT, -30);                 /* TYPE */
+        tap(B_ENV); turn(K_SELECT, -30); turn(K_SELECT, 1);   /* (the top is INST now) TYPE */
         int me = ui_inst();
         turn(K_K1, -10); turn(K_K1, IT_DRUMSYN);
         WANT(prj.insts[me].type == IT_DRUMSYN, "not made a DRUMSYN (%d)", prj.insts[me].type);

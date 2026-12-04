@@ -166,7 +166,7 @@ static const uint8_t CMD_OF_ID[] = {
     FX_MOD0 + 28, FX_MOD0 + 29, FX_MOD0 + 30, FX_MOD0 + 31, FX_SHP, FX_SIZ, FX_MUL, FX_WRP, FX_MIR, FX_ALG, FX_FM1,
     FX_FM2, FX_FM3, FX_FM4, FX_FMA, FX_FMB, FX_FMC, FX_FMD, FX_PLY, FX_STA, FX_LOP, FX_LEN, FX_SLI, FX_DEG, FX_CCA,
     FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ, FX_PGM, FX_MSH, FX_TIM, FX_COL, FX_RDX,
-    FX_DMD, FX_DDC, FX_DTN, FX_DEX, FX_DLV, FX_HSF, FX_HSW, FX_HWD, FX_HSB,
+    FX_DMD, FX_DDC, FX_DTN, FX_DEX, FX_DLV, FX_HSF, FX_HSW, FX_HWD, FX_HSB, FX_ROT,
 };
 _Static_assert(sizeof CMD_OF_ID <= 256, "a command id is a byte");
 static uint8_t id_of_cmd[FX_COUNT];
@@ -314,7 +314,13 @@ static void put_project(void)
         rec_put(T_CHAIN);
     }
     for (int i = 0; i < FM8_PHRASES; i++)
-        if (memcmp(item(S_PHRASE, i), fresh(S_PHRASE, i), S_SIZE[S_PHRASE])) { enc_steps(S_PHRASE, i); rec_put(T_PHRASE); }
+        if (memcmp(item(S_PHRASE, i), fresh(S_PHRASE, i), S_SIZE[S_PHRASE])) {
+            enc_steps(S_PHRASE, i);
+            if (prj.phrases[i].rot) b1(prj.phrases[i].rot);   /* (the rotation last, and only when one is
+                                                                * recorded: an older save's record ends before
+                                                                * it and loads as 0) */
+            rec_put(T_PHRASE);
+        }
     for (int i = 0; i < FM8_TABLES; i++)
         if (memcmp(item(S_TABLE, i), fresh(S_TABLE, i), S_SIZE[S_TABLE])) { enc_steps(S_TABLE, i); rec_put(T_TABLE); }
     for (int i = 0; i < FM8_GROOVES; i++) {
@@ -497,7 +503,16 @@ static void dec_record(uint32_t tag, cur_t *c)
     case T_CHAIN:
         if (g1(c, &i) && i < FM8_CHAINS && garr(c, prj.chains[i].phrase, FM8_STEPS)) garr(c, prj.chains[i].tsp, FM8_STEPS);
         return;
-    case T_PHRASE: if (g1(c, &i) && i < FM8_PHRASES) dec_steps(c, S_PHRASE, &prj.phrases[i]); return;
+    case T_PHRASE:
+        if (g1(c, &i) && i < FM8_PHRASES) {
+            dec_steps(c, S_PHRASE, &prj.phrases[i]);
+            /* (the rotation, at the record's end since it was added: read when it is exactly the last byte --
+             * an older save's record ends before it, and a newer save's extra fields past it are the end
+             * ignored, as the format says. Anything but 0-15 reads as no rotation) */
+            uint8_t rot;
+            if (c->n - c->i == 1 && g1(c, &rot) && rot < FM8_STEPS) prj.phrases[i].rot = rot;
+        }
+        return;
     case T_TABLE: if (g1(c, &i)) dec_steps(c, S_TABLE, &prj.tables[i]); return;   /* (256 tables: any byte) */
     case T_GROOVE: if (g1(c, &i) && i < FM8_GROOVES) garr(c, prj.grooves[i].t, FM8_STEPS); return;
     case T_INST: if (g1(c, &i) && i < FM8_INSTS) dec_inst(c, &prj.insts[i]); return;

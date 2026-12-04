@@ -32,7 +32,7 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | K1-K4 | on a page of settings (INST., MODS, PROJECT, MIDI, FX, EQ, LIMITER, SETTINGS, the mixer): **K1 is the setting at the cursor, K2-K4 the next three down** — move the cursor one row and all four move with it. Their labels turn green and the footer names them. Hold SEL for bigger steps |
 | K1 / K2 | in SONG, CHAIN, PHRASE, TABLE and GROOVE: the value under the cursor, small / big steps (hold SEL for bigger) |
 | K3 / K4 | there: the previous / next item (phrase in the chain, chain in the song, table, groove) / the tempo |
-| PRESETS | the track, 1 to 8; on INST., MODS and the pool, the instrument (OPTION + LEFT / RIGHT too) |
+| PRESETS | the track, 1 to 8 -- and nothing on the global pages (PROJECT, MIDI, FX, EQ, LIMITER, SETTINGS, MAPS, CHORDS). On INST. and MODS the instrument is the INST field, the page's top row; the pad's OPTION + LEFT / RIGHT steps it too |
 | SEQ, ARP, EDIT | the SONG, CHAIN and PHRASE views (EDIT makes a missing chain / phrase on the way) |
 | FX, ENV, LFO, GLO | the TABLE, INSTRUMENT, MODS and PROJECT views |
 | HOME | to the song, from any page (from the song: PROJECT; SHIFT + arrows step a level at a time) |
@@ -70,6 +70,7 @@ a row of four keys: **C left, D down, the black key up, E right** -- one down, n
 | SHIFT + arrows | the views, as the M8's map: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG and CHAIN, GROOVE (then SCALE) above PHRASE, MODS (then the INST. POOL) above INST.; the MIXER below every one of them (up again goes back where you were), the EFFECTS below the mixer, EQ right of the effects. PLAY on the mixer, effects and PROJECT pages plays the song |
 | EDIT | as SEL (twice: as SEL twice); EDIT + arrows: the value, left/right 1, up/down 16; EDIT + ALG: the value by 1, EDIT + SELECT: by 16 |
 | SHIFT + OPTION | **selection mode** (SONG, CHAIN, PHRASE, TABLE): the arrows widen it; SHIFT + OPTION again: whole columns, then everything; HOME leaves it |
+| PHRASE selection mode, every row selected | **rotation**: EDIT + UP/DOWN (or K1) records the phrase's rotation — the loop then plays from that row (the header shows `ROT`); the steps stay where they are, and turning back unrotates |
 | OPTION in selection mode | **copy** the selection |
 | EDIT + OPTION | **cut**: in selection mode the selection; else the value under the cursor (an empty note: a note-off) |
 | SHIFT + EDIT | **paste** at the cursor (in the columns it came from when the cursor's do not hold the same kind) |
@@ -106,7 +107,8 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 
 ## Shaping the sound
 
-- **ENV** opens the instrument. K1 on TYPE picks WAVSYNTH, FMSYNTH, SAMPLER, MIDI OUT, MACROSYN or DRUMSYN; SHAPE, FILTER, CUTOFF and RES are
+- **ENV** opens the instrument. The top row, **INST**, is the slot being edited -- K1 steps it, held at `00` and
+  `7F` (PRESETS is the track). K1 on TYPE picks WAVSYNTH, FMSYNTH, SAMPLER, MIDI OUT, MACROSYN or DRUMSYN; SHAPE, FILTER, CUTOFF and RES are
   the quick wins. Values are hex: `00` to `FF`.
 - **SAMPLER** plays the built-in sounds: thirteen drum hits, `KIT` (all of them, a slice each) and `BREAK` (a bar
   at 120 BPM, a slice a step). A new SAMPLER starts as `KIT` with SLICE ON, so the keys play the drums: the lowest key (F-4 at the default OCT 3) is the kick, then a hit a key
@@ -171,7 +173,7 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 
 - **PROJECT** has a SCALE field (hex 00-0F, its name the slot's). SELECT on it opens **V_SCALE**: the Scale View (HOME comes back).
 - V_SCALE shows one scale: the scale and the KEY (the global tonic, C..B), then twelve interval rows, each the note against the key (KEY D: D, D#, ...), EN on/off and DET in centi-semitones (+SS.CC / -SS.CC).
-- **PRESETS** steps the 16 scales (SEL held: to the first or the last, by the turn's sign). The pad's **OPTION + LEFT/RIGHT** step previous/next (wrapping); **OPTION + UP/DOWN** goes first/last. **EDIT + OPTION** resets the slot to its factory scale.
+- The scale itself is the page's own field (row 1, under K1-K4); **PRESETS** is the track, as everywhere. The pad's **OPTION + LEFT/RIGHT** step previous/next (wrapping); **OPTION + UP/DOWN** goes first/last. **EDIT + OPTION** resets the slot to its factory scale.
 - **K1-K4** as on every page: K1 the field at the cursor, K2-K4 the next three below it (SELECT/ALG walk the rows). At an EN row K1 toggles it once per detent, at a DET row it turns a cent (SEL held 100).
 - The song's scale affects note entry (quantized at write, when the track's TRANSP is on) and playback (the written note's own detune, and the transposes' and the PIT/ARP/table offsets' snap). The song's default is 00 CHROMATIC (no quantization).
 - **SCA** is the track's scale (key and scale number: SCA 01 = C MAJOR, 06 = C MIN PENT); **SCG** is the song's, one for every track. A track's SCA wins over the song's SCG, which wins over the project's scale. 0xFF clears to what is under (the song's SCG, then the project's).

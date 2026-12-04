@@ -180,6 +180,13 @@ static void golden_tests(void)
     CHECK(gn > 0, "the golden project does not encode");
     model_new();
     CHECK(save_decode_mem(gbuf, gn) == SAVE_OK && !memcmp(&prj, &gwant, sizeof prj), "the golden project does not round-trip");
+    /* the phrase's rotation rides at the T_PHRASE record's end: a rotation-only change differs from the
+     * factory phrase and loads back (an older record ends before the byte, and loads as 0 -- the golden one) */
+    prj.phrases[2].rot = 7;
+    uint32_t rn = save_encode_mem(gbuf, sizeof gbuf);
+    model_new();
+    CHECK(rn > 0 && save_decode_mem(gbuf, rn) == SAVE_OK && prj.phrases[2].rot == 7,
+          "the phrase's rotation did not round-trip (%d)", prj.phrases[2].rot);
     /* the golden file is a REVISION 1 save: what it means now is the project above with every conversion since
      * applied -- REVISION 2, its LFOs' plain shapes (in ticks, then) their T shapes; REVISION 3 and 4, MIDI OUT's
      * and HYPERSYN's SCALE the track's (00 in the M8's numbering: the builder's HP_SCALE_TRACK, 10 then) */

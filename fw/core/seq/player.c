@@ -51,6 +51,10 @@ typedef struct {
     uint8_t arc_mode, arc_ticks, arc_tick;   /* ARC: the ARP's mode (direction and octaves) and its rate */
     uint8_t sca_on, sca_key, sca_scale;      /* SCA: the track's scale and key (else the song's SCG, else the
                                               * project's: sc_active) -- runtime, like GRV */
+    uint8_t rot;                           /* ROT: the track's live rotation (00-0F: the row its phrase starts
+                                              * at; FM8_NONE: the phrase's own). Performance state, like the
+                                              * transpose: it stands across stops, changed only by a command
+                                              * or a snapshot's recall */
     chord_out_t co;                     /* the chord sounding (empty: not a MIDI OUT track sounding a chord) */
     fm8_fx_t last_chd[3];               /* the CHD / ADD / CRD columns of the last row that played a chord
                                          * (compacted, the track's CRD among them; kept past plain notes and
@@ -322,6 +326,7 @@ void player_init(void)
     for (int t = 0; t < FM8_TRACKS; t++) {
         tr[t].note = FM8_NONE; tr[t].vel = FM8_VEL_DEFAULT; tr[t].inst = 0;
         tr[t].crd = FM8_NONE;           /* (0 is a chord: bank chord 00) */
+        tr[t].rot = FM8_NONE;           /* (0 is a rotation: no rotation is FM8_NONE) */
     }
     /* MIDI IN's bookkeeping: FM8_NONE is "no note", and a plain zero would read as a held note 0 -- the first
      * LEGATO note would then not retrigger, and a note off for 0 would release a track that never played */
@@ -975,6 +980,12 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
             scg_key = key; scg_scale = (uint8_t)(val & 15); scg_on = 1;
         }
         break;
+    case FX_ROT:   /* the track's live rotation: 00-0F the row its phrase starts at from the loop's end; any
+                    * other value (FF: clear) the phrase's own. Performance state: it stands across stops and
+                    * the track's starts, changed only by a command or a snapshot's recall -- so a recalled
+                    * rotation survives the stop every play start runs. A snapshot carries it per track */
+        s->rot = val < FM8_STEPS ? (uint8_t)val : FM8_NONE;
+        break;
     case FX_VT1: case FX_VT2: case FX_VT3: case FX_VT4: case FX_VT5: case FX_VT6: case FX_VT7: case FX_VT8:
         prj.vol_track[cmd - FX_VT1] = (uint8_t)val; break;
     case FX_VMV: prj.vol_main = (uint8_t)val; break;
@@ -1025,6 +1036,18 @@ static int q_due_at_end(int t)
     return pos >= FM8_STEPS || prj.chains[s->chain].phrase[pos] == FM8_NONE;
 }
 
+/* a phrase's start row: its rotation (recorded by the selection's whole-column turn, ui.c's sel_shift). The
+ * field is 0-15; anything else (an FM8_NONE-filled phrase, a bad save's byte) reads as no rotation */
+static uint8_t phrase_rot(uint8_t p)
+{
+    if (p == FM8_NONE || p >= FM8_PHRASES) return 0;
+    uint8_t r = prj.phrases[p].rot;
+    return r < FM8_STEPS ? r : 0;
+}
+
+/* the row a track's phrase starts at: its live ROT when one is set, else the phrase's own */
+static uint8_t eff_rot(const track_t *s) { return s->rot != FM8_NONE ? s->rot : phrase_rot(s->phrase); }
+
 static void advance_step(int t)
 {
     track_t *s = &tr[t];
@@ -1035,12 +1058,19 @@ static void advance_step(int t)
      * cleared -- it used to be cleared first, which made hop_row dead and every HOP land on row 0.) */
     int hop = s->hop_on;
     if (hop) { s->hop_on = 0; step = FM8_STEPS; }
-    if (step >= FM8_STEPS) {
+    /* The loop's end: past row 15 with no rotation, or -- a rotation -- the row before it (the phrase plays
+     * rot..15 then 0..rot-1, and row 15's next is row 0 mid-loop, not the end) */
+    int rot = eff_rot(s);
+    int end = hop ? 1 : rot ? step == rot : step >= FM8_STEPS;
+    if (end) {
         if (q_kind != PM_STOP && q_due_at_end(t)) { q_fire = 1; return; }   /* queued: it starts here (tick()) */
         s->step = hop ? s->hop_row : 0;
         if (!next_phrase_row(t)) return;
+        if (!hop) s->step = eff_rot(s);        /* (the next phrase's own rotation, under this track's ROT) */
         s->loops++;
-    } else
+    } else if (step >= FM8_STEPS)
+        s->step = 0;                                /* (row 15's next is row 0, mid-rotation) */
+    else
         s->step = (uint8_t)step;
 }
 
@@ -1162,7 +1192,7 @@ static int track_start_one(int t, int m, int id)
     } else {
         s->chain = FM8_NONE; s->chain_pos = 0; s->phrase = (uint8_t)id; s->tsp = 0;
     }
-    s->step = 0;
+    s->step = eff_rot(s);
     s->playing = s->phrase != FM8_NONE;
     if (s->playing) start_step(t);
     return s->playing;
@@ -1209,7 +1239,7 @@ static void track_start_song(int t, int row)
     s->chain_pos = 0;
     s->phrase = s->chain == FM8_NONE ? FM8_NONE : prj.chains[s->chain].phrase[0];
     s->tsp = s->chain == FM8_NONE ? 0 : prj.chains[s->chain].tsp[0];
-    s->step = 0;
+    s->step = eff_rot(s);
     s->playing = s->phrase != FM8_NONE;
     if (s->playing) start_step(t);
 }
@@ -1231,6 +1261,9 @@ static void transport_start(void)
 static void stop_all(void)
 {
     for (int t = 0; t < FM8_TRACKS; t++) { tr[t].playing = 0; track_note_off(t); tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].row_only = 0; tr[t].sca_on = 0; tr[t].crd = FM8_NONE; }
+    /* (the tracks' ROT is not here: it is performance state, like the transpose and a snapshot's parameters --
+     * it stands until a command or a snapshot changes it, and a recalled snapshot's rotation has to survive
+     * the stop_all every play start runs) */
     row_t = FM8_NONE;
     q_kind = PM_STOP; q_fire = 0;
     mode = PM_STOP;
@@ -1425,6 +1458,109 @@ void player_all_on(void)
 {
     for (int t = 0; t < FM8_TRACKS; t++) tr[t].mute = 0;
     solo = FM8_NONE;
+}
+
+/* ---- snapshots (player.h): the performance parameters, in RAM ----
+ * Save reads the state where it lives -- prj's fields and the player's own runtime (the mutes, the solo, the
+ * SCA and SCG) -- and load writes it back the same way the commands and player_mute/player_solo do (cut_req for
+ * the notes a mute or a solo ends). The scales' runtime is what a stop clears, so a snapshot of a live set is
+ * saved while it plays; loading one brings the state back whenever. */
+static fm8_snap_t snap;                      /* the one snapshot */
+static uint8_t snap_has;                     /* 1: one is saved */
+
+/* the instruments a session uses: each track's own, then the ones the project's phrases name, in the order
+ * found, each once; the count (up to the array's length), FM8_PHRASES x FM8_STEPS is a fast scan and a slot is
+ * saved on a button, not per block */
+static int snap_inst_scan(uint8_t *id, int max)
+{
+    int n = 0;
+    for (int pass = 0; pass < 2 && n < max; pass++) {
+        for (int i = 0; i < FM8_INSTS && n < max; i++) {
+            int use = 0;
+            if (pass == 0) {
+                for (int t = 0; t < FM8_TRACKS && !use; t++) use = tr[t].inst == i;
+            } else {
+                for (int p = 0; p < FM8_PHRASES && !use; p++)
+                    for (int s = 0; s < FM8_STEPS; s++)
+                        if (prj.phrases[p].s[s].inst == i) { use = 1; break; }
+            }
+            if (!use) continue;
+            int seen = 0;
+            for (int k = 0; k < n; k++) seen |= id[k] == i;
+            if (!seen) id[n++] = (uint8_t)i;
+        }
+    }
+    return n;
+}
+
+void player_snap_save(void)
+{
+    fm8_snap_t *s = &snap;
+    s->tempo = prj.tempo;
+    s->transpose = prj.transpose;
+    s->mute = 0;
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        if (tr[t].mute) s->mute |= (uint8_t)(1u << t);
+        s->sca_on[t] = tr[t].sca_on; s->sca_key[t] = tr[t].sca_key; s->sca_scale[t] = tr[t].sca_scale;
+        s->rot[t] = tr[t].rot;
+    }
+    s->solo = solo;
+    s->key = prj.key; s->scale = prj.scale;
+    s->djf = prj.djf; s->lim = prj.lim; s->ott = prj.ott;
+    s->scg_on = scg_on; s->scg_key = scg_key; s->scg_scale = scg_scale;
+    s->vol_main = prj.vol_main;
+    for (int t = 0; t < FM8_TRACKS; t++) s->vol_track[t] = prj.vol_track[t];
+    s->vol_cho = prj.vol_cho; s->vol_del = prj.vol_del; s->vol_rev = prj.vol_rev;
+    s->soft_clip = prj.soft_clip; s->lim_atk = prj.lim_atk; s->lim_rel = prj.lim_rel;
+    s->dj_res = prj.dj_res; s->dj_type = prj.dj_type; s->ott_time = prj.ott_time; s->ott_color = prj.ott_color;
+    for (int b = 0; b < EQ_BANDS; b++) {
+        s->eq_gain[b] = prj.eq_gain[b]; s->eq_freq[b] = prj.eq_freq[b];
+        s->eq_q[b] = prj.eq_q[b]; s->eq_type[b] = prj.eq_type[b]; s->eq_mode[b] = prj.eq_mode[b];
+    }
+    memcpy(s->fx_p, prj.fx_p, sizeof s->fx_p);
+    uint8_t id[SNAP_INSTS];
+    int n = snap_inst_scan(id, SNAP_INSTS);
+    s->n_insts = (uint8_t)n;
+    for (int k = 0; k < n; k++) { s->insts[k].id = id[k]; s->insts[k].in = prj.insts[id[k]]; }
+    snap_has = 1;
+}
+
+int player_snap_has(void) { return snap_has; }
+
+int player_snap_load(void)
+{
+    if (!snap_has) return -1;
+    const fm8_snap_t *s = &snap;
+    prj.tempo = s->tempo;
+    prj.transpose = s->transpose;
+    prj.key = s->key; prj.scale = s->scale;
+    prj.djf = s->djf; prj.lim = s->lim; prj.ott = s->ott;
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        tr[t].mute = (uint8_t)(s->mute >> t & 1);
+        if (tr[t].mute) cut_req |= (uint8_t)(1u << t);   /* (as player_mute: the sounding notes end) */
+        tr[t].sca_on = s->sca_on[t]; tr[t].sca_key = s->sca_key[t]; tr[t].sca_scale = s->sca_scale[t];
+        tr[t].rot = s->rot[t];
+    }
+    solo = s->solo;
+    if (solo != FM8_NONE) cut_req |= (uint8_t)~(1u << solo);   /* (as player_solo) */
+    scg_on = s->scg_on; scg_key = s->scg_key; scg_scale = s->scg_scale;
+    prj.vol_main = s->vol_main;
+    for (int t = 0; t < FM8_TRACKS; t++) prj.vol_track[t] = s->vol_track[t];
+    prj.vol_cho = s->vol_cho; prj.vol_del = s->vol_del; prj.vol_rev = s->vol_rev;
+    prj.soft_clip = s->soft_clip; prj.lim_atk = s->lim_atk; prj.lim_rel = s->lim_rel;
+    prj.dj_res = s->dj_res; prj.dj_type = s->dj_type; prj.ott_time = s->ott_time; prj.ott_color = s->ott_color;
+    for (int b = 0; b < EQ_BANDS; b++) {
+        prj.eq_gain[b] = s->eq_gain[b]; prj.eq_freq[b] = s->eq_freq[b];
+        prj.eq_q[b] = s->eq_q[b]; prj.eq_type[b] = s->eq_type[b]; prj.eq_mode[b] = s->eq_mode[b];
+    }
+    memcpy(prj.fx_p, s->fx_p, sizeof prj.fx_p);
+    for (int k = 0; k < s->n_insts && k < SNAP_INSTS; k++) {
+        uint8_t id = s->insts[k].id;
+        if (id >= FM8_INSTS) continue;
+        prj.insts[id] = s->insts[k].in;
+        player_inst_changed(id);               /* (a sounding note takes the recalled sound) */
+    }
+    return 0;
 }
 
 void player_view(player_view_t *v) { *v = view; }

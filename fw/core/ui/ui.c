@@ -3,7 +3,8 @@
 /* The screens (ui.h).
  *
  * The FM-1's controls on the M8's grammar:
- *   SELECT / ALGORITHM   the cursor, rows and columns          PRESETS   the track (1-8)
+ *   SELECT / ALGORITHM   the cursor, rows and columns          PRESETS   the track (1-8), and nothing on the
+ *                        global pages -- PROJECT, MIDI, FX, EQ, SETTINGS, LIMIT, MAPS, CHORDS
  *   K1-K4                on a page of settings (knob_page): K1 the cursor's setting, K2-K4 the next three down;
  *                        any knob with SEL or the pad's SHIFT held: the big step (as EDIT + UP / DOWN on the pad)
  *   K1 / K2              in SONG, CHAIN, PHRASE, TABLE, GROOVE: the value at the cursor, small / big steps
@@ -72,7 +73,8 @@ static int ch_row, ch_num;            /* CHORDS: the cursor's offset (0-5), and 
 static uint8_t ch_back = V_PROJECT;     /* the page CHORDS goes back to (HOME): PROJECT's, or INST.'s (a HYPERSYN's
                                          * CHORD field opened it) */
 static int inst_num;                    /* the instrument INST., MODS and the pool edit: chosen on the way in (go),
-                                         * then changed only on purpose (PRESETS, the pool) */
+                                         * then changed only on purpose (the INST field, the pool's arrows, the
+                                         * pad's OPTION + arrows, PRESETS re-deriving it on a track change) */
 static int inst_shown = -1;             /* the one their field cursors were last on (another: from TYPE) */
 static int inst_field, mods_field, proj_field, mixer_field, midi_field, fx_field, settings_field, scale_field, limit_field, name_pos;
 static uint8_t fx_sel;                      /* which send the FX page shows (the page's own state, not the song's) */
@@ -138,6 +140,7 @@ int ui_theme(void) { return g_theme_now(); }
 int ui_octave(void) { return octave; }
 static int inst_page(int v);
 static int cur_inst(void);
+static void inst_empty_say(int n);   /* (the empty-slot toast, field_edit's INST field's and inst_step's) */
 /* a change to the song. On an instrument's pages it is that instrument's: the notes it is sounding take it now */
 static void changed(void) { unsaved++; dirty = 1; if (inst_page(view)) player_inst_changed(cur_inst()); }
 static void say(const char *s) { strncpy(toast, s, sizeof toast - 1); toast[sizeof toast - 1] = 0; toast_t = plat_ms(); dirty = 1; }
@@ -377,8 +380,8 @@ static int inst_at_cursor(void)
 }
 static int inst_page(int v) { return v == V_INST || v == V_MODS || v == V_INST_POOL; }
 /* the instrument in hand: on INST., MODS and the pool the one being edited (inst_num); elsewhere the phrase
- * cursor's. (It used to follow the cursor on the instrument pages too, until K3 switched that off: PRESETS --
- * the track -- then stepped the instrument shown or did nothing, depending on which knob was turned last.) */
+ * cursor's. (The slot edited on the instrument pages is the INST field's now -- a normal parameter under the
+ * knobs -- and PRESETS is the track everywhere, re-deriving the one shown when it moves.) */
 static int cur_inst(void) { return inst_page(view) ? inst_num : inst_at_cursor(); }
 static int cur_table(void) { return tb_num >= 0 ? tb_num : cur_inst(); }
 /* the instrument whose commands the cell takes (the FX columns and their help): in TABLE an instrument's own table
@@ -458,7 +461,9 @@ static int cmd_step(int type, int cmd, int delta)
 /* (FK_CDB: an int16 in centi-dB, shown as dB to a tenth, a click 0.1 dB and SEL held 1 dB; FK_HZ: a uint16 in
  * hertz, a click ~3% of it -- a constant pitch step, so 20 hz to 20 khz is not 20,000 clicks -- SEL held 8 times;
  * FK_CENTS: an int16 in centi-semitones (-2400..2400), shown +SS.CC / -SS.CC, a click 1 cent and SEL held 100) */
-enum { FK_HEX, FK_SHEX, FK_ENUM, FK_ONOFF, FK_NAME, FK_TYPE, FK_U16, FK_DEC, FK_CDB, FK_HZ, FK_DEST, FK_CENTS };
+enum { FK_HEX, FK_SHEX, FK_ENUM, FK_ONOFF, FK_NAME, FK_TYPE, FK_U16, FK_DEC, FK_CDB, FK_HZ, FK_DEST, FK_CENTS,
+       FK_INST };   /* (FK_INST: the instrument slot INST. and MODS edit -- inst_num itself, not a byte of the
+                     * instrument; the field's pointer is a placeholder, never dereferenced) */
 /* (FK_DEST: a modulation destination, stepped through the MODS page's list in the M8's order, fm8_mod_dest_at,
  * and shown as its place in it -- the numbers stored are not in that order) */
 typedef struct {
@@ -479,6 +484,7 @@ static int nfields;
 static int fields_dropped;              /* a page past MAXF: its rows vanish silently, so the tests count them */
 int ui_fields_dropped(void) { return fields_dropped; }
 int ui_inst(void) { return cur_inst(); }
+int ui_track(void) { return cur_track; }
 static void field(const char *label, int row, int col, int kind, void *p, int lo, int hi, const char *(*name)(int), int def)
 {
     if (nfields >= MAXF) { fields_dropped++; return; }
@@ -531,6 +537,9 @@ static const char *kit_name(int v) { (void)v; return "SEL: MAKE"; }   /* (ends a
 static void inst_fields(fm8_inst_t *in)
 {
     nfields = 0;
+    /* the slot edited: a normal parameter at the page's top (row 1, under the header), as any field. PRESETS is
+     * the track now, so the instrument needed a knob of its own. */
+    field("INST", 1, 0, FK_INST, (uint8_t *)&inst_num, 0, FM8_INSTS - 1, 0, 0);
     field("TYPE", 2, 0, FK_TYPE, &in->type, 0, IT_COUNT - 1, fm8_inst_type_name, IT_NONE);
     field("NAME", 3, 0, FK_NAME, in->name, 0, 0, 0, 0);
     field("SCALE+TRP", 4, 0, FK_ONOFF, &in->transp, 0, 1, onoff_name, 1);   /* (the M8's TRANSP: the scale's own on/off, and the transpose's) */
@@ -634,6 +643,7 @@ static void inst_fields(fm8_inst_t *in)
 static void mods_fields(fm8_inst_t *in)
 {
     nfields = 0;
+    field("INST", 1, 0, FK_INST, (uint8_t *)&inst_num, 0, FM8_INSTS - 1, 0, 0);   /* (as INST.'s: the slot edited) */
     static const char *SLOT[4] = { "MOD1", "MOD2", "MOD3", "MOD4" };
     for (int i = 0; i < 4; i++) {
         fm8_mod_t *m = &in->mod[i];
@@ -1087,6 +1097,15 @@ static void field_edit(field_t *f, int delta)
         if (v >= MD_OFFERED) v = 0;
         *f->p = (uint8_t)fm8_mod_dest_at(v);
         break;
+    case FK_INST:                   /* the slot INST. and MODS edit: the instrument shown, held at 00 and 7F */
+        v = inst_num + delta;
+        if (v < f->lo) v = f->lo;
+        if (v > f->hi) v = f->hi;
+        if (v != inst_num) {
+            inst_num = inst_shown = v;
+            if (prj.insts[v].type == IT_NONE) inst_empty_say(v);
+        }
+        break;
     case FK_ENUM: case FK_ONOFF:
         v = *f->p + delta;
         if (v < f->lo) v = f->hi;
@@ -1105,7 +1124,11 @@ static void field_edit(field_t *f, int delta)
             uint16_t id = snd_sample_id(*f->p);
             prj.insts[i].p[SP_SID] = (uint8_t)id; prj.insts[i].p[SP_SID + 1] = (uint8_t)(id >> 8);
         }
-    changed();
+    if (f->kind == FK_INST) {       /* (the slot shown is not a byte of the song: no unsaved, but the player's
+                                     * idea of the instrument follows it, as any field edit's does) */
+        dirty = 1;
+        if (inst_page(view)) player_inst_changed(cur_inst());
+    } else changed();
 }
 
 static void field_draw(field_t *f, int sel)
@@ -1124,6 +1147,7 @@ static void field_draw(field_t *f, int sel)
     if (f->name_only && f->name) { cell(vc, f->row, f->name(*f->p), C_WHITE, sel); return; }
     const char *vs;
     switch (f->kind) {
+    case FK_INST: vs = hex2(inst_num); break;   /* (the slot itself, not the pointer's byte) */
     case FK_U16: case FK_HZ: vs = dec(*(uint16_t *)f->p); break;
     case FK_DEST: vs = hex2(fm8_mod_dest_index(*f->p)); break;
     case FK_CDB: {                      /* +6.0, -12.0, 0.0 (no stdio: the device has no C library) */
@@ -1415,7 +1439,8 @@ static void draw_mixer(void)
 }
 
 /* The pool: every instrument, a row each, sixteen on the page. The cursor is the instrument INST. and MODS edit
- * (inst_num), so whatever moves it -- SELECT, the arrows, PRESETS -- is the pick, and SEL / ENV open it. A row:
+ * (inst_num), so whatever moves it -- SELECT, the arrows -- is the pick (PRESETS is the track), and SEL / ENV
+ * open it. A row:
  * its number, NAME, TYPE (an empty slot "--"), and the tracks whose phrases name it (their digits). (It used to
  * draw inst_num on the top line whatever happened: a list that scrolled under a cursor that never moved.) */
 static int pool_scroll;
@@ -1491,6 +1516,9 @@ static void draw_phrase(void)
     int p = cur_phrase();
     put(2, 1, "N", C_LGREY); put(6, 1, "V", C_LGREY); put(9, 1, "I", C_LGREY);
     put(12, 1, "FX1", C_LGREY); put(18, 1, "FX2", C_LGREY); put(24, 1, "FX3", C_LGREY);
+    if (p != FM8_NONE && prj.phrases[p].rot) {   /* (the rotation, when one is recorded: the loop starts there) */
+        put(31, 1, "ROT", C_DGREY); put(35, 1, hex2(prj.phrases[p].rot), C_LCYAN);
+    }
     if (p == FM8_NONE) { put(2, 4, "NO PHRASE HERE", C_LGREY); put(2, 5, "SEL IN CHAIN TO ADD ONE", C_DGREY); return; }
     for (int r = 0; r < 16; r++) {
         const fm8_step_t *s = &prj.phrases[p].s[r];
@@ -1900,9 +1928,9 @@ static void limit_fields(void)
  * detune). No mini-map place (left of PROJECT would be a sixth column). The page is fields, as every page's:
  * row 1 the scale (its name from the project's scales, not the factory table) and the key, rows 2-13 the
  * twelve intervals (their note against the key, EN, DET), the hint at 14. K1-K4 follow the page's rule
- * (knob_field): K1 the field at the cursor, K2-K4 the next three down; SELECT/ALG walk them. PRESETS steps
- * the sixteen (SEL held: to the first / last, by the turn's sign); the pad's OPTION + LEFT/RIGHT, UP/DOWN are
- * the manual's p. 29 (pad_arrow); EDIT + OPTION resets the slot to its factory scale. PROJECT's SCALE field,
+ * (knob_field): K1 the field at the cursor, K2-K4 the next three down; SELECT/ALG walk them. PRESETS is the
+ * track, as everywhere; the pad's OPTION + LEFT/RIGHT, UP/DOWN step the sixteen (the manual's p. 29,
+ * pad_arrow); EDIT + OPTION resets the slot to its factory scale. PROJECT's SCALE field,
  * SEL on it, opens the page; HOME or GLO comes back. */
 static const char *scale_slot_name(int i) { return i >= 0 && i < 16 ? prj.scales[i].name : ""; }
 static const char *scale_key_name(int k)
@@ -1928,7 +1956,7 @@ static void scale_fields(void)
 static void draw_scale(void)
 {
     draw_fields();
-    put(0, 14, "PRESETS/OPT+LR: SCALE  EDIT+OPT: RESET", C_DGREY);
+    put(0, 14, "OPT+L/R: SCALE  EDIT+OPT: RESET", C_DGREY);
 }
 /* ---- MIDI mappings (the M8's MIDI Mapping view) ----
  * A CC on CONTROL MAP CH sets a song byte (prj.maps, model.h). Learned on any page of the song's settings (INST.,
@@ -2240,8 +2268,8 @@ static void draw_footer(void)
     else if (view == V_SONG) h = "SEL: NEW CHAIN  SEL SEL: LAST  REC: CLEAR";
     else if (view == V_CHAIN) h = "SEL: NEW PHRASE  SEL SEL: LAST  K3: NEXT";
     else if (view == V_MODS || view == V_INST || view == V_INST_POOL) {   /* (the knobs' names replace this below) */
-        /* (40 columns: the M8's OPTION + L/R said beside PRESETS, both of which step the instrument) */
-        h = view == V_INST ? "PRESETS/OPT+L/R: INST  REC: DEFAULT" : "PRESETS/OPTION+L/R: INSTRUMENT";
+        /* (the pad's OPTION + L/R step the instrument; PRESETS is the track, as everywhere) */
+        h = view == V_INST ? "OPT+L/R: INST  REC: DEFAULT" : "OPTION+L/R: INSTRUMENT";
         if (view == V_INST_POOL) h = "K1: TYPE  SEL: OPEN  EDIT: FOR NEW NOTES";
     }
     if (knob_page(view) && !(sel_mode && grid_view(view))) {   /* K1-K4: what each turns, 6 letters a name */
@@ -2274,12 +2302,8 @@ static void draw_footer(void)
     if (h) put(0, 18, h, C_DGREY);
     if (plat_ms() - toast_t < 2000 && toast[0]) put(0, 19, toast, C_YELLOW);
     else {
-        if (inst_page(view)) {          /* (PRESETS picks the instrument here, not the track: the row says which) */
-            int t = prj.insts[inst_num].type;
-            put(0, 19, "PRESETS:INST", C_DGREY); put(13, 19, hex2(inst_num), C_WHITE);
-            put(16, 19, t == IT_NONE ? "EMPTY" : fm8_inst_type_name(t), C_WHITE);
-            put(26, 19, "OCT", C_DGREY); put(30, 19, dec(octave), C_WHITE);
-        } else {
+        {   /* (the track's row on every page: PRESETS is the track everywhere now, and the instrument the INST
+             * field's -- row 1 of the instrument pages, under the header) */
             put(0, 19, "TRK", C_DGREY); put(3, 19, dec(cur_track + 1), C_WHITE);
             put(6, 19, "OCT", C_DGREY); put(9, 19, dec(octave), C_WHITE);
             if (keys_mode == KM_CHORD) {   /* KEYS: CHORD, and the chord a key plays now (the cursor's row's, or
@@ -2855,8 +2879,9 @@ static void grid_paste(void)
 
 /* PHRASE, selection mode: the selected rows moved a row up (d -1) or down (+1) -- EDIT + UP / DOWN, or K1. The
  * block moves and the row it moves onto goes round to its other side (nothing is lost); past the phrase's top or
- * bottom it wraps to the other end, the selection with it. Every row selected: the column rotates, rests and all.
- * Only the selected columns move (a command and its value together). */
+ * bottom it wraps to the other end, the selection with it. Every row selected: the phrase's rotation (its rot,
+ * a parameter the player starts the loop from) -- the steps stay where they are, and the turn that moves the
+ * block up is the rotation up. Only the selected columns move (a command and its value together). */
 static void sel_shift(int d)
 {
     int p = cur_phrase();
@@ -2865,17 +2890,24 @@ static void sel_shift(int d)
     sel_box(&r0, &r1, &c0, &c1);
     int t = sel_bt >= 0 ? sel_bt : r0, k = sel_bt >= 0 ? sel_bk : r1 - r0 + 1;
     int anchor_top = sel_bt >= 0 ? 0 : sel_r0 <= ph_row;
+    if (k >= 16) {                            /* every row: the rotation, recorded (UP: +1, as the block's move) */
+        prj.phrases[p].rot = (uint8_t)((prj.phrases[p].rot + (d < 0 ? 1 : 15)) & 15);
+        changed();
+        char rb[12];
+        strcpy(rb, "ROT "); strcat(rb, hex2(prj.phrases[p].rot));
+        say(rb);
+        return;
+    }
     if (c0 >= 3 && ((c0 - 3) & 1)) c0--;             /* (a value's command with it, and a command's value) */
     if (c1 >= 3 && !((c1 - 3) & 1)) c1++;
     if (c1 > 8) c1 = 8;
-    int start = k >= 16 ? 0 : d < 0 ? (t - 1) & 15 : t, len = k >= 16 ? 16 : k + 1;
+    int start = d < 0 ? (t - 1) & 15 : t, len = k + 1;
     for (int c = c0; c <= c1; c++) {
         uint8_t v[16];
         for (int i = 0; i < len; i++) v[i] = *grid_cell((start + i) & 15, c);
         for (int i = 0; i < len; i++) *grid_cell((start + i) & 15, c) = d < 0 ? v[(i + 1) % len] : v[(i + len - 1) % len];
     }
     changed();
-    if (k >= 16) { say(d < 0 ? "ROWS UP" : "ROWS DOWN"); return; }
     t = (t + d) & 15;
     if (t + k <= 16) {                  /* a plain block: anchor and cursor at its ends, as they were */
         sel_bt = -1;
@@ -2951,8 +2983,8 @@ static void move_item(int d)
     case V_TABLE: tb_num = clampi((tb_num < 0 ? cur_inst() : tb_num) + d, 0, 255); break;
     case V_GROOVE: gr_num = clampi(gr_num + d, 0, FM8_GROOVES - 1); break;
     case V_CHORDS: ch_num = clampi(ch_num + d, 0, FM8_CHORDS - 1); break;
-    /* (INST. and MODS: none. K3 stepped the instrument here, and on any field the knobs did not name it still
-     * did -- a "parameter" knob that changed which instrument was edited. PRESETS does that now: inst_step) */
+    /* (INST. and MODS: none. K3 stepped the instrument here once; it is the INST field's now -- a normal
+     * parameter under K1-K4 -- and PRESETS is the track, re-deriving the one shown) */
     }
     dirty = 1;
 }
@@ -2975,8 +3007,8 @@ static void go(int v)
         if (v == V_PHRASE && cur_phrase() != shown_phrase) { ph_row = 0; ph_col = 0; shown_phrase = cur_phrase(); }
     }
     /* Into INST., MODS or the pool from elsewhere: the instrument is chosen here, once -- from TABLE its own
-     * instrument's (00-7F), else the phrase cursor's. Between the three it stays: the pool's pick and PRESETS'
-     * steps are not undone by moving to MODS and back. */
+     * instrument's (00-7F), else the phrase cursor's. Between the three it stays: the pool's pick and the INST
+     * field's steps are not undone by moving to MODS and back. */
     if (inst_page(v) && !inst_page(from)) {
         inst_num = from_tb >= 0 ? from_tb : inst_at_cursor();
         /* A phrase that names no instrument yet: the one shown is the one its notes will take (a free one, given
@@ -3006,18 +3038,41 @@ static void go(int v)
     sel_mode = 0;                       /* (a selection is the view's: leaving it ends it, nothing copied) */
     dirty = 1;
 }
-/* PRESETS on INST., MODS and the pool (the M8's OPTION + LEFT / RIGHT there): the instrument edited, d at a time,
- * held at 00 and 7F. Nothing in a phrase changes. The field cursor stays where it is (draw_fields keeps it on the
- * page); an empty slot is said, since it shows only TYPE until K1 picks one. */
+/* The instrument edited on INST., MODS and the pool, d at a time, held at 00 and 7F (the pad's OPTION + LEFT /
+ * RIGHT there, the M8's; and PRESETS re-deriving it when the track moves). Nothing in a phrase changes. The
+ * field cursor stays where it is (draw_fields keeps it on the page); an empty slot is said, since it shows only
+ * TYPE until K1 picks one. */
+static void inst_empty_say(int n)
+{
+    char s[20];
+    strcpy(s, "INST "); strcat(s, hex2(n)); strcat(s, " - EMPTY");
+    say(s);
+}
 static void inst_step(int d)
 {
     int n = clampi(inst_num + d, 0, FM8_INSTS - 1);
     if (n == inst_num) return;
     inst_num = inst_shown = n;
-    if (prj.insts[n].type == IT_NONE) {
-        char s[20];
-        strcpy(s, "INST "); strcat(s, hex2(n)); strcat(s, " - EMPTY");
-        say(s);
+    if (prj.insts[n].type == IT_NONE) inst_empty_say(n);
+    dirty = 1;
+}
+
+/* PRESETS (the M8's track knob): the cursor's track, a track a step -- a fast turn's steps all count, as
+ * SELECT's do. It is the track on every page a track means something on; on the global parameter pages (the
+ * project's, MIDI's, the effects', the EQ's, the system's, the limiter's, the mappings', the chords') a track
+ * means nothing there, and it does nothing. On the instrument pages it re-derives the instrument shown: that
+ * track's, at the cursor's phrase and row (the chain the song gives the new track, the phrase its chain row
+ * names). On GROOVE the groove shown follows the track, as entering the page does. */
+static void presets_track(int steps)
+{
+    switch (view) {
+    case V_PROJECT: case V_MIDI: case V_FX: case V_EQ: case V_SETTINGS: case V_LIMIT: case V_MAPS: case V_CHORDS:
+        return;
+    }
+    for (int i = 0; i < (steps < 0 ? -steps : steps); i++) {
+        cur_track = clampi(cur_track + (steps > 0 ? 1 : -1), 0, FM8_TRACKS - 1);
+        if (view == V_GROOVE) gr_num = pv.groove[cur_track] < FM8_GROOVES ? pv.groove[cur_track] : 0;
+        if (inst_page(view)) inst_step(inst_at_cursor() - inst_num);
     }
     dirty = 1;
 }
@@ -3189,7 +3244,7 @@ static void pad_arrow(int a, int repeat)
         return;
     }
     if (pad_held[PK_OPTION] && (view == V_INST || view == V_MODS)) {   /* the M8's: the previous / next instrument,
-                                                                         * UP / DOWN 16 (as PRESETS, SEL held) */
+                                                                         * UP / DOWN 16 at a time */
         pad_option_used = 1;
         inst_step(a == PK_LEFT ? -1 : a == PK_RIGHT ? 1 : a == PK_UP ? -16 : 16);
         return;
@@ -4225,7 +4280,7 @@ static void knob(int k, int steps, int coarse)
     if (view == V_MIXER) {
         if (k == K_ALG) { for (int i = 0; i < (steps < 0 ? -steps : steps); i++) mixer_move(steps > 0 ? 1 : -1, 1); }
         else if (k == K_SELECT) { for (int i = 0; i < (steps < 0 ? -steps : steps); i++) mixer_move(steps > 0 ? 1 : -1, 0); }
-        else if (k == K_PRESETS) cur_track = clampi(cur_track + (steps > 0 ? 1 : -1), 0, 7);
+        else if (k == K_PRESETS) presets_track(steps);
         dirty = 1;
         return;
     }
@@ -4249,17 +4304,6 @@ static void knob(int k, int steps, int coarse)
         dirty = 1;
         return;
     }
-    /* INST., MODS and the pool: PRESETS is the instrument (SEL held: 16 at a time, as the M8's OPTION + UP/DOWN);
-     * the footer's last row says so. Everywhere else it stays the track. */
-    if (inst_page(view) && k == K_PRESETS) { inst_step(steps * (coarse ? 16 : 1)); return; }
-    /* V_SCALE: PRESETS is the scale -- one at a time (SEL held: to the first / last, by the turn's sign).
-     * The pad's OPTION + LEFT/RIGHT, UP/DOWN are the manual's p. 29 (pad_arrow). K1-K4 and SELECT / ALG keep
-     * the page's rule (knob_field, the rows), so the footer names the four. */
-    if (view == V_SCALE && k == K_PRESETS) {
-        if (coarse) prj.scale = (uint8_t)(steps > 0 ? 15 : 0);
-        else prj.scale = (uint8_t)clampi(prj.scale + (steps > 0 ? 1 : -1), 0, 15);
-        dirty = 1; changed(); return;
-    }
     if (sel_mode && view == V_PHRASE && k == K_K1) {   /* (selection mode: K1 moves the selected rows) */
         for (int i = 0; i < (steps < 0 ? -steps : steps); i++) sel_shift(steps > 0 ? 1 : -1);
         return;
@@ -4271,7 +4315,7 @@ static void knob(int k, int steps, int coarse)
     case K_K2: edit_value(steps, 1); break;
     case K_K3: for (int i = 0; i < (steps < 0 ? -steps : steps); i++) move_item(steps > 0 ? 1 : -1); break;
     case K_K4: prj.tempo = (uint16_t)clampi(prj.tempo + steps * (coarse ? 10 : 1), 20, 400); changed(); break;
-    case K_PRESETS: cur_track = clampi(cur_track + (steps > 0 ? 1 : -1), 0, 7); dirty = 1; break;
+    case K_PRESETS: presets_track(steps); break;
     }
 }
 

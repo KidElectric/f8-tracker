@@ -56,6 +56,46 @@ int player_muted(int track);
 int player_soloed(int track);
 void player_all_on(void);                     /* every track on: all mutes off, the solo off (the M8's clear) */
 
+/* Snapshots (PLAN.md, Performance mode): the performance parameters as the M8's play state -- the tempo, the
+ * transpose, the tracks' mutes and the solo, the project's key and scale, the master stage (DJ filter, limiter,
+ * OTT), the song's SCG, each track's SCA, each track's rotation (ROT), the mixer and the effects, and the
+ * instruments in use (params and modulation slots alike -- the sound of the set, not the bank's 128).
+ * One snapshot, in RAM: you save it, change things, recall it (the user's call -- there is nothing else).
+ * The scales are runtime state like the commands that set them (a loaded SCA stands until its track's next
+ * start, a loaded SCG until the next stop); the rotation is performance state and stands across stops -- a
+ * recalled rotation has to survive the stop every play start runs. */
+#define SNAP_INSTS 16                          /* the most instruments a snapshot carries: a live set's own,
+                                               * the tracks' and the ones the project's phrases name, as found */
+typedef struct {
+    uint8_t id;                                /* FM8_NONE: the entry unused */
+    fm8_inst_t in;
+} fm8_snap_inst_t;
+typedef struct {
+    uint16_t tempo;
+    int8_t transpose;
+    uint8_t mute;                           /* a bit a track, 1: muted */
+    uint8_t solo;                           /* the soloed track, FM8_NONE: none */
+    uint8_t key, scale;                     /* the project's key and scale */
+    uint8_t djf, lim, ott;                  /* the master stage */
+    uint8_t scg_on, scg_key, scg_scale;     /* the song's scale (SCG) */
+    uint8_t sca_on[FM8_TRACKS], sca_key[FM8_TRACKS], sca_scale[FM8_TRACKS];   /* each track's (SCA) */
+    uint8_t rot[FM8_TRACKS];                    /* each track's live rotation (ROT; FM8_NONE: the phrase's own) */
+    /* the mixer and the effects: the volumes, the limiter's and the DJ filter's and OTT's own settings, the
+     * main EQ's bands, and the three send effects' rows */
+    uint8_t vol_main, vol_track[FM8_TRACKS], vol_cho, vol_del, vol_rev;
+    uint8_t soft_clip, lim_atk, lim_rel, dj_res, dj_type, ott_time, ott_color;
+    int16_t eq_gain[EQ_BANDS];
+    uint16_t eq_freq[EQ_BANDS];
+    uint8_t eq_q[EQ_BANDS], eq_type[EQ_BANDS], eq_mode[EQ_BANDS];
+    uint8_t fx_p[FXE_COUNT][FXP_COUNT];
+    /* the instruments in use, params and modulation slots alike (the sound of the set, not the bank) */
+    uint8_t n_insts;
+    fm8_snap_inst_t insts[SNAP_INSTS];
+} fm8_snap_t;
+void player_snap_save(void);                 /* the state into the snapshot */
+int player_snap_load(void);                  /* the snapshot into the state: 0, or -1 (none saved) */
+int player_snap_has(void);                   /* 1: a snapshot is saved */
+
 /* what the screens read (a copy made a half) */
 #define FM8_SCOPE 128                   /* the mix's scope: a point a block, 128 of them (about the last 186 ms) */
 typedef struct {

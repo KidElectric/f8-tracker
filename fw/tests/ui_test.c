@@ -600,7 +600,7 @@ int main(int argc, char **argv)
         /* an instrument's PAN, and the note it sounds told */
         tap(B_ENV);
         turn(K_SELECT, -20);
-        for (int k = 0; k < 4; k++) turn(K_SELECT, 1);
+        for (int k = 0; k < 5; k++) turn(K_SELECT, 1);   /* (INST TYPE NAME SCALE+TRP TABLE TIC: the engine's first) */
         turn(K_ALG, 5);                          /* (the right column: AMP) */
         turn(K_SELECT, 2);                       /* (PAN, two under it) */
         const uint8_t pan0 = prj.insts[0].pan;
@@ -666,6 +666,7 @@ int main(int argc, char **argv)
             /* TYPE's order: the engines, then MIDI OUT last (after HYPERSYN; the saved numbers are not the order) */
             model_inst_default(ki, IT_DRUMSYN); run(60);
             turn(K_SELECT, -60);
+            turn(K_SELECT, 1);                       /* (the top is the INST field now: one down, TYPE) */
             turn(K_K1, 1); int t1 = ki->type;
             turn(K_K1, 1); int t2 = ki->type;
             turn(K_K1, 1); int t3 = ki->type;
@@ -673,7 +674,8 @@ int main(int argc, char **argv)
                  fm8_inst_type_name(t1), fm8_inst_type_name(t2), fm8_inst_type_name(t3));
             model_inst_default(ki, IT_WAVSYNTH); run(60);
         }
-        turn(K_SELECT, -30); turn(K_SELECT, 9);   /* (TYPE NAME SCALE+TRP, SHAPE .. MIRROR, FILTER: the ninth, CUTOFF) */
+        turn(K_SELECT, -30); turn(K_SELECT, 10);   /* (INST TYPE NAME SCALE+TRP, SHAPE .. MIRROR, FILTER: the
+                                                     * tenth, CUTOFF) */
         const uint8_t c0 = ki->cutoff, r0 = ki->res;
         turn(K_K1, -2); turn(K_K2, 3);
         WANT(ki->cutoff == (uint8_t)(c0 - 2) && ki->res == (uint8_t)(r0 + 3),
@@ -835,7 +837,8 @@ int main(int argc, char **argv)
         key(0);                                          /* (a first note: the track's instrument made) */
         tap(B_ENV);
         WANT(ui_view() == 4, "user path: ENV not INST. (view %d)", ui_view());
-        turn(K_SELECT, -60); turn(K_K1, 20);             /* TYPE: to the last, MIDI OUT */
+        turn(K_SELECT, -60); turn(K_SELECT, 1); turn(K_K1, 20);   /* (the top is INST now: one down, TYPE -- to
+                                                                    * the last, MIDI OUT) */
         int ui_i = ui_inst();
         WANT(prj.insts[ui_i].type == IT_MIDIOUT, "user path: TYPE not MIDI OUT (%s)", fm8_inst_type_name(prj.insts[ui_i].type));
         tap(B_EDIT);
@@ -906,8 +909,9 @@ int main(int argc, char **argv)
     }
     /* The scale page (V_SCALE): SEL on PROJECT's SCALE opens it and HOME comes back; SCALE and NEW both
      * reachable by SELECT; K1 at an EN row toggles once per detent, K2 the DET below; DET +1/-1 cent; the DET's
-     * figure; the KEY's edit moves the rows' names; PRESETS and the pad's OPTION + arrows step and wrap;
-     * EDIT + OPTION resets the slot; an EN edit undone and redone; a mixer edit's watch carries no scales. */
+     * figure; the KEY's edit moves the rows' names; the pad's OPTION + arrows step and wrap the scale (PRESETS
+     * is the track, as everywhere); EDIT + OPTION resets the slot; an EN edit undone and redone; a mixer edit's
+     * watch carries no scales. */
     {
 #define UUNDO() do { press(B_OPTION); tap(B_REC); release(B_OPTION); } while (0)
 #define UREDO() do { press(B_OPTION); run(400); tap(B_SEL); release(B_OPTION); } while (0)
@@ -971,16 +975,19 @@ int main(int argc, char **argv)
         WANT(prj.key == 1 && !strcmp(ui_scale_row_name(0), "C#") && !strcmp(ui_scale_row_name(11), "C"),
              "KEY edited: %d, rows %s / %s, want 1 / C# / C", prj.key, ui_scale_row_name(0), ui_scale_row_name(11));
         turn(K_K1, -1);
-        /* PRESETS: one at a time; SEL held, to the first / last by the turn's sign */
+        /* PRESETS: the track, as everywhere (the scale is the page's own field, row 1) */
         prj.scale = 5;
+        int trk0 = ui_track();
+        turn(K_PRESETS, -200);
+        WANT(ui_track() == 0, "PRESETS past the start: track %d, want 0", ui_track());
         turn(K_PRESETS, 1);
-        WANT(prj.scale == 6, "PRESETS: %d, not 6", prj.scale);
+        WANT(ui_track() == 1, "PRESETS: track %d, not 1", ui_track());
+        WANT(prj.scale == 5, "PRESETS touched the scale: %d, not 5", prj.scale);
         turn(K_PRESETS, -1);
-        WANT(prj.scale == 5, "PRESETS back: %d, not 5", prj.scale);
-        press(B_SEL); turn(K_PRESETS, 1); release(B_SEL);
-        WANT(prj.scale == 15, "PRESETS, SEL held: %d, not the last (15)", prj.scale);
-        press(B_SEL); turn(K_PRESETS, -1); release(B_SEL);
-        WANT(prj.scale == 0, "PRESETS, SEL held: %d, not the first (0)", prj.scale);
+        WANT(ui_track() == 0, "PRESETS back: track %d, not 0", ui_track());
+        turn(K_PRESETS, trk0);            /* (the track as it was) */
+        prj.scale = 0;                      /* (the pad's walk below starts at the first, as the old PRESETS block
+                                             * left it: PRESETS no longer touches the scale) */
         /* the pad's OPTION + arrows (p. 29): previous / next, wrapping; first / last */
         next_in.notes |= 1u << 15; run(30);           /* (the pad's OPTION, key 15) */
         key(7);
@@ -1187,13 +1194,17 @@ int main(int argc, char **argv)
         tap(B_OPTION); run(60);                           /* (copy: the block at rows 0-1 now, not wrapped) */
         turn(K_SELECT, 5); next_in.notes |= 1u << 16; run(30); key(17); next_in.notes &= ~(1u << 16); run(60);   /* SHIFT + EDIT: paste */
         WANT(N(5) == 54 && N(6) == 55, "the shifted rows copied and pasted at row 5: %d %d", N(5), N(6));
-        /* whole columns (SHIFT + OPTION twice): EDIT + UP rotates all sixteen, rests and all */
+        /* whole columns (SHIFT + OPTION twice): the turn records the phrase's rotation -- a parameter the
+         * player starts the loop from; the steps stay where they are */
         RESET(); prj.phrases[0].s[7].note = FM8_NONE;
         turn(K_SELECT, -20);
         next_in.notes |= 1u << 16; run(30); key(15); run(30); key(15); next_in.notes &= ~(1u << 16); run(900);
         next_in.notes |= 1u << 17; run(30); key(10); next_in.notes &= ~(1u << 17); run(60);    /* EDIT + UP */
-        WANT(N(0) == 41 && N(6) == FM8_NONE && N(14) == 55 && N(15) == 40, "whole column up: %d .. row 6 %d .. %d %d",
-             N(0), N(6), N(14), N(15));
+        WANT(prj.phrases[0].rot == 1 && N(0) == 40 && N(6) == 46 && N(7) == FM8_NONE && N(15) == 55,
+             "EDIT + UP on every row: rot %d, the steps stay (%d .. row 7 %d .. %d)",
+             prj.phrases[0].rot, N(0), N(7), N(15));
+        next_in.notes |= 1u << 17; run(30); key(9); next_in.notes &= ~(1u << 17); run(60);    /* EDIT + DOWN: back */
+        WANT(prj.phrases[0].rot == 0 && N(0) == 40, "EDIT + DOWN back to no rotation: rot %d", prj.phrases[0].rot);
         tap(B_HOME);
         #undef RESET
         #undef N

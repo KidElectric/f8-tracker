@@ -41,7 +41,8 @@
 
 typedef struct { uint8_t cmd, val; } fm8_fx_t;                      /* cmd FX_NONE: empty */
 typedef struct { uint8_t note, vel, inst; fm8_fx_t fx[3]; } fm8_step_t;   /* 9 B */
-typedef struct { fm8_step_t s[FM8_STEPS]; } fm8_phrase_t;
+typedef struct { fm8_step_t s[FM8_STEPS]; uint8_t rot; } fm8_phrase_t;   /* rot: the phrase plays from this row
+                                            (the selection's whole-column rotation, recorded -- 0: from row 0) */
 typedef struct { uint8_t phrase[FM8_STEPS]; int8_t tsp[FM8_STEPS]; } fm8_chain_t;
 typedef struct { uint8_t n, vel; fm8_fx_t fx[3]; } fm8_tstep_t;     /* n: transpose, signed in a byte; 8 B */
 typedef struct { fm8_tstep_t s[FM8_STEPS]; } fm8_table_t;
@@ -301,6 +302,8 @@ enum {
     FX_DMD, FX_DDC, FX_DTN, FX_DEX, FX_DLV,
     /* HYPERSYN: its SHIFT SWARM WIDTH SUBOSC (FM-8's own: the M8 documents none) */
     FX_HSF, FX_HSW, FX_HWD, FX_HSB,
+    /* FM-8's own: the track's live rotation (the tail: old saves keep their numbers) */
+    FX_ROT,
     FX_COUNT,                           /* the number of commands (the name tables' length; keep it last) */
 };
 /* (A save stores a command by its id in save.c's CMD_OF_ID, not by its place here: this enum's order is the
