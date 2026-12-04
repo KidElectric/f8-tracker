@@ -50,7 +50,7 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | SEL + SAVE / held | in INST. or MODS: the instrument library: save / load |
 | OCT- / OCT+ | the keys' octave |
 | the last black key (F#6), or OCT- + OCT+ together | the keys of this kind, in turn: the **M8 pad**, notes, or **chords** (KEYS: CHORD -- each key a root playing the chord in force on the track: the cursor row's CHD/ADD, else the track's last; the footer shows it). One switch for the whole FM-8, not one per view: what you set is what every view uses. That key is always lit and never plays |
-| the last white key (G-6) | in the phrase view: a rest (the step cleared and skipped), lit **in both key modes** |
+| the last white key (G-6) | in the phrase view: a rest (the step cleared and skipped), lit **in both key modes**. It and the switch key click on press (SETTINGS' PAD CLICK) while the song is stopped |
 
 **The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them). The four arrows are
 a row of four keys: **C left, D down, the black key up, E right** -- one down, not the M8's two; the key past it (F) is a note again:
@@ -80,6 +80,7 @@ a row of four keys: **C left, D down, the black key up, E right** -- one down, n
 | OPTION + PLAY | **solo** the cursor's track, or the mixer's (release OPTION first to hold it; PLAY first: only while held). OPTION and PLAY: the pad's keys or the buttons |
 | OPTION + SHIFT + PLAY | clear every mute and the solo |
 | PLAY | as PLAY; SHIFT + PLAY or EDIT + PLAY (EDIT is the pad's SEL): as SEL + PLAY — queue what the view shows |
+| any pad key | the pad click — a short tap into the speaker (SETTINGS' **PAD CLICK**, 0-8, its level), while the song is stopped |
 
 (These last three are the M8's, in the M8's orders: the *other* order of OPTION and SHIFT enters selection mode.)
 
@@ -181,6 +182,11 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 
 ## Good to know
 
+- **The pad click** (SETTINGS): a pad key's press plays a short click into the speaker and the jack, at
+  PAD CLICK 0-8 (0: none, 8 the loudest; default 2) -- after MASTER and LINE GAIN, so neither scales it, and
+  only while the song is stopped (a click in the music would be a metronome; a pause counts as stopped). The
+  keyboard's switch key (the last black key) and the rest key (the last white key) click too. The
+  USB audio the computer hears never has it.
 - **SAVE** opens the list of projects, PROJECT_001 to PROJECT_022 (`*`: filled, with its NAME; `< NOW`: the one
   loaded). SELECT, or the pad's up and down, picks one; SEL or SAVE saves there. A filled one asks first: SEL or SAVE
   again saves over it, HOME goes back. HOME closes the list. The SAVE light is on while there are changes not

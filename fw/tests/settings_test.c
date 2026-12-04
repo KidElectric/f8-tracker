@@ -22,7 +22,7 @@ static uint8_t bh[256];                    /* the last block's header, as the fl
 static int block_hdr(uint32_t a)           /* 1: a record there (its header in bh), 0: none (free, or a stranger's) */
 {
     if (plat_flash_read(a, bh, 256u)) return 0;
-    if (memcmp(bh, "FM8S", 4) || bh[4] != 1) return 0;
+    if (memcmp(bh, "FM8S", 4) || bh[4] != 2) return 0;
     return 1;
 }
 static uint32_t SEQ(void) { return bh[8] | bh[9] << 8 | bh[10] << 16 | bh[11] << 24; }   /* its seq (little-endian) */
@@ -36,8 +36,8 @@ int main(void)
     /* 1: a first power-on (the flash erased) is the defaults, and says so */
     ff_reset(0xFF);
     CHECK(settings_boot() == 0, "a factory flash must read as none");
-    CHECK(settings.theme == 0 && settings.keys_on == 1 && settings.keys_vol == 0x60 && settings.keys_oct == 3,
-          "the defaults: got %d %d %02X %d", settings.theme, settings.keys_on, settings.keys_vol, settings.keys_oct);
+    CHECK(settings.theme == 0 && settings.keys_on == 1 && settings.keys_vol == 0x60 && settings.keys_oct == 3 && settings.click == 2,
+          "the defaults: got %d %d %02X %d %d", settings.theme, settings.keys_on, settings.keys_vol, settings.keys_oct, settings.click);
 
     /* 2: a write and a power keep it (the record in block 0, the first of the two) */
     settings.theme = 5;
@@ -114,12 +114,13 @@ int main(void)
     /* 7: a record of another build's: its numbers clamped to the page's */
     ff_reset(0xFF);
     settings_default();
-    settings.theme = 99; settings.keys_vol = 0; settings.keys_oct = 9; settings.keys_on = 1;
+    settings.theme = 99; settings.keys_vol = 0; settings.keys_oct = 9; settings.keys_on = 1; settings.click = 99;
     CHECK(settings_write() == 0, "the wide record out");
     CHECK(settings_boot() == 1, "and a boot of it");
     CHECK(settings.theme == 0, "a theme past the sixteen is the first, got %d", settings.theme);
     CHECK(settings.keys_vol == 0x60, "a zero velocity is the default, got %02X", settings.keys_vol);
     CHECK(settings.keys_oct == 3, "an octave past its range is the keybed's, got %d", settings.keys_oct);
+    CHECK(settings.click == 8, "a click past its range is the loudest, got %d", settings.click);
 
     /* 8: the flush's cadence: due 300 ms after a change, at most one write a turn, a failure retried */
     ff_reset(0xFF);
@@ -162,6 +163,19 @@ int main(void)
     settings_flush();
     CHECK(ff_writes >= f0 + 2, "the retry, when due (erase, then the write), got +%u", (unsigned)(ff_writes - f0));
     CHECK(settings_boot() == 1 && settings.theme == 6, "the retry landed, got %d", settings.theme);
+
+    /* 9: the pad click: a value round-trips, 0 stays 0, and a record of another build's clamps to the page's */
+    ff_reset(0xFF);
+    settings_default();
+    settings.click = 7;
+    CHECK(settings_write() == 0, "the click's write");
+    CHECK(settings_boot() == 1 && settings.click == 7, "the click round-trips, got %d", settings.click);
+    settings.click = 0;
+    CHECK(settings_write() == 0, "a click 0 write");
+    CHECK(settings_boot() == 1 && settings.click == 0, "a click 0 stays 0, got %d", settings.click);
+    settings.click = 9;
+    CHECK(settings_write() == 0, "a click past the range out");
+    CHECK(settings_boot() == 1 && settings.click == 8, "a click past its range is the loudest, got %d", settings.click);
 
     if (fails) printf("settings: %d FAILED\n", fails);
     else printf("settings: all passed\n");

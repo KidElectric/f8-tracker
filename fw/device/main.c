@@ -391,6 +391,7 @@ static PLAT_C2 void usb_block(const int32_t *lr, const int16_t *click, int n)
     usb_audio_run((uint32_t)n);
 }
 void plat_usb_gain(int db) { usb_gain = out_usb_gain_q12(db); }
+void plat_pad_click(uint8_t level) { click_arm(level); }   /* SETTINGS' PAD CLICK: the pad key's click (out.h) */
 
 #include "core2.c"                       /* the second core: its start, the hand-over, the fallbacks, its figures */
 
@@ -1546,6 +1547,7 @@ static void f8_main(void)
         if (usb.ota_req && !store_saving() && !seed_active()) {
             usb.ota_req = 0;
             audio_mute = 1;
+            click_arm(0);                /* (a click armed just before the update: none when the sound resumes) */
             fm1_delay_ms(12);            /* two halves of silence before the flash work */
             lcd_sync();
             if (flash_ok)

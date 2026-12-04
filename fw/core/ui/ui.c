@@ -938,6 +938,7 @@ static uint8_t erase_go, about_go;                  /* (triggers: nothing reads 
 static const char *theme_name(int v) { return g_theme_name(v); }
 static const char *erase_name(int v) { (void)v; return "SEL: ERASE"; }
 static const char *about_name(int v) { (void)v; return "SEL: OPEN"; }
+static const char *click_name(int v) { return v ? "" : "OFF"; }   /* (0: the hex 00 reads OFF; 1-8: the level) */
 static void settings_fields(void)
 {
     nfields = 0;
@@ -945,6 +946,7 @@ static void settings_fields(void)
     field("KEYS", 3, 0, FK_ONOFF, &settings.keys_on, 0, 1, onoff_name, 1);
     field("KEYS VEL", 4, 0, FK_HEX, &settings.keys_vol, 0x01, 0x7F, 0, 0x60);
     field("KEYS OCT", 5, 0, FK_DEC, &settings.keys_oct, 0, 7, 0, 3);
+    field("PAD CLICK", 6, 0, FK_HEX, &settings.click, 0, 8, click_name, 2);
     field("ERASE DATA", 8, 0, FK_ONOFF, &erase_go, 0, 1, erase_name, 0);
     field("ABOUT", 9, 0, FK_ONOFF, &about_go, 0, 1, about_name, 0);
 }
@@ -2128,7 +2130,7 @@ static void draw_about(void)
     put(0, 7, "AS THE FM-1 CAN GIVE THEM.", C_LGREY);
     put(0, 9, "THE THEME, THE KEYS' PREVIEW", C_LGREY);
     put(0, 10, "AND ITS VOLUME, THE OCTAVE;", C_LGREY);
-    put(0, 11, "ERASE WHAT YOU SAVED; ABOUT.", C_LGREY);
+    put(0, 11, "THE PAD'S CLICK, ERASE; ABOUT.", C_LGREY);
     put(0, 13, "SAVED IN THE FLASH, OUT OF", C_DGREY);
     put(0, 14, "THE SONGS, KEPT BY UPDATES.", C_DGREY);
     put(0, 19, "EDIT / HOME: BACK", C_LGREEN);
@@ -3455,6 +3457,9 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
 static int pad_act(int a, int n, int down)
 {
     if (a >= PK_EDIT) pad_held[a] = (uint8_t)down;
+    /* SETTINGS' PAD CLICK: a pad key's press plays the click, at the SETTINGS' level, only while the song
+     * is stopped (a click during a song would be a metronome). Pause is PM_STOP, so it clicks there too. */
+    if (down) plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);
     switch (a) {
     case PK_UP: case PK_DOWN: case PK_LEFT: case PK_RIGHT:
         if (down) { pad_arrow(a, 0); arrow_key = n; arrow_next = plat_ms() + 350; }
@@ -3815,6 +3820,7 @@ static void save_input(void)
     }
     for (int n = 0; n < 27; n++) {
         if (!(kdown & (1u << n))) continue;
+        plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);   /* (a key there is a button or an audition: it clicks) */
         if (n == KEY_MODE) { pad_switch(); continue; }
         int place = n == 8 || n == 9 || n == 10 || n == 15 || n == 17;
         if (sv_inst && sv_load && !(nav && place)) {
@@ -3830,6 +3836,7 @@ static void save_input(void)
     uint32_t pdown = in.pad & ~last.pad;   /* (the input's own pad: always the places) */
     for (int b = 0; b < PAD_COUNT; b++) {
         if (!(pdown >> b & 1)) continue;
+        plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);   /* (the places click as a key's would) */
         if (b == PAD_UP) save_move(-1);
         else if (b == PAD_DOWN) save_move(1);
         else if (b == PAD_EDIT) save_go();
@@ -3915,6 +3922,9 @@ static int note_inst(void)
 }
 static void key(int n, int down)
 {
+    /* SETTINGS' PAD CLICK: the two button keys (the keyboard's switch, the rest) click as the pad's keys do:
+     * at the SETTINGS' level, only while the song is stopped (a click in the music would be a metronome). */
+    if (down && (n == KEY_MODE || n == KEY_REST)) plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);
     if (n == KEY_MODE) {                /* (always: never a note) */
         /* SHIFT (the pad's) or SEL held, in PHRASE: REC on / off, as REC held -- without the hold (the user's ask,
          * 2026-12-01); SEL then does not act on its release */

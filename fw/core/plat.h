@@ -74,6 +74,11 @@ void plat_output(int mono, int line_gain_db);
 /* SETTINGS' USB GAIN (-24 .. +12 dB): USB audio's level, in MASTER's place (specs/connections.md#usb-audio); a
  * platform without USB audio ignores it. 0 dB until the app sets it. */
 void plat_usb_gain(int db);
+/* SETTINGS' PAD CLICK, the pad key's click (0 .. 8; 0: none): the pad's key (M8's pad mode only) plays a
+ * short click into the analog out: after MASTER and LINE GAIN, so its level never scales with either;
+ * in both of the speaker and the jack's channels, never in the USB's audio (the computer taps the mix
+ * before that stage). A level's volume is constant; 0 plays nothing. Main loop. */
+void plat_pad_click(uint8_t level);
 
 /* ---- the second core (specs/second-core.md) ----
  * Core 1 runs the app; core 2 may take each block's effects and output stage, handed over block by block as core 1
