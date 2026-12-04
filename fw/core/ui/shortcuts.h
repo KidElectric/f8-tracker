@@ -24,6 +24,7 @@ typedef struct {
 
 extern const shortcut_t shortcut_dict[];
 extern const int shortcut_dict_count;
+const shortcut_t *shortcuts_entry(int i);   /* the open list's entry i (0: past its end): what is drawn */
 
 /* the sentinel outside the V_* range: S_All (every view) */
 #define S_All -1

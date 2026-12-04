@@ -4594,9 +4594,18 @@ void ui_poll(void)
             if (kdown & (1u << 10)) note_up = 1;
             if (kdown & (1u << 9)) note_down = 1;
         }
-        if (pad_up || pad_down || note_up || note_down) {
-            shortcuts_input(0, 0, pad_up, pad_down, note_up, note_down); dirty = 1;
+        /* held: again after 350 ms, then every 70 ms, as the pad's arrows repeat on the pages */
+        static int sc_rep_dir;
+        static uint32_t sc_rep_next;
+        int held_up = (in.pad >> PAD_UP & 1) || (pad_on() && (in.notes >> 10 & 1));
+        int held_down = (in.pad >> PAD_DOWN & 1) || (pad_on() && (in.notes >> 9 & 1));
+        int dir = pad_up || note_up ? -1 : pad_down || note_down ? 1 : 0;
+        if (dir) { sc_rep_dir = dir; sc_rep_next = now + 350; }
+        else if ((sc_rep_dir < 0 && held_up) || (sc_rep_dir > 0 && held_down)) {
+            if ((int32_t)(now - sc_rep_next) >= 0) { dir = sc_rep_dir; sc_rep_next = now + 70; }
         }
+        else sc_rep_dir = 0;
+        if (dir) { shortcuts_input(0, 0, dir < 0, dir > 0, 0, 0); dirty = 1; }
         goto poll_tail;
     }
     /* knobs */

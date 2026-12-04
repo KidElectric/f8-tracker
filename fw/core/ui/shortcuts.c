@@ -354,9 +354,15 @@ static void sc_dec(char *b, int v)
 }
 
 /* draw one entry starting at start_row; returns the next free row */
+/* the list's entry i: the dictionary's, through the view's filter (i is a place in the list, not in the
+ * dictionary -- drawing shortcut_dict[i] showed SONG's and CHAIN's entries below the globals in every view) */
+const shortcut_t *shortcuts_entry(int i)
+{
+    return i >= 0 && i < sc_count ? &shortcut_dict[sc_list[i]] : 0;
+}
 static int sc_draw_entry(int idx, int selected, int start_row)
 {
-    const shortcut_t *s = &shortcut_dict[idx];
+    const shortcut_t *s = shortcuts_entry(idx);
     int c = selected ? C_LCYAN : C_WHITE;
     int tlen = (int)strlen(s->trigger);
     int x = tlen < 12 ? 12 : tlen + 2;

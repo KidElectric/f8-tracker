@@ -190,6 +190,35 @@ int main(int argc, char **argv)
     WANT(ui_view() == V_SONG, "HOME from INST. should return to the song (%d)", ui_view());
     tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);   /* a chain, a phrase, the phrase view */
     WANT(ui_view() == V_PHRASE, "could not reach the phrase view (%d)", ui_view());
+    /* every entry the list draws is the view's or a global one, to its end (the drawing once read the
+     * dictionary by the list's place: SONG's and CHAIN's entries under the globals in PHRASE) */
+    press(B_HOME); run(600); release(B_HOME); run(60);
+    WANT(shortcuts_is_open(), "HOME held in PHRASE did not open the list");
+    {
+        int wrong = 0, phrase_rows = 0;
+        for (int i = 0; i < shortcuts_count(); i++) {
+            const shortcut_t *s = shortcuts_entry(i);
+            if (!s || (s->view != S_All && s->view != V_PHRASE)) { wrong++; if (s) printf("  not PHRASE's: %s / %s\n", s->trigger, s->action); }
+            else if (s->view == V_PHRASE) phrase_rows++;
+        }
+        WANT(!wrong, "the PHRASE list draws %d entries of other views", wrong);
+        WANT(phrase_rows > 0, "the PHRASE list draws none of PHRASE's own entries");
+    }
+    /* DOWN held: one entry at once, the repeat after 350 ms, then one every 70 ms; UP held the same way back */
+    next_in.pad |= 1u << PAD_DOWN; run(200);
+    WANT(shortcuts_cursor() == 1, "DOWN pressed: cursor %d, not 1 (no repeat before 350 ms)", shortcuts_cursor());
+    run(800);
+    WANT(shortcuts_cursor() >= 8, "DOWN held 1 s: cursor only %d (held should repeat)", shortcuts_cursor());
+    run(4000);
+    WANT(shortcuts_cursor() == shortcuts_count() - 1, "DOWN held 5 s: cursor %d, not the last %d", shortcuts_cursor(), shortcuts_count() - 1);
+    next_in.pad &= ~(1u << PAD_DOWN); run(300);
+    { int at = shortcuts_cursor(); run(500); WANT(shortcuts_cursor() == at, "DOWN let go: the cursor still moved"); }
+    shot("08-phrase-list-end");
+    next_in.pad |= 1u << PAD_UP; run(1000); next_in.pad &= ~(1u << PAD_UP); run(60);
+    WANT(shortcuts_cursor() <= shortcuts_count() - 9, "UP held 1 s: cursor %d (held should repeat)", shortcuts_cursor());
+    tap(B_EDIT);
+    WANT(!shortcuts_is_open(), "a press should close the list");
+    WANT(ui_view() == V_PHRASE, "closing the list moved the view (%d)", ui_view());
     press(B_REC);
     run(700);
     WANT(!shortcuts_is_open(), "REC held in PHRASE opened the list (it must keep its recording act)");
