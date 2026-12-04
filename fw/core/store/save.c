@@ -36,6 +36,7 @@
 #include "plat.h"
 #include "save.h"
 #include "bank.h"
+#include "settings.h"
 
 #define COPY_BYTES 0x4000u
 #define COPIES 23
@@ -697,6 +698,7 @@ int save_write(int slot)
     /* the slot's older copies: no longer needed (should this fail, the new one still counts: its number is higher) */
     for (int c = 0; c < COPIES; c++) if (c != to && copy_slot[c] == slot) plat_flash_erase(copy_at(c));
     cur_slot = slot;
+    settings_last_slot(slot);           /* (a save is the project open: the boot reopens it) */
     return SAVE_OK;
 }
 
@@ -708,6 +710,7 @@ int save_delete(int slot)               /* every copy of slot: its first block e
     int rc = SAVE_OK;
     for (int c = 0; c < COPIES; c++) if (copy_slot[c] == slot && plat_flash_erase(copy_at(c))) rc = SAVE_E_FLASH;
     if (cur_slot == slot) cur_slot = -1;
+    if (settings.last_slot == slot) settings_last_slot(-1);   /* (the last opened is gone: the boot takes the newest) */
     return rc;
 }
 
@@ -718,6 +721,7 @@ void save_wipe(void)                    /* every copy, every slot (FACTORY RESET
     for (int c = 0; c < COPIES; c++) plat_flash_erase(copy_at(c));
     memset(copy_slot, -1, sizeof copy_slot);
     cur_slot = -1;
+    settings_last_slot(-1);             /* (every project is gone: none is the last) */
     bank_init();                        /* (copy 0's block is the bank's header: the bank is gone too, and unclaimed --
                                          * its state in RAM read again, not left saying otherwise until a restart) */
 }
@@ -731,6 +735,7 @@ int save_load(int slot)
         /* Empty slot: create a new project */
         model_new();
         cur_slot = slot;
+        settings_last_slot(slot);         /* (the opened slot: a boot reopens it -- a new project, with none saved) */
         return SAVE_OK;
     }
     if (!loadable()) return SAVE_E_FORMAT;
@@ -750,11 +755,17 @@ int save_load(int slot)
     load_rev = REVISION;
     if (bad) { model_new(); return SAVE_E_BAD; }   /* (cannot be: the dry run passed) */
     cur_slot = slot;
+    settings_last_slot(slot);         /* (the last project opened: the boot reopens it, whatever saved after) */
     return SAVE_OK;
 }
 
 int save_boot(void)
 {
+    /* The last project opened (the settings' last_slot; a power cut keeps the open, not the last saved): its
+     * newest save -- or a new project in its slot, with none there. With none (a first power-on, or the record's
+     * slot gone), the newest save, as before. */
+    if (settings.last_slot < SAVE_SLOTS_ALL && save_load(settings.last_slot) == SAVE_OK)
+        return settings.last_slot;
     scan();
     int best = -1;
     for (int c = 0; c < COPIES; c++) {

@@ -23,7 +23,8 @@
 _Static_assert(SET_AT + SET_BLOCKS * 4096u <= 0xFF000u, "the settings' blocks end in the user area");
 _Static_assert(0xE5000u + 6u * 0x4000u == SET_AT, "the settings sit where the projects' copies end");
 
-#define SET_FORMAT 2                  /* 2: theme, keys' preview, volume, octave, the pad click */
+#define SET_FORMAT 3                  /* 3: theme, keys' preview, volume, octave, the pad click, the last project
+                                       * opened (it reopens at boot, even with a newer save elsewhere) */
 
 typedef struct {
     char magic[4];                    /* "FM8S" */
@@ -45,6 +46,7 @@ void settings_default(void)
     settings.keys_vol = 0x60;         /* ptfm's KEYS VOLUME default */
     settings.keys_oct = 3;            /* the keybed's own */
     settings.click = 2;               /* the pad click's level (0-8; 0: none) */
+    settings.last_slot = 0xFF;        /* no project yet: the boot takes the newest save, if any */
 }
 
 static uint32_t set_at(int b) { return SET_AT + (uint32_t)b * 4096u; }
@@ -87,6 +89,7 @@ int settings_boot(void)
     if (!settings.keys_vol) settings.keys_vol = 0x60;
     if (settings.keys_oct > 7) settings.keys_oct = 3;
     if (settings.click > 8) settings.click = 8;                    /* (a record of another build's) */
+    if (settings.last_slot >= 0x16u) settings.last_slot = 0xFF;    /* (save.h's SAVE_SLOTS_ALL is 22; wide: none) */
     return 1;
 }
 
@@ -126,6 +129,14 @@ void settings_dirty(void)
 {
     set_dirty = 1;
     set_flush_at = plat_ms() + 300u;      /* a moment after the change: a turn is one write, not one a click */
+}
+
+void settings_last_slot(int slot)
+{
+    uint8_t s = slot < 0 ? 0xFF : (uint8_t)slot;
+    if (s == settings.last_slot) return;  /* (the same slot: no change, no write -- a boot's own open) */
+    settings.last_slot = s;
+    settings_dirty();
 }
 
 void settings_flush(void)

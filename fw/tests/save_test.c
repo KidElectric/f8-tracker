@@ -2,7 +2,8 @@
  * Copyright (C) 2026 FM-8 contributors */
 /* Projects in the flash (fw/core/store/save.c) on a fake flash with the FM-1's rules: a save loads back byte for
  * byte; a save cut off at any write leaves the slot's last save; the copies cycle; garbage is free room; a project
- * too big is refused with nothing written.   sh fw/tests/run_save.sh */
+ * too big is refused with nothing written; the last project opened reopens at boot (the settings' record); the
+ * newest save, with none.   sh fw/tests/run_save.sh */
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,7 +11,11 @@
 #include "plat.h"
 #include "seq/model.h"
 #include "store/save.h"
+#include "store/settings.h"
 #include "fake_flash.h"
+
+static uint32_t now;
+uint32_t plat_ms(void) { return now; }
 
 int save_fresh_ok(void);
 static int fails;
@@ -307,6 +312,7 @@ int main(void)
     for (int f = 0; f < 3; f++) {
         ff_reset(f == 0 ? 0xFF : 0x00);
         if (f == 2) for (uint32_t i = 0x93000; i < 0xFF000; i++) ff_mem[i] = (uint8_t)rnd();
+        settings_boot();                  /* (the record with the flash: a first power-on is the defaults) */
         save_scan(L);
         int any = 0; for (int s = 0; s < SAVE_SLOTS_ALL; s++) any |= L[s].used;
         CHECK(!any, "flash fill %d: a slot listed", f);
@@ -320,6 +326,7 @@ int main(void)
 
     /* the list, the boot load (the newest) */
     ff_reset(0xFF);
+    settings_boot();
     some_project(1); CHECK(save_write(0) == SAVE_OK, "save 0");
     some_project(2); CHECK(save_write(5) == SAVE_OK, "save 5");
     memcpy(&want, &prj, sizeof prj);
@@ -339,6 +346,24 @@ int main(void)
     CHECK(save_load(5) == SAVE_OK && !memcmp(&prj, &want, sizeof prj), "after 60 overwrites: not the last");
     some_project(1); memcpy(&want, &prj, sizeof prj); model_new();
     CHECK(save_load(0) == SAVE_OK && !memcmp(&prj, &want, sizeof prj), "slot 0 changed by slot 5's saves");
+
+    /* the last project opened (the settings' record): a power cycle reopens it, not the newest save; its slot
+     * deleted, the newest save, as before */
+    some_project(8); CHECK(save_load(0) == SAVE_OK, "open slot 0 (the last opened; slot 5 the newest save)");
+    CHECK(save_current() == 0, "open: the current slot, got %d", save_current());
+    memcpy(&want, &prj, sizeof prj);
+    now += 300; settings_flush();         /* (a moment: the record into the flash) */
+    settings_boot();                      /* (a power cycle) */
+    CHECK(settings.last_slot == 0, "the record kept the last slot, got %u", settings.last_slot);
+    model_new();
+    CHECK(save_boot() == 0 && !memcmp(&prj, &want, sizeof prj) && save_current() == 0,
+          "the boot: not the newest save (slot 5) but the last opened (slot 0)");
+    CHECK(save_delete(0) == SAVE_OK, "delete the last slot");
+    now += 300; settings_flush();
+    settings_boot();
+    CHECK(settings.last_slot == 0xFF, "the delete cleared the record, got %u", settings.last_slot);
+    model_new();
+    CHECK(save_boot() == 5 && save_current() == 5, "its slot gone: the boot, the newest save");
 
     /* a power cut at every write of a save: the slot loads either the old or (only when whole) the new */
     some_project(2000); CHECK(save_write(1) == SAVE_OK, "save 1");

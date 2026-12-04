@@ -194,7 +194,8 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 - **SAVE** opens the list of projects, PROJECT_001 to PROJECT_022 (`*`: filled, with its NAME; `< NOW`: the one
   loaded). SELECT, or the pad's up and down, picks one; SEL or SAVE saves there. A filled one asks first: SEL or SAVE
   again saves over it, HOME goes back. HOME closes the list. The SAVE light is on while there are changes not
-  saved. At power-on the last project saved loads. Saves stay through firmware updates. Saving stops the sound for a
+  saved. At power-on the last project opened loads (even if it was not saved since; the newest save, with none
+  opened). Saves stay through firmware updates. Saving stops the sound for a
   moment.
 - **SAVE held** (half a second) opens the same list to **load**: SEL or SAVE loads the project picked (with changes
   not saved, it asks first; SEL or SAVE again loads). Loading stops the playing.

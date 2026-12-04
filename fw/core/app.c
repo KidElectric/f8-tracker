@@ -48,8 +48,9 @@ void app_init(void)
     model_new();
     bank_on_change(snd_bank_set);       /* (the sound told of the bank: off it before any rewrite, on it after) */
     bank_init();                        /* (before the saves: a claimed bank's region is not theirs) */
-    save_boot();                        /* (the newest save, if any) */
-    settings_boot();                    /* (the system settings: a first power-on is the defaults) */
+    settings_boot();                    /* (the system settings: a first power-on is the defaults) -- before the
+                                         * saves: the record's last_slot is the project the boot reopens */
+    save_boot();                        /* (the last project opened, else the newest save) */
     snd_init();
     player_init();
     ui_init();

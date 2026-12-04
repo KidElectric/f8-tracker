@@ -31,7 +31,9 @@ int save_write(int slot);               /* the project (prj) into slot (0 .. SAV
 int save_load(int slot);                /* slot into prj: SAVE_OK, or an error and prj as it was */
 int save_delete(int slot);              /* slot emptied: SAVE_OK or SAVE_E_FLASH */
 void save_wipe(void);                   /* every slot's every copy erased (FACTORY RESET's half) */
-int save_boot(void);                    /* at start-up: the newest save loaded (its slot), or -1 (prj as it is) */
+int save_boot(void);                    /* at start-up: the last project opened (the settings' last_slot; its newest
+                                         * save, or a new project in the slot with none), else the newest save;
+                                         * -1 with neither (prj as it is) */
 int save_current(void);                 /* the slot last loaded or saved, or -1 */
 uint32_t save_size(void);               /* the bytes prj takes in a slot (its room: SAVE_ROOM) */
 #define SAVE_ROOM (0x4000u - 256u)

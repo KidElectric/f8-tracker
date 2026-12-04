@@ -16,6 +16,8 @@ typedef struct {
     uint8_t keys_vol;                 /* 01-7F: a preview note's velocity (ptfm's KEYS VOLUME); 0: the default */
     uint8_t keys_oct;                 /* 0-7: the octave at power-on */
     uint8_t click;                    /* 0-8: the pad key's click (SETTINGS' PAD CLICK); 0: none */
+    uint8_t last_slot;                /* 0-save.h's SAVE_SLOTS_ALL-1: the last project opened (save.c says it):
+                                       * reopened at boot; 0xFF: none (a first power-on) */
 } fm8_settings_t;
 
 extern fm8_settings_t settings;
@@ -27,6 +29,8 @@ int settings_boot(void);              /* at start-up: the newest whole record in
 int settings_write(void);             /* the record into the flash (the user area's end): 0, or -1 (a write
                                        * failed: what is there stands; the values apply in RAM either way) */
 void settings_dirty(void);            /* a setting changed: its change is in RAM; the record goes due */
+void settings_last_slot(int slot);    /* the last project opened or saved (save.c: -1 none): it is a setting in
+                                       * the record's sense (it goes due), though no page shows it */
 void settings_flush(void);            /* the main loop: the record to the flash if it is due (at most one a
                                        * moment: a turn is one write, not one a click) */
 #endif
