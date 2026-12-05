@@ -148,7 +148,7 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
       <p class="tagline">AN EIGHT-TRACK TRACKER</p>
       <p class="for">A tracker for the M-VAVE FM-1</p>
     </div>
-    <p class="idline"><span class="chip" id="ident">FM-1</span><span class="chip" id="ver"></span></p>
+    <p class="idline"><span class="chip" id="ident">FM-1</span><span class="chip" id="ver"></span><span class="chip" id="dev" hidden></span></p>
   </div>
 
   <section class="card">
@@ -251,10 +251,31 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
   const b64 = (s) => { const bin = atob(s), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; };
 
   let image = null, disk = null, busy = false;
+  /* a practically inaudible tone while a transfer runs: a browser throttles a background tab's timers (to a
+     second, then to a minute) and can freeze it whole, and the install's waits are setTimeout's -- the handshake's
+     pacing, the retries. An "audible" tab is exempt, so the transfer keeps its pace with the window unfocused.
+     Started with the lock (a transfer), closed when it lifts. */
+  let kaCtx = null;
+  function keepAwake() {
+    try {
+      if (!kaCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        kaCtx = new AC();
+        const o = kaCtx.createOscillator(), g = kaCtx.createGain();
+        g.gain.value = 0.00001;                    /* inaudible at any volume setting */
+        o.frequency.value = 25;
+        o.connect(g); g.connect(kaCtx.destination); o.start();
+      }
+      if (kaCtx.state === "suspended") kaCtx.resume();
+    } catch (e) { kaCtx = null; }
+  }
+  function keepAsleep() { if (kaCtx) { try { kaCtx.close(); } catch (e) {} kaCtx = null; } }
   const status = (text, kind) => { $("status").textContent = text; $("status").className = "status" + (kind ? " " + kind : ""); };
   const fact = (html, cls) => { const s = document.createElement("span"); s.className = "chip" + (cls ? " " + cls : ""); s.innerHTML = html; $("facts").appendChild(s); };
   const lock = (on) => { busy = on; window.F8_busy = on; $("go").disabled = on || !image; $("disk").disabled = on || !disk;
-    $("upload").disabled = on || !image || typeof F8_seed === "undefined"; $("replace").disabled = on; $("clean").disabled = on; };
+    $("upload").disabled = on || !image || typeof F8_seed === "undefined"; $("replace").disabled = on; $("clean").disabled = on;
+    on ? keepAwake() : keepAsleep(); };
   let replacing = null;                              /* REPLACE ALL's offer: { data, what, key }, or null */
   const offerOff = () => { replacing = null; $("replace").hidden = true; };
   const cleanOn = () => !!$("clean").checked;      /* CLEAN INSTALL */
@@ -620,6 +641,36 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
   $("ident").textContent = meta.product;
   $("ver").textContent = meta.version || "";
   $("ver").hidden = !meta.version;
+  /* the version the FM-1 runs, beside the package's: asked once, at the first touch that is not a button (a
+     button's own action takes the MIDI ports, and the probe must not race it). The chip is green when the
+     package is that version, yellow when it is not -- installing replaces whatever the FM-1 runs. */
+  function showDev(fw) {
+    const d = $("dev");
+    d.hidden = false;
+    d.textContent = fw ? `FM-1: ${fw}` : "FM-1: (no version given)";
+    const same = fw && fw === (meta.version || "");
+    d.className = "chip " + (same ? "ok" : "warn");
+    d.title = same ? "this package is the version the FM-1 runs"
+      : `this package is ${meta.version || "?"}; installing replaces what the FM-1 runs` + (fw ? ` (${fw})` : "");
+  }
+  async function probeVersion() {
+    if (busy) return;
+    try {
+      const midi = await midiAccess({ sysex: true });
+      if (busy) return;
+      const s = await f8Session(midi);
+      if (!s) return;                               /* (not running F8 Tracker, or in update mode: say nothing) */
+      const L = await s.hello();
+      showDev(L && L.fwText);
+      s.close();
+    } catch (e) { /* no MIDI, not allowed, or the FM-1 is busy: the chip stays hidden */ }
+  }
+  function probeOnce(ev) {
+    if (busy || (ev.target.closest && ev.target.closest("button"))) return;
+    window.removeEventListener("pointerdown", probeOnce);
+    probeVersion();
+  }
+  window.addEventListener("pointerdown", probeOnce);
   $("foot").textContent = `F8 Tracker ${meta.version || ""}, package ${meta.product}, SHA-256 ${meta.sha256}` +
     (meta.disk ? `; demo disk SHA-256 ${meta.disk.sha256}` : "") + ". Free software, GPL-3.0-only.";
   checkPackage();
