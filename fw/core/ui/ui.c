@@ -105,7 +105,8 @@ static uint8_t perf_rec;                /* PERF REC (REC held in the mode): the 
 static const struct { uint8_t k; const char *nm; } PERF_KEYS[] = {
     { 1, "RECALL" },
     { 2, "DELAY" }, { 3, "REVERB" }, { 4, "CHORUS" }, { 5, "OCT DN" }, { 6, "OCT UP" },
-    { 8, "REVERSE" }, { 12, "GATE" }, { 13, "FREEZE" }, { 14, "SYNC" },
+    { 7, "SYNC" },
+    { 8, "REVERSE" }, { 12, "GATE" }, { 13, "FREEZE" },
     { 19, "RT 1/32" }, { 20, "RT 1/16" }, { 21, "RT 1/8" }, { 22, "RT 1/8T" }, { 23, "RT 1/4" }, { 24, "RT 1/4T" },
 };
 static int perf_key(int n)
@@ -4139,13 +4140,16 @@ static void key(int n, int down)
             case 4: b = PERF_CHO; break;
             case 5: b = PERF_OCTDN; break;
             case 6: b = PERF_OCTUP; break;
-            /* reverse, gate, freeze: C#-4, F-4 and F#-4 -- the free keys beside the pad's */
+            /* reverse, gate, freeze: C#-4, F-4 and F#-4. SYNC is C-4, the key beside reverse -- in the keys'
+             * notes mode, where the pad is off and the whole keybed is the effects': there the pad's left
+             * arrow is an ordinary key like any other */
             case 8: b = PERF_REVR; break;
             case 12: b = PERF_GATE; break;
             case 13: b = PERF_FREEZE; break;
-            case 14:                       /* SYNC (G-4): the phrase back to its start, so the chain's next cell
-                                           * comes round in time and the track rejoins the song row. A transport
-                                           * act, not an effect: no held bit, nothing PERF REC records */
+            case 7:                           /* SYNC: the phrase back to its start, so the chain's next cell
+                                               * comes round in time and the track rejoins the song row. A
+                                               * transport act, not an effect: no held bit, nothing PERF REC
+                                               * records. (Pad mode: the key is the pad's left arrow) */
                 if (pv.mode != PM_STOP) player_restart(cur_track);
                 break;
             /* the retrigs, the row above the pad's, fastest first */
