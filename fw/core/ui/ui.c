@@ -98,6 +98,8 @@ static uint8_t perf_on;                 /* PERFORMANCE mode (the pad's SHIFT + t
 static uint8_t perf_key_tr[32];         /* the track each held effect's key was pressed on (its release lets
                                         * go of that track's, wherever the cursor has moved since) */
 static uint32_t perf_held;              /* a bit a key: held now (the footer names the effects, the keys light) */
+static uint8_t perf_rec;                /* PERF REC (REC held in the mode): the keys' presses and releases write
+                                        * their commands into the row being played -- the recorded performance */
 /* the performance keys and the effect each holds: the footer's name line reads them, and the LED pass lights
  * every one while the mode is on -- full while its key is held, dim when it is free */
 static const struct { uint8_t k; const char *nm; } PERF_KEYS[] = {
@@ -137,11 +139,14 @@ static uint8_t about_open, erase_open, erase_busy;   /* erase_busy: the ERASING 
  * row over each section. Laid out when the popup opens, so the draw and the cursor agree on where a command
  * is. The reference's own pitch is four columns a token, starting at column 2, which leaves the right margin
  * these have (ten a row would fill the screen edge to edge). */
-#define FXL_X0 2                        /* the first token's column (the headings sit at 0) */
-#define FXL_COLS 9
+#define FXL_X0 0                        /* the first token's column: with ten a row (the recorded performance's
+                                        * five commands took the grid past the screen, 2026-12-04), the tokens
+                                        * start at the margin -- the last three-letter name ends at column 38 */
+#define FXL_COLS 10
 #define FXL_ROW0 3                      /* the first heading's row, right under the banner and the help's two (it
                                          * was 4, a blank row between: the mixer's X and DJ commands, 2026-11-25,
-                                         * took the grid to 21 rows. Ten a row is the next room, then a scroll) */
+                                         * took the grid to 21 rows; ten a row is that room, taken 2026-12-04 --
+                                         * after this, a scroll) */
 static uint8_t fxl_row[FX_HELP_MAX], fxl_col[FX_HELP_MAX], fxl_head_at[FXC_COUNT], fxl_rows;
 static const char *const FXC_NAMES[FXC_COUNT] = { "SEQUENCER", "MIXER/FX", "CURRENT INST" };
 static int fx_help_col_of(int v);
@@ -402,6 +407,61 @@ static int inst_page(int v) { return v == V_INST || v == V_MODS || v == V_INST_P
  * cursor's. (The slot edited on the instrument pages is the INST field's now -- a normal parameter under the
  * knobs -- and PRESETS is the track everywhere, re-deriving the one shown when it moves.) */
 static int cur_inst(void) { return inst_page(view) ? inst_num : inst_at_cursor(); }
+
+/* PERF REC (the user's call: shared lanes -- the recorded pairs share the row's three FX lanes with the
+ * commands written in it, the first free one; a full row says so and drops it). The pairs replay through the
+ * same mechanism the keys use: the send keys map to their own commands (max on the press; the release writes
+ * the instrument's value back -- player_perf's release has already restored it), the octave pair to FX_OCT's
+ * signed semitones, the rest to the commands at the enum's tail. Stopped: the cursor's phrase and row;
+ * playing: the phrase the track is actually playing, at its live row. */
+static void perf_rec_write(int cmd, int val)
+{
+    int t = cur_track;
+    int live = pv.mode != PM_STOP && pv.playing[t];
+    int p = live ? pv.phrase[t] : cur_phrase();
+    if (p == FM8_NONE || p >= FM8_PHRASES) return;
+    int row = live ? pv.step[t] : ph_row;
+    if (row < 0 || row >= FM8_STEPS) return;
+    fm8_step_t *s = &prj.phrases[p].s[row];
+    for (int k = 0; k < 3; k++)
+        if (s->fx[k].cmd == FX_NONE) {
+            s->fx[k].cmd = (uint8_t)cmd; s->fx[k].val = (uint8_t)val;
+            dirty = 1;
+            return;
+        }
+    say("ROW FULL: NO FX LANE");
+}
+static void perf_rec_key(int n, int down)
+{
+    if (!perf_rec) return;
+    int cmd = FX_NONE, val = 0;
+    if (down) {
+        switch (n) {
+        case 2: cmd = FX_DEL_SEND; val = 0xFF; break;
+        case 3: cmd = FX_REV; val = 0xFF; break;
+        case 4: cmd = FX_CHO; val = 0xFF; break;
+        case 5: cmd = FX_OCT; val = 0xE8; break;   /* (two octaves down) */
+        case 6: cmd = FX_OCT; val = 0x18; break;   /* (two up) */
+        case 8: cmd = FX_RVR; val = 1; break;
+        case 12: cmd = FX_GTG; val = 1; break;
+        case 13: cmd = FX_FZG; val = 1; break;
+        default: if (n >= 19 && n <= 24) { cmd = FX_RTG; val = n - 18; } break;   /* (1-6, the rates) */
+        }
+    } else {
+        int i = model_track_inst(perf_key_tr[n & 31]);   /* (the track the key was pressed on) */
+        switch (n) {
+        case 2: cmd = FX_DEL_SEND; val = i >= 0 ? prj.insts[i].del : 0; break;
+        case 3: cmd = FX_REV; val = i >= 0 ? prj.insts[i].rev : 0; break;
+        case 4: cmd = FX_CHO; val = i >= 0 ? prj.insts[i].cho : 0; break;
+        case 5: case 6: cmd = FX_OCT; break;                /* (00: none) */
+        case 8: cmd = FX_RVR; val = 0xFF; break;
+        case 12: cmd = FX_GTG; val = 0xFF; break;
+        case 13: cmd = FX_FZG; val = 0xFF; break;
+        default: if (n >= 19 && n <= 24) { cmd = FX_RTG; val = 0xFF; } break;
+        }
+    }
+    if (cmd != FX_NONE) perf_rec_write(cmd, val);
+}
 static int cur_table(void) { return tb_num >= 0 ? tb_num : cur_inst(); }
 /* the instrument whose commands the cell takes (the FX columns and their help): in TABLE an instrument's own table
  * (00-7F) that instrument's, else the instrument in hand */
@@ -2256,18 +2316,20 @@ static void draw_footer(void)
                                           * so a retrig and a send read together), else the two keys' help */
         static char pb[40];
         int c = 0;
+        int room = perf_rec ? 35 : 39;               /* ("REC " leads the line while recording) */
         pb[0] = 0;
         for (unsigned i = 0; i < sizeof PERF_KEYS / sizeof PERF_KEYS[0]; i++) {
             if (PERF_KEYS[i].k < 2 || !(perf_held >> PERF_KEYS[i].k & 1)) continue;   /* (the snapshot keys'
                                                                                           toasts say theirs) */
             int l = (int)strlen(PERF_KEYS[i].nm);
-            if (c + l + (c ? 3 : 0) > 39) break;
+            if (c + l + (c ? 3 : 0) > room) break;
             if (c) { pb[c++] = ' '; pb[c++] = '+'; pb[c++] = ' '; }
             memcpy(pb + c, PERF_KEYS[i].nm, l);
             c += l;
         }
-        pb[c] = 0;
-        h = c ? pb : "PERF: OCT- OCT+ SAVE  OP1 RECALL";
+        if (perf_rec && c) { memmove(pb + 4, pb, c + 1); memcpy(pb, "REC ", 4); }
+        pb[c + (perf_rec && c ? 4 : 0)] = 0;
+        h = c ? pb : (perf_rec ? "PERF REC: EFFECTS WRITE TO THE ROW" : "PERF: OCT- OCT+ SAVE  OP1 RECALL");
     }
     else if (sel_mode && grid_view(view))    /* (selection mode: two lines in turn, two seconds each -- ui_poll redraws) */
         h = (plat_ms() / 2000u) & 1u ? (view == V_PHRASE ? "EDIT+UP/DN OR K1: MOVE  SHIFT+OPT: WIDER"
@@ -4033,6 +4095,7 @@ static void key(int n, int down)
             perf_on = !perf_on;
             perf_held = 0;                              /* (a key held as it turned off: nothing lit, nothing
                                                          * stranded -- player_perf_off cleared the player's) */
+            perf_rec = 0;
             if (!perf_on) player_perf_off();
             else player_snap_save();                    /* (the state as the mode was entered, saved at once:
                                                          * RECALL always has somewhere safe to go back to) */
@@ -4079,6 +4142,7 @@ static void key(int n, int down)
             }
             if (b) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf(cur_track, b, 1); perf_held |= 1u << n; }
             else if (rt) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, rt, 1); perf_held |= 1u << n; }
+            perf_rec_key(n, 1);                             /* (PERF REC: the press into the row) */
         } else {
             switch (n) {
             case 2: player_perf(perf_key_tr[n & 31], PERF_DEL, 0); break;
@@ -4097,6 +4161,8 @@ static void key(int n, int down)
             case 24: player_perf_retrig(perf_key_tr[n & 31], PERF_RT4T, 0); break;
             }
             perf_held &= ~(1u << (n & 31));
+            perf_rec_key(n, 0);                             /* (PERF REC: the release -- after the effect is
+                                                             * off, so a send's command carries its value back) */
         }
         return;
     }
@@ -4509,7 +4575,7 @@ static void leds(void)
         case B_LFO: lv = view == V_MODS ? 255 : 48; break;
         case B_GLO: lv = view == V_PROJECT ? 255 : 48; break;
         case B_PLAY: lv = pv.mode != PM_STOP ? 255 : 48; break;
-        case B_REC: lv = view == V_PHRASE ? (rec_on ? 255 : 16) : 32; break;   /* (PHRASE: recording on / off) */
+        case B_REC: lv = perf_on ? (perf_rec ? 255 : 16) : view == V_PHRASE ? (rec_on ? 255 : 16) : 32; break;   /* (PHRASE: recording on / off; the mode: PERF REC) */
         case B_SAVE: lv = unsaved ? 160 : 32; break;
         case B_OPTION: lv = 64; break;   /* OPTION LED dimmed (M8 FX helper) */
         }
@@ -4843,6 +4909,12 @@ void ui_poll(void)
                     if (b == B_SEL) sel_held_act();
                     else if (view == V_PHRASE) rec_toggle();   /* REC held in PHRASE: recording on / off (emptying
                                                     * the phrase stays the pad's SHIFT + EDIT) */
+                    else if (perf_on) {                   /* REC held in the mode: PERF REC -- the keys' presses
+                                                    * and releases record into the row (not the view's clear,
+                                                    * which the mode has no use for) */
+                        perf_rec = !perf_rec;
+                        say(perf_rec ? "PERF REC: EFFECTS WRITE TO THE ROW" : "PERF REC OFF");
+                    }
                     else rec_held_act();
                 }
                 else tap(b);

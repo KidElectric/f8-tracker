@@ -938,6 +938,21 @@ int main(int argc, char **argv)
         WANT(prj.insts[0].del == 0x10, "the released DELAY send is not back: %02X", prj.insts[0].del);
         WANT(led[LED_NOTE(2)] == 64, "the free effect key is not marked dim: %d", led[LED_NOTE(2)]);
         WANT(led[LED_NOTE(21)] == 64, "an untouched effect key is not marked: %d", led[LED_NOTE(21)]);
+        /* PERF REC: REC held in the mode toggles it, and a key's press and release write their command pair
+         * into a row's FX lanes -- the shared lanes, the first free (the octave keys': FX_OCT E8, then 00) */
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 3;   /* (track 0 has a phrase under the cursor: the
+                                                             * recorder, stopped, writes to the cursor's) */
+        press(B_REC); run(600); release(B_REC); run(120);
+        next_in.notes |= 1u << 5; run(60);
+        next_in.notes &= ~(1u << 5); run(60);
+        int rec_found = 0;
+        for (int p = 0; p < FM8_PHRASES && !rec_found; p++)
+            for (int r = 0; r < FM8_STEPS && !rec_found; r++)
+                for (int k = 0; k < 3; k++)
+                    if (prj.phrases[p].s[r].fx[k].cmd == FX_OCT && prj.phrases[p].s[r].fx[k].val == 0xE8)
+                        rec_found = 1;
+        WANT(rec_found, "the recorded octave-down (FX_OCT E8) did not land in any row's FX lane");
+        press(B_REC); run(600); release(B_REC); run(120);   /* (off again) */
         /* the keys' switch stays the keys' switch in performance mode: a plain KEY_MODE still cycles the
          * keys (the pad's SHIFT + it is the mode's own shortcut, and nothing else touches it) */
         int km0 = ui_keys_mode();

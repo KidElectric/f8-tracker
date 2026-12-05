@@ -916,17 +916,40 @@ reversible in real time. Snapshots let the performer save and recall the full st
 sections. Order: the snapshot done (2026-12-04), then the mode + its two snapshot keys (done 2026-12-04),
 then each key effect one at a time with its own test.
 
-**Storage (decided 2026-12-04, after a flash audit): RAM, not flash. One snapshot, not eight.** A snapshot
-is the performance *parameters*, not a copy of the project: tempo, transpose, mute bits, solo, prj key/scale,
-djf/lim/ott, SCG, each track's SCA and rotation (ROT), the mixer and the effects (volumes, soft clip,
-limiter ATK/REL, DJ res/type, OTT time/color, the 3-band EQ, the send effects' rows), and up to 16
-**in-use** instruments (params + mod slots; the bank's other slots are not saved). `fm8_snap_t` is one static
-(~1.6 KB, `.bss.snap` 0x618); the API is `player_snap_save(void)/load(void)/has(void)` -- no slot numbers.
-The in-use set is scanned (each track's + the ones the phrases name, cap SNAP_INSTS 16); load writes the
-instruments back and flags `player_inst_changed` so sounding notes take the recalled sound. The scales are
-runtime state like the commands that set them: a stop clears SCA/SCG, a loaded SCA stands until its track's
-next start, a loaded SCG until the next stop -- so a live set's snapshot is saved while it plays. The
-rotation is performance state (stands across stops; a recalled rotation survives the stop every play start
-runs). Done in player.{c,h} + player_test's snapshots() + phrase_rotation(). Snapshots do not survive a
-power-off (yet): if they should, a T_SNAP record in the save stream is the established append-only route.
+### Recording performance mode -- BUILT 2026-12-04 (the user's three calls: shared lanes, no snapshot
+command, a new recording replaces)
 
+The goal: what the performer does live -- effects held and released -- is recorded and plays back with the
+song, saved with the project, and editable like any other part of it.
+
+**The shape the machine already has: commands.** Everything else live in FM-8 is a command -- sends
+(FX_CHO/DEL_SEND/REV), track volumes (FX_VT1-8), scales (FX_SCA/SCG), rotation (FX_ROT). A recorded
+performance is the same grammar: the keys' presses and releases become commands in the phrase's FX lanes,
+on the rows the performer played over (playing: the live row of the phrase the track is on; stopped: the
+cursor's row). Playback needed no new path at all: exec_cmd drives the same player_perf bits the keys do,
+so recorded and live performance are the same mechanism by construction.
+
+What was built:
+1. **The sends needed no new commands** -- their own (FX_CHO / FX_DEL_SEND / FX_REV): max on the press,
+   the instrument's value back on the release (player_perf's release has already restored it). Five new
+   commands for the rest, at the enum's tail and CMD_OF_ID's end: `FX_RTG` (retrig 01-06 the rates, FF
+   off -- the off need not know which rate sounded), `FX_RVR` reverse, `FX_GTG` gate, `FX_FZG` freeze
+   (01 on, FF off), `FX_OCT` (signed semitones: 18 two up, E8 two down, 00 none). No FX_SNP -- the
+   snapshot stays live-only (the user's call).
+2. **The gesture:** REC held in the mode toggles PERF REC (the REC LED shows it; the footer says
+   `PERF REC: EFFECTS WRITE TO THE ROW`, and the held effects' names take a `REC ` prefix). Every
+   press/release writes its pair into the row's FX lanes -- the shared lanes (the user's call): the first
+   free one, the row's written commands untouched; a full row says `ROW FULL` and drops it. A new
+   recording over the same rows replaces (the pairs overwrite as written; no takes).
+3. **The FX help grid** took ten a row from column 0 (the five commands had taken it past the screen;
+   the last three-letter name ends at column 38). After this, a scroll.
+4. **What is NOT recorded:** the snapshot's own save (OCT- OCT+ is a state save between takes), the mode
+   toggle, navigation. The recording is the playing.
+5. **Tests:** player_test's perf() plays the retrig's new semantics (see the Changelog's correction
+   below); ui_test records an octave hold through REC and finds FX_OCT in a row's lane; flow_test's keys'
+   preview check resets the master -- the help walk's last command had gone into a phrase the song later
+   played, and with the new grid it was VMV, silencing every preview after it (the test's fragility, not
+   the firmware's).
+
+The event-stream design (tick-precise takes, separate storage) stays on the shelf unless 16-row
+granularity ever proves too small.

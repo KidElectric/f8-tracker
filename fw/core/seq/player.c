@@ -60,6 +60,8 @@ typedef struct {
     uint8_t perf_rt, perf_rt_held;         /* the retrig sounding (PERF_RT*, 0 none) and the keys still held
                                               * (a bit each, PERF_RT32..): a release picks the next held */
     uint8_t rt_acc;                        /* ticks since the last retrigger */
+    uint8_t rt_row;                        /* the row the phrase was on when the retrig key went down: the
+                                              * phrase re-triggers from there, it does not progress past it */
     int8_t perf_dir;                       /* performance mode: -1 while REVERSE is held -- the rows go back */
     uint8_t perf_frozen, perf_gate;        /* FREEZE: the row holds, the note sustains. GATE: the row's note
                                               * struck again at a short rate with a hard cut -- the stutter */
@@ -996,6 +998,21 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
                     * rotation survives the stop every play start runs. A snapshot carries it per track */
         s->rot = val < FM8_STEPS ? (uint8_t)val : FM8_NONE;
         break;
+    /* the recorded performance (2026-12-04): the same player state the performance keys set, so what ui.c's
+     * recorder writes into the row replays through the very mechanism live playing uses. The sent keys need
+     * none of these: FX_CHO / FX_DEL_SEND / FX_REV already set the instrument's sends, and the recorder
+     * writes those pairs (max on the press, the value back on the release). */
+    case FX_RTG:   /* retrig: 01-06 the rate (1/32 .. 1/4t). FF turns every retrig on the track off -- the
+                    * recorded pair's off need not know which rate sounded */
+        if (val >= 1 && val <= 6) player_perf_retrig(t, (uint8_t)val, 1);
+        else player_perf_retrig(t, PERF_RT32 | PERF_RT16 | PERF_RT8 | PERF_RT8T | PERF_RT4 | PERF_RT4T, 0);
+        break;
+    case FX_RVR: case FX_GTG: case FX_FZG:
+        player_perf(t, cmd == FX_RVR ? PERF_REVR : cmd == FX_GTG ? PERF_GATE : PERF_FREEZE, val == 1);
+        break;
+    case FX_OCT:   /* semitones, signed as a byte: 18 the octave keys' two up, E8 two down, 00 none */
+        tr[t].perf_oct = (int8_t)val;
+        break;
     case FX_VT1: case FX_VT2: case FX_VT3: case FX_VT4: case FX_VT5: case FX_VT6: case FX_VT7: case FX_VT8:
         prj.vol_track[cmd - FX_VT1] = (uint8_t)val; break;
     case FX_VMV: prj.vol_main = (uint8_t)val; break;
@@ -1174,20 +1191,18 @@ static void tick_track(int t)
         if (++s->aux_cnt >= s->aux_tic) { s->aux_cnt = 0; aux_advance(t); }
     }
     apply_pitch(t);
-    /* the performance retrig: the live row's note struck again at the held key's rate, the sequence going on
-     * under it (the root only -- a chord sounds once; its tones are the row's own, not the retrig's) */
-    if (s->perf_rt && s->phrase != FM8_NONE && s->note != FM8_NONE) {
+    /* the performance retrig (the user's correction: "entire phrase should retrig at that point, not
+     * progress" -- the point in the phrase the key was pressed at): at the held key's rate the phrase is
+     * re-struck from that row -- through the same row start REVERSE uses, so its note sounds and its commands
+     * run. It never moves past that slice: every retrigger pulls it back, so at a row's rate or faster only
+     * that slice sounds. The release leaves the position where the last retrigger put it */
+    if (s->perf_rt && s->phrase != FM8_NONE) {
         if (++s->rt_acc >= RT_TICKS[s->perf_rt]) {
             s->rt_acc = 0;
-            const fm8_step_t *st = &prj.phrases[s->phrase].s[s->step];
-            if (st->note != FM8_NONE && st->note != FM8_NOTE_OFF) {
-                int det;
-                int n = track_pitch(t, &det);
-                if (n < 0) n = 0;
-                if (n > 127) n = 127;
-                int8_t no_chd[1] = { 0 };
-                trigger(t, n, s->vel, no_chd, 0, 0);
-            }
+            s->step = s->rt_row;
+            s->tick_in_step = 0;
+            s->loops++;
+            play_step(t, &prj.phrases[s->phrase].s[s->step], 0);
         }
     } else s->rt_acc = 0;
     /* the performance gate: the live row's note struck again at a short rate, hard-cut each time -- the
@@ -1654,6 +1669,7 @@ void player_perf_retrig(int track, uint8_t divs, int on)
         s->perf_rt_held |= divs;
         s->perf_rt = divs;                           /* (the last key pressed sounds) */
         s->rt_acc = 0;
+        s->rt_row = s->step;                         /* (the row the phrase is on now: it re-triggers there) */
     } else {
         s->perf_rt_held &= (uint8_t)~divs;
         if (s->perf_rt & divs) {                     /* (the sounding one let go: the next still held, or none) */

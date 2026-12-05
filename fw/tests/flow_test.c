@@ -1336,6 +1336,9 @@ int main(void)
         player_stop(); run(600);                        /* stopped, and the tails left to die */
         for (int i = 0; i < FM8_INSTS; i++) prj.insts[i].rev = 0;   /* (nothing under the keys' check but the keys) */
         memset(prj.vol_track, 0xFF, sizeof prj.vol_track);   /* (the mixer's checks above left TRACK 1 at 00) */
+        prj.vol_main = 0xFF;                       /* (and the help walk's last command went into a phrase the
+                                                    * song later played: whatever it set, the keys' check needs
+                                                    * the master back up -- it took VMV with the 2026-12-04 grid) */
         run(2000);
         player_peak_clear();
         key(1); run(300);

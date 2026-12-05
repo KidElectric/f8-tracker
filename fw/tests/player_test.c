@@ -543,17 +543,29 @@ static void perf(void)
     for (int i = 0; i < mo_n; i++) gs += mo[i][0] == 0x96 && mo[i][1] == 60;
     CHECK(gs >= 3, "the gate struck the row %d times, not at least 3", gs);
 
-    /* the retrigs: the live row's note struck again at the held key's rate -- 1/32 is three ticks, so a row
-     * of six carries the note plus its retrigger -- and silent once the key is let go */
+    /* the retrigs (the user's correction: "entire phrase should retrig at that point, not progress" -- the
+     * point in the phrase the key was pressed at): pressed inside row 2, the held 1/32 re-strikes row 2 every
+     * three ticks and the phrase never moves past that slice -- and a plain play is one note */
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(13000);                      /* (about 13 ticks: inside row 2's span, ticks 12-17) */
     mo_n = 0;
     player_perf_retrig(0, PERF_RT32, 1);
-    player_play_phrase(0, 3);
-    frames(5000);                       /* (about five ticks: inside row 0's six) */
+    frames(6000);                       /* (about six ticks: row 2 struck again every three) */
     player_stop();
-    int held_n = 0;
-    for (int i = 0; i < mo_n; i++) held_n += mo[i][0] == 0x96 && mo[i][1] == 60;
-    CHECK(held_n >= 2, "the held 1/32 retrig did not strike the row again (%d note%s)", held_n,
-          held_n == 1 ? "" : "s");
+    int held_n = 0, held_row0 = 0, held_row14 = 0;
+    for (int i = 0; i < mo_n; i++) {
+        if (mo[i][0] != 0x96) continue;
+        if (mo[i][1] == 64) held_n++;
+        else if (mo[i][1] == 60) held_row0++;
+        else if (mo[i][1] == 62) held_row14++;
+    }
+    CHECK(held_n >= 2, "the held 1/32 retrig did not re-trigger the phrase at the press point (%d note%s)",
+          held_n, held_n == 1 ? "" : "s");
+    CHECK(held_row0 == 0, "the held retrig wound the phrase past its press point (row 0's note %d time(s))",
+          held_row0);
+    CHECK(held_row14 == 0, "the held retrig let the phrase progress past the slice (row 14's note %d time(s))",
+          held_row14);
     player_perf_retrig(0, PERF_RT32, 0);
     mo_n = 0;
     player_play_phrase(0, 3);

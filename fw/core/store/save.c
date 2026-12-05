@@ -167,6 +167,7 @@ static const uint8_t CMD_OF_ID[] = {
     FX_FM2, FX_FM3, FX_FM4, FX_FMA, FX_FMB, FX_FMC, FX_FMD, FX_PLY, FX_STA, FX_LOP, FX_LEN, FX_SLI, FX_DEG, FX_CCA,
     FX_CCB, FX_CCC, FX_CCD, FX_CCE, FX_CCF, FX_CCG, FX_CCH, FX_CCI, FX_CCJ, FX_PGM, FX_MSH, FX_TIM, FX_COL, FX_RDX,
     FX_DMD, FX_DDC, FX_DTN, FX_DEX, FX_DLV, FX_HSF, FX_HSW, FX_HWD, FX_HSB, FX_ROT,
+    FX_RTG, FX_RVR, FX_GTG, FX_FZG, FX_OCT,      /* (the recorded performance: new ids at the END, as always) */
 };
 _Static_assert(sizeof CMD_OF_ID <= 256, "a command id is a byte");
 static uint8_t id_of_cmd[FX_COUNT];
