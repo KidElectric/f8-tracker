@@ -17,7 +17,38 @@ const HASH_AT = 0xD0000000;
 const MAXDATA = 512;
 const CRC_T = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
 function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/* The waits: an audio clock's, not setTimeout's. A browser clamps a background tab's timers to a second (and
+ * freezes the tab whole), and the write loop waits 10 ms per block -- clamped, a 20-second install crawls for
+ * minutes. An AudioContext renders on regardless, so the waits ride it: a zero-gain oscillator's end, in real
+ * time. The first wait also starts the page's keep-alive -- a -60 dB tone that makes the tab "audible", the
+ * one state a browser exempts from throttling and freezing. */
+let actx = null;
+function audioWake() {
+  if (actx) { if (actx.state === "suspended") actx.resume(); return actx; }
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    actx = new AC();
+    const o = actx.createOscillator(), g = actx.createGain();
+    g.gain.value = 0.001;                     /* -60 dB: inaudible at any desk, and audible to the browser */
+    o.frequency.value = 110;
+    o.connect(g); g.connect(actx.destination); o.start();
+    if (actx.state === "suspended") actx.resume();
+  } catch (e) { actx = null; }
+  return actx;
+}
+const sleep = (ms) => {
+  const c = audioWake();
+  if (!c) return new Promise((r) => setTimeout(r, ms));
+  return new Promise((r) => {
+    try {
+      const o = c.createOscillator(), g = c.createGain();
+      g.gain.value = 0;
+      o.connect(g); g.connect(c.destination);
+      o.start(); o.stop(c.currentTime + ms / 1000); o.onended = r;
+    } catch (e) { setTimeout(r, ms); }
+  });
+};
 const IS_OTA = (id) => /^ota-/i.test(id.model);
 // the port names an FM-1 shows, its update loader's too (the ports probed first; others only when hunting the loader)
 // FM-8's own name too: its MIDI streaming interface carries iInterface = string 3 = "FM-8", and macOS names a
