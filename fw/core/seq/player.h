@@ -66,8 +66,11 @@ void player_all_on(void);                     /* every track on: all mutes off, 
  * recalled rotation has to survive the stop every play start runs. */
 #define SNAP_INSTS 16                          /* the most instruments a snapshot carries: a live set's own,
                                                * the tracks' and the ones the project's phrases name, as found */
-#define SNAP_PHRS 16                          /* the most recorded phrases a snapshot carries: the ones whose
-                                               * rows hold a recorded performance command, as found */
+#define SNAP_PHRS 32                          /* the most phrases a snapshot carries: the ones the song can
+                                               * reach through its chains, and any holding a recorded
+                                               * performance command, as found -- the entry snapshot takes the
+                                               * song's phrases BEFORE anything is recorded, so a recall undoes
+                                               * a recording session whole */
 typedef struct {
     uint8_t id;                                /* FM8_NONE: the entry unused */
     fm8_inst_t in;
@@ -85,7 +88,7 @@ typedef struct {
     /* the live performance effects: each track's held effect bits, the retrigs' held masks, the rate sounding
      * and the row it re-triggers from. Recall undoes whatever is held now and redoes what was held at the
      * save -- a snapshot taken with nothing held recalls to a clean performance */
-    uint8_t perf[FM8_TRACKS], rt_held[FM8_TRACKS], rt[FM8_TRACKS], rt_row[FM8_TRACKS];
+    uint16_t perf[FM8_TRACKS], rt_held[FM8_TRACKS], rt[FM8_TRACKS], rt_row[FM8_TRACKS];
     /* the mixer and the effects: the volumes, the limiter's and the DJ filter's and OTT's own settings, the
      * main EQ's bands, and the three send effects' rows */
     uint8_t vol_main, vol_track[FM8_TRACKS], vol_cho, vol_del, vol_rev;
@@ -114,14 +117,20 @@ int player_snap_has(void);                   /* 1: a snapshot is saved */
  * shared instruments safe: a holder mask per send, restored when the last holder lets go); the octaves are
  * the track's (transposed while held, through track_pitch, live on the sounding note). */
 enum { PERF_CHO = 1, PERF_DEL = 2, PERF_REV = 4, PERF_OCTDN = 8, PERF_OCTUP = 16,
-       PERF_REVR = 32, PERF_GATE = 64, PERF_FREEZE = 128 };   /* reverse, gate/stutter, freeze/hold */
-void player_perf(int track, uint8_t bits, int on);
+       PERF_REVR = 32, PERF_GATE = 64, PERF_FREEZE = 128,   /* reverse, gate/stutter, freeze/hold */
+       PERF_BENDUP = 256, PERF_BENDDN = 512,                    /* the pitch bend: held, it glides up or down */
+       PERF_LPF = 1024, PERF_HPF = 2048,                        /* the master filter: held, it closes low or opens high */
+       PERF_SCALE = 4096 };                                      /* held: the track plays the next scale up */
+void player_perf(int track, uint16_t bits, int on);
 void player_perf_off(void);                  /* every track's held effects cleared (the mode turning off) */
 
-/* The retrigs: while a key is held, the LIVE row's note re-articulates at the chosen rate and the sequence
- * keeps playing under it (the rate is the note's own length, in ticks -- FM8_PPQ 24 a quarter: 1/32 three,
- * 1/16 six, 1/8-twelve, 1/8-triplet eight, 1/4-twenty-four, 1/4-triplet sixteen). One rate sounds a track at
- * a time: a second key's press takes over, and its release picks the next one still held. */
+/* The retrigs: while a key is held, the phrase loops under a time-window of the rate's length, from the row
+ * the key was pressed on -- a 1/4 retrig plays a quarter note's worth of rows (4 steps at the default step
+ * length), a 1/32 re-hits the row every three ticks. Every wrap strikes the slice's first row again (the
+ * last hit's voice ended first); the phrase never leaves the slice, and on release it carries on from where
+ * the window left it. (The rate is the note's own length, in ticks -- FM8_PPQ 24 a quarter: 1/32 three,
+ * 1/16 six, 1/8-twelve, 1/8-triplet eight, 1/4-twenty-four, 1/4-triplet sixteen.) One rate sounds a track
+ * at a time: a second key's press takes over, and its release picks the next one still held. */
 enum { PERF_RT32 = 1, PERF_RT16, PERF_RT8, PERF_RT8T, PERF_RT4, PERF_RT4T };
 void player_perf_retrig(int track, uint8_t div, int on);
 int player_rt(int track);                  /* (the tests: the retrig sounding now -- 0 none) */

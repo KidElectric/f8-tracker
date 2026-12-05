@@ -107,6 +107,7 @@ static const struct { uint8_t k; const char *nm; } PERF_KEYS[] = {
     { 2, "DELAY" }, { 3, "REVERB" }, { 4, "CHORUS" }, { 5, "OCT DN" }, { 6, "OCT UP" },
     { 10, "SYNC" },
     { 8, "REVERSE" }, { 12, "GATE" }, { 13, "FREEZE" },
+    { 14, "BEND +" }, { 15, "BEND -" }, { 16, "LPF" }, { 17, "HPF" }, { 18, "SCALE" },
     { 19, "RT 1/32" }, { 20, "RT 1/16" }, { 21, "RT 1/8" }, { 22, "RT 1/8T" }, { 23, "RT 1/4" }, { 24, "RT 1/4T" },
 };
 static int perf_key(int n)
@@ -4134,7 +4135,8 @@ static void key(int n, int down)
      * mid-set); the other keys are the effects still to come -- until then they do nothing here. */
     if (perf_on && !pad_here(n)) {
         if (down) {
-            uint8_t b = 0, rt = 0;
+            uint16_t b = 0;
+            uint8_t rt = 0;
             switch (n) {
             case 1:                                    /* OP1, the left black key: the snapshot back (the mode's
                                                        * own entry saved it, and OCT- + OCT+ saves over it) */
@@ -4152,6 +4154,14 @@ static void key(int n, int down)
             case 8: b = PERF_REVR; break;
             case 12: b = PERF_GATE; break;
             case 13: b = PERF_FREEZE; break;
+            /* the bend, the filters and the scale: G4 and G#-4 glide the pitch up and down while held (the
+             * M8 wheel's spring on release), A4 and A#-4 hold the master's filter low and high over the mix,
+             * B4 holds the track on the scale above the one active */
+            case 14: b = PERF_BENDUP; break;
+            case 15: b = PERF_BENDDN; break;
+            case 16: b = PERF_LPF; break;
+            case 17: b = PERF_HPF; break;
+            case 18: b = PERF_SCALE; break;
             case 10:                          /* SYNC: the phrase back to its start, so the chain's next cell
                                                * comes round in time and the track rejoins the song row. A
                                                * transport act, not an effect: no held bit, nothing PERF REC
@@ -4180,6 +4190,11 @@ static void key(int n, int down)
             case 8: player_perf(perf_key_tr[n & 31], PERF_REVR, 0); break;
             case 12: player_perf(perf_key_tr[n & 31], PERF_GATE, 0); break;
             case 13: player_perf(perf_key_tr[n & 31], PERF_FREEZE, 0); break;
+            case 14: player_perf(perf_key_tr[n & 31], PERF_BENDUP, 0); break;
+            case 15: player_perf(perf_key_tr[n & 31], PERF_BENDDN, 0); break;
+            case 16: player_perf(perf_key_tr[n & 31], PERF_LPF, 0); break;
+            case 17: player_perf(perf_key_tr[n & 31], PERF_HPF, 0); break;
+            case 18: player_perf(perf_key_tr[n & 31], PERF_SCALE, 0); break;
             case 19: player_perf_retrig(perf_key_tr[n & 31], PERF_RT32, 0); break;
             case 20: player_perf_retrig(perf_key_tr[n & 31], PERF_RT16, 0); break;
             case 21: player_perf_retrig(perf_key_tr[n & 31], PERF_RT8, 0); break;

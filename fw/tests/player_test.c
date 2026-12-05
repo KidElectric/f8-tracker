@@ -417,6 +417,17 @@ static void snapshots(void)
           "the recalled rows did not restore the recorded command (%02X)", prj.phrases[7].s[3].fx[0].cmd);
     CHECK(prj.phrases[7].s[5].note == FM8_NONE, "the recalled rows did not undo the line added after the save (%d)",
           prj.phrases[7].s[5].note);
+    /* and the flow the user hit: the snapshot is taken BEFORE anything is recorded -- the song's phrases are
+     * captured at the save whether they hold commands or not, so a command written after the save is undone
+     * by the recall (the first cut scanned only for phrases already holding commands, and a recording made
+     * after the save was never captured) */
+    prj.chains[0].phrase[0] = 7; prj.song[0][0] = 0;
+    prj.phrases[7].s[3].fx[0].cmd = FX_NONE; prj.phrases[7].s[3].fx[0].val = 0;   /* (clean at the save) */
+    player_snap_save();
+    prj.phrases[7].s[3].fx[0].cmd = FX_RVR; prj.phrases[7].s[3].fx[0].val = 1;    /* (recorded after it) */
+    CHECK(player_snap_load() == 0, "loading the after-the-save snapshot failed");
+    CHECK(prj.phrases[7].s[3].fx[0].cmd == FX_NONE,
+          "the recall did not undo a command recorded after the save (%02X)", prj.phrases[7].s[3].fx[0].cmd);
 
     player_all_on();                     /* (the loads' mutes and solo are the state they came back as: cleared,
                                           * or the next test's tracks would be gated by them) */
@@ -564,6 +575,26 @@ static void perf(void)
     frames(50);                          /* (the stop is a request: let it run before reading the state) */
     CHECK(player_perf_bits(0) == 0, "the stop left effects held (%02X)", player_perf_bits(0));
     CHECK(prj.insts[2].del == 0x20, "the stop left the send maxed (%02X)", prj.insts[2].del);
+    /* the master filter: held, it closes low or opens high over the mix; the first holder saves what was
+     * there and the last lets it back -- as the sends' bases do */
+    prj.djf = 0x80;
+    player_perf(0, PERF_LPF, 1);
+    CHECK(prj.djf == 0x10, "the held LPF did not close the master filter (%02X)", prj.djf);
+    player_perf(1, PERF_LPF, 1);
+    player_perf(0, PERF_LPF, 0);        /* (track 1 still holds it) */
+    CHECK(prj.djf == 0x10, "the filter came back while a second track still holds it (%02X)", prj.djf);
+    player_perf(1, PERF_LPF, 0);
+    CHECK(prj.djf == 0x80, "the last holder did not put the filter back (%02X)", prj.djf);
+    player_perf(0, PERF_HPF, 1);
+    CHECK(prj.djf == 0xD0, "the held HPF did not open the master filter (%02X)", prj.djf);
+    player_perf(0, PERF_HPF, 0);
+    CHECK(prj.djf == 0x80, "the HPF's release did not put the filter back (%02X)", prj.djf);
+    /* the bend and the scale take their bits like any held effect (the glide itself is tick()'s pbn) */
+    player_perf(0, (uint16_t)(PERF_BENDUP | PERF_SCALE), 1);
+    CHECK(player_perf_bits(0) == (int)(PERF_BENDUP | PERF_SCALE), "the bend/scale bits did not take (%04X)",
+          player_perf_bits(0));
+    player_perf(0, (uint16_t)(PERF_BENDUP | PERF_SCALE), 0);
+    CHECK(player_perf_bits(0) == 0, "the bend/scale release left bits (%04X)", player_perf_bits(0));
 
     /* reverse: the rows go back while held -- from row 0 the wrap is 15, then 14, and that row sounds */
     prj.phrases[3].s[2].note = 64; prj.phrases[3].s[2].inst = 2;
@@ -635,6 +666,29 @@ static void perf(void)
     for (int i = 0; i < mo_n; i++) plain_n += mo[i][0] == 0x96 && mo[i][1] == 60;
     CHECK(plain_n == 1, "the retrig sounded without the key held (%d notes)", plain_n);
     player_stop();
+    /* the 1/4's window: the phrase loops a quarter note's worth of rows -- four steps at the default step
+     * length -- from the pressed row. From row 2: rows 2 to 5 repeat, and the slice's neighbours stay
+     * silent (the user's: "it just retrigs a single step even when the retrig is 1/4 -- it should be
+     * playing four steps") */
+    prj.phrases[3].s[5].note = 65; prj.phrases[3].s[5].inst = 2;
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(13000);                      /* (about 13 ticks: inside row 2) */
+    mo_n = 0;
+    player_perf_retrig(0, PERF_RT4, 1);
+    frames(60000);                      /* (about sixty ticks: two windows and more) */
+    player_perf_retrig(0, PERF_RT4, 0);
+    player_stop();
+    int w64 = 0, w65 = 0, w60 = 0, w62 = 0;
+    for (int i = 0; i < mo_n; i++) {
+        if (mo[i][0] != 0x96) continue;
+        if (mo[i][1] == 64) w64++;
+        else if (mo[i][1] == 65) w65++;
+        else if (mo[i][1] == 60) w60++;
+        else if (mo[i][1] == 62) w62++;
+    }
+    CHECK(w64 >= 2 && w65 >= 2, "the 1/4 window did not loop its four rows (%d %d)", w64, w65);
+    CHECK(w60 == 0 && w62 == 0, "the 1/4 window left its slice (row 0's note %d, row 14's %d)", w60, w62);
     /* SYNC: the phrase is NOT snapped -- it plays its row out and starts again from its top in time, the
      * same cell, the chain unbroken (a mid-phrase snap would leave the track out of phase with the song row
      * it is meant to rejoin). And SYNC ends what held the track: a stuck slice can never reach its end */

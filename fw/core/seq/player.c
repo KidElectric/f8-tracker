@@ -1207,20 +1207,22 @@ static void tick_track(int t)
      * run. It never moves past that slice: every retrigger pulls it back, so at a row's rate or faster only
      * that slice sounds. The release leaves the position where the last retrigger put it */
     if (s->perf_rt && s->phrase != FM8_NONE) {
-        /* (the slice owns the clock while the key is held: every RT_TICKS ticks the row is struck again --
-         * the last hit's voice ends first, so the hits never overlap into double-hits -- and the row's own
-         * step clock holds at its start, so the row's end cannot fire under the slice and sound the NEXT row
-         * between two retriggers (the old fault: a hit off the rate, on the wrong row). The press's own strike
-         * comes from player_rt_strike (ui.c's key) and the rate spaces the hits from there. On release the row
-         * plays from its top and the phrase moves on from there) */
-        if (++s->rt_acc >= RT_TICKS[s->perf_rt]) {
+        /* (the slice is the phrase looping under a time-window of the rate's length, from the row the key
+         * was pressed on: a 1/4 retrig plays a quarter note's worth of rows -- 4 steps at the default step
+         * length -- an 1/8 two, a 1/16 one, a 1/32 re-hits the row every three ticks, the triplets their
+         * own windows. The row's own clock runs under the window and the window wraps: every wrap strikes
+         * the slice's first row again, the last hit's voice ended first (no overlapping double-hits), and
+         * the phrase never leaves the slice -- the last row wraps it early rather than crossing into the
+         * next phrase. On release the phrase carries on from where the window left it) */
+        if (++s->rt_acc >= RT_TICKS[s->perf_rt] || (s->step == FM8_STEPS - 1 && s->step != s->rt_row)) {
             s->rt_acc = 0;
+            s->step = s->rt_row;
+            s->tick_in_step = 0;
             track_note_kill(t);
             play_step(t, &prj.phrases[s->phrase].s[s->rt_row], 0);
+            return;
         }
-        s->step = s->rt_row;
-        s->tick_in_step = 0;
-        return;
+        /* (else the row's clock carries it on -- the window wraps when its ticks are up) */
     } else s->rt_acc = 0;
     /* the performance gate: the live row's note struck again at a short rate, hard-cut each time -- the
      * stutter (1/32's three ticks: struck, cut, struck) */
@@ -1604,8 +1606,9 @@ static int snap_inst_scan(uint8_t *id, int max)
 }
 
 /* ---- the performance effects: held per track, the sends held per instrument's send ---- */
-static uint8_t perf_bits[FM8_TRACKS];        /* the PERF_* bits each track holds */
+static uint16_t perf_bits[FM8_TRACKS];        /* the PERF_* bits each track holds */
 static uint8_t perf_hold[FM8_INSTS][3];      /* a bit a track: holding that send maxed (0 MOD, 1 DEL, 2 REV) */
+static void filt_sync(void);                 /* (the master filter's holders, below player_perf) */
 static uint8_t perf_base[FM8_INSTS][3];      /* the sends as they were, saved when the first holder took them */
 
 void player_snap_save(void)
@@ -1639,38 +1642,78 @@ void player_snap_save(void)
     int n = snap_inst_scan(id, SNAP_INSTS);
     s->n_insts = (uint8_t)n;
     for (int k = 0; k < n; k++) { s->insts[k].id = id[k]; s->insts[k].in = prj.insts[id[k]]; }
-    /* the rows of the phrases that carry a recorded performance command: PERF REC's output is performance
-     * state as much as a held effect is, and the mode's own entry snapshot then undoes a recording session
-     * whole -- the commands and all */
+    /* the rows of the phrases the song can reach -- its rows' chains name them -- and of any holding a
+     * recorded performance command. PERF REC's output is performance state as much as a held effect is, and
+     * the mode's own entry snapshot takes the song's phrases BEFORE anything is recorded: a recall then undoes
+     * a recording session whole -- the commands and the lines added after the save alike */
     s->n_phr = 0;
-    for (int p = 0; p < FM8_PHRASES && s->n_phr < SNAP_PHRS; p++) {
-        int hit = 0;
+    for (int r = 0; r < FM8_SONG_ROWS && s->n_phr < SNAP_PHRS; r++)   /* (the song's: its rows' chains name
+                                                                      * the phrases it can reach) */
+        for (int t = 0; t < FM8_TRACKS && s->n_phr < SNAP_PHRS; t++) {
+            uint8_t c = prj.song[r][t];
+            if (c == FM8_NONE || c >= FM8_CHAINS) continue;
+            for (int k = 0; k < FM8_STEPS; k++) {
+                uint8_t p = prj.chains[c].phrase[k];
+                if (p == FM8_NONE || p >= FM8_PHRASES) continue;
+                int seen = 0;
+                for (int q = 0; q < s->n_phr; q++) if (s->phr_id[q] == p) seen = 1;
+                if (seen) continue;
+                s->phr_id[s->n_phr] = p;
+                memcpy(s->phr_rows[s->n_phr], prj.phrases[p].s, sizeof s->phr_rows[0]);
+                s->n_phr++;
+                if (s->n_phr >= SNAP_PHRS) break;
+            }
+        }
+    for (int p = 0; p < FM8_PHRASES && s->n_phr < SNAP_PHRS; p++) {   /* (and any phrase already holding a
+                                                                      * recorded command: a recording made
+                                                                      * before the save stands and comes back) */
+        int seen = 0, hit = 0;
+        for (int q = 0; q < s->n_phr; q++) if (s->phr_id[q] == p) seen = 1;
+        if (seen) continue;
         for (int r = 0; r < FM8_STEPS && !hit; r++)
             for (int k = 0; k < 3; k++)
                 if (snap_rec_cmd(prj.phrases[p].s[r].fx[k].cmd)) { hit = 1; break; }
-        if (hit) {
-            s->phr_id[s->n_phr] = (uint8_t)p;
-            memcpy(s->phr_rows[s->n_phr], prj.phrases[p].s, sizeof s->phr_rows[0]);
-            s->n_phr++;
-        }
+        if (!hit) continue;
+        s->phr_id[s->n_phr] = (uint8_t)p;
+        memcpy(s->phr_rows[s->n_phr], prj.phrases[p].s, sizeof s->phr_rows[0]);
+        s->n_phr++;
     }
     snap_has = 1;
 }
 
 int player_snap_has(void) { return snap_has; }
 
-void player_perf(int track, uint8_t bits, int on)
+void player_perf(int track, uint16_t bits, int on)
 {
     if (track < 0 || track >= FM8_TRACKS) return;
     track_t *s = &tr[track];
-    uint8_t old = perf_bits[track];
-    perf_bits[track] = on ? (uint8_t)(old | bits) : (uint8_t)(old & ~bits);
+    uint16_t old = perf_bits[track];
+    perf_bits[track] = on ? (uint16_t)(old | bits) : (uint16_t)(old & ~bits);
     /* the octaves: the shift from the bits' state (both held: none), through track_pitch's sum */
     if (bits & (PERF_OCTUP | PERF_OCTDN)) {
         int oct = 0;
         if (perf_bits[track] & PERF_OCTUP) oct += 24;
         if (perf_bits[track] & PERF_OCTDN) oct -= 24;
         s->perf_oct = (int8_t)oct;
+    }
+    /* the bend: the same recompute -- held, the track's pitch glides at the rate tick() adds; let go, it
+     * snaps back where it was (the M8 wheel's spring). pbn is MIDI bend's own lane: the keys drive it while
+     * they are held */
+    if (bits & (PERF_BENDUP | PERF_BENDDN)) {
+        int dir = 0;
+        if (perf_bits[track] & PERF_BENDUP) dir += 32;
+        if (perf_bits[track] & PERF_BENDDN) dir -= 32;
+        s->pbn = (int8_t)dir;
+        if (!dir) s->bend_q8 = 0;                 /* (both gone: the snap back) */
+    }
+    /* the scale: held, the track plays the scale above the one active; let go, its SCA clears (the project's
+     * or the song's takes over again, as a command's FF does) */
+    if (bits & PERF_SCALE) {
+        if (on) {
+            uint8_t key, scale;
+            sc_active(track, &key, &scale);
+            s->sca_key = key; s->sca_scale = (uint8_t)((scale + 1) & 15); s->sca_on = 1;
+        } else s->sca_on = 0;
     }
     if (bits & PERF_REVR) s->perf_dir = on ? -1 : 0;
     if (bits & PERF_FREEZE) s->perf_frozen = on;
@@ -1698,19 +1741,42 @@ void player_perf(int track, uint8_t bits, int on)
         }
         player_inst_changed(i);
     }
+    /* the master filter: held, the DJ filter closes low or opens high over the whole mix; the first holder
+     * saves what was there and the last lets it back -- as the sends' bases do. (The filter is the master's,
+     * not the track's: two tracks holding it together still leave one filter.) */
+    if (bits & (PERF_LPF | PERF_HPF)) filt_sync();
+}
+
+static uint8_t filt_on;                    /* a filter hold is live (the saved base is meaningful) */
+static uint8_t filt_saved;                 /* prj.djf as it was before the first hold */
+static void filt_sync(void)
+{
+    int lpf = 0, hpf = 0;
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        if (perf_bits[t] & PERF_LPF) lpf = 1;
+        if (perf_bits[t] & PERF_HPF) hpf = 1;
+    }
+    if ((lpf | hpf) && !filt_on) { filt_on = 1; filt_saved = prj.djf; }
+    if (!filt_on) return;
+    /* the master's own scale: 00-7F low-pass (the lower, the tighter), 80 off, 80-FF high-pass */
+    prj.djf = lpf ? 0x10 : hpf ? 0xD0 : filt_saved;
+    if (!lpf && !hpf) filt_on = 0;
 }
 
 void player_perf_off(void)
 {
     for (int t = 0; t < FM8_TRACKS; t++) {
-        uint8_t b = perf_bits[t];
+        uint16_t b = perf_bits[t];
         if (b) {
-            player_perf(t, b, 0);                      /* (restores the sends and the octave the bits hold) */
+            player_perf(t, b, 0);                      /* (restores the sends, the octave, the bend, the scale
+                                                        * and the filter the bits hold) */
             perf_bits[t] = 0;
         }
         tr[t].perf_oct = 0;
+        tr[t].pbn = 0; tr[t].bend_q8 = 0;
         player_perf_retrig(t, PERF_RT32 | PERF_RT16 | PERF_RT8 | PERF_RT8T | PERF_RT4 | PERF_RT4T, 0);
     }
+    filt_sync();
 }
 
 /* ---- the retrigs: held per track, the rate the last key pressed sounding ---- */
@@ -1787,6 +1853,8 @@ int player_snap_load(void)
     prj.transpose = s->transpose;
     prj.key = s->key; prj.scale = s->scale;
     prj.djf = s->djf; prj.lim = s->lim; prj.ott = s->ott;
+    filt_sync();                               /* (a filter held over the recall keeps its hold: the re-applied
+                                                * bits' value goes back over the snapshot's djf) */
     for (int t = 0; t < FM8_TRACKS; t++) {
         tr[t].mute = (uint8_t)(s->mute >> t & 1);
         if (tr[t].mute) cut_req |= (uint8_t)(1u << t);   /* (as player_mute: the sounding notes end) */
