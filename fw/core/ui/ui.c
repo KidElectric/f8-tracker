@@ -4877,10 +4877,11 @@ void ui_poll(void)
          * Keep pad_held honest with what the pad actually shows. */
         for (int b = 0; b < PAD_COUNT; b++) if (b + 1 >= PK_EDIT) pad_held[b + 1] = (uint8_t)(in.pad >> b & 1);
         {   /* the diagram lights what is held: the input's own pad, and the keys that are the pad when it is on */
-            uint8_t held = (uint8_t)in.pad;
+            uint16_t held = in.pad;
+            if (in.notes >> KEY_MODE & 1) held |= 1u << 8;        /* (the keyboard switch, in either key mode) */
             if (pad_on())
-                for (int n = 0; n < 27; n++) if ((in.notes >> n & 1) && pad_of(n)) held |= (uint8_t)(1u << (pad_of(n) - 1));
-            static uint8_t held_was;
+                for (int n = 0; n < 27; n++) if ((in.notes >> n & 1) && pad_of(n)) held |= (uint16_t)(1u << (pad_of(n) - 1));
+            static uint16_t held_was;
             shortcuts_pad_held(held);
             if (held != held_was) { held_was = held; dirty = 1; }
         }
@@ -4895,7 +4896,7 @@ void ui_poll(void)
         }
         /* the FM-1's keys as arrows when the pad is on: key 9 down, key 10 up
          * edge-triggered: only on the press, not while held */
-        int note_up = 0, note_down = 0, click = pdown != 0;
+        int note_up = 0, note_down = 0, click = pdown != 0 || ((in.notes & ~last.notes) >> KEY_MODE & 1);
         if (pad_on()) {
             uint32_t kdown = in.notes & ~last.notes;
             if (kdown & (1u << 10)) note_up = 1;
