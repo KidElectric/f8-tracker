@@ -80,6 +80,10 @@ typedef struct {
     uint8_t scg_on, scg_key, scg_scale;     /* the song's scale (SCG) */
     uint8_t sca_on[FM8_TRACKS], sca_key[FM8_TRACKS], sca_scale[FM8_TRACKS];   /* each track's (SCA) */
     uint8_t rot[FM8_TRACKS];                    /* each track's live rotation (ROT; FM8_NONE: the phrase's own) */
+    /* the live performance effects: each track's held effect bits, the retrigs' held masks, the rate sounding
+     * and the row it re-triggers from. Recall undoes whatever is held now and redoes what was held at the
+     * save -- a snapshot taken with nothing held recalls to a clean performance */
+    uint8_t perf[FM8_TRACKS], rt_held[FM8_TRACKS], rt[FM8_TRACKS], rt_row[FM8_TRACKS];
     /* the mixer and the effects: the volumes, the limiter's and the DJ filter's and OTT's own settings, the
      * main EQ's bands, and the three send effects' rows */
     uint8_t vol_main, vol_track[FM8_TRACKS], vol_cho, vol_del, vol_rev;
@@ -114,6 +118,9 @@ enum { PERF_RT32 = 1, PERF_RT16, PERF_RT8, PERF_RT8T, PERF_RT4, PERF_RT4T };
 void player_perf_retrig(int track, uint8_t div, int on);
 int player_rt(int track);                  /* (the tests, ui.c's PERF REC: the retrig sounding now -- 0 none --
                                             * what a release's recorded command carries when another key is held) */
+int player_oct(int track);                 /* (the tests: the track's held octave shift in semitones -- 24, -24,
+                                            * 0 none -- what a snapshot's perf bits hold) */
+int player_perf_bits(int track);           /* (the tests: the PERF_* bits the track holds -- what a stop clears) */
 void player_restart(int track);            /* SYNC: the track's playing phrase back to its start row (rotation and
                                             * all), through the same row start REVERSE uses. It plays that phrase
                                             * out again, so its end -- and the chain's next cell -- comes round

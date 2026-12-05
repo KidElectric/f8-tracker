@@ -368,6 +368,43 @@ static void snapshots(void)
     CHECK(prj.insts[100].p[0] == 0x11, "a load reached an instrument the session does not use (%d)",
           prj.insts[100].p[0]);
 
+    /* the live effects join the snapshot: recall undoes whatever is held and redoes what the save held -- the
+     * send maxed again with its base safe, the octave's held shift and the sounding retrig back, and a save
+     * taken with nothing held recalls to a clean performance */
+    model_inst_default(&prj.insts[4], IT_WAVSYNTH);
+    memset(&prj.phrases[6], FM8_NONE, sizeof prj.phrases[6]);
+    prj.phrases[6].s[0].note = 60; prj.phrases[6].s[0].inst = 4;
+    player_all_on();
+    mo_n = 0;
+    player_play_phrase(0, 6);
+    frames(2000);                       /* (row 0 played: the track's instrument is 4 now) */
+    prj.insts[4].del = 0x40;
+    player_perf(0, PERF_DEL, 1);
+    CHECK(prj.insts[4].del == 0xFF, "the held send did not go to max (%d)", prj.insts[4].del);
+    player_perf(0, PERF_OCTUP, 1);
+    player_perf_retrig(0, PERF_RT16, 1);
+    CHECK(player_oct(0) == 24 && player_rt(0) == PERF_RT16, "the holds did not take (%d %d)",
+          player_oct(0), player_rt(0));
+    player_snap_save();
+    player_perf(0, PERF_DEL | PERF_OCTUP, 0);      /* (everything let go, then recalled) */
+    player_perf_retrig(0, PERF_RT16, 0);
+    CHECK(prj.insts[4].del == 0x40 && player_oct(0) == 0 && player_rt(0) == 0, "the release did not undo the holds");
+    CHECK(player_snap_load() == 0, "loading the effects' snapshot failed");
+    CHECK(prj.insts[4].del == 0xFF, "the recalled send is not held at max (%d)", prj.insts[4].del);
+    CHECK(player_oct(0) == 24, "the recalled octave did not come back (%d)", player_oct(0));
+    CHECK(player_rt(0) == PERF_RT16, "the recalled retrig is not sounding (%d)", player_rt(0));
+    player_perf_off();                  /* (a clean save: nothing held) */
+    prj.insts[4].del = 0x40;
+    player_snap_save();
+    player_perf(0, PERF_DEL, 1);
+    player_perf(0, PERF_OCTUP, 1);
+    player_perf_retrig(0, PERF_RT16, 1);
+    CHECK(player_snap_load() == 0, "loading the clean snapshot failed");
+    CHECK(prj.insts[4].del == 0x40 && player_oct(0) == 0 && player_rt(0) == 0,
+          "a clean save did not recall to a clean performance (%d %d %d)", prj.insts[4].del, player_oct(0),
+          player_rt(0));
+    player_stop();
+
     player_all_on();                     /* (the loads' mutes and solo are the state they came back as: cleared,
                                           * or the next test's tracks would be gated by them) */
 }
@@ -504,6 +541,16 @@ static void perf(void)
     player_perf_off();
     CHECK(prj.insts[2].del == 0x20, "perf_off left the DELAY send maxed (%02X)", prj.insts[2].del);
     CHECK(prj.insts[2].cho != 0xFF, "perf_off left a send maxed (%02X)", prj.insts[2].cho);
+    /* the stop clears what is held too: a reverse latched by a command whose off was deleted, a send a command
+     * maxed -- nothing outlives the stop, and the next start runs the commands' state fresh (the user's reverse
+     * that kept looping in reverse after the row's command was deleted) */
+    player_perf(0, (uint8_t)(PERF_REVR | PERF_DEL), 1);
+    CHECK(player_perf_bits(0) == (PERF_REVR | PERF_DEL) && prj.insts[2].del == 0xFF,
+          "the hold did not take (%02X %02X)", player_perf_bits(0), prj.insts[2].del);
+    player_stop();
+    frames(50);                          /* (the stop is a request: let it run before reading the state) */
+    CHECK(player_perf_bits(0) == 0, "the stop left effects held (%02X)", player_perf_bits(0));
+    CHECK(prj.insts[2].del == 0x20, "the stop left the send maxed (%02X)", prj.insts[2].del);
 
     /* reverse: the rows go back while held -- from row 0 the wrap is 15, then 14, and that row sounds */
     prj.phrases[3].s[2].note = 64; prj.phrases[3].s[2].inst = 2;

@@ -1366,7 +1366,16 @@ static void apply_requests(void)
             r = rq_row == PM_SONG ? RQ_SONG : rq_row == PM_CHAIN ? RQ_CHAIN : RQ_PHRASE;
             if (r == RQ_SONG) rq_a = rq_b;  /* (the song's row) */
         }
-        if (r == RQ_STOP) { if (mode != PM_STOP) clock_msg(0xFC); stop_all(); }
+        if (r == RQ_STOP) {
+            int was = mode != PM_STOP;
+            if (was) clock_msg(0xFC);
+            stop_all();
+            /* (the performance effects end with a real stop: a reverse latched by a recorded command whose off
+             * was deleted, a send a command maxed, a retrig -- nothing outlives the playing, and the next start
+             * runs its commands' state fresh, as the SCA's do. A hold set before the start stands (the key is
+             * physically held), a pause keeps its state, and a queued start runs on without a break) */
+            if (was) player_perf_off();
+        }
         else if (r == RQ_PAUSE) {
             /* an outside transport's STOP: pause where the song is. It must NOT go through stop_all, which
              * clears every track's `playing` -- the positions are what a CONTINUE resumes from. Nothing
@@ -1567,6 +1576,11 @@ static int snap_inst_scan(uint8_t *id, int max)
     return n;
 }
 
+/* ---- the performance effects: held per track, the sends held per instrument's send ---- */
+static uint8_t perf_bits[FM8_TRACKS];        /* the PERF_* bits each track holds */
+static uint8_t perf_hold[FM8_INSTS][3];      /* a bit a track: holding that send maxed (0 MOD, 1 DEL, 2 REV) */
+static uint8_t perf_base[FM8_INSTS][3];      /* the sends as they were, saved when the first holder took them */
+
 void player_snap_save(void)
 {
     fm8_snap_t *s = &snap;
@@ -1577,6 +1591,8 @@ void player_snap_save(void)
         if (tr[t].mute) s->mute |= (uint8_t)(1u << t);
         s->sca_on[t] = tr[t].sca_on; s->sca_key[t] = tr[t].sca_key; s->sca_scale[t] = tr[t].sca_scale;
         s->rot[t] = tr[t].rot;
+        s->perf[t] = perf_bits[t];
+        s->rt_held[t] = tr[t].perf_rt_held; s->rt[t] = tr[t].perf_rt; s->rt_row[t] = tr[t].rt_row;
     }
     s->solo = solo;
     s->key = prj.key; s->scale = prj.scale;
@@ -1600,11 +1616,6 @@ void player_snap_save(void)
 }
 
 int player_snap_has(void) { return snap_has; }
-
-/* ---- the performance effects: held per track, the sends held per instrument's send ---- */
-static uint8_t perf_bits[FM8_TRACKS];        /* the PERF_* bits each track holds */
-static uint8_t perf_hold[FM8_INSTS][3];      /* a bit a track: holding that send maxed (0 MOD, 1 DEL, 2 REV) */
-static uint8_t perf_base[FM8_INSTS][3];      /* the sends as they were, saved when the first holder took them */
 
 void player_perf(int track, uint8_t bits, int on)
 {
@@ -1682,6 +1693,10 @@ void player_perf_retrig(int track, uint8_t divs, int on)
 
 int player_rt(int track) { return track >= 0 && track < FM8_TRACKS ? tr[track].perf_rt : 0; }
 
+int player_perf_bits(int track) { return track >= 0 && track < FM8_TRACKS ? perf_bits[track] : 0; }
+
+int player_oct(int track) { return track >= 0 && track < FM8_TRACKS ? tr[track].perf_oct : 0; }
+
 void player_restart(int track)
 {
     if (track < 0 || track >= FM8_TRACKS) return;
@@ -1697,6 +1712,17 @@ int player_snap_load(void)
 {
     if (!snap_has) return -1;
     const fm8_snap_t *s = &snap;
+    /* the live effects first: recall undoes whatever is held now and redoes what the save held. The sends'
+     * bases come back through player_perf_off's restores, and the re-applied bits save them afresh; a save
+     * taken with nothing held recalls to a clean performance. */
+    player_perf_off();
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        if (s->perf[t]) player_perf(t, s->perf[t], 1);
+        if (s->rt[t]) {
+            player_perf_retrig(t, s->rt_held[t] ? s->rt_held[t] : s->rt[t], 1);
+            tr[t].rt_row = s->rt_row[t];               /* (the row it was re-triggering from, not the one now) */
+        }
+    }
     prj.tempo = s->tempo;
     prj.transpose = s->transpose;
     prj.key = s->key; prj.scale = s->scale;
