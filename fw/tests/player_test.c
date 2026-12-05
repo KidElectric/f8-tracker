@@ -579,16 +579,47 @@ static void perf(void)
      * there and the last lets it back -- as the sends' bases do */
     prj.djf = 0x80;
     player_perf(0, PERF_LPF, 1);
-    CHECK(prj.djf == PERF_DJF_LPF, "the held LPF did not close the master filter (%02X)", prj.djf);
+    CHECK(prj.djf == 0x7F, "the held LPF did not start the sweep open (%02X)", prj.djf);
     player_perf(1, PERF_LPF, 1);
     player_perf(0, PERF_LPF, 0);        /* (track 1 still holds it) */
-    CHECK(prj.djf == PERF_DJF_LPF, "the filter came back while a second track still holds it (%02X)", prj.djf);
+    CHECK(prj.djf == 0x7F, "the filter came back while a second track still holds it (%02X)", prj.djf);
     player_perf(1, PERF_LPF, 0);
     CHECK(prj.djf == 0x80, "the last holder did not put the filter back (%02X)", prj.djf);
     player_perf(0, PERF_HPF, 1);
-    CHECK(prj.djf == PERF_DJF_HPF, "the held HPF did not open the master filter (%02X)", prj.djf);
+    CHECK(prj.djf == 0x81, "the held HPF did not start the sweep open (%02X)", prj.djf);
     player_perf(0, PERF_HPF, 0);
     CHECK(prj.djf == 0x80, "the HPF's release did not put the filter back (%02X)", prj.djf);
+    /* the sweep: on the song's clock a held filter runs from open to its setting in a bar (96 ticks) and
+     * stays there; the release puts it back */
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(500);
+    player_perf(0, PERF_LPF, 1);
+    frames(48000);
+    CHECK(prj.djf < 0x7F && prj.djf > PERF_DJF_LPF, "the LPF is not mid-sweep half a bar in (%02X)", prj.djf);
+    frames(60000);
+    CHECK(prj.djf == PERF_DJF_LPF, "the LPF's sweep did not end at its setting (%02X)", prj.djf);
+    player_perf(0, PERF_LPF, 0);
+    CHECK(prj.djf == 0x80, "the swept LPF's release did not put the filter back (%02X)", prj.djf);
+    player_perf(0, PERF_HPF, 1);
+    frames(110000);
+    CHECK(prj.djf == PERF_DJF_HPF, "the HPF's sweep did not end at its setting (%02X)", prj.djf);
+    player_perf(0, PERF_HPF, 0);
+    player_stop();
+    frames(2000);
+    /* a recorded FLS replays the same sweep: 01 low-pass on its row, 00 lets go */
+    prj.phrases[3].s[0].fx[0] = (fm8_fx_t){ FX_FLS, 1 };
+    prj.phrases[3].s[2].fx[0] = (fm8_fx_t){ FX_FLS, 0 };
+    player_play_phrase(0, 3);
+    frames(9000);                       /* (row 1: the sweep is on) */
+    CHECK((player_perf_bits(0) & PERF_LPF) && prj.djf < 0x7F, "the recorded FLS did not start the sweep (%04X, %02X)",
+          player_perf_bits(0), prj.djf);
+    frames(6000);                       /* (row 2: let go) */
+    CHECK(!(player_perf_bits(0) & PERF_LPF) && prj.djf == 0x80, "the recorded FLS 00 did not let go (%04X, %02X)",
+          player_perf_bits(0), prj.djf);
+    player_stop();
+    frames(2000);
+    prj.phrases[3].s[0].fx[0].cmd = FX_NONE; prj.phrases[3].s[2].fx[0].cmd = FX_NONE;
     /* the bend and the scale take their bits like any held effect (the glide itself is tick()'s pbn) */
     player_perf(0, (uint16_t)(PERF_BENDUP | PERF_SCALE), 1);
     CHECK(player_perf_bits(0) == (int)(PERF_BENDUP | PERF_SCALE), "the bend/scale bits did not take (%04X)",

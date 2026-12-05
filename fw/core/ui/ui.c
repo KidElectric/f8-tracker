@@ -450,8 +450,8 @@ static void perf_rec_key(int n, int down)
                                                      * state the keys set. MUTE is not recorded: a replayed hold
                                                      * with its release edited out would silence the track for good) */
         case 15: cmd = FX_BND; val = 2; break;
-        case 16: cmd = FX_DJC; val = PERF_DJF_LPF; break;
-        case 17: cmd = FX_DJC; val = PERF_DJF_HPF; break;
+        case 16: cmd = FX_FLS; val = 1; break;
+        case 17: cmd = FX_FLS; val = 2; break;
         case 18: cmd = FX_SCU; val = 1; break;
         default: break;                          /* (the retrig keys record nothing: a recorded retrig traps the
                                                 * track -- it re-triggers its row forever, so its off could never
@@ -467,7 +467,7 @@ static void perf_rec_key(int n, int down)
         case 8: cmd = FX_RVR; val = 0xFF; break;
         case 12: cmd = FX_GTG; val = 0xFF; break;
         case 14: case 15: cmd = FX_BND; break;              /* (00: let go) */
-        case 16: case 17: cmd = FX_DJC; val = prj.djf; break;   /* (the filter, back where it was) */
+        case 16: case 17: cmd = FX_FLS; break;                   /* (00: let go -- the filter back where it was) */
         case 18: cmd = FX_SCU; break;
         default: break;
         }

@@ -1049,6 +1049,13 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
         if (val == 1) player_perf(t, PERF_BENDUP, 1);
         else if (val == 2) player_perf(t, PERF_BENDDN, 1);
         break;
+    case FX_FLS:   /* the filter keys' gesture: 01 the low-pass sweep, 02 the high-pass, else it lets go -- the master
+                    * filter's, one bar from open to the key's setting (the keys' own state, so a replay sweeps
+                    * as the live key did, on the song's clock) */
+        player_perf(t, PERF_LPF | PERF_HPF, 0);
+        if (val == 1) player_perf(t, PERF_LPF, 1);
+        else if (val == 2) player_perf(t, PERF_HPF, 1);
+        break;
     case FX_SCU:   /* the scale key: 01 holds the scale above, else it lets go */
         player_perf(t, PERF_SCALE, val == 1);
         break;
@@ -1325,8 +1332,10 @@ static int track_start_one(int t, int m, int id)
 
 static void track_start_song(int t, int row);
 static void clock_msg(int st);
+static void filt_tick(void);
 static void tick(void)
 {
+    filt_tick();                        /* (a held filter sweeps on the song's own clock) */
     for (int t = 0; t < FM8_TRACKS; t++) {
         tick_track(t);
         if (q_fire) break;
@@ -1612,7 +1621,7 @@ static int snap_rec_cmd(uint8_t cmd)
 {
     return cmd == FX_CHO || cmd == FX_DEL_SEND || cmd == FX_REV || cmd == FX_OCT ||
            cmd == FX_RVR || cmd == FX_GTG || cmd == FX_BND || cmd == FX_SCU ||
-           cmd == FX_DJC || cmd == FX_RTG;
+           cmd == FX_FLS || cmd == FX_RTG;
 }
 
 static int snap_inst_scan(uint8_t *id, int max)
@@ -1790,6 +1799,24 @@ void player_perf(int track, uint16_t bits, int on)
 
 static uint8_t filt_on;                    /* a filter hold is live (the saved base is meaningful) */
 static uint8_t filt_saved;                 /* prj.djf as it was before the first hold */
+static uint8_t filt_kind;                  /* 1 low-pass, 2 high-pass held now (0 none) */
+static uint16_t filt_pos;                  /* ticks into the held sweep */
+/* the held filter's cutoff, pos ticks in: it starts open (7F low-pass, 81 high-pass) and runs to its setting
+ * over PERF_SWEEP_TICKS -- one bar of the song's own clock, so the sweep follows the tempo -- and stays there
+ * while held. The cutoff scale is the DJ filter's own log one: a linear run here is a musical sweep. (The
+ * song's clock: stopped, a held filter stands at its start) */
+static uint8_t filt_djf(int kind, int pos)
+{
+    if (pos > PERF_SWEEP_TICKS) pos = PERF_SWEEP_TICKS;
+    if (kind == 1) return (uint8_t)(0x7F - (0x7F - PERF_DJF_LPF) * pos / PERF_SWEEP_TICKS);
+    return (uint8_t)(0x81 + (PERF_DJF_HPF - 0x81) * pos / PERF_SWEEP_TICKS);
+}
+static void filt_tick(void)
+{
+    if (!filt_kind || filt_pos >= PERF_SWEEP_TICKS) return;
+    filt_pos++;
+    prj.djf = filt_djf(filt_kind, filt_pos);
+}
 static void filt_sync(void)
 {
     int lpf = 0, hpf = 0;
@@ -1800,8 +1827,10 @@ static void filt_sync(void)
     if ((lpf | hpf) && !filt_on) { filt_on = 1; filt_saved = prj.djf; }
     if (!filt_on) return;
     /* the master's own scale: 00-7F low-pass (the lower, the tighter), 80 off, 80-FF high-pass */
-    prj.djf = lpf ? PERF_DJF_LPF : hpf ? PERF_DJF_HPF : filt_saved;
-    if (!lpf && !hpf) filt_on = 0;
+    int kind = lpf ? 1 : hpf ? 2 : 0;
+    if (kind != filt_kind) { filt_kind = (uint8_t)kind; filt_pos = 0; }   /* (a new hold: its sweep from the top) */
+    prj.djf = kind ? filt_djf(kind, filt_pos) : filt_saved;
+    if (!kind) filt_on = 0;
 }
 
 void player_perf_off(void)

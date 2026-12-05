@@ -124,6 +124,7 @@ enum { PERF_CHO = 1, PERF_DEL = 2, PERF_REV = 4, PERF_OCTDN = 8, PERF_OCTUP = 16
 void player_perf(int track, uint16_t bits, int on);
 /* the master filter's held settings (prj.djf's scale): LPF about 250 Hz, HPF about 1.4 kHz -- a log mirror of
  * each other around the middle, both well short of silence (LPF 10 was 47 Hz: a mute) */
+#define PERF_SWEEP_TICKS 96      /* the held filter's sweep: one bar (a quarter note is 24 ticks) from open to its setting */
 #define PERF_DJF_LPF 0x30
 #define PERF_DJF_HPF 0xD0
 void player_perf_off(void);                  /* every track's held effects cleared (the mode turning off) */
