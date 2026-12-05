@@ -14,7 +14,8 @@
 #define CH 12     /* character cell height, as in ui.c */
 #define SCREEN_COLS 40
 #define SC_FIRST_ROW 2      /* first shortcut row (below the header) */
-#define SC_DIAG_ROWS 5    /* the pad's diagram above the first entry: shown only while the list is at its top */
+#define SC_DIAG_ROWS 4      /* the pad's diagram, frozen above the list: its title and three rows */
+#define SC_EXPL_LINES 6     /* OPTION's explanation under it: the entry's trigger, up to this many lines of text, a gap */
 #define SC_LAST_ROW 19      /* last shortcut row */
 
 /* ---- the dictionary: one entry per (view, trigger) pair (transcribed from shortcuts.json) ---- */
@@ -24,217 +25,217 @@ const shortcut_t shortcut_dict[] = {
  * Checked against ui.c's handlers 2026-12-03: tap(), knob(), ui_poll()'s chords, pad_act(), pad_arrow(), key(). */
 
 /* --- global (every view) --- */
-{ S_All, "PLAY",                "Play / stop" },
-{ S_All, "SEL + PLAY",          "Song from cursor row" },
-{ S_All, "OPTION + PLAY",       "Solo (held: momentary)" },
-{ S_All, "SEL + REC",           "Mute track" },
-{ S_All, "OPTION + REC",        "Undo" },
-{ S_All, "OPTION + SEL",        "Redo" },
-{ S_All, "SAVE",                "Save list" },
-{ S_All, "SAVE held",           "Load list" },
-{ S_All, "HOME",                "To SONG (or back)" },
-{ S_All, "OCT- / OCT+",         "Octave" },
-{ S_All, "OCT- + OCT+",         "Keys: pad/notes/chord" },
-{ S_All, "last black key (F#6)","Keys mode" },
-{ S_All, "PRESETS",             "Track" },
-{ S_All, "SEL + a knob",        "Bigger step" },
-{ S_All, "pad arrows",          "Move (held: repeat)" },
-{ S_All, "SHIFT + arrows (pad)","Views (map)" },
-{ S_All, "EDIT tap (pad)",      "As SEL" },
-{ S_All, "EDIT held (pad)",     "As SEL held" },
-{ S_All, "EDIT + arrows (pad)", "Value 1 / 16" },
-{ S_All, "OPTION + up/down (pad)","Data stack" },
-{ S_All, "OPTION, then SHIFT (pad)","Mute track" },
-{ S_All, "OPTION + PLAY (pad)", "Solo" },
-{ S_All, "OPT+SHIFT+PLAY (pad)","All tracks on" },
-{ S_All, "SHIFT/EDIT+PLAY (pad)","Song from row" },
+{ S_All, "PLAY", "Play / stop", "Starts the song, or stops it. On the chain and phrase pages it plays that chain or phrase on the cursor's track instead." },
+{ S_All, "SEL + PLAY", "Song from cursor row", "The song from the song cursor's row; while playing, queued to take over when the playing phrase ends" },
+{ S_All, "OPTION + PLAY", "Solo (held: momentary)", "Solo the cursor's track; let go of PLAY with OPTION still held and the solo is undone (momentary); let go of OPTION first and it stays" },
+{ S_All, "SEL + REC", "Mute track", "Mutes or unmutes the cursor's track. A muted track keeps running silently, so it stays in time when it comes back." },
+{ S_All, "OPTION + REC", "Undo", "Undoes the last edit, step by step. OPTION + SEL redoes it." },
+{ S_All, "OPTION + SEL", "Redo", "Redoes what OPTION + REC undid." },
+{ S_All, "SAVE", "Save list", "The SAVE list (project slots); SEL or SAVE saves, HOME back" },
+{ S_All, "SAVE held", "Load list", "Held half a second: the LOAD list" },
+{ S_All, "HOME", "To SONG (or back)", "To SONG from most views; SONG, SETTINGS and SCALE go to PROJECT; CHORDS back where it came from; LIMITER to MIXER; MAPPINGS to MIDI. In selection mode: leaves it" },
+{ S_All, "OCT- / OCT+", "Octave", "Moves the keybed's octave down or up. It sets which notes the keys play and write." },
+{ S_All, "OCT- + OCT+", "Keys: pad/notes/chord", "Switches the keybed between the M8 pad, plain notes and chord entry, as the last black key does. In performance mode the pair saves the snapshot instead." },
+{ S_All, "last black key (F#6)", "Keys mode", "Keys mode: pad / notes / chord (chord only on an instrument that can sound one). In PHRASE with SEL or the pad's SHIFT held: REC on / off instead" },
+{ S_All, "PRESETS", "Track", "The track (1-8); on INST., MODS and the pool the instrument; on SCALE the scale" },
+{ S_All, "SEL + a knob", "Bigger step", "The bigger step (the pad's SHIFT too): x16 on hex values, x10 on large numbers, to the first / last on PRESETS in SCALE" },
+{ S_All, "pad arrows", "Move (held: repeat)", "The pad's four arrows move the cursor. Hold one and it repeats after about a third of a second." },
+{ S_All, "SHIFT + arrows (pad)", "Views (map)", "Views by the mini-map (SONG CHAIN PHRASE INST. TABLE across; PROJECT above SONG; GROOVE right of PROJECT; MIDI above PROJECT; MODS/pool above INST.; MIXER below; FX, EQ beyond). On a PHRASE/TABLE FX column, up/down opens the FX help instead" },
+{ S_All, "EDIT tap (pad)", "As SEL", "A quick press of the pad's EDIT does what the SEL button does." },
+{ S_All, "EDIT held (pad)", "As SEL held", "As SEL held: clones in SONG and CHAIN" },
+{ S_All, "EDIT + arrows (pad)", "Value 1 / 16", "The value: left/right by 1, up/down by the big step (16 on hex). EDIT + ALG / SELECT the same, by knob" },
+{ S_All, "OPTION + up/down (pad)", "Data stack", "The data's stack: up from a phrase to its chain, a chain to SONG; down the other way" },
+{ S_All, "OPTION, then SHIFT (pad)", "Mute track", "Press the pad's OPTION, then SHIFT while it is held: the cursor's track is muted or unmuted, as SEL + REC does." },
+{ S_All, "OPTION + PLAY (pad)", "Solo", "Solos the cursor's track from the pad's keys. The other tracks go silent." },
+{ S_All, "OPT+SHIFT+PLAY (pad)", "All tracks on", "Clear every mute and the solo" },
+{ S_All, "SHIFT/EDIT+PLAY (pad)", "Song from row", "As SEL + PLAY: the song from the song cursor's row" },
 
 /* --- opening this list itself (kept together) --- */
-{ S_All, "SEL + HOME",          "This list" },
-{ S_All, "SHIFT + HOME (pad)",  "This list" },
-{ S_All, "HOME held 0.5 s",     "This list" },
-{ S_All, "arrows",              "Scroll" },
-{ S_All, "any button",          "Close" },
+{ S_All, "SEL + HOME", "This list", "Opens this list for the page you are on." },
+{ S_All, "SHIFT + HOME (pad)", "This list", "The same list from the pad: HOME pressed with the pad's SHIFT held." },
+{ S_All, "HOME held 0.5 s", "This list", "Hold HOME for half a second to open this list." },
+{ S_All, "arrows", "Scroll", "In this list: scroll one entry (with the pad on, keys 9 / 10 as well)" },
+{ S_All, "any button", "Close", "In this list: closes it; nothing else happens" },
 
 /* --- song --- */
-{ V_SONG, "ARP",                "Chain" },
-{ V_SONG, "EDIT",               "Phrase (made if none)" },
-{ V_SONG, "SEL (empty cell)",   "New chain" },
-{ V_SONG, "SEL SEL",            "Last chain instead" },
-{ V_SONG, "SEL held",           "Clone chain" },
-{ V_SONG, "REC",                "Clear" },
-{ V_SONG, "REC held",           "Delete chain" },
-{ V_SONG, "K1 / K2",            "Value / big step" },
-{ V_SONG, "K3",                 "Track" },
-{ V_SONG, "K4",                 "Tempo" },
-{ V_SONG, "SHIFT + OPTION (pad)","Select" },
-{ V_SONG, "OPTION (selecting)", "Copy" },
-{ V_SONG, "HOME (selecting)",   "Leave select" },
-{ V_SONG, "OPTION + EDIT (pad)","Cut" },
-{ V_SONG, "SHIFT + EDIT (pad)", "Paste" },
-{ V_SONG, "OPT+SHIFT, EDIT (pad)","Clone chain" },
+{ V_SONG, "ARP", "Chain", "Opens the chain under the cursor on the chain page." },
+{ V_SONG, "EDIT", "Phrase (made if none)", "Opens the cursor's chain's first phrase on the phrase page, making a phrase if the chain has none." },
+{ V_SONG, "SEL (empty cell)", "New chain", "On an empty song cell SEL puts in a new, unused chain. SEL twice on a filled cell brings back the previous chain." },
+{ V_SONG, "SEL SEL", "Last chain instead", "A double tap on the same cell: the last chain used instead of a new one" },
+{ V_SONG, "SEL held", "Clone chain", "The cell's chain copied to a new number, its phrases too" },
+{ V_SONG, "REC", "Clear", "Clears the song cell under the cursor." },
+{ V_SONG, "REC held", "Delete chain", "The cell's chain deleted with the phrases no other chain plays (only taken out of the cell if another cell plays it)" },
+{ V_SONG, "K1 / K2", "Value / big step", "K1 changes the value under the cursor by one, K2 by a big step." },
+{ V_SONG, "K3", "Track", "The cursor's track" },
+{ V_SONG, "K4", "Tempo", "Sets the song's tempo." },
+{ V_SONG, "SHIFT + OPTION (pad)", "Select", "Selection mode: arrows widen; again: whole columns, then everything" },
+{ V_SONG, "OPTION (selecting)", "Copy", "With a selection made (SHIFT + OPTION on the pad), OPTION copies it and leaves selection mode." },
+{ V_SONG, "HOME (selecting)", "Leave select", "Leaves selection mode without copying anything." },
+{ V_SONG, "OPTION + EDIT (pad)", "Cut", "Cuts the selection, or the cell under the cursor when nothing is selected: it is copied, then cleared." },
+{ V_SONG, "SHIFT + EDIT (pad)", "Paste", "Pastes what was copied or cut at the cursor, in the columns it came from unless they line up with the cursor's." },
+{ V_SONG, "OPT+SHIFT, EDIT (pad)", "Clone chain", "Clone: OPTION + SHIFT held, then EDIT (or release them and tap EDIT within 0.8 s)" },
 
 /* --- chain --- */
-{ V_CHAIN, "SEQ",               "Song" },
-{ V_CHAIN, "EDIT",              "Phrase (made if none)" },
-{ V_CHAIN, "SEL (empty row)",   "New phrase" },
-{ V_CHAIN, "SEL SEL",           "Last phrase instead" },
-{ V_CHAIN, "SEL held",          "Clone phrase" },
-{ V_CHAIN, "REC",               "Clear" },
-{ V_CHAIN, "REC held",          "Delete phrase" },
-{ V_CHAIN, "K1 / K2",           "Value / big step" },
-{ V_CHAIN, "K3",                "Prev / next chain" },
-{ V_CHAIN, "K4",                "Tempo" },
-{ V_CHAIN, "SHIFT + OPTION (pad)","Select" },
-{ V_CHAIN, "OPTION (selecting)","Copy" },
-{ V_CHAIN, "HOME (selecting)",  "Leave select" },
-{ V_CHAIN, "OPTION + EDIT (pad)","Cut" },
-{ V_CHAIN, "SHIFT + EDIT (pad)","Paste" },
-{ V_CHAIN, "OPT+SHIFT, EDIT (pad)","Clone phrase" },
+{ V_CHAIN, "SEQ", "Song", "Back to the song page." },
+{ V_CHAIN, "EDIT", "Phrase (made if none)", "Opens the row's phrase on the phrase page, making one if the row has none." },
+{ V_CHAIN, "SEL (empty row)", "New phrase", "On an empty chain row SEL puts in a new, unused phrase. SEL twice on a filled row brings back the previous phrase." },
+{ V_CHAIN, "SEL SEL", "Last phrase instead", "A double tap on the same row: the last phrase used instead of a new one" },
+{ V_CHAIN, "SEL held", "Clone phrase", "The row's phrase copied to a new number" },
+{ V_CHAIN, "REC", "Clear", "Clears the cell under the cursor." },
+{ V_CHAIN, "REC held", "Delete phrase", "The row's phrase deleted, its number free (only taken out of the row if used elsewhere)" },
+{ V_CHAIN, "K1 / K2", "Value / big step", "K1 changes the value under the cursor by one, K2 by a big step." },
+{ V_CHAIN, "K3", "Prev / next chain", "The previous / next chain of the track in the song" },
+{ V_CHAIN, "K4", "Tempo", "Sets the song's tempo." },
+{ V_CHAIN, "SHIFT + OPTION (pad)", "Select", "Starts a selection from the cursor. Press again to widen it to whole columns, then to everything." },
+{ V_CHAIN, "OPTION (selecting)", "Copy", "With a selection made, OPTION copies it and leaves selection mode." },
+{ V_CHAIN, "HOME (selecting)", "Leave select", "Leaves selection mode without copying anything." },
+{ V_CHAIN, "OPTION + EDIT (pad)", "Cut", "Cuts the selection, or the cell under the cursor when nothing is selected: it is copied, then cleared." },
+{ V_CHAIN, "SHIFT + EDIT (pad)", "Paste", "Pastes what was copied or cut at the cursor, in the columns it came from unless they line up with the cursor's." },
+{ V_CHAIN, "OPT+SHIFT, EDIT (pad)", "Clone phrase", "Clone the row's phrase (as SEL held)" },
 
 /* --- phrase --- */
-{ V_PHRASE, "EDIT",             "Groove" },
-{ V_PHRASE, "SEL (empty cell)", "Last value" },
-{ V_PHRASE, "SEL (filled cell)","Hear the row" },
-{ V_PHRASE, "SEL SEL (I col)",  "New instrument" },
-{ V_PHRASE, "SEL SEL (TBL value)","New table" },
-{ V_PHRASE, "REC",              "Clear (empty: OFF)" },
-{ V_PHRASE, "REC held",         "Rec on / off" },
-{ V_PHRASE, "SEL/SHIFT + F#6",  "Rec on / off" },
-{ V_PHRASE, "keys",             "Write note, go down" },
-{ V_PHRASE, "last white key (G-6)","Rest" },
-{ V_PHRASE, "K1 / K2",          "Value / big step" },
-{ V_PHRASE, "K3",               "Prev / next phrase" },
-{ V_PHRASE, "K4",               "Tempo" },
-{ V_PHRASE, "OPTION (FX col)",  "FX help" },
-{ V_PHRASE, "SHIFT+up/dn (pad, FX)","FX help" },
-{ V_PHRASE, "EDIT+down (pad, I 00)","Inst. pool" },
-{ V_PHRASE, "SHIFT + OPTION (pad)","Select" },
-{ V_PHRASE, "OPTION (selecting)","Copy" },
-{ V_PHRASE, "HOME (selecting)", "Leave select" },
-{ V_PHRASE, "EDIT+up/dn (selecting)","Move rows" },
-{ V_PHRASE, "K1 (selecting)",   "Move rows" },
-{ V_PHRASE, "OPTION + EDIT (pad)","Cut" },
-{ V_PHRASE, "SHIFT + EDIT (pad)","Paste" },
+{ V_PHRASE, "EDIT", "Groove", "Opens the groove page." },
+{ V_PHRASE, "SEL", "Play the row", "Plays the row under the cursor in place while stopped. It never fills a cell (the knobs do). SEL twice on an I column makes a new instrument, on a TBL value a new table." },
+{ V_PHRASE, "SEL (filled cell)", "Hear the row", "The row played in place" },
+{ V_PHRASE, "SEL SEL (I col)", "New instrument", "A new WAVSYNTH instrument in the row" },
+{ V_PHRASE, "SEL SEL (TBL value)", "New table", "A new free table for the TBL command; elsewhere SEL SEL plays the row again" },
+{ V_PHRASE, "REC", "Clear (empty: OFF)", "Clear the cell; on an empty note cell: OFF" },
+{ V_PHRASE, "REC held", "Rec on / off", "REC on / off: keys and MIDI IN write into the phrase, or only play. (Emptying the phrase is the pad's SHIFT + EDIT held, as REC held elsewhere)" },
+{ V_PHRASE, "SEL/SHIFT + F#6", "Rec on / off", "REC on / off without the hold: SEL + the mode key, or the pad's SHIFT + it (SHIFT is a key only while the keys are the pad; the emulator's J in any mode)" },
+{ V_PHRASE, "keys", "Write note, go down", "Write a note and move down: at the cursor when stopped, on the step heard while the phrase plays; on the I column the keys are the bank's instruments" },
+{ V_PHRASE, "last white key (G-6)", "Rest", "Rest: clear the step and move down (works with REC off too)" },
+{ V_PHRASE, "K1 / K2", "Value / big step", "K1 changes the value under the cursor by one, K2 by a big step." },
+{ V_PHRASE, "K3", "Prev / next phrase", "The previous / next phrase of the chain" },
+{ V_PHRASE, "K4", "Tempo", "Sets the song's tempo." },
+{ V_PHRASE, "OPTION (FX col)", "FX help", "On a command column OPTION opens the FX help: every command this instrument offers, with what it does. EDIT or SEL takes the highlighted one." },
+{ V_PHRASE, "SHIFT+up/dn (pad, FX)", "FX help", "On an FX column: the FX help" },
+{ V_PHRASE, "EDIT+down (pad, I 00)", "Inst. pool", "On instrument 00 in the I column: the instrument pool" },
+{ V_PHRASE, "SHIFT + OPTION (pad)", "Select", "Starts a selection from the cursor. Press again to widen it to whole columns, then to everything." },
+{ V_PHRASE, "OPTION (selecting)", "Copy", "With a selection made, OPTION copies it and leaves selection mode." },
+{ V_PHRASE, "HOME (selecting)", "Leave select", "Leaves selection mode without copying anything." },
+{ V_PHRASE, "EDIT+up/dn (selecting)", "Move rows", "In selection mode: the selected rows move one row, wrapping round the phrase; whole columns rotate" },
+{ V_PHRASE, "K1 (selecting)", "Move rows", "In selection mode: the selected rows move (clockwise: down)" },
+{ V_PHRASE, "OPTION + EDIT (pad)", "Cut", "Cuts the selection, or the cell under the cursor when nothing is selected. An FX command goes with its value." },
+{ V_PHRASE, "SHIFT + EDIT (pad)", "Paste", "Pastes what was copied or cut at the cursor, in the columns it came from unless they line up with the cursor's." },
 
 /* --- table --- */
-{ V_TABLE, "FX",                "Mixer" },
-{ V_TABLE, "SEL (empty cell)",  "Last value" },
-{ V_TABLE, "REC",               "Clear" },
-{ V_TABLE, "REC held",          "Clear the table" },
-{ V_TABLE, "K1 / K2",           "Value / big step" },
-{ V_TABLE, "K3",                "Table" },
-{ V_TABLE, "K4",                "Tempo" },
-{ V_TABLE, "OPTION (FX col)",   "FX help" },
-{ V_TABLE, "SHIFT + OPTION (pad)","Select" },
-{ V_TABLE, "OPTION (selecting)","Copy" },
-{ V_TABLE, "HOME (selecting)",  "Leave select" },
-{ V_TABLE, "OPTION + EDIT (pad)","Cut" },
-{ V_TABLE, "SHIFT + EDIT (pad)","Paste" },
+{ V_TABLE, "FX", "Mixer", "Opens the mixer page." },
+{ V_TABLE, "SEL (empty cell)", "Last value", "On an empty cell SEL fills in the last value used there." },
+{ V_TABLE, "REC", "Clear", "Clears the cell under the cursor." },
+{ V_TABLE, "REC held", "Clear the table", "The table emptied" },
+{ V_TABLE, "K1 / K2", "Value / big step", "K1 changes the value under the cursor by one, K2 by a big step." },
+{ V_TABLE, "K3", "Table", "The table number" },
+{ V_TABLE, "K4", "Tempo", "Sets the song's tempo." },
+{ V_TABLE, "OPTION (FX col)", "FX help", "On a command column OPTION opens the FX help: every command this instrument offers, with what it does. EDIT or SEL takes the highlighted one." },
+{ V_TABLE, "SHIFT + OPTION (pad)", "Select", "Starts a selection from the cursor. Press again to widen it to whole columns, then to everything." },
+{ V_TABLE, "OPTION (selecting)", "Copy", "With a selection made, OPTION copies it and leaves selection mode." },
+{ V_TABLE, "HOME (selecting)", "Leave select", "Leaves selection mode without copying anything." },
+{ V_TABLE, "OPTION + EDIT (pad)", "Cut", "Cuts the selection, or the cell under the cursor when nothing is selected. An FX command goes with its value." },
+{ V_TABLE, "SHIFT + EDIT (pad)", "Paste", "Pastes what was copied or cut at the cursor, in the columns it came from unless they line up with the cursor's." },
 
 /* --- instrument --- */
-{ V_INST, "ENV",                "Pool" },
-{ V_INST, "K1-K4",              "Field + next 3" },
-{ V_INST, "REC",                "Field to default" },
-{ V_INST, "SEL on NAME",        "Next letter" },
-{ V_INST, "SEL on KIT",         "Make a kit" },
-{ V_INST, "SEL on CHORD",       "Chords page" },
-{ V_INST, "PRESETS",            "Instrument" },
-{ V_INST, "OPTION+arrows (pad)","Inst 1 / 16" },
-{ V_INST, "SEL + SAVE",         "Inst. library" },
-{ V_INST, "SEL + SAVE held",    "Load an instrument" },
+{ V_INST, "ENV", "Pool", "Opens the instrument pool." },
+{ V_INST, "K1-K4", "Field + next 3", "The field at the cursor and the next three down" },
+{ V_INST, "REC", "Field to default", "The field at the cursor back to its default (not the whole instrument)" },
+{ V_INST, "SEL on NAME", "Next letter", "Steps the name's cursor to the next letter." },
+{ V_INST, "SEL on KIT", "Make a kit", "Makes a kit: a bank of drum instruments, one for each drum model." },
+{ V_INST, "SEL on CHORD", "Chords page", "HYPERSYN's CHORD field: the CHORDS page at that chord" },
+{ V_INST, "PRESETS", "Instrument", "Steps through the instruments while you are on the instrument pages." },
+{ V_INST, "OPTION+arrows (pad)", "Inst 1 / 16", "The instrument: left/right 1, up/down 16" },
+{ V_INST, "SEL + SAVE", "Inst. library", "The instruments' library, to save the instrument in (the pad's SHIFT + SAVE too)" },
+{ V_INST, "SEL + SAVE held", "Load an instrument", "The saved instruments of its type, to load into it" },
 
 /* --- mods --- */
-{ V_MODS, "K1-K4",              "Field + next 3" },
-{ V_MODS, "REC",                "Field to default" },
-{ V_MODS, "PRESETS",            "Instrument" },
-{ V_MODS, "OPTION+arrows (pad)","Inst 1 / 16" },
-{ V_MODS, "SEL + SAVE",         "Inst. library" },
-{ V_MODS, "SEL + SAVE held",    "Load an instrument" },
+{ V_MODS, "K1-K4", "Field + next 3", "The four knobs edit the cursor's field and the three after it." },
+{ V_MODS, "REC", "Field to default", "Sets the field under the cursor back to its default." },
+{ V_MODS, "PRESETS", "Instrument", "Steps through the instruments while you are on the instrument pages." },
+{ V_MODS, "OPTION+arrows (pad)", "Inst 1 / 16", "With the pad on, OPTION with left or right changes the instrument by one, with up or down by sixteen." },
+{ V_MODS, "SEL + SAVE", "Inst. library", "Opens the instrument library to save the instrument." },
+{ V_MODS, "SEL + SAVE held", "Load an instrument", "Hold SAVE with SEL to open the instrument library's load list." },
 
 /* --- pool --- */
-{ V_INST_POOL, "SEL / ENV",     "Open instrument" },
-{ V_INST_POOL, "EDIT",          "Use for new notes" },
-{ V_INST_POOL, "K1 / K2",       "Type" },
-{ V_INST_POOL, "PRESETS",       "Instrument" },
-{ V_INST_POOL, "OPTION+up/dn (pad)","Step 8" },
-{ V_INST_POOL, "OPTION+L/R (pad)","First / last" },
-{ V_INST_POOL, "keys",          "Hear it" },
+{ V_INST_POOL, "SEL / ENV", "Open instrument", "Opens the highlighted instrument on its page." },
+{ V_INST_POOL, "EDIT", "Use for new notes", "The highlighted instrument becomes the one new notes take; back to PHRASE" },
+{ V_INST_POOL, "K1 / K2", "Type", "The highlighted instrument's TYPE (an empty slot made one)" },
+{ V_INST_POOL, "PRESETS", "Instrument", "Steps through the instruments." },
+{ V_INST_POOL, "OPTION+up/dn (pad)", "Step 8", "Up / down 8 instruments" },
+{ V_INST_POOL, "OPTION+L/R (pad)", "First / last", "The first / the last instrument" },
+{ V_INST_POOL, "keys", "Hear it", "Play the highlighted instrument" },
 
 /* --- project --- */
-{ V_PROJECT, "FX",              "Mixer" },
-{ V_PROJECT, "GLO",             "System settings" },
-{ V_PROJECT, "K1-K4",           "Field + next 3" },
-{ V_PROJECT, "REC",             "Field to default" },
-{ V_PROJECT, "SEL on NEW",      "New song (no ask)" },
-{ V_PROJECT, "SEL on SCALE",    "Scale page" },
-{ V_PROJECT, "SEL on CHORDS",   "Chords page" },
-{ V_PROJECT, "SEL on CPU TEST", "Run it" },
+{ V_PROJECT, "FX", "Mixer", "Opens the mixer page." },
+{ V_PROJECT, "GLO", "System settings", "Opens the system settings." },
+{ V_PROJECT, "K1-K4", "Field + next 3", "The four knobs edit the cursor's field and the three after it." },
+{ V_PROJECT, "REC", "Field to default", "Sets the field under the cursor back to its default." },
+{ V_PROJECT, "SEL on NEW", "New song (no ask)", "A new song at once, without asking; the undo history is cleared too (save first)" },
+{ V_PROJECT, "SEL on SCALE", "Scale page", "Opens the scale page." },
+{ V_PROJECT, "SEL on CHORDS", "Chords page", "Opens the chords page." },
+{ V_PROJECT, "SEL on CPU TEST", "Run it", "Run the chosen CPU test (or reset CPU MAX)" },
 
 /* --- midi --- */
-{ V_MIDI, "K1-K4",              "Field + next 3" },
-{ V_MIDI, "REC",                "Field to default" },
-{ V_MIDI, "SEL on MAPPINGS",    "Mappings page" },
+{ V_MIDI, "K1-K4", "Field + next 3", "The four knobs edit the cursor's field and the three after it." },
+{ V_MIDI, "REC", "Field to default", "Sets the field under the cursor back to its default." },
+{ V_MIDI, "SEL on MAPPINGS", "Mappings page", "Opens the mappings page." },
 
 /* --- mixer --- */
-{ V_MIXER, "FX",                "Effects page" },
-{ V_MIXER, "K1-K4",             "Cell + next 3" },
-{ V_MIXER, "SEL (MIX-OTT row)", "Limiter" },
-{ V_MIXER, "SEL + REC",         "Mute cursor's track" },
-{ V_MIXER, "PLAY",              "Song" },
+{ V_MIXER, "FX", "Effects page", "Opens the effects page." },
+{ V_MIXER, "K1-K4", "Cell + next 3", "The cell at the cursor and the next three in order (tracks, CHO DEL REV, MIX LIM DJF OTT); ALG / SELECT walk the grid" },
+{ V_MIXER, "SEL (MIX-OTT row)", "Limiter", "On the master row: the LIMITER page" },
+{ V_MIXER, "SEL + REC", "Mute cursor's track", "Mutes or unmutes the track under the cursor." },
+{ V_MIXER, "PLAY", "Song", "Starts the song." },
 
 /* --- fx --- */
-{ V_FX, "ALG",                  "Send" },
-{ V_FX, "SELECT / up-down",     "Row" },
-{ V_FX, "K1-K4",                "Field + next 3" },
-{ V_FX, "FX",                   "Table" },
+{ V_FX, "ALG", "Send", "Between the three sends (chorus, delay, reverb)" },
+{ V_FX, "SELECT / up-down", "Row", "The SELECT knob, or the pad's up and down, picks the row." },
+{ V_FX, "K1-K4", "Field + next 3", "The four knobs edit the cursor's field and the three after it." },
+{ V_FX, "FX", "Table", "Goes to TABLE (the FX button's default) -- not back to the mixer" },
 
 /* --- eq --- */
-{ V_EQ, "ALG",                  "Band" },
-{ V_EQ, "SELECT / up-down",     "Row" },
-{ V_EQ, "K1-K4",                "Field + next 3" },
+{ V_EQ, "ALG", "Band", "Picks the EQ band." },
+{ V_EQ, "SELECT / up-down", "Row", "The SELECT knob, or the pad's up and down, picks the row." },
+{ V_EQ, "K1-K4", "Field + next 3", "The four knobs edit the cursor's field and the three after it." },
 
 /* --- limiter --- */
-{ V_LIMIT, "SELECT / up-down",  "Row" },
-{ V_LIMIT, "K1-K4",             "Field + next 3" },
-{ V_LIMIT, "HOME",              "Mixer" },
+{ V_LIMIT, "SELECT / up-down", "Row", "The SELECT knob, or the pad's up and down, picks the row." },
+{ V_LIMIT, "K1-K4", "Field + next 3", "The four knobs edit the cursor's field and the three after it." },
+{ V_LIMIT, "HOME", "Mixer", "Back to the mixer page." },
 
 /* --- settings --- */
-{ V_SETTINGS, "GLO / HOME",     "Project" },
-{ V_SETTINGS, "K1-K4",          "Field + next 3" },
-{ V_SETTINGS, "REC",            "Field to default" },
-{ V_SETTINGS, "SEL on ERASE",   "Erase page" },
-{ V_SETTINGS, "SEL on ABOUT",   "About page" },
+{ V_SETTINGS, "GLO / HOME", "Project", "Back to the project page." },
+{ V_SETTINGS, "K1-K4", "Field + next 3", "The four knobs edit the cursor's field and the three after it." },
+{ V_SETTINGS, "REC", "Field to default", "Sets the field under the cursor back to its default." },
+{ V_SETTINGS, "SEL on ERASE", "Erase page", "Opens the erase page. SEL or REC there erases; HOME backs out." },
+{ V_SETTINGS, "SEL on ABOUT", "About page", "Opens the about page." },
 
 /* --- groove --- */
-{ V_GROOVE, "EDIT",             "Phrase" },
-{ V_GROOVE, "K1 / K2",          "Value / big step" },
-{ V_GROOVE, "K3",               "Groove" },
-{ V_GROOVE, "REC",              "Clear (groove ends)" },
-{ V_GROOVE, "REC held",         "Straight 06 06" },
+{ V_GROOVE, "EDIT", "Phrase", "Back to the phrase page." },
+{ V_GROOVE, "K1 / K2", "Value / big step", "A row and the next move together, opposite ways (06 06 to 07 05 is swing)" },
+{ V_GROOVE, "K3", "Groove", "Picks which groove you are editing." },
+{ V_GROOVE, "REC", "Clear (groove ends)", "Clear the row (-- : the groove ends there)" },
+{ V_GROOVE, "REC held", "Straight 06 06", "Holding REC sets the groove back to straight timing, 06 06." },
 
 /* --- scale --- */
-{ V_SCALE, "PRESETS",           "Scale" },
-{ V_SCALE, "SEL + PRESETS",     "First / last" },
-{ V_SCALE, "OPTION+L/R (pad)",  "Prev / next (wraps)" },
-{ V_SCALE, "OPTION+up/dn (pad)","First / last" },
-{ V_SCALE, "OPTION, then EDIT (pad)","Reset" },
-{ V_SCALE, "K1-K4",             "Field + next 3" },
-{ V_SCALE, "HOME",              "Project" },
+{ V_SCALE, "PRESETS", "Scale", "Steps through the scales." },
+{ V_SCALE, "SEL + PRESETS", "First / last", "Jumps to the first or last scale." },
+{ V_SCALE, "OPTION+L/R (pad)", "Prev / next (wraps)", "With the pad on, OPTION with left or right goes to the previous or next scale, wrapping at the ends." },
+{ V_SCALE, "OPTION+up/dn (pad)", "First / last", "With the pad on, OPTION with up or down jumps to the first or last scale." },
+{ V_SCALE, "OPTION, then EDIT (pad)", "Reset", "The slot back to its factory scale (OPTION held first; EDIT then OPTION is a cut)" },
+{ V_SCALE, "K1-K4", "Field + next 3", "The four knobs edit the cursor's field and the three after it." },
+{ V_SCALE, "HOME", "Project", "Back to the project page." },
 
 /* --- chords --- */
-{ V_CHORDS, "K1",               "Step 1" },
-{ V_CHORDS, "K2",               "Step 7 (octave)" },
-{ V_CHORDS, "K3",               "Chord" },
-{ V_CHORDS, "REC",              "Clear" },
-{ V_CHORDS, "REC held",         "Factory chord" },
-{ V_CHORDS, "keys",             "Play the chord" },
-{ V_CHORDS, "HOME",             "Back" },
+{ V_CHORDS, "K1", "Step 1", "The offset at the cursor, one scale step" },
+{ V_CHORDS, "K2", "Step 7 (octave)", "Seven scale steps (a seven-note scale's octave)" },
+{ V_CHORDS, "K3", "Chord", "Picks which chord you are editing." },
+{ V_CHORDS, "REC", "Clear", "Clears the cell under the cursor." },
+{ V_CHORDS, "REC held", "Factory chord", "The chord back to the factory's" },
+{ V_CHORDS, "keys", "Play the chord", "Play the chord shown" },
+{ V_CHORDS, "HOME", "Back", "Back to the page you came from." },
 
 /* --- maps --- */
-{ V_MAPS, "K1 / K2",            "Value / big step" },
-{ V_MAPS, "REC",                "Delete mapping" },
-{ V_MAPS, "HOME",               "MIDI page" },
+{ V_MAPS, "K1 / K2", "Value / big step", "K1 changes the value under the cursor by one, K2 by a big step." },
+{ V_MAPS, "REC", "Delete mapping", "Deletes the mapping under the cursor." },
+{ V_MAPS, "HOME", "MIDI page", "Back to the MIDI page." },
 };
 
 #define SHORTCUT_DICT_COUNT (sizeof shortcut_dict / sizeof shortcut_dict[0])
@@ -338,24 +339,53 @@ static void sc_rebuild(int view)
 }
 
 /* make sure the cursor entry is visible */
+static int sc_expl;                     /* OPTION's explanation is showing (the list below it is shorter) */
+/* the selected entry's explanation, wrapped on spaces to the screen's width: its detail, or where it has none
+ * the action alone; the lines (up to SC_EXPL_LINES) and how many */
+static int sc_expl_text(char out[SC_EXPL_LINES][SCREEN_COLS + 1])
+{
+    const shortcut_t *s = shortcuts_entry(sc_cursor);
+    if (!s) return 0;
+    const char *t = s->detail ? s->detail : s->action;
+    int pos = 0, len = (int)strlen(t), n = 0;
+    while (pos < len && n < SC_EXPL_LINES) {
+        int take = len - pos < SCREEN_COLS ? len - pos : SCREEN_COLS;
+        if (pos + take < len) {                      /* (break at the last space that fits) */
+            int b = -1;
+            for (int j = 0; j < take; j++) if (t[pos + j] == ' ') b = j;
+            if (b > 0) take = b;
+        }
+        memcpy(out[n], t + pos, (size_t)take);
+        out[n++][take] = 0;
+        pos += take;
+        if (pos < len && t[pos] == ' ') pos++;
+    }
+    return n;
+}
+static int sc_expl_rows(void)           /* rows the explanation takes: the trigger, its lines, a gap -- 0 when closed */
+{
+    char l[SC_EXPL_LINES][SCREEN_COLS + 1];
+    return sc_expl ? 1 + sc_expl_text(l) + 1 : 0;
+}
+static int sc_list_first(void) { return SC_FIRST_ROW + SC_DIAG_ROWS + sc_expl_rows(); }
 static void sc_clamp(void)
 {
     if (sc_cursor < 0) sc_cursor = 0;
     if (sc_cursor >= sc_count) sc_cursor = sc_count - 1;
-    int visible_rows = SC_LAST_ROW - SC_FIRST_ROW + 1;
+    int first = sc_list_first();
+    int visible_rows = SC_LAST_ROW - first + 1;
     /* if sc_scroll is past the cursor, move it back to the cursor */
     if (sc_scroll > sc_cursor) { sc_scroll = sc_cursor; return; }
     /* rows from sc_scroll up to (not including) the cursor entry */
     int rows_to_cursor = 0;
     for (int i = sc_scroll; i < sc_cursor; i++) rows_to_cursor += sc_rows_needed(i);
-    int base = SC_FIRST_ROW + (sc_scroll == 0 ? SC_DIAG_ROWS : 0);   /* (the diagram pushes the list down) */
-    int cursor_start = base + rows_to_cursor;
+    int cursor_start = first + rows_to_cursor;
     int cursor_end = cursor_start + sc_rows_needed(sc_cursor) - 1;
     /* if the cursor runs past the bottom, advance sc_scroll until it fits */
-    while (cursor_end > SC_FIRST_ROW + visible_rows - 1 && sc_scroll < sc_cursor) {
+    while (cursor_end > first + visible_rows - 1 && sc_scroll < sc_cursor) {
         rows_to_cursor -= sc_rows_needed(sc_scroll);
         sc_scroll++;
-        cursor_start = SC_FIRST_ROW + rows_to_cursor;   /* (scrolled: the diagram is gone) */
+        cursor_start = first + rows_to_cursor;
         cursor_end = cursor_start + sc_rows_needed(sc_cursor) - 1;
     }
 }
@@ -364,12 +394,14 @@ void shortcuts_open(void)
 {
     if (sc_open) return;
     sc_open = 1;
+    sc_expl = 0;
     sc_view = ui_view();
     sc_rebuild(sc_view);
     sc_clamp();
 }
 
-void shortcuts_close(void) { sc_open = 0; }
+void shortcuts_close(void) { sc_open = 0; sc_expl = 0; }
+void shortcuts_option(void) { if (!sc_open) return; sc_expl = !sc_expl; sc_clamp(); }
 int shortcuts_is_open(void) { return sc_open; }
 int shortcuts_cursor(void) { return sc_cursor; }
 int shortcuts_count(void) { return sc_count; }
@@ -467,7 +499,9 @@ static uint16_t sc_pad_mask;             /* the pad's keys held now (PAD_* bits)
 void shortcuts_pad_held(uint16_t mask) { sc_pad_mask = mask; }
 static void sc_pad_label(int x, int row, const char *t, int bit)   /* yellow; green while that key is held */
 {
-    g_text(x * CW, row * CH, &FONT_T, t, (sc_pad_mask >> bit & 1) ? C_LGREEN : C_YELLOW);
+    int held = sc_pad_mask >> bit & 1;
+    if (held) g_rect(x * CW - 1, row * CH, (int)strlen(t) * CW + 2, CH, C_BLUE);   /* (a held key: white on blue, plain to see) */
+    g_text(x * CW, row * CH, &FONT_T, t, held ? C_WHITE : C_YELLOW);
 }
 static void sc_draw_pad(int row)
 {
@@ -486,6 +520,17 @@ static void sc_draw_pad(int row)
     sc_pad_label(32, row + 2, "REST", 9);
 }
 
+/* OPTION's explanation, under the pad: the selected entry's trigger, then its text */
+static void sc_draw_expl(int row)
+{
+    const shortcut_t *s = shortcuts_entry(sc_cursor);
+    if (!s) return;
+    char l[SC_EXPL_LINES][SCREEN_COLS + 1];
+    int n = sc_expl_text(l);
+    g_text(0, row * CH, &FONT_T, s->trigger, C_LCYAN);
+    for (int i = 0; i < n; i++) g_text(0, (row + 1 + i) * CH, &FONT_T, l[i], C_WHITE);
+}
+
 void shortcuts_draw(void)
 {
     if (!sc_open) return;
@@ -499,9 +544,13 @@ void shortcuts_draw(void)
     sc_dec(n, sc_cursor + 1); strcat(n, "/"); sc_dec(n + strlen(n), sc_count);
     g_text((SCREEN_COLS - (int)strlen(n)) * CW, 1 * CH, &FONT_T, n, C_WHITE);
 
-    /* draw visible entries starting from sc_scroll, each on its own rows (the wrapped ones take more) */
-    int row = SC_FIRST_ROW;
-    if (sc_scroll == 0) { sc_draw_pad(row); row += SC_DIAG_ROWS; }
+    g_text(0, 1 * CH, &FONT_T, sc_expl ? "OPTION: CLOSE" : "OPTION: EXPLAIN", C_WHITE);
+
+    /* the pad's diagram stays where it is while the list scrolls under it; OPTION's explanation of the selected
+     * entry sits below it, and the list below that */
+    sc_draw_pad(SC_FIRST_ROW);
+    if (sc_expl) sc_draw_expl(SC_FIRST_ROW + SC_DIAG_ROWS);
+    int row = sc_list_first();
     for (int i = sc_scroll; i < sc_count && row <= SC_LAST_ROW; i++) {
         row = sc_draw_entry(i, i == sc_cursor, row);
     }

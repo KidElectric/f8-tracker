@@ -4889,13 +4889,21 @@ void ui_poll(void)
         }
         uint32_t pressed = in.buttons & ~last.buttons;
         for (int b = 0; b < B_COUNT; b++) {
-            if (pressed & (1u << b)) { btn_t[b] = now; btn_used[b] = 1; shortcuts_close(); dirty = 1; goto poll_tail; }
+            if (!(pressed & (1u << b))) continue;
+            btn_t[b] = now; btn_used[b] = 1;
+            if (b == B_OPTION) {        /* OPTION: the selected entry's explanation shows; again, it goes */
+                plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);
+                shortcuts_option(); dirty = 1;
+                continue;
+            }
+            shortcuts_close(); dirty = 1; goto poll_tail;
         }
         int pad_up = 0, pad_down = 0;
         uint32_t pdown = in.pad & ~last.pad;
         for (int b = 0; b < PAD_COUNT; b++) {
             if (pdown >> b & 1) { if (b == PAD_UP) pad_up = 1; else if (b == PAD_DOWN) pad_down = 1; }
         }
+        if (pdown >> PAD_OPTION & 1) { shortcuts_option(); dirty = 1; }   /* (the pad's OPTION: the explanation) */
         /* the FM-1's keys as arrows when the pad is on: key 9 down, key 10 up
          * edge-triggered: only on the press, not while held */
         int note_up = 0, note_down = 0, click = pdown != 0 || ((in.notes & ~last.notes) & (1u << KEY_MODE | 1u << KEY_REST));
@@ -4904,6 +4912,8 @@ void ui_poll(void)
             if (kdown & (1u << 10)) note_up = 1;
             if (kdown & (1u << 9)) note_down = 1;
             for (int n = 0; n < 27; n++) if ((kdown >> n & 1) && pad_of(n)) click = 1;
+            for (int n = 0; n < 27; n++)
+                if ((kdown >> n & 1) && pad_of(n) == PK_OPTION) { shortcuts_option(); dirty = 1; }
         }
         /* the modal returns before pad_act, which is where a pad key's click sounds: a press of any pad key
          * clicks here too, as it does on every page (SETTINGS' PAD CLICK, the song stopped only) */

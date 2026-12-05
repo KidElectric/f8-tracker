@@ -5,7 +5,8 @@
     {
       "view": "all",
       "trigger": "PLAY",
-      "action": "Play / stop"
+      "action": "Play / stop",
+      "detail": "Starts the song, or stops it. On the chain and phrase pages it plays that chain or phrase on the cursor's track instead."
     },
     {
       "view": "all",
@@ -22,17 +23,20 @@
     {
       "view": "all",
       "trigger": "SEL + REC",
-      "action": "Mute track"
+      "action": "Mute track",
+      "detail": "Mutes or unmutes the cursor's track. A muted track keeps running silently, so it stays in time when it comes back."
     },
     {
       "view": "all",
       "trigger": "OPTION + REC",
-      "action": "Undo"
+      "action": "Undo",
+      "detail": "Undoes the last edit, step by step. OPTION + SEL redoes it."
     },
     {
       "view": "all",
       "trigger": "OPTION + SEL",
-      "action": "Redo"
+      "action": "Redo",
+      "detail": "Redoes what OPTION + REC undid."
     },
     {
       "view": "all",
@@ -55,12 +59,14 @@
     {
       "view": "all",
       "trigger": "OCT- / OCT+",
-      "action": "Octave"
+      "action": "Octave",
+      "detail": "Moves the keybed's octave down or up. It sets which notes the keys play and write."
     },
     {
       "view": "all",
       "trigger": "OCT- + OCT+",
-      "action": "Keys: pad/notes/chord"
+      "action": "Keys: pad/notes/chord",
+      "detail": "Switches the keybed between the M8 pad, plain notes and chord entry, as the last black key does. In performance mode the pair saves the snapshot instead."
     },
     {
       "view": "all",
@@ -83,7 +89,8 @@
     {
       "view": "all",
       "trigger": "pad arrows",
-      "action": "Move (held: repeat)"
+      "action": "Move (held: repeat)",
+      "detail": "The pad's four arrows move the cursor. Hold one and it repeats after about a third of a second."
     },
     {
       "view": "all",
@@ -94,7 +101,8 @@
     {
       "view": "all",
       "trigger": "EDIT tap (pad)",
-      "action": "As SEL"
+      "action": "As SEL",
+      "detail": "A quick press of the pad's EDIT does what the SEL button does."
     },
     {
       "view": "all",
@@ -117,12 +125,14 @@
     {
       "view": "all",
       "trigger": "OPTION, then SHIFT (pad)",
-      "action": "Mute track"
+      "action": "Mute track",
+      "detail": "Press the pad's OPTION, then SHIFT while it is held: the cursor's track is muted or unmuted, as SEL + REC does."
     },
     {
       "view": "all",
       "trigger": "OPTION + PLAY (pad)",
-      "action": "Solo"
+      "action": "Solo",
+      "detail": "Solos the cursor's track from the pad's keys. The other tracks go silent."
     },
     {
       "view": "all",
@@ -139,17 +149,20 @@
     {
       "view": "all",
       "trigger": "SEL + HOME",
-      "action": "This list"
+      "action": "This list",
+      "detail": "Opens this list for the page you are on."
     },
     {
       "view": "all",
       "trigger": "SHIFT + HOME (pad)",
-      "action": "This list"
+      "action": "This list",
+      "detail": "The same list from the pad: HOME pressed with the pad's SHIFT held."
     },
     {
       "view": "all",
       "trigger": "HOME held 0.5 s",
-      "action": "This list"
+      "action": "This list",
+      "detail": "Hold HOME for half a second to open this list."
     },
     {
       "view": "all",
@@ -168,17 +181,20 @@
     {
       "view": "song",
       "trigger": "ARP",
-      "action": "Chain"
+      "action": "Chain",
+      "detail": "Opens the chain under the cursor on the chain page."
     },
     {
       "view": "song",
       "trigger": "EDIT",
-      "action": "Phrase (made if none)"
+      "action": "Phrase (made if none)",
+      "detail": "Opens the cursor's chain's first phrase on the phrase page, making a phrase if the chain has none."
     },
     {
       "view": "song",
       "trigger": "SEL (empty cell)",
-      "action": "New chain"
+      "action": "New chain",
+      "detail": "On an empty song cell SEL puts in a new, unused chain. SEL twice on a filled cell brings back the previous chain."
     },
     {
       "view": "song",
@@ -195,7 +211,8 @@
     {
       "view": "song",
       "trigger": "REC",
-      "action": "Clear"
+      "action": "Clear",
+      "detail": "Clears the song cell under the cursor."
     },
     {
       "view": "song",
@@ -206,7 +223,8 @@
     {
       "view": "song",
       "trigger": "K1 / K2",
-      "action": "Value / big step"
+      "action": "Value / big step",
+      "detail": "K1 changes the value under the cursor by one, K2 by a big step."
     },
     {
       "view": "song",
@@ -217,7 +235,8 @@
     {
       "view": "song",
       "trigger": "K4",
-      "action": "Tempo"
+      "action": "Tempo",
+      "detail": "Sets the song's tempo."
     },
     {
       "view": "song",
@@ -228,22 +247,26 @@
     {
       "view": "song",
       "trigger": "OPTION (selecting)",
-      "action": "Copy"
+      "action": "Copy",
+      "detail": "With a selection made (SHIFT + OPTION on the pad), OPTION copies it and leaves selection mode."
     },
     {
       "view": "song",
       "trigger": "HOME (selecting)",
-      "action": "Leave select"
+      "action": "Leave select",
+      "detail": "Leaves selection mode without copying anything."
     },
     {
       "view": "song",
       "trigger": "OPTION + EDIT (pad)",
-      "action": "Cut"
+      "action": "Cut",
+      "detail": "Cuts the selection, or the cell under the cursor when nothing is selected: it is copied, then cleared."
     },
     {
       "view": "song",
       "trigger": "SHIFT + EDIT (pad)",
-      "action": "Paste"
+      "action": "Paste",
+      "detail": "Pastes what was copied or cut at the cursor, in the columns it came from unless they line up with the cursor's."
     },
     {
       "view": "song",
@@ -256,17 +279,20 @@
     {
       "view": "chain",
       "trigger": "SEQ",
-      "action": "Song"
+      "action": "Song",
+      "detail": "Back to the song page."
     },
     {
       "view": "chain",
       "trigger": "EDIT",
-      "action": "Phrase (made if none)"
+      "action": "Phrase (made if none)",
+      "detail": "Opens the row's phrase on the phrase page, making one if the row has none."
     },
     {
       "view": "chain",
       "trigger": "SEL (empty row)",
-      "action": "New phrase"
+      "action": "New phrase",
+      "detail": "On an empty chain row SEL puts in a new, unused phrase. SEL twice on a filled row brings back the previous phrase."
     },
     {
       "view": "chain",
@@ -283,7 +309,8 @@
     {
       "view": "chain",
       "trigger": "REC",
-      "action": "Clear"
+      "action": "Clear",
+      "detail": "Clears the cell under the cursor."
     },
     {
       "view": "chain",
@@ -294,7 +321,8 @@
     {
       "view": "chain",
       "trigger": "K1 / K2",
-      "action": "Value / big step"
+      "action": "Value / big step",
+      "detail": "K1 changes the value under the cursor by one, K2 by a big step."
     },
     {
       "view": "chain",
@@ -305,32 +333,38 @@
     {
       "view": "chain",
       "trigger": "K4",
-      "action": "Tempo"
+      "action": "Tempo",
+      "detail": "Sets the song's tempo."
     },
     {
       "view": "chain",
       "trigger": "SHIFT + OPTION (pad)",
-      "action": "Select"
+      "action": "Select",
+      "detail": "Starts a selection from the cursor. Press again to widen it to whole columns, then to everything."
     },
     {
       "view": "chain",
       "trigger": "OPTION (selecting)",
-      "action": "Copy"
+      "action": "Copy",
+      "detail": "With a selection made, OPTION copies it and leaves selection mode."
     },
     {
       "view": "chain",
       "trigger": "HOME (selecting)",
-      "action": "Leave select"
+      "action": "Leave select",
+      "detail": "Leaves selection mode without copying anything."
     },
     {
       "view": "chain",
       "trigger": "OPTION + EDIT (pad)",
-      "action": "Cut"
+      "action": "Cut",
+      "detail": "Cuts the selection, or the cell under the cursor when nothing is selected: it is copied, then cleared."
     },
     {
       "view": "chain",
       "trigger": "SHIFT + EDIT (pad)",
-      "action": "Paste"
+      "action": "Paste",
+      "detail": "Pastes what was copied or cut at the cursor, in the columns it came from unless they line up with the cursor's."
     },
     {
       "view": "chain",
@@ -343,12 +377,14 @@
     {
       "view": "phrase",
       "trigger": "EDIT",
-      "action": "Groove"
+      "action": "Groove",
+      "detail": "Opens the groove page."
     },
     {
       "view": "phrase",
-      "trigger": "SEL (empty cell)",
-      "action": "Last value"
+      "trigger": "SEL",
+      "action": "Play the row",
+      "detail": "Plays the row under the cursor in place while stopped. It never fills a cell (the knobs do). SEL twice on an I column makes a new instrument, on a TBL value a new table."
     },
     {
       "view": "phrase",
@@ -401,7 +437,8 @@
     {
       "view": "phrase",
       "trigger": "K1 / K2",
-      "action": "Value / big step"
+      "action": "Value / big step",
+      "detail": "K1 changes the value under the cursor by one, K2 by a big step."
     },
     {
       "view": "phrase",
@@ -412,12 +449,14 @@
     {
       "view": "phrase",
       "trigger": "K4",
-      "action": "Tempo"
+      "action": "Tempo",
+      "detail": "Sets the song's tempo."
     },
     {
       "view": "phrase",
       "trigger": "OPTION (FX col)",
-      "action": "FX help"
+      "action": "FX help",
+      "detail": "On a command column OPTION opens the FX help: every command this instrument offers, with what it does. EDIT or SEL takes the highlighted one."
     },
     {
       "view": "phrase",
@@ -434,17 +473,20 @@
     {
       "view": "phrase",
       "trigger": "SHIFT + OPTION (pad)",
-      "action": "Select"
+      "action": "Select",
+      "detail": "Starts a selection from the cursor. Press again to widen it to whole columns, then to everything."
     },
     {
       "view": "phrase",
       "trigger": "OPTION (selecting)",
-      "action": "Copy"
+      "action": "Copy",
+      "detail": "With a selection made, OPTION copies it and leaves selection mode."
     },
     {
       "view": "phrase",
       "trigger": "HOME (selecting)",
-      "action": "Leave select"
+      "action": "Leave select",
+      "detail": "Leaves selection mode without copying anything."
     },
     {
       "view": "phrase",
@@ -461,29 +503,34 @@
     {
       "view": "phrase",
       "trigger": "OPTION + EDIT (pad)",
-      "action": "Cut"
+      "action": "Cut",
+      "detail": "Cuts the selection, or the cell under the cursor when nothing is selected. An FX command goes with its value."
     },
     {
       "view": "phrase",
       "trigger": "SHIFT + EDIT (pad)",
-      "action": "Paste"
+      "action": "Paste",
+      "detail": "Pastes what was copied or cut at the cursor, in the columns it came from unless they line up with the cursor's."
     }
   ],
   "table": [
     {
       "view": "table",
       "trigger": "FX",
-      "action": "Mixer"
+      "action": "Mixer",
+      "detail": "Opens the mixer page."
     },
     {
       "view": "table",
       "trigger": "SEL (empty cell)",
-      "action": "Last value"
+      "action": "Last value",
+      "detail": "On an empty cell SEL fills in the last value used there."
     },
     {
       "view": "table",
       "trigger": "REC",
-      "action": "Clear"
+      "action": "Clear",
+      "detail": "Clears the cell under the cursor."
     },
     {
       "view": "table",
@@ -494,7 +541,8 @@
     {
       "view": "table",
       "trigger": "K1 / K2",
-      "action": "Value / big step"
+      "action": "Value / big step",
+      "detail": "K1 changes the value under the cursor by one, K2 by a big step."
     },
     {
       "view": "table",
@@ -505,44 +553,52 @@
     {
       "view": "table",
       "trigger": "K4",
-      "action": "Tempo"
+      "action": "Tempo",
+      "detail": "Sets the song's tempo."
     },
     {
       "view": "table",
       "trigger": "OPTION (FX col)",
-      "action": "FX help"
+      "action": "FX help",
+      "detail": "On a command column OPTION opens the FX help: every command this instrument offers, with what it does. EDIT or SEL takes the highlighted one."
     },
     {
       "view": "table",
       "trigger": "SHIFT + OPTION (pad)",
-      "action": "Select"
+      "action": "Select",
+      "detail": "Starts a selection from the cursor. Press again to widen it to whole columns, then to everything."
     },
     {
       "view": "table",
       "trigger": "OPTION (selecting)",
-      "action": "Copy"
+      "action": "Copy",
+      "detail": "With a selection made, OPTION copies it and leaves selection mode."
     },
     {
       "view": "table",
       "trigger": "HOME (selecting)",
-      "action": "Leave select"
+      "action": "Leave select",
+      "detail": "Leaves selection mode without copying anything."
     },
     {
       "view": "table",
       "trigger": "OPTION + EDIT (pad)",
-      "action": "Cut"
+      "action": "Cut",
+      "detail": "Cuts the selection, or the cell under the cursor when nothing is selected. An FX command goes with its value."
     },
     {
       "view": "table",
       "trigger": "SHIFT + EDIT (pad)",
-      "action": "Paste"
+      "action": "Paste",
+      "detail": "Pastes what was copied or cut at the cursor, in the columns it came from unless they line up with the cursor's."
     }
   ],
   "instrument": [
     {
       "view": "instrument",
       "trigger": "ENV",
-      "action": "Pool"
+      "action": "Pool",
+      "detail": "Opens the instrument pool."
     },
     {
       "view": "instrument",
@@ -559,12 +615,14 @@
     {
       "view": "instrument",
       "trigger": "SEL on NAME",
-      "action": "Next letter"
+      "action": "Next letter",
+      "detail": "Steps the name's cursor to the next letter."
     },
     {
       "view": "instrument",
       "trigger": "SEL on KIT",
-      "action": "Make a kit"
+      "action": "Make a kit",
+      "detail": "Makes a kit: a bank of drum instruments, one for each drum model."
     },
     {
       "view": "instrument",
@@ -575,7 +633,8 @@
     {
       "view": "instrument",
       "trigger": "PRESETS",
-      "action": "Instrument"
+      "action": "Instrument",
+      "detail": "Steps through the instruments while you are on the instrument pages."
     },
     {
       "view": "instrument",
@@ -600,39 +659,46 @@
     {
       "view": "mods",
       "trigger": "K1-K4",
-      "action": "Field + next 3"
+      "action": "Field + next 3",
+      "detail": "The four knobs edit the cursor's field and the three after it."
     },
     {
       "view": "mods",
       "trigger": "REC",
-      "action": "Field to default"
+      "action": "Field to default",
+      "detail": "Sets the field under the cursor back to its default."
     },
     {
       "view": "mods",
       "trigger": "PRESETS",
-      "action": "Instrument"
+      "action": "Instrument",
+      "detail": "Steps through the instruments while you are on the instrument pages."
     },
     {
       "view": "mods",
       "trigger": "OPTION+arrows (pad)",
-      "action": "Inst 1 / 16"
+      "action": "Inst 1 / 16",
+      "detail": "With the pad on, OPTION with left or right changes the instrument by one, with up or down by sixteen."
     },
     {
       "view": "mods",
       "trigger": "SEL + SAVE",
-      "action": "Inst. library"
+      "action": "Inst. library",
+      "detail": "Opens the instrument library to save the instrument."
     },
     {
       "view": "mods",
       "trigger": "SEL + SAVE held",
-      "action": "Load an instrument"
+      "action": "Load an instrument",
+      "detail": "Hold SAVE with SEL to open the instrument library's load list."
     }
   ],
   "pool": [
     {
       "view": "pool",
       "trigger": "SEL / ENV",
-      "action": "Open instrument"
+      "action": "Open instrument",
+      "detail": "Opens the highlighted instrument on its page."
     },
     {
       "view": "pool",
@@ -649,7 +715,8 @@
     {
       "view": "pool",
       "trigger": "PRESETS",
-      "action": "Instrument"
+      "action": "Instrument",
+      "detail": "Steps through the instruments."
     },
     {
       "view": "pool",
@@ -674,22 +741,26 @@
     {
       "view": "project",
       "trigger": "FX",
-      "action": "Mixer"
+      "action": "Mixer",
+      "detail": "Opens the mixer page."
     },
     {
       "view": "project",
       "trigger": "GLO",
-      "action": "System settings"
+      "action": "System settings",
+      "detail": "Opens the system settings."
     },
     {
       "view": "project",
       "trigger": "K1-K4",
-      "action": "Field + next 3"
+      "action": "Field + next 3",
+      "detail": "The four knobs edit the cursor's field and the three after it."
     },
     {
       "view": "project",
       "trigger": "REC",
-      "action": "Field to default"
+      "action": "Field to default",
+      "detail": "Sets the field under the cursor back to its default."
     },
     {
       "view": "project",
@@ -700,12 +771,14 @@
     {
       "view": "project",
       "trigger": "SEL on SCALE",
-      "action": "Scale page"
+      "action": "Scale page",
+      "detail": "Opens the scale page."
     },
     {
       "view": "project",
       "trigger": "SEL on CHORDS",
-      "action": "Chords page"
+      "action": "Chords page",
+      "detail": "Opens the chords page."
     },
     {
       "view": "project",
@@ -718,24 +791,28 @@
     {
       "view": "midi",
       "trigger": "K1-K4",
-      "action": "Field + next 3"
+      "action": "Field + next 3",
+      "detail": "The four knobs edit the cursor's field and the three after it."
     },
     {
       "view": "midi",
       "trigger": "REC",
-      "action": "Field to default"
+      "action": "Field to default",
+      "detail": "Sets the field under the cursor back to its default."
     },
     {
       "view": "midi",
       "trigger": "SEL on MAPPINGS",
-      "action": "Mappings page"
+      "action": "Mappings page",
+      "detail": "Opens the mappings page."
     }
   ],
   "mixer": [
     {
       "view": "mixer",
       "trigger": "FX",
-      "action": "Effects page"
+      "action": "Effects page",
+      "detail": "Opens the effects page."
     },
     {
       "view": "mixer",
@@ -752,12 +829,14 @@
     {
       "view": "mixer",
       "trigger": "SEL + REC",
-      "action": "Mute cursor's track"
+      "action": "Mute cursor's track",
+      "detail": "Mutes or unmutes the track under the cursor."
     },
     {
       "view": "mixer",
       "trigger": "PLAY",
-      "action": "Song"
+      "action": "Song",
+      "detail": "Starts the song."
     }
   ],
   "fx": [
@@ -770,12 +849,14 @@
     {
       "view": "fx",
       "trigger": "SELECT / up-down",
-      "action": "Row"
+      "action": "Row",
+      "detail": "The SELECT knob, or the pad's up and down, picks the row."
     },
     {
       "view": "fx",
       "trigger": "K1-K4",
-      "action": "Field + next 3"
+      "action": "Field + next 3",
+      "detail": "The four knobs edit the cursor's field and the three after it."
     },
     {
       "view": "fx",
@@ -788,68 +869,80 @@
     {
       "view": "eq",
       "trigger": "ALG",
-      "action": "Band"
+      "action": "Band",
+      "detail": "Picks the EQ band."
     },
     {
       "view": "eq",
       "trigger": "SELECT / up-down",
-      "action": "Row"
+      "action": "Row",
+      "detail": "The SELECT knob, or the pad's up and down, picks the row."
     },
     {
       "view": "eq",
       "trigger": "K1-K4",
-      "action": "Field + next 3"
+      "action": "Field + next 3",
+      "detail": "The four knobs edit the cursor's field and the three after it."
     }
   ],
   "limiter": [
     {
       "view": "limiter",
       "trigger": "SELECT / up-down",
-      "action": "Row"
+      "action": "Row",
+      "detail": "The SELECT knob, or the pad's up and down, picks the row."
     },
     {
       "view": "limiter",
       "trigger": "K1-K4",
-      "action": "Field + next 3"
+      "action": "Field + next 3",
+      "detail": "The four knobs edit the cursor's field and the three after it."
     },
     {
       "view": "limiter",
       "trigger": "HOME",
-      "action": "Mixer"
+      "action": "Mixer",
+      "detail": "Back to the mixer page."
     }
   ],
   "settings": [
     {
       "view": "settings",
       "trigger": "GLO / HOME",
-      "action": "Project"
+      "action": "Project",
+      "detail": "Back to the project page."
     },
     {
       "view": "settings",
       "trigger": "K1-K4",
-      "action": "Field + next 3"
+      "action": "Field + next 3",
+      "detail": "The four knobs edit the cursor's field and the three after it."
     },
     {
       "view": "settings",
       "trigger": "REC",
-      "action": "Field to default"
+      "action": "Field to default",
+      "detail": "Sets the field under the cursor back to its default."
     },
     {
       "view": "settings",
       "trigger": "SEL on ERASE",
-      "action": "Erase page"
+      "action": "Erase page",
+      "detail": "Opens the erase page. SEL or REC there erases; HOME backs out."
     },
     {
       "view": "settings",
       "trigger": "SEL on ABOUT",
-      "action": "About page"
+      "action": "About page",
+      "detail": "Opens the about page."
     }
   ],
   "groove": [
     {
       "view": "groove",
       "trigger": "EDIT",
-      "action": "Phrase"
+      "action": "Phrase",
+      "detail": "Back to the phrase page."
     },
     {
       "view": "groove",
@@ -860,7 +953,8 @@
     {
       "view": "groove",
       "trigger": "K3",
-      "action": "Groove"
+      "action": "Groove",
+      "detail": "Picks which groove you are editing."
     },
     {
       "view": "groove",
@@ -871,29 +965,34 @@
     {
       "view": "groove",
       "trigger": "REC held",
-      "action": "Straight 06 06"
+      "action": "Straight 06 06",
+      "detail": "Holding REC sets the groove back to straight timing, 06 06."
     }
   ],
   "scale": [
     {
       "view": "scale",
       "trigger": "PRESETS",
-      "action": "Scale"
+      "action": "Scale",
+      "detail": "Steps through the scales."
     },
     {
       "view": "scale",
       "trigger": "SEL + PRESETS",
-      "action": "First / last"
+      "action": "First / last",
+      "detail": "Jumps to the first or last scale."
     },
     {
       "view": "scale",
       "trigger": "OPTION+L/R (pad)",
-      "action": "Prev / next (wraps)"
+      "action": "Prev / next (wraps)",
+      "detail": "With the pad on, OPTION with left or right goes to the previous or next scale, wrapping at the ends."
     },
     {
       "view": "scale",
       "trigger": "OPTION+up/dn (pad)",
-      "action": "First / last"
+      "action": "First / last",
+      "detail": "With the pad on, OPTION with up or down jumps to the first or last scale."
     },
     {
       "view": "scale",
@@ -904,12 +1003,14 @@
     {
       "view": "scale",
       "trigger": "K1-K4",
-      "action": "Field + next 3"
+      "action": "Field + next 3",
+      "detail": "The four knobs edit the cursor's field and the three after it."
     },
     {
       "view": "scale",
       "trigger": "HOME",
-      "action": "Project"
+      "action": "Project",
+      "detail": "Back to the project page."
     }
   ],
   "chords": [
@@ -928,12 +1029,14 @@
     {
       "view": "chords",
       "trigger": "K3",
-      "action": "Chord"
+      "action": "Chord",
+      "detail": "Picks which chord you are editing."
     },
     {
       "view": "chords",
       "trigger": "REC",
-      "action": "Clear"
+      "action": "Clear",
+      "detail": "Clears the cell under the cursor."
     },
     {
       "view": "chords",
@@ -950,24 +1053,28 @@
     {
       "view": "chords",
       "trigger": "HOME",
-      "action": "Back"
+      "action": "Back",
+      "detail": "Back to the page you came from."
     }
   ],
   "maps": [
     {
       "view": "maps",
       "trigger": "K1 / K2",
-      "action": "Value / big step"
+      "action": "Value / big step",
+      "detail": "K1 changes the value under the cursor by one, K2 by a big step."
     },
     {
       "view": "maps",
       "trigger": "REC",
-      "action": "Delete mapping"
+      "action": "Delete mapping",
+      "detail": "Deletes the mapping under the cursor."
     },
     {
       "view": "maps",
       "trigger": "HOME",
-      "action": "MIDI page"
+      "action": "MIDI page",
+      "detail": "Back to the MIDI page."
     }
   ]
 }

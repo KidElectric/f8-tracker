@@ -168,6 +168,25 @@ int main(int argc, char **argv)
         for (int i = 0; i < n + 10 && shortcuts_cursor() > 0; i++) key(10);
         WANT(shortcuts_cursor() == 0, "could not get back to the top: %d", shortcuts_cursor());
         shot("06-top");
+        /* the pad stays put while the list scrolls; OPTION shows the selected entry's explanation under it
+         * (the list stays open), OPTION again takes it away */
+        for (int i = 0; i < 12; i++) key(9);
+        shot("06a-scrolled-pad-frozen");
+        tap(B_OPTION);
+        WANT(shortcuts_is_open(), "OPTION closed the list instead of explaining");
+        shot("06b-explained");
+        key(9);
+        shot("06c-explained-next");
+        tap(B_OPTION);
+        WANT(shortcuts_is_open(), "OPTION again closed the list");
+        shot("06d-dismissed");
+        next_in.pad |= (uint8_t)(1u << PAD_SHIFT | 1u << PAD_UP);   /* (two pad keys held: lit in the diagram) */
+        next_in.notes |= 1u << 25;                                    /* (the keyboard switch too) */
+        run(100);
+        shot("06e-keys-held");
+        next_in.pad = 0; next_in.notes = 0;
+        run(100);
+        for (int i = 0; i < n + 10 && shortcuts_cursor() > 0; i++) key(10);
     }
     tap(B_EDIT);
     WANT(!shortcuts_is_open(), "a press should close the list");
