@@ -302,19 +302,34 @@ static int sc_clip_rank(const shortcut_t *s)
     return -1;
 }
 
-/* rebuild the list for the current view: the clipboard's entries first, then the global entries, then the
- * view-specific ones */
+/* the two things a player must find first on any page, ahead of everything: the navigation (SHIFT + the pad's
+ * arrows: the views' map) and the way the keys switch between pad, notes and chord */
+static const char *const SC_LEAD[] = { "SHIFT + arrows (pad)", "OCT- + OCT+", "last black key (F#6)" };
+static int sc_is_lead(const shortcut_t *s)
+{
+    if (s->view != S_All) return 0;
+    for (int k = 0; k < 3; k++) if (!strcmp(s->trigger, SC_LEAD[k])) return 1;
+    return 0;
+}
+
+/* rebuild the list for the current view: the navigation and the keys' mode first, then the clipboard's
+ * entries, then the global entries, then the view-specific ones */
 static void sc_rebuild(int view)
 {
     int n = 0;
+    for (int k = 0; k < 3; k++)
+        for (int i = 0; i < SHORTCUT_DICT_COUNT && n < 64; i++) {
+            const shortcut_t *s = &shortcut_dict[i];
+            if (s->view == S_All && !strcmp(s->trigger, SC_LEAD[k])) sc_list[n++] = i;
+        }
     for (int k = 0; k < 4; k++)
         for (int i = 0; i < SHORTCUT_DICT_COUNT && n < 64; i++) {
             const shortcut_t *s = &shortcut_dict[i];
-            if (s->view == view && sc_clip_rank(s) == k) sc_list[n++] = i;
+            if (s->view == view && sc_clip_rank(s) == k && !sc_is_lead(s)) sc_list[n++] = i;
         }
     for (int i = 0; i < SHORTCUT_DICT_COUNT && n < 64; i++) {
         const shortcut_t *s = &shortcut_dict[i];
-        if ((s->view == S_All || s->view == view) && sc_clip_rank(s) < 0)
+        if ((s->view == S_All || s->view == view) && sc_clip_rank(s) < 0 && !sc_is_lead(s))
             sc_list[n++] = i;
     }
     sc_count = n;
