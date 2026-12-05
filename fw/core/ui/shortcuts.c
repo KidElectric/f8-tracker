@@ -414,7 +414,7 @@ static int sc_draw_entry(int idx, int selected, int start_row)
     /* first line: limited space after trigger */
     int first_avail = SCREEN_COLS - x;
     if (alen <= first_avail) {
-        g_text(xa, row * CH, &FONT_T, action, selected ? C_LGREEN : C_DGREY);
+        g_text(xa, row * CH, &FONT_T, action, selected ? C_LGREEN : C_WHITE);
         return start_row + 1;
     }
     int brk = -1;
@@ -426,14 +426,14 @@ static int sc_draw_entry(int idx, int selected, int start_row)
         char chunk[41];
         memcpy(chunk, action, brk);
         chunk[brk] = 0;
-        g_text(xa, row * CH, &FONT_T, chunk, selected ? C_LGREEN : C_DGREY);
+        g_text(xa, row * CH, &FONT_T, chunk, selected ? C_LGREEN : C_WHITE);
         pos = brk + 1;
     } else {
         char chunk[41];
         int n = first_avail < 40 ? first_avail : 40;
         memcpy(chunk, action, n);
         chunk[n] = 0;
-        g_text(xa, row * CH, &FONT_T, chunk, selected ? C_LGREEN : C_DGREY);
+        g_text(xa, row * CH, &FONT_T, chunk, selected ? C_LGREEN : C_WHITE);
         pos = first_avail;
     }
     row++;
@@ -453,7 +453,7 @@ static int sc_draw_entry(int idx, int selected, int start_row)
         char chunk[41];
         memcpy(chunk, action + pos, take);
         chunk[take] = 0;
-        g_text(xa, row * CH, &FONT_T, chunk, selected ? C_LGREEN : C_DGREY);
+        g_text(xa, row * CH, &FONT_T, chunk, selected ? C_LGREEN : C_WHITE);
         pos += take;
         if (pos < alen && action[pos] == ' ') pos++;
         row++;
@@ -463,17 +463,23 @@ static int sc_draw_entry(int idx, int selected, int start_row)
 
 /* the pad's diagram, the M8's layout: the arrows on the left, the four held keys on the right -- OPTION over
  * SHIFT and EDIT over PLAY -- the names every "(pad)" trigger below refers to. SC_DIAG_ROWS rows from `row` */
+static uint8_t sc_pad_mask;             /* the pad's keys held now (PAD_* bits): lit green in the diagram */
+void shortcuts_pad_held(uint8_t mask) { sc_pad_mask = mask; }
+static void sc_pad_label(int x, int row, const char *t, int bit)   /* yellow; green while that key is held */
+{
+    g_text(x * CW, row * CH, &FONT_T, t, (sc_pad_mask >> bit & 1) ? C_LGREEN : C_YELLOW);
+}
 static void sc_draw_pad(int row)
 {
     g_text(0, row * CH, &FONT_T, "THE PAD (M8 LAYOUT):", C_LCYAN);
-    g_text(8 * CW, (row + 1) * CH, &FONT_T, "UP", C_DGREY);
-    g_text(2 * CW, (row + 2) * CH, &FONT_T, "LEFT", C_DGREY);
-    g_text(11 * CW, (row + 2) * CH, &FONT_T, "RIGHT", C_DGREY);
-    g_text(7 * CW, (row + 3) * CH, &FONT_T, "DOWN", C_DGREY);
-    g_text(22 * CW, (row + 1) * CH, &FONT_T, "OPTION", C_YELLOW);
-    g_text(31 * CW, (row + 1) * CH, &FONT_T, "EDIT", C_YELLOW);
-    g_text(22 * CW, (row + 3) * CH, &FONT_T, "SHIFT", C_YELLOW);
-    g_text(31 * CW, (row + 3) * CH, &FONT_T, "PLAY", C_YELLOW);
+    sc_pad_label(8, row + 1, "UP", 0);
+    sc_pad_label(2, row + 2, "LEFT", 2);
+    sc_pad_label(11, row + 2, "RIGHT", 3);
+    sc_pad_label(7, row + 3, "DOWN", 1);
+    sc_pad_label(22, row + 1, "OPTION", 6);
+    sc_pad_label(31, row + 1, "EDIT", 4);
+    sc_pad_label(22, row + 3, "SHIFT", 5);
+    sc_pad_label(31, row + 3, "PLAY", 7);
 }
 
 void shortcuts_draw(void)
@@ -484,10 +490,10 @@ void shortcuts_draw(void)
      * counter under it. No corner hints: they can run into a wrapped line. */
     g_text(0, 0, &FONT_T, "SHORTCUTS: ", C_LCYAN);
     g_text(11 * CW, 0, &FONT_T, ui_view_name(sc_view), C_WHITE);
-    g_text(30 * CW, 0, &FONT_T, "HOME: BACK", C_DGREY);
+    g_text(30 * CW, 0, &FONT_T, "HOME: BACK", C_WHITE);
     char n[16];
     sc_dec(n, sc_cursor + 1); strcat(n, "/"); sc_dec(n + strlen(n), sc_count);
-    g_text((SCREEN_COLS - (int)strlen(n)) * CW, 1 * CH, &FONT_T, n, C_DGREY);
+    g_text((SCREEN_COLS - (int)strlen(n)) * CW, 1 * CH, &FONT_T, n, C_WHITE);
 
     /* draw visible entries starting from sc_scroll, each on its own rows (the wrapped ones take more) */
     int row = SC_FIRST_ROW;

@@ -4876,6 +4876,14 @@ void ui_poll(void)
          * pad_held stale (a later HOME with pad SHIFT "held" would re-open this list instead of going home).
          * Keep pad_held honest with what the pad actually shows. */
         for (int b = 0; b < PAD_COUNT; b++) if (b + 1 >= PK_EDIT) pad_held[b + 1] = (uint8_t)(in.pad >> b & 1);
+        {   /* the diagram lights what is held: the input's own pad, and the keys that are the pad when it is on */
+            uint8_t held = (uint8_t)in.pad;
+            if (pad_on())
+                for (int n = 0; n < 27; n++) if ((in.notes >> n & 1) && pad_of(n)) held |= (uint8_t)(1u << (pad_of(n) - 1));
+            static uint8_t held_was;
+            shortcuts_pad_held(held);
+            if (held != held_was) { held_was = held; dirty = 1; }
+        }
         uint32_t pressed = in.buttons & ~last.buttons;
         for (int b = 0; b < B_COUNT; b++) {
             if (pressed & (1u << b)) { btn_t[b] = now; btn_used[b] = 1; shortcuts_close(); dirty = 1; goto poll_tail; }
