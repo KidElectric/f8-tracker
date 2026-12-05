@@ -20,9 +20,10 @@ and its install page.
                      LEDs following the panel): for trying the hardware side; never released
   Intermediate files: ../build/fw/ (objects, f8tracker.bin, the listing, gen/: the generated sources)
 
-Every build has its code (tools/buildcode.py: its time to the minute and its kind, 8 hex digits), which the crash
-screens show beside the version. SOURCE_DATE_EPOCH (seconds), when set, is the build's time, the debug build's
-stamp included: the same sources then give the same image.
+Every build has its code: the first 8 hex digits of the SHA-256 of the app image the code is not yet part of (it
+cannot name the bytes that carry it), patched in afterwards -- so the same firmware gets the same code everywhere:
+on the device (its VERSION row, the crash screens) and on the installer page. SOURCE_DATE_EPOCH (seconds), when
+set, is the build's time for the stamp; the code no longer needs it.
 
 The JieLi toolchain is Linux x86-64 only: JIELI_TOOLCHAIN points at
 it; JIELI_DOCKER=1 (the default) runs each tool in an offline container, 0 runs it natively.
@@ -55,7 +56,7 @@ VERSION = SRC / "VERSION"
 SPARE = 8192                                        # RAM kept spare (the debug build: 7 KB)
 DEBUG = False                                       # --debug (main sets it, with the folders above)
 sys.path.insert(0, str(SRC / "tools"))
-import buildcode  # noqa: E402
+
 import fm1pkg_make  # noqa: E402
 import lz4blk  # noqa: E402
 import make_installer  # noqa: E402
@@ -147,6 +148,8 @@ SDK_SHA256 = {
 LOADER_SHA256 = "0e742802eed1d2910ec3094d87ea2bd0c9acd71b485bce27db95525906e7622e"   # (both FM-1 flash chips)
 
 PRODUCT = "FM-1_7108"               # the package identity: the installers need FM-1_<digits> (FM-8's own; F8 Tracker's
+BUILD_PLACEHOLDER = "ZZZZZZZZ"      # (the code's stand-in while the app compiles; patched to the code after --
+                                    # the code is the image's SHA-256's first 8, and the image carries the code)
                                     # is FM-1_7101)
 if not re.fullmatch(r"FM-1_\d+", PRODUCT):
     raise SystemExit(f"build: identity {PRODUCT!r}: the installers need FM-1_<digits>")
@@ -967,16 +970,21 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     t_built = build_time()
     ver = version(release, t_built)
-    try:
-        code = buildcode.encode(t_built, 3 if bringup else 0 if release else 1 if debug else 2)
-    except ValueError as e:
-        raise SystemExit(f"build: {e} (the code holds 2026 to 2057)")
     with ThreadPoolExecutor(3) as ex:
         gen, ldr, stb = ex.submit(generate, bringup), ex.submit(build_loader), ex.submit(build_stub)
         gen.result()
         ota = ldr.result()
         stub, stub_used = stb.result()
-    img, syms, dis, rt = build_app(ver, code, bringup)
+    img, syms, dis, rt = build_app(ver, BUILD_PLACEHOLDER, bringup)
+    # the build's code: the image's own name -- its SHA-256's first 8, taken before the code is part of it (the
+    # code cannot name the bytes that carry it), then patched into the placeholder. The same sources give the
+    # same image and so the same code; the device shows it, the page carries it, and they always agree.
+    n_ph = img.count(BUILD_PLACEHOLDER.encode())
+    if not n_ph:
+        raise SystemExit("build: FM8_BUILD's placeholder is not in the image (nothing shows the build code)")
+    code = hashlib.sha256(img).hexdigest()[:8].upper()
+    img = img.replace(BUILD_PLACEHOLDER.encode(), code.encode())
+    (OUT / "f8tracker.bin").write_bytes(img)        # (the image's, the code patched in: what the package carries)
     map_text = (OUT / "f8tracker.map").read_text(errors="replace")
     lo, top = (re.search(r"^([0-9a-f]+) .*\s" + n + r"$", syms, re.M) for n in ("_data_lo", "_data_top"))
     print(report(by_object(map_text), int(top.group(1), 16) - int(lo.group(1), 16) if lo and top else 0))
