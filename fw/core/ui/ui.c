@@ -415,7 +415,7 @@ static int cur_inst(void) { return inst_page(view) ? inst_num : inst_at_cursor()
  * the instrument's value back -- player_perf's release has already restored it), the octave pair to FX_OCT's
  * signed semitones, the rest to the commands at the enum's tail. Stopped: the cursor's phrase and row;
  * playing: the phrase the track is actually playing, at its live row. */
-static void perf_rec_write(int cmd, int val, int take)
+static void perf_rec_write(int cmd, int val)
 {
     int t = cur_track;
     int live = pv.mode != PM_STOP && pv.playing[t];
@@ -424,11 +424,6 @@ static void perf_rec_write(int cmd, int val, int take)
     int row = live ? pv.step[t] : ph_row;
     if (row < 0 || row >= FM8_STEPS) return;
     fm8_step_t *s = &prj.phrases[p].s[row];
-    if (take)                             /* (a lane already holding the command takes the new value: the
-                                           * retrigs are one effect -- the last key pressed sounds, live and
-                                           * recorded alike -- so they never stack into the row's lanes) */
-        for (int k = 0; k < 3; k++)
-            if (s->fx[k].cmd == (uint8_t)take) { s->fx[k].val = (uint8_t)val; dirty = 1; return; }
     for (int k = 0; k < 3; k++)
         if (s->fx[k].cmd == FX_NONE) {
             s->fx[k].cmd = (uint8_t)cmd; s->fx[k].val = (uint8_t)val;
@@ -440,7 +435,7 @@ static void perf_rec_write(int cmd, int val, int take)
 static void perf_rec_key(int n, int down)
 {
     if (!perf_rec) return;
-    int cmd = FX_NONE, val = 0, take = 0;
+    int cmd = FX_NONE, val = 0;
     if (down) {
         switch (n) {
         case 2: cmd = FX_DEL_SEND; val = 0xFF; break;
@@ -451,7 +446,9 @@ static void perf_rec_key(int n, int down)
         case 8: cmd = FX_RVR; val = 1; break;
         case 12: cmd = FX_GTG; val = 1; break;
         case 13: cmd = FX_FZG; val = 1; break;
-        default: if (n >= 19 && n <= 24) { cmd = FX_RTG; val = n - 18; take = FX_RTG; } break;   /* (1-6) */
+        default: break;                          /* (the retrig keys record nothing: a recorded retrig traps the
+                                                * track -- it re-triggers its row forever, so its off could never
+                                                * play. They are the live gesture they are: hold, stutter, release) */
         }
     } else {
         int i = model_track_inst(perf_key_tr[n & 31]);   /* (the track the key was pressed on) */
@@ -463,16 +460,10 @@ static void perf_rec_key(int n, int down)
         case 8: cmd = FX_RVR; val = 0xFF; break;
         case 12: cmd = FX_GTG; val = 0xFF; break;
         case 13: cmd = FX_FZG; val = 0xFF; break;
-        default:
-            if (n >= 19 && n <= 24) {                   /* (the release carries what still sounds -- the next
-                                                         * held key's rate, as the player picks it -- or off) */
-                int rt = player_rt(perf_key_tr[n & 31]);
-                cmd = FX_RTG; val = rt ? rt : 0xFF; take = FX_RTG;
-            }
-            break;
+        default: break;
         }
     }
-    if (cmd != FX_NONE) perf_rec_write(cmd, val, take);
+    if (cmd != FX_NONE) perf_rec_write(cmd, val);
 }
 static int cur_table(void) { return tb_num >= 0 ? tb_num : cur_inst(); }
 /* the instrument whose commands the cell takes (the FX columns and their help): in TABLE an instrument's own table
@@ -4165,7 +4156,8 @@ static void key(int n, int down)
                                                * comes round in time and the track rejoins the song row. A
                                                * transport act, not an effect: no held bit, nothing PERF REC
                                                * records. (Pad mode: the key is the pad's up arrow) */
-                if (pv.mode != PM_STOP) player_restart(cur_track);
+                if (pv.mode != PM_STOP) { player_sync(cur_track); say("SYNC"); }
+                else say("SYNC: NOTHING PLAYING");
                 break;
             /* the retrigs, the row above the pad's, fastest first */
             case 19: rt = PERF_RT32; break;
@@ -4176,7 +4168,7 @@ static void key(int n, int down)
             case 24: rt = PERF_RT4T; break;
             }
             if (b) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf(cur_track, b, 1); perf_held |= 1u << n; }
-            else if (rt) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, rt, 1); perf_held |= 1u << n; }
+            else if (rt) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, rt, 1); player_rt_strike(cur_track); perf_held |= 1u << n; }
             perf_rec_key(n, 1);                             /* (PERF REC: the press into the row) */
         } else {
             switch (n) {

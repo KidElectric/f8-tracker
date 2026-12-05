@@ -116,15 +116,18 @@ void player_perf_off(void);                  /* every track's held effects clear
  * a time: a second key's press takes over, and its release picks the next one still held. */
 enum { PERF_RT32 = 1, PERF_RT16, PERF_RT8, PERF_RT8T, PERF_RT4, PERF_RT4T };
 void player_perf_retrig(int track, uint8_t div, int on);
-int player_rt(int track);                  /* (the tests, ui.c's PERF REC: the retrig sounding now -- 0 none --
-                                            * what a release's recorded command carries when another key is held) */
+int player_rt(int track);                  /* (the tests: the retrig sounding now -- 0 none) */
+void player_rt_strike(int track);          /* the retrig press's own strike: the slice's row struck at once,
+                                            * the last voice ended first -- a separate call from the state change
+                                            * so a recorded command never calls into play_step */
 int player_oct(int track);                 /* (the tests: the track's held octave shift in semitones -- 24, -24,
                                             * 0 none -- what a snapshot's perf bits hold) */
 int player_perf_bits(int track);           /* (the tests: the PERF_* bits the track holds -- what a stop clears) */
-void player_restart(int track);            /* SYNC: the track's playing phrase back to its start row (rotation and
-                                            * all), through the same row start REVERSE uses. It plays that phrase
-                                            * out again, so its end -- and the chain's next cell -- comes round
-                                            * in time: a track the performance left behind rejoins the song row */
+void player_sync(int track);              /* SYNC: the track unstuck and its phrase started again from its top,
+                                            * IN TIME -- the hold ends (reverse, gate, freeze, octaves, retrigs)
+                                            * and the phrase plays its row out, restarting on the beat its end
+                                            * falls on: the same cell, the chain unbroken. A snap mid-phrase
+                                            * would leave the track out of phase with the song row it rejoins */
 
 /* what the screens read (a copy made a half) */
 #define FM8_SCOPE 128                   /* the mix's scope: a point a block, 128 of them (about the last 186 ms) */

@@ -622,21 +622,37 @@ static void perf(void)
     for (int i = 0; i < mo_n; i++) plain_n += mo[i][0] == 0x96 && mo[i][1] == 60;
     CHECK(plain_n == 1, "the retrig sounded without the key held (%d notes)", plain_n);
     player_stop();
-    /* SYNC: the phrase, mid-way, back to its start -- struck again from the top, and playing on from there
-     * (its end comes round in time, so the chain's next cell follows: the track rejoins the song row) */
+    /* SYNC: the phrase is NOT snapped -- it plays its row out and starts again from its top in time, the
+     * same cell, the chain unbroken (a mid-phrase snap would leave the track out of phase with the song row
+     * it is meant to rejoin). And SYNC ends what held the track: a stuck slice can never reach its end */
     mo_n = 0;
     player_play_phrase(0, 3);
     frames(13000);                      /* (about 13 ticks: inside row 2) */
     mo_n = 0;
-    player_restart(0);
-    frames(3000);                       /* (about three ticks: the start row, struck again) */
-    int rs_n = 0;
-    for (int i = 0; i < mo_n; i++) rs_n += mo[i][0] == 0x96 && mo[i][1] == 60;
-    CHECK(rs_n >= 1, "SYNC did not restart the phrase (row 0 struck %d time%s)", rs_n, rs_n == 1 ? "" : "s");
-    frames(9000);                       /* (row 2 comes round again: the phrase played out from its start) */
+    player_sync(0);
+    frames(2000);                       /* (no snap: the row under the cursor keeps playing) */
+    int snap_n = 0;
+    for (int i = 0; i < mo_n; i++) snap_n += mo[i][0] == 0x96 && mo[i][1] == 60;
+    CHECK(snap_n == 0, "SYNC snapped the phrase to the top instead of queueing it (%d row-0 notes)", snap_n);
+    frames(90000);                      /* (the phrase plays out -- row 14's note sounds -- and the queued
+                                         * restart strikes row 0 from the top, on the beat its end fell on) */
+    int rs14 = 0, rs_n = 0;
+    for (int i = 0; i < mo_n; i++) {
+        if (mo[i][0] != 0x96) continue;
+        if (mo[i][1] == 62) rs14++;
+        else if (mo[i][1] == 60) rs_n++;
+    }
+    CHECK(rs14 >= 1, "the phrase did not play out before the restart (row 14 silent)");
+    CHECK(rs_n >= 1, "the queued restart never struck row 0 (%d notes)", rs_n);
+    frames(20000);                      /* (row 2 comes round again: the restarted phrase plays on) */
     int rs2 = 0;
     for (int i = 0; i < mo_n; i++) rs2 += mo[i][0] == 0x96 && mo[i][1] == 64;
     CHECK(rs2 >= 1, "the restarted phrase did not play on (row 2 never came round)");
+    /* and the holds end: the reverse that latched the track can never reach the end to restart from */
+    player_perf(0, PERF_REVR, 1);
+    CHECK(player_perf_bits(0) == PERF_REVR, "the reverse did not take (%02X)", player_perf_bits(0));
+    player_sync(0);
+    CHECK(player_perf_bits(0) == 0, "SYNC did not end the hold (%02X)", player_perf_bits(0));
     player_stop();
 }
 

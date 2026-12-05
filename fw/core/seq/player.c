@@ -66,6 +66,8 @@ typedef struct {
     uint8_t perf_frozen, perf_gate;        /* FREEZE: the row holds, the note sustains. GATE: the row's note
                                               * struck again at a short rate with a hard cut -- the stutter */
     uint8_t gate_acc;                      /* ticks since the gate's last strike */
+    uint8_t sync_req;                      /* SYNC asked: at the phrase's end it starts again from its top, in
+                                              * time -- the same cell, the chain unbroken (a queued restart) */
     chord_out_t co;                     /* the chord sounding (empty: not a MIDI OUT track sounding a chord) */
     fm8_fx_t last_chd[3];               /* the CHD / ADD / CRD columns of the last row that played a chord
                                          * (compacted, the track's CRD among them; kept past plain notes and
@@ -1091,6 +1093,14 @@ static void advance_step(int t)
     int end = hop ? 1 : rot ? step == rot : step >= FM8_STEPS;
     if (end) {
         if (q_kind != PM_STOP && q_due_at_end(t)) { q_fire = 1; return; }   /* queued: it starts here (tick()) */
+        if (s->sync_req) {                     /* SYNC: one more pass of THIS phrase from its top, in time --
+                                                * the same cell, the chain unbroken; the phrase plays its row
+                                                * out and starts again on the beat the end fell on */
+            s->sync_req = 0;
+            s->step = eff_rot(s);
+            s->loops++;
+            return;                            /* (start_step strikes it) */
+        }
         s->step = hop ? s->hop_row : 0;
         if (!next_phrase_row(t)) return;
         if (!hop) s->step = eff_rot(s);        /* (the next phrase's own rotation, under this track's ROT) */
@@ -1197,13 +1207,20 @@ static void tick_track(int t)
      * run. It never moves past that slice: every retrigger pulls it back, so at a row's rate or faster only
      * that slice sounds. The release leaves the position where the last retrigger put it */
     if (s->perf_rt && s->phrase != FM8_NONE) {
+        /* (the slice owns the clock while the key is held: every RT_TICKS ticks the row is struck again --
+         * the last hit's voice ends first, so the hits never overlap into double-hits -- and the row's own
+         * step clock holds at its start, so the row's end cannot fire under the slice and sound the NEXT row
+         * between two retriggers (the old fault: a hit off the rate, on the wrong row). The press's own strike
+         * comes from player_rt_strike (ui.c's key) and the rate spaces the hits from there. On release the row
+         * plays from its top and the phrase moves on from there) */
         if (++s->rt_acc >= RT_TICKS[s->perf_rt]) {
             s->rt_acc = 0;
-            s->step = s->rt_row;
-            s->tick_in_step = 0;
-            s->loops++;
-            play_step(t, &prj.phrases[s->phrase].s[s->step], 0);
+            track_note_kill(t);
+            play_step(t, &prj.phrases[s->phrase].s[s->rt_row], 0);
         }
+        s->step = s->rt_row;
+        s->tick_in_step = 0;
+        return;
     } else s->rt_acc = 0;
     /* the performance gate: the live row's note struck again at a short rate, hard-cut each time -- the
      * stutter (1/32's three ticks: struck, cut, struck) */
@@ -1260,6 +1277,7 @@ static int track_start_one(int t, int m, int id)
     s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sca_on = 0; s->crd = FM8_NONE;   /* (the SCA: the start's own commands
                                                                                * set it; across the start's phrases it carries, as the other state does) */
     memset(s->rep_on, 0, 3);
+    s->sync_req = 0;
     if (m == PM_CHAIN) {
         s->chain = (uint8_t)id; s->chain_pos = 0;
         s->phrase = prj.chains[s->chain].phrase[0]; s->tsp = prj.chains[s->chain].tsp[0];
@@ -1305,6 +1323,7 @@ static void track_start_song(int t, int row)
     track_silence(t);
     s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sng_on = 0; s->sca_on = 0; s->crd = FM8_NONE;   /* (the SCA: the start's own commands set it) */
     memset(s->rep_on, 0, 3);            /* (a REP live at the stop: the new song's steps set it) */
+    s->sync_req = 0;
     s->song_row = (uint8_t)row;
     int top = row;
     while (top > 0 && prj.song[top - 1][t] != FM8_NONE) top--;
@@ -1334,7 +1353,7 @@ static void transport_start(void)
 }
 static void stop_all(void)
 {
-    for (int t = 0; t < FM8_TRACKS; t++) { tr[t].playing = 0; track_note_off(t); tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].row_only = 0; tr[t].sca_on = 0; tr[t].crd = FM8_NONE; }
+    for (int t = 0; t < FM8_TRACKS; t++) { tr[t].playing = 0; track_note_off(t); tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].row_only = 0; tr[t].sca_on = 0; tr[t].crd = FM8_NONE; tr[t].sync_req = 0; }
     /* (the tracks' ROT is not here: it is performance state, like the transpose and a snapshot's parameters --
      * it stands until a command or a snapshot changes it, and a recalled snapshot's rotation has to survive
      * the stop_all every play start runs) */
@@ -1672,6 +1691,19 @@ void player_perf_off(void)
 }
 
 /* ---- the retrigs: held per track, the rate the last key pressed sounding ---- */
+void player_rt_strike(int track)
+{
+    /* (the press's own strike: the row the slice will re-trigger is struck at once -- the last hit's voice
+     * ends first, so nothing overlaps -- and the rate spaces the hits from there. It is a separate call from
+     * player_perf_retrig's state change so the command's path (exec_cmd) never calls into play_step: the
+     * strike would exec the row's commands again, and a recorded FX_RTG with itself, forever) */
+    if (track < 0 || track >= FM8_TRACKS) return;
+    track_t *s = &tr[track];
+    if (!s->playing || s->phrase == FM8_NONE) return;
+    track_note_kill(track);
+    play_step(track, &prj.phrases[s->phrase].s[s->rt_row], 0);
+}
+
 void player_perf_retrig(int track, uint8_t divs, int on)
 {
     if (track < 0 || track >= FM8_TRACKS) return;
@@ -1697,15 +1729,20 @@ int player_perf_bits(int track) { return track >= 0 && track < FM8_TRACKS ? perf
 
 int player_oct(int track) { return track >= 0 && track < FM8_TRACKS ? tr[track].perf_oct : 0; }
 
-void player_restart(int track)
+void player_sync(int track)
 {
     if (track < 0 || track >= FM8_TRACKS) return;
     track_t *s = &tr[track];
+    /* what held the track ends first: the reverse, gate, freeze, the octaves, the retrigs -- a track stuck
+     * in a slice can never reach its phrase's end, and the end is where the restart lands */
+    uint8_t b = perf_bits[track];
+    if (b) player_perf(track, b, 0);
+    player_perf_retrig(track, PERF_RT32 | PERF_RT16 | PERF_RT8 | PERF_RT8T | PERF_RT4 | PERF_RT4T, 0);
     if (!s->playing || s->phrase == FM8_NONE) return;
-    s->step = eff_rot(s);                   /* (the phrase's own start: under the track's ROT) */
-    s->tick_in_step = 0;
-    s->loops++;
-    play_step(track, &prj.phrases[s->phrase].s[s->step], 0);
+    /* the phrase plays its row out and starts again from its top, in time: the same cell, the chain unbroken,
+     * the restart landing on the beat the phrase's end falls on -- a snap mid-phrase would leave the track
+     * out of phase with the song row it is meant to rejoin */
+    s->sync_req = 1;
 }
 
 int player_snap_load(void)
