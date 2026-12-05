@@ -1680,6 +1680,8 @@ void player_perf_retrig(int track, uint8_t divs, int on)
     }
 }
 
+int player_rt(int track) { return track >= 0 && track < FM8_TRACKS ? tr[track].perf_rt : 0; }
+
 int player_snap_load(void)
 {
     if (!snap_has) return -1;

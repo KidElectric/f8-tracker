@@ -952,6 +952,21 @@ int main(int argc, char **argv)
                     if (prj.phrases[p].s[r].fx[k].cmd == FX_OCT && prj.phrases[p].s[r].fx[k].val == 0xE8)
                         rec_found = 1;
         WANT(rec_found, "the recorded octave-down (FX_OCT E8) did not land in any row's FX lane");
+        /* two retrig keys are one effect (the last press sounds): the second takes over the row's FX_RTG lane
+         * instead of claiming another, and the releases leave what still sounds -- or off */
+        next_in.notes |= 1u << 19; run(60);
+        next_in.notes |= 1u << 20; run(60);
+        next_in.notes &= ~((1u << 19) | (1u << 20)); run(60);
+        int rt_n = 0, rt_ff = 0;
+        for (int p = 0; p < FM8_PHRASES; p++)
+            for (int r = 0; r < FM8_STEPS; r++)
+                for (int k = 0; k < 3; k++)
+                    if (prj.phrases[p].s[r].fx[k].cmd == FX_RTG) {
+                        rt_n++;
+                        rt_ff += prj.phrases[p].s[r].fx[k].val == 0xFF;
+                    }
+        WANT(rt_n == 1, "the second retrig key took a lane of its own (%d FX_RTG commands)", rt_n);
+        WANT(rt_ff == 1, "the retrigs' releases did not leave it off (%d of %d)", rt_ff, rt_n);
         press(B_REC); run(600); release(B_REC); run(120);   /* (off again) */
         /* the keys' switch stays the keys' switch in performance mode: a plain KEY_MODE still cycles the
          * keys (the pad's SHIFT + it is the mode's own shortcut, and nothing else touches it) */

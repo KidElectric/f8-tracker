@@ -414,7 +414,7 @@ static int cur_inst(void) { return inst_page(view) ? inst_num : inst_at_cursor()
  * the instrument's value back -- player_perf's release has already restored it), the octave pair to FX_OCT's
  * signed semitones, the rest to the commands at the enum's tail. Stopped: the cursor's phrase and row;
  * playing: the phrase the track is actually playing, at its live row. */
-static void perf_rec_write(int cmd, int val)
+static void perf_rec_write(int cmd, int val, int take)
 {
     int t = cur_track;
     int live = pv.mode != PM_STOP && pv.playing[t];
@@ -423,6 +423,11 @@ static void perf_rec_write(int cmd, int val)
     int row = live ? pv.step[t] : ph_row;
     if (row < 0 || row >= FM8_STEPS) return;
     fm8_step_t *s = &prj.phrases[p].s[row];
+    if (take)                             /* (a lane already holding the command takes the new value: the
+                                           * retrigs are one effect -- the last key pressed sounds, live and
+                                           * recorded alike -- so they never stack into the row's lanes) */
+        for (int k = 0; k < 3; k++)
+            if (s->fx[k].cmd == (uint8_t)take) { s->fx[k].val = (uint8_t)val; dirty = 1; return; }
     for (int k = 0; k < 3; k++)
         if (s->fx[k].cmd == FX_NONE) {
             s->fx[k].cmd = (uint8_t)cmd; s->fx[k].val = (uint8_t)val;
@@ -434,7 +439,7 @@ static void perf_rec_write(int cmd, int val)
 static void perf_rec_key(int n, int down)
 {
     if (!perf_rec) return;
-    int cmd = FX_NONE, val = 0;
+    int cmd = FX_NONE, val = 0, take = 0;
     if (down) {
         switch (n) {
         case 2: cmd = FX_DEL_SEND; val = 0xFF; break;
@@ -445,7 +450,7 @@ static void perf_rec_key(int n, int down)
         case 8: cmd = FX_RVR; val = 1; break;
         case 12: cmd = FX_GTG; val = 1; break;
         case 13: cmd = FX_FZG; val = 1; break;
-        default: if (n >= 19 && n <= 24) { cmd = FX_RTG; val = n - 18; } break;   /* (1-6, the rates) */
+        default: if (n >= 19 && n <= 24) { cmd = FX_RTG; val = n - 18; take = FX_RTG; } break;   /* (1-6) */
         }
     } else {
         int i = model_track_inst(perf_key_tr[n & 31]);   /* (the track the key was pressed on) */
@@ -457,10 +462,16 @@ static void perf_rec_key(int n, int down)
         case 8: cmd = FX_RVR; val = 0xFF; break;
         case 12: cmd = FX_GTG; val = 0xFF; break;
         case 13: cmd = FX_FZG; val = 0xFF; break;
-        default: if (n >= 19 && n <= 24) { cmd = FX_RTG; val = 0xFF; } break;
+        default:
+            if (n >= 19 && n <= 24) {                   /* (the release carries what still sounds -- the next
+                                                         * held key's rate, as the player picks it -- or off) */
+                int rt = player_rt(perf_key_tr[n & 31]);
+                cmd = FX_RTG; val = rt ? rt : 0xFF; take = FX_RTG;
+            }
+            break;
         }
     }
-    if (cmd != FX_NONE) perf_rec_write(cmd, val);
+    if (cmd != FX_NONE) perf_rec_write(cmd, val, take);
 }
 static int cur_table(void) { return tb_num >= 0 ? tb_num : cur_inst(); }
 /* the instrument whose commands the cell takes (the FX columns and their help): in TABLE an instrument's own table
