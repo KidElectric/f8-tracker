@@ -105,7 +105,7 @@ static uint8_t perf_rec;                /* PERF REC (REC held in the mode): the 
 static const struct { uint8_t k; const char *nm; } PERF_KEYS[] = {
     { 1, "RECALL" },
     { 2, "DELAY" }, { 3, "REVERB" }, { 4, "CHORUS" }, { 5, "OCT DN" }, { 6, "OCT UP" },
-    { 8, "REVERSE" }, { 12, "GATE" }, { 13, "FREEZE" },
+    { 8, "REVERSE" }, { 12, "GATE" }, { 13, "FREEZE" }, { 14, "SYNC" },
     { 19, "RT 1/32" }, { 20, "RT 1/16" }, { 21, "RT 1/8" }, { 22, "RT 1/8T" }, { 23, "RT 1/4" }, { 24, "RT 1/4T" },
 };
 static int perf_key(int n)
@@ -4143,6 +4143,11 @@ static void key(int n, int down)
             case 8: b = PERF_REVR; break;
             case 12: b = PERF_GATE; break;
             case 13: b = PERF_FREEZE; break;
+            case 14:                       /* SYNC (G-4): the phrase back to its start, so the chain's next cell
+                                           * comes round in time and the track rejoins the song row. A transport
+                                           * act, not an effect: no held bit, nothing PERF REC records */
+                if (pv.mode != PM_STOP) player_restart(cur_track);
+                break;
             /* the retrigs, the row above the pad's, fastest first */
             case 19: rt = PERF_RT32; break;
             case 20: rt = PERF_RT16; break;

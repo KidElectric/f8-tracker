@@ -114,6 +114,10 @@ enum { PERF_RT32 = 1, PERF_RT16, PERF_RT8, PERF_RT8T, PERF_RT4, PERF_RT4T };
 void player_perf_retrig(int track, uint8_t div, int on);
 int player_rt(int track);                  /* (the tests, ui.c's PERF REC: the retrig sounding now -- 0 none --
                                             * what a release's recorded command carries when another key is held) */
+void player_restart(int track);            /* SYNC: the track's playing phrase back to its start row (rotation and
+                                            * all), through the same row start REVERSE uses. It plays that phrase
+                                            * out again, so its end -- and the chain's next cell -- comes round
+                                            * in time: a track the performance left behind rejoins the song row */
 
 /* what the screens read (a copy made a half) */
 #define FM8_SCOPE 128                   /* the mix's scope: a point a block, 128 of them (about the last 186 ms) */

@@ -575,6 +575,22 @@ static void perf(void)
     for (int i = 0; i < mo_n; i++) plain_n += mo[i][0] == 0x96 && mo[i][1] == 60;
     CHECK(plain_n == 1, "the retrig sounded without the key held (%d notes)", plain_n);
     player_stop();
+    /* SYNC: the phrase, mid-way, back to its start -- struck again from the top, and playing on from there
+     * (its end comes round in time, so the chain's next cell follows: the track rejoins the song row) */
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(13000);                      /* (about 13 ticks: inside row 2) */
+    mo_n = 0;
+    player_restart(0);
+    frames(3000);                       /* (about three ticks: the start row, struck again) */
+    int rs_n = 0;
+    for (int i = 0; i < mo_n; i++) rs_n += mo[i][0] == 0x96 && mo[i][1] == 60;
+    CHECK(rs_n >= 1, "SYNC did not restart the phrase (row 0 struck %d time%s)", rs_n, rs_n == 1 ? "" : "s");
+    frames(9000);                       /* (row 2 comes round again: the phrase played out from its start) */
+    int rs2 = 0;
+    for (int i = 0; i < mo_n; i++) rs2 += mo[i][0] == 0x96 && mo[i][1] == 64;
+    CHECK(rs2 >= 1, "the restarted phrase did not play on (row 2 never came round)");
+    player_stop();
 }
 
 /* A REP live at the stop does not carry into the next song's start (step 2 dropped the memset from

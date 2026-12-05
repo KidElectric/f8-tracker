@@ -1682,6 +1682,17 @@ void player_perf_retrig(int track, uint8_t divs, int on)
 
 int player_rt(int track) { return track >= 0 && track < FM8_TRACKS ? tr[track].perf_rt : 0; }
 
+void player_restart(int track)
+{
+    if (track < 0 || track >= FM8_TRACKS) return;
+    track_t *s = &tr[track];
+    if (!s->playing || s->phrase == FM8_NONE) return;
+    s->step = eff_rot(s);                   /* (the phrase's own start: under the track's ROT) */
+    s->tick_in_step = 0;
+    s->loops++;
+    play_step(track, &prj.phrases[s->phrase].s[s->step], 0);
+}
+
 int player_snap_load(void)
 {
     if (!snap_has) return -1;
