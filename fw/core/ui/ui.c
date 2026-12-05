@@ -4918,14 +4918,15 @@ void ui_poll(void)
             if (!btn_used[b] && b != B_PLAY) {   /* (SEL, REC held half a second: their held action) */
                 if ((b == B_SEL || b == B_REC) && now - btn_t[b] >= 500) {
                     if (b == B_SEL) sel_held_act();
-                    else if (view == V_PHRASE) rec_toggle();   /* REC held in PHRASE: recording on / off (emptying
-                                                    * the phrase stays the pad's SHIFT + EDIT) */
-                    else if (perf_on) {                   /* REC held in the mode: PERF REC -- the keys' presses
-                                                    * and releases record into the row (not the view's clear,
-                                                    * which the mode has no use for) */
+                    else if (perf_on) {                  /* REC held in the mode: PERF REC -- in PHRASE too: the
+                                                    * mode's recording comes first, wherever the cursor is (the
+                                                    * phrase's own REC toggle is outside the mode; the user's
+                                                    * held REC on a phrase did nothing before this) */
                         perf_rec = !perf_rec;
                         say(perf_rec ? "PERF REC: EFFECTS WRITE TO THE ROW" : "PERF REC OFF");
                     }
+                    else if (view == V_PHRASE) rec_toggle();   /* REC held in PHRASE: recording on / off (emptying
+                                                    * the phrase stays the pad's SHIFT + EDIT) */
                     else rec_held_act();
                 }
                 else tap(b);
