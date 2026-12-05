@@ -96,7 +96,7 @@
       "view": "all",
       "trigger": "SHIFT + arrows (pad)",
       "action": "Views (map)",
-      "detail": "Views by the mini-map (SONG CHAIN PHRASE INST. TABLE across; PROJECT above SONG; GROOVE right of PROJECT; MIDI above PROJECT; MODS/pool above INST.; MIXER below; FX, EQ beyond). On a PHRASE/TABLE FX column, up/down opens the FX help instead"
+      "detail": "Moves over the views' map: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG; MIXER below; MODS above INST. On a PHRASE or TABLE FX column, up/down opens the FX help instead."
     },
     {
       "view": "all",

@@ -15,7 +15,8 @@
 #define SCREEN_COLS 40
 #define SC_FIRST_ROW 2      /* first shortcut row (below the header) */
 #define SC_DIAG_ROWS 4      /* the pad's diagram, frozen above the list: its title and three rows */
-#define SC_EXPL_LINES 6     /* OPTION's explanation under it: the entry's trigger, up to this many lines of text, a gap */
+#define SC_EXPL_LINES 5     /* OPTION's explanation under it: the entry's trigger, this many lines of text, a gap -- a fixed
+                             * height, so the list under it does not move as the cursor goes from one entry to the next */
 #define SC_LAST_ROW 19      /* last shortcut row */
 
 /* ---- the dictionary: one entry per (view, trigger) pair (transcribed from shortcuts.json) ---- */
@@ -40,7 +41,7 @@ const shortcut_t shortcut_dict[] = {
 { S_All, "PRESETS", "Track", "The track (1-8); on INST., MODS and the pool the instrument; on SCALE the scale" },
 { S_All, "SEL + a knob", "Bigger step", "The bigger step (the pad's SHIFT too): x16 on hex values, x10 on large numbers, to the first / last on PRESETS in SCALE" },
 { S_All, "pad arrows", "Move (held: repeat)", "The pad's four arrows move the cursor. Hold one and it repeats after about a third of a second." },
-{ S_All, "SHIFT + arrows (pad)", "Views (map)", "Views by the mini-map (SONG CHAIN PHRASE INST. TABLE across; PROJECT above SONG; GROOVE right of PROJECT; MIDI above PROJECT; MODS/pool above INST.; MIXER below; FX, EQ beyond). On a PHRASE/TABLE FX column, up/down opens the FX help instead" },
+{ S_All, "SHIFT + arrows (pad)", "Views (map)", "Moves over the views' map: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG; MIXER below; MODS above INST. On a PHRASE or TABLE FX column, up/down opens the FX help instead." },
 { S_All, "EDIT tap (pad)", "As SEL", "A quick press of the pad's EDIT does what the SEL button does." },
 { S_All, "EDIT held (pad)", "As SEL held", "As SEL held: clones in SONG and CHAIN" },
 { S_All, "EDIT + arrows (pad)", "Value 1 / 16", "The value: left/right by 1, up/down by the big step (16 on hex). EDIT + ALG / SELECT the same, by knob" },
@@ -362,10 +363,10 @@ static int sc_expl_text(char out[SC_EXPL_LINES][SCREEN_COLS + 1])
     }
     return n;
 }
-static int sc_expl_rows(void)           /* rows the explanation takes: the trigger, its lines, a gap -- 0 when closed */
+static int sc_expl_rows(void)           /* rows the explanation takes: the trigger, its lines, a gap -- 0 when closed, and
+                                         * the same for every entry (a height that followed the text made the list jump) */
 {
-    char l[SC_EXPL_LINES][SCREEN_COLS + 1];
-    return sc_expl ? 1 + sc_expl_text(l) + 1 : 0;
+    return sc_expl ? 1 + SC_EXPL_LINES + 1 : 0;
 }
 static int sc_list_first(void) { return SC_FIRST_ROW + SC_DIAG_ROWS + sc_expl_rows(); }
 static void sc_clamp(void)
