@@ -60,10 +60,13 @@ typedef struct {
     uint8_t perf_rt, perf_rt_held;         /* the retrig sounding (PERF_RT*, 0 none) and the keys still held
                                               * (a bit each, PERF_RT32..): a release picks the next held */
     uint8_t rt_acc;                        /* ticks since the last retrigger */
-    uint8_t rt_row;                        /* the row the phrase was on when the retrig key went down: the
-                                              * phrase re-triggers from there, it does not progress past it */
+    uint8_t rt_row;                        /* the row the cursor was on when the retrig key went down: the slice
+                                              * re-triggers from there (in rt_phrase, under rt_tsp) while the
+                                              * cursor itself runs on, silent, underneath */
+    uint8_t rt_phrase; int8_t rt_tsp;      /* the slice's phrase and the chain's transpose for it */
+    uint8_t rt_srow, rt_stick;             /* the slice's own playhead: its row and the ticks it has played */
     int8_t perf_dir;                       /* performance mode: -1 while REVERSE is held -- the rows go back */
-    uint8_t perf_frozen, perf_gate;        /* FREEZE: the row holds, the note sustains. GATE: the row's note
+    uint8_t perf_mute, perf_gate;          /* MUTE: held, the track is silent, its cursor runs on. GATE: the row's note
                                               * struck again at a short rate with a hard cut -- the stutter */
     uint8_t gate_acc;                      /* ticks since the gate's last strike */
     uint8_t sync_req;                      /* SYNC asked: at the phrase's end it starts again from its top, in
@@ -680,7 +683,7 @@ static void trigger(int t, int note, int vel, const int8_t *chd, int chd_n, int 
     if (n > 127) n = 127;
     chord_silence(t);                     /* (the chord this track was sounding, bar its root: the note taking its
                                            * place is a new chord or none, and the old voices cannot be left out) */
-    if (!(s->mute || (solo != FM8_NONE && solo != t))) {
+    if (!(s->mute || s->perf_mute || (solo != FM8_NONE && solo != t))) {
         snd_note_on(t, in, s->inst, n, vel);
         if (in->type == IT_MIDIOUT && chd_n > 1) chord_play(&s->co, t, in, n, hyper_root(t, n), chd, chd_n, vel);
         if (in->type == IT_HYPERSYN) hyper_chord_on(t, t, in, hyper_root(t, n), chd, chd_n, crd);
@@ -797,6 +800,30 @@ void player_midi_note(int chan, int note, int vel, int on)
 }
 void player_midi_program(int chan, int prog) { me_put(ME_PGM, chan, prog, 0); }
 
+/* what a play_step does: PM_NOTE the row's note, PM_FX its commands. A held retrig splits the track in two --
+ * the slice plays the notes (PM_NOTE), the cursor underneath keeps its commands and chain (PM_FX), silent --
+ * so a release picks up where the cursor would have been had the retrig never been held */
+enum { PM_NOTE = 1, PM_FX = 2 };
+static uint8_t play_what = PM_NOTE | PM_FX;
+static void play_step(int t, const fm8_step_t *st, int from_pending);
+static void play_cursor(int t, const fm8_step_t *st, int from_pending)
+{
+    play_what = tr[t].perf_rt ? PM_FX : (PM_NOTE | PM_FX);
+    play_step(t, st, from_pending);
+    play_what = PM_NOTE | PM_FX;
+}
+static void play_slice(int t, int row)
+{
+    track_t *s = &tr[t];
+    int8_t tsp = s->tsp;
+    s->tsp = s->rt_tsp;
+    track_note_kill(t);                    /* (the last hit's voice ends first: no overlapping double-hits) */
+    play_what = PM_NOTE;
+    play_step(t, &prj.phrases[s->rt_phrase].s[row], 0);
+    play_what = PM_NOTE | PM_FX;
+    s->tsp = tsp;
+}
+
 static void play_step(int t, const fm8_step_t *st, int from_pending)
 {
     track_t *s = &tr[t];
@@ -842,6 +869,7 @@ static void play_step(int t, const fm8_step_t *st, int from_pending)
     if (cha_fx < 16 && (int)(rnd() & 15) >= cha_fx) do_fx = 0;
     if (nth_note && (s->loops % nth_note) != (unsigned)(nth_note - 1)) do_note = 0;
     if (nth_fx && (s->loops % nth_fx) != (unsigned)(nth_fx - 1)) do_fx = 0;
+    if (!(play_what & PM_NOTE)) do_note = 0;
 
     if (eff.inst != FM8_NONE) s->inst = eff.inst & 0x7F;
     if (eff.vel != FM8_NONE) s->vel = eff.vel & 0x7F;
@@ -874,7 +902,7 @@ static void play_step(int t, const fm8_step_t *st, int from_pending)
             trigger(t, n, s->vel, chd, chd_n, chd_crd);
         }
     }
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < 3 && (play_what & PM_FX); k++) {
         int cmd = eff.fx[k].cmd, val = eff.fx[k].val;
         if (cmd == FX_REP) {
             if (val) { s->rep_on[k] = 1; s->rep_inc[k] = (uint8_t)val; s->rep_cmd[k] = s->last_cmd[k]; s->rep_val[k] = s->last_val[k]; s->rto_on[k] = 0; }
@@ -1009,8 +1037,16 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
         if (val >= 1 && val <= 6) player_perf_retrig(t, (uint8_t)val, 1);
         else player_perf_retrig(t, PERF_RT32 | PERF_RT16 | PERF_RT8 | PERF_RT8T | PERF_RT4 | PERF_RT4T, 0);
         break;
-    case FX_RVR: case FX_GTG: case FX_FZG:
-        player_perf(t, cmd == FX_RVR ? PERF_REVR : cmd == FX_GTG ? PERF_GATE : PERF_FREEZE, val == 1);
+    case FX_RVR: case FX_GTG:
+        player_perf(t, cmd == FX_RVR ? PERF_REVR : PERF_GATE, val == 1);
+        break;
+    case FX_BND:   /* the bend keys' gesture: 01 up, 02 down, anything else lets go (the snap back) */
+        player_perf(t, PERF_BENDUP | PERF_BENDDN, 0);
+        if (val == 1) player_perf(t, PERF_BENDUP, 1);
+        else if (val == 2) player_perf(t, PERF_BENDDN, 1);
+        break;
+    case FX_SCU:   /* the scale key: 01 holds the scale above, else it lets go */
+        player_perf(t, PERF_SCALE, val == 1);
         break;
     case FX_OCT:   /* semitones, signed as a byte: 18 the octave keys' two up, E8 two down, 00 none */
         tr[t].perf_oct = (int8_t)val;
@@ -1155,7 +1191,7 @@ static void start_step(int t)
         if (!s->playing || q_fire) return;
     }
     s->step_ticks = (uint8_t)n;
-    if (s->phrase != FM8_NONE) play_step(t, &prj.phrases[s->phrase].s[s->step], 0);
+    if (s->phrase != FM8_NONE) play_cursor(t, &prj.phrases[s->phrase].s[s->step], 0);
 }
 
 /* ---- the retrigs: the live row's note re-articulated at the held key's rate, the sequence under it ---- */
@@ -1167,7 +1203,7 @@ static void tick_track(int t)
     track_t *s = &tr[t];
     if (!s->playing) return;
     /* a delayed row */
-    if (s->pend_on) { if (--s->pend_ticks == 0) { s->pend_on = 0; play_step(t, &s->pend, 1); } }
+    if (s->pend_on) { if (--s->pend_ticks == 0) { s->pend_on = 0; play_cursor(t, &s->pend, 1); } }
     /* the arpeggio: a note a tick, or one every ARC's Y ticks */
     if (s->arp_on) {
         int rate = s->arc_ticks ? s->arc_ticks : 1;
@@ -1201,28 +1237,24 @@ static void tick_track(int t)
         if (++s->aux_cnt >= s->aux_tic) { s->aux_cnt = 0; aux_advance(t); }
     }
     apply_pitch(t);
-    /* the performance retrig (the user's correction: "entire phrase should retrig at that point, not
-     * progress" -- the point in the phrase the key was pressed at): at the held key's rate the phrase is
-     * re-struck from that row -- through the same row start REVERSE uses, so its note sounds and its commands
-     * run. It never moves past that slice: every retrigger pulls it back, so at a row's rate or faster only
-     * that slice sounds. The release leaves the position where the last retrigger put it */
+    /* the performance retrig: at the held key's rate the slice -- the phrase from the row the key went down
+     * on, under a time-window of the rate's length -- is struck again: a 1/4 retrig plays a quarter note's
+     * worth of rows, an 1/8 two, a 1/16 one, a 1/32 re-hits the row every three ticks, the triplets their own
+     * windows. Every window's end strikes the slice's first row again, the last hit's voice ended first (no
+     * overlapping double-hits); the last row wraps it early. The slice has its own playhead and plays only
+     * notes; the cursor runs on underneath as if no key were held -- its commands, its chain, its song --
+     * silent, so the release lands where the cursor would have been */
     if (s->perf_rt && s->phrase != FM8_NONE) {
-        /* (the slice is the phrase looping under a time-window of the rate's length, from the row the key
-         * was pressed on: a 1/4 retrig plays a quarter note's worth of rows -- 4 steps at the default step
-         * length -- an 1/8 two, a 1/16 one, a 1/32 re-hits the row every three ticks, the triplets their
-         * own windows. The row's own clock runs under the window and the window wraps: every wrap strikes
-         * the slice's first row again, the last hit's voice ended first (no overlapping double-hits), and
-         * the phrase never leaves the slice -- the last row wraps it early rather than crossing into the
-         * next phrase. On release the phrase carries on from where the window left it) */
-        if (++s->rt_acc >= RT_TICKS[s->perf_rt] || (s->step == FM8_STEPS - 1 && s->step != s->rt_row)) {
-            s->rt_acc = 0;
-            s->step = s->rt_row;
-            s->tick_in_step = 0;
-            track_note_kill(t);
-            play_step(t, &prj.phrases[s->phrase].s[s->rt_row], 0);
-            return;
+        s->rt_stick++;
+        if (++s->rt_acc >= RT_TICKS[s->perf_rt]) {         /* (the window is up: the slice from its first row) */
+            s->rt_acc = 0; s->rt_srow = s->rt_row; s->rt_stick = 0;
+            play_slice(t, s->rt_srow);
+        } else if (s->rt_stick >= s->step_ticks) {         /* (the slice's row is played: its next) */
+            s->rt_stick = 0;
+            s->rt_srow = (uint8_t)(s->rt_srow + 1 < FM8_STEPS ? s->rt_srow + 1 : s->rt_row);
+            play_slice(t, s->rt_srow);
         }
-        /* (else the row's clock carries it on -- the window wraps when its ticks are up) */
+        /* (the cursor's own clock runs on below, silent) */
     } else s->rt_acc = 0;
     /* the performance gate: the live row's note struck again at a short rate, hard-cut each time -- the
      * stutter (1/32's three ticks: struck, cut, struck) */
@@ -1252,16 +1284,12 @@ static void tick_track(int t)
         if (q_kind != PM_STOP && prj.quantize && s->step + 1 < FM8_STEPS && (s->step + 1) % prj.quantize == 0) {
             q_fire = 1; return;         /* (LIVE QUANTIZE's step: what was queued takes over, tick()) */
         }
-        if (s->perf_frozen) {           /* FREEZE: the row holds and the note sustains; release resumes it */
-            s->tick_in_step = 0;
-            return;
-        }
         if (s->perf_dir) {              /* REVERSE: the row goes back, wrapping 0 to 15; no hop, no rotation,
                                          * no queue's end -- the release resumes forward from here */
             s->step = (uint8_t)((s->step + FM8_STEPS - 1) & 15);
             s->tick_in_step = 0;
             s->loops++;
-            if (s->phrase != FM8_NONE) play_step(t, &prj.phrases[s->phrase].s[s->step], 0);
+            if (s->phrase != FM8_NONE) play_cursor(t, &prj.phrases[s->phrase].s[s->step], 0);
             return;
         }
         advance_step(t);
@@ -1580,7 +1608,8 @@ static uint8_t snap_has;                     /* 1: one is saved */
 static int snap_rec_cmd(uint8_t cmd)
 {
     return cmd == FX_CHO || cmd == FX_DEL_SEND || cmd == FX_REV || cmd == FX_OCT ||
-           cmd == FX_RVR || cmd == FX_GTG || cmd == FX_FZG || cmd == FX_RTG;
+           cmd == FX_RVR || cmd == FX_GTG || cmd == FX_BND || cmd == FX_SCU ||
+           cmd == FX_DJC || cmd == FX_RTG;
 }
 
 static int snap_inst_scan(uint8_t *id, int max)
@@ -1716,7 +1745,12 @@ void player_perf(int track, uint16_t bits, int on)
         } else s->sca_on = 0;
     }
     if (bits & PERF_REVR) s->perf_dir = on ? -1 : 0;
-    if (bits & PERF_FREEZE) s->perf_frozen = on;
+    if (bits & PERF_MUTE) {                       /* the momentary mute: the cursor runs on, nothing sounds; the
+                                                   * sounding notes end at the press, the release lets the next
+                                                   * note in (the rows are never held back) */
+        s->perf_mute = on;
+        if (on) cut_req |= (uint8_t)(1u << track);
+    }
     if (bits & PERF_GATE) { s->perf_gate = on; s->gate_acc = 0; }
     /* the sends: the track's instrument's, to max while held. The base is saved when the first track takes a
      * send and restored when the last lets it go -- two tracks sharing an instrument cannot step on each
@@ -1759,7 +1793,7 @@ static void filt_sync(void)
     if ((lpf | hpf) && !filt_on) { filt_on = 1; filt_saved = prj.djf; }
     if (!filt_on) return;
     /* the master's own scale: 00-7F low-pass (the lower, the tighter), 80 off, 80-FF high-pass */
-    prj.djf = lpf ? 0x10 : hpf ? 0xD0 : filt_saved;
+    prj.djf = lpf ? PERF_DJF_LPF : hpf ? PERF_DJF_HPF : filt_saved;
     if (!lpf && !hpf) filt_on = 0;
 }
 
@@ -1780,19 +1814,6 @@ void player_perf_off(void)
 }
 
 /* ---- the retrigs: held per track, the rate the last key pressed sounding ---- */
-void player_rt_strike(int track)
-{
-    /* (the press's own strike: the row the slice will re-trigger is struck at once -- the last hit's voice
-     * ends first, so nothing overlaps -- and the rate spaces the hits from there. It is a separate call from
-     * player_perf_retrig's state change so the command's path (exec_cmd) never calls into play_step: the
-     * strike would exec the row's commands again, and a recorded FX_RTG with itself, forever) */
-    if (track < 0 || track >= FM8_TRACKS) return;
-    track_t *s = &tr[track];
-    if (!s->playing || s->phrase == FM8_NONE) return;
-    track_note_kill(track);
-    play_step(track, &prj.phrases[s->phrase].s[s->rt_row], 0);
-}
-
 void player_perf_retrig(int track, uint8_t divs, int on)
 {
     if (track < 0 || track >= FM8_TRACKS) return;
@@ -1800,8 +1821,14 @@ void player_perf_retrig(int track, uint8_t divs, int on)
     if (on) {
         s->perf_rt_held |= divs;
         s->perf_rt = divs;                           /* (the last key pressed sounds) */
-        s->rt_acc = 0;
-        s->rt_row = s->step;                         /* (the row the phrase is on now: it re-triggers there) */
+        s->rt_row = s->step;                         /* (the row the cursor is on now: the slice starts there) */
+        s->rt_phrase = s->phrase; s->rt_tsp = s->tsp;
+        /* No strike at the press: the row is already sounding from its own start, so the slice begins as if
+         * it had started WITH the row -- its window and its playhead counted from the row's first tick -- and
+         * the first retrig lands on the grid the rate makes from there, never a second attack on top of the
+         * one sounding (a partial overlap), never off the row's own clock */
+        s->rt_stick = s->tick_in_step; s->rt_srow = s->rt_row;
+        s->rt_acc = (uint8_t)(s->tick_in_step % RT_TICKS[s->perf_rt]);
     } else {
         s->perf_rt_held &= (uint8_t)~divs;
         if (s->perf_rt & divs) {                     /* (the sounding one let go: the next still held, or none) */
@@ -1847,6 +1874,8 @@ int player_snap_load(void)
         if (s->rt[t]) {
             player_perf_retrig(t, s->rt_held[t] ? s->rt_held[t] : s->rt[t], 1);
             tr[t].rt_row = s->rt_row[t];               /* (the row it was re-triggering from, not the one now) */
+            tr[t].rt_srow = tr[t].rt_row; tr[t].rt_stick = 0;
+            tr[t].rt_phrase = tr[t].phrase; tr[t].rt_tsp = tr[t].tsp;
         }
     }
     prj.tempo = s->tempo;

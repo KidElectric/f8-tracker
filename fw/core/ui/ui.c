@@ -106,7 +106,7 @@ static const struct { uint8_t k; const char *nm; } PERF_KEYS[] = {
     { 1, "RECALL" },
     { 2, "DELAY" }, { 3, "REVERB" }, { 4, "CHORUS" }, { 5, "OCT DN" }, { 6, "OCT UP" },
     { 10, "SYNC" },
-    { 8, "REVERSE" }, { 12, "GATE" }, { 13, "FREEZE" },
+    { 8, "REVERSE" }, { 12, "GATE" }, { 13, "MUTE" },
     { 14, "BEND +" }, { 15, "BEND -" }, { 16, "LPF" }, { 17, "HPF" }, { 18, "SCALE" },
     { 19, "RT 1/32" }, { 20, "RT 1/16" }, { 21, "RT 1/8" }, { 22, "RT 1/8T" }, { 23, "RT 1/4" }, { 24, "RT 1/4T" },
 };
@@ -446,7 +446,13 @@ static void perf_rec_key(int n, int down)
         case 6: cmd = FX_OCT; val = 0x18; break;   /* (two up) */
         case 8: cmd = FX_RVR; val = 1; break;
         case 12: cmd = FX_GTG; val = 1; break;
-        case 13: cmd = FX_FZG; val = 1; break;
+        case 14: cmd = FX_BND; val = 1; break;      /* (the bend, the filters, the scale replay through the same
+                                                     * state the keys set. MUTE is not recorded: a replayed hold
+                                                     * with its release edited out would silence the track for good) */
+        case 15: cmd = FX_BND; val = 2; break;
+        case 16: cmd = FX_DJC; val = PERF_DJF_LPF; break;
+        case 17: cmd = FX_DJC; val = PERF_DJF_HPF; break;
+        case 18: cmd = FX_SCU; val = 1; break;
         default: break;                          /* (the retrig keys record nothing: a recorded retrig traps the
                                                 * track -- it re-triggers its row forever, so its off could never
                                                 * play. They are the live gesture they are: hold, stutter, release) */
@@ -460,7 +466,9 @@ static void perf_rec_key(int n, int down)
         case 5: case 6: cmd = FX_OCT; break;                /* (00: none) */
         case 8: cmd = FX_RVR; val = 0xFF; break;
         case 12: cmd = FX_GTG; val = 0xFF; break;
-        case 13: cmd = FX_FZG; val = 0xFF; break;
+        case 14: case 15: cmd = FX_BND; break;              /* (00: let go) */
+        case 16: case 17: cmd = FX_DJC; val = prj.djf; break;   /* (the filter, back where it was) */
+        case 18: cmd = FX_SCU; break;
         default: break;
         }
     }
@@ -2750,14 +2758,9 @@ static void insert_value(void)
         if (c != FM8_NONE && chain_col == 0 && prj.chains[c].phrase[chain_row] == FM8_NONE) { prev_phrase = last_phrase; insert_new(); }
         break; }
     case V_PHRASE: { int p = cur_phrase(); if (p == FM8_NONE) return;
-        fm8_step_t *s = &prj.phrases[p].s[ph_row];
-        if ((ph_col == 0 && s->note == FM8_NONE) || (ph_col == 1 && s->vel == FM8_NONE) || (ph_col == 2 && s->inst == FM8_NONE) ||
-            (ph_col >= 3 && !s->fx[(ph_col - 3) / 2].cmd)) {
-            edit_value(0, 0);           /* (an empty cell filled: the note, velocity and I columns play the row as
-                                         * they change -- knob_preview -- an FX column below) */
-            if (ph_col >= 3) row_play();
-        }
-        else row_play();                /* (any filled cell: the row heard in place) */
+        row_play();                     /* (SEL anywhere on a row plays the row, empty cell or not: it used to fill
+                                         * an empty cell with the last value -- an effect nobody chose. A cell is
+                                         * filled with the knobs; SEL SEL still makes a new instrument or table) */
         break; }
     case V_TABLE: { fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
         if ((tb_col == 1 && s->vel == FM8_NONE) || (tb_col >= 2 && !s->fx[(tb_col - 2) / 2].cmd)) edit_value(0, 0);
@@ -2917,6 +2920,13 @@ static void grid_clear(int r, int c)        /* a cell emptied, as the view's own
 }
 static uint8_t clip[FM8_SONG_ROWS * 9];     /* the copy buffer: rows of up to 9 columns */
 static int clip_rows, clip_cols, clip_c0, clip_view = -1;
+/* a command and its value are one FX cell to the M8: a selection or a cursor that ends on a command's column
+ * takes the value's with it (else a paste put the command in over the destination's old value, and a cut kept
+ * the command but cleared the value too) */
+static void fx_pair(int *c1)
+{
+    if (grid_kind(*c1) == 3 && *c1 + 1 < grid_cols()) (*c1)++;
+}
 static void clip_take(int r0, int r1, int c0, int c1)
 {
     clip_rows = r1 - r0 + 1; clip_cols = c1 - c0 + 1; clip_c0 = c0; clip_view = view;
@@ -2952,6 +2962,7 @@ static void sel_copy(void)                  /* OPTION in selection mode: copied,
     int r0, r1, c0, c1;
     if (sel_wrapped()) return;
     sel_box(&r0, &r1, &c0, &c1);
+    fx_pair(&c1);
     clip_take(r0, r1, c0, c1);
     sel_mode = 0;
     sel_say("COPIED", clip_rows);
@@ -2966,6 +2977,7 @@ static void grid_cut(void)
         int r0, r1, c0, c1;
         if (sel_wrapped()) return;
         sel_box(&r0, &r1, &c0, &c1);
+        fx_pair(&c1);
         clip_take(r0, r1, c0, c1);
         for (int r = r0; r <= r1; r++) for (int c = c0; c <= c1; c++) grid_clear(r, c);
         sel_mode = 0;
@@ -2973,7 +2985,9 @@ static void grid_cut(void)
         sel_say("CUT", clip_rows);
         return;
     }
-    clip_take(grid_row(), grid_row(), grid_col(), grid_col());
+    int c1 = grid_col();
+    fx_pair(&c1);                               /* (a command: its value with it) */
+    clip_take(grid_row(), grid_row(), grid_col(), c1);
     clear_value();
 }
 /* SHIFT + EDIT: the copy buffer at the cursor's row; at the cursor's column if every column lines up with its kind,
@@ -4148,12 +4162,12 @@ static void key(int n, int down)
             case 4: b = PERF_CHO; break;
             case 5: b = PERF_OCTDN; break;
             case 6: b = PERF_OCTUP; break;
-            /* reverse, gate, freeze: C#-4, F-4 and F#-4. SYNC is D#-4, the key beside reverse on the other
+            /* reverse, gate, mute: C#-4, F-4 and F#-4. SYNC is D#-4, the key beside reverse on the other
              * side -- in the keys' notes mode, where the pad is off and the whole keybed is the effects':
              * there the pad's up arrow is an ordinary key like any other */
             case 8: b = PERF_REVR; break;
             case 12: b = PERF_GATE; break;
-            case 13: b = PERF_FREEZE; break;
+            case 13: b = PERF_MUTE; break;
             /* the bend, the filters and the scale: G4 and G#-4 glide the pitch up and down while held (the
              * M8 wheel's spring on release), A4 and A#-4 hold the master's filter low and high over the mix,
              * B4 holds the track on the scale above the one active */
@@ -4178,7 +4192,7 @@ static void key(int n, int down)
             case 24: rt = PERF_RT4T; break;
             }
             if (b) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf(cur_track, b, 1); perf_held |= 1u << n; }
-            else if (rt) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, rt, 1); player_rt_strike(cur_track); perf_held |= 1u << n; }
+            else if (rt) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, rt, 1); perf_held |= 1u << n; }
             perf_rec_key(n, 1);                             /* (PERF REC: the press into the row) */
         } else {
             switch (n) {
@@ -4189,7 +4203,7 @@ static void key(int n, int down)
             case 6: player_perf(perf_key_tr[n & 31], PERF_OCTUP, 0); break;
             case 8: player_perf(perf_key_tr[n & 31], PERF_REVR, 0); break;
             case 12: player_perf(perf_key_tr[n & 31], PERF_GATE, 0); break;
-            case 13: player_perf(perf_key_tr[n & 31], PERF_FREEZE, 0); break;
+            case 13: player_perf(perf_key_tr[n & 31], PERF_MUTE, 0); break;
             case 14: player_perf(perf_key_tr[n & 31], PERF_BENDUP, 0); break;
             case 15: player_perf(perf_key_tr[n & 31], PERF_BENDDN, 0); break;
             case 16: player_perf(perf_key_tr[n & 31], PERF_LPF, 0); break;
@@ -4295,6 +4309,9 @@ static void key(int n, int down)
                                                                                    * the gaps and the dead keys
                                                                                    * among the pad's, or past x0-xF
                                                                                    * -- nothing written) */
+    if (view == V_PHRASE && p != FM8_NONE && pad_on() && ph_col >= 3 && !pad_here(n)) return;   /* (the pad on, the cursor
+                                                 * in an FX column: a note key has no note to give the cell -- it
+                                                 * wrote one into the row's note column, under the cursor's back) */
     if (view == V_PHRASE && p != FM8_NONE && (!pad_here(n) || slot_note)) {   /* (the pad's own keys never write: they
                                                  * navigate -- but in the I column they are the bank's slots) */
         fm8_step_t *s = &prj.phrases[p].s[row];
@@ -4870,12 +4887,16 @@ void ui_poll(void)
         }
         /* the FM-1's keys as arrows when the pad is on: key 9 down, key 10 up
          * edge-triggered: only on the press, not while held */
-        int note_up = 0, note_down = 0;
+        int note_up = 0, note_down = 0, click = pdown != 0;
         if (pad_on()) {
             uint32_t kdown = in.notes & ~last.notes;
             if (kdown & (1u << 10)) note_up = 1;
             if (kdown & (1u << 9)) note_down = 1;
+            for (int n = 0; n < 27; n++) if ((kdown >> n & 1) && pad_of(n)) click = 1;
         }
+        /* the modal returns before pad_act, which is where a pad key's click sounds: a press of any pad key
+         * clicks here too, as it does on every page (SETTINGS' PAD CLICK, the song stopped only) */
+        if (click) plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);
         /* held: again after 350 ms, then every 70 ms, as the pad's arrows repeat on the pages */
         static int sc_rep_dir;
         static uint32_t sc_rep_next;

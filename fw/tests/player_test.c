@@ -579,14 +579,14 @@ static void perf(void)
      * there and the last lets it back -- as the sends' bases do */
     prj.djf = 0x80;
     player_perf(0, PERF_LPF, 1);
-    CHECK(prj.djf == 0x10, "the held LPF did not close the master filter (%02X)", prj.djf);
+    CHECK(prj.djf == PERF_DJF_LPF, "the held LPF did not close the master filter (%02X)", prj.djf);
     player_perf(1, PERF_LPF, 1);
     player_perf(0, PERF_LPF, 0);        /* (track 1 still holds it) */
-    CHECK(prj.djf == 0x10, "the filter came back while a second track still holds it (%02X)", prj.djf);
+    CHECK(prj.djf == PERF_DJF_LPF, "the filter came back while a second track still holds it (%02X)", prj.djf);
     player_perf(1, PERF_LPF, 0);
     CHECK(prj.djf == 0x80, "the last holder did not put the filter back (%02X)", prj.djf);
     player_perf(0, PERF_HPF, 1);
-    CHECK(prj.djf == 0xD0, "the held HPF did not open the master filter (%02X)", prj.djf);
+    CHECK(prj.djf == PERF_DJF_HPF, "the held HPF did not open the master filter (%02X)", prj.djf);
     player_perf(0, PERF_HPF, 0);
     CHECK(prj.djf == 0x80, "the HPF's release did not put the filter back (%02X)", prj.djf);
     /* the bend and the scale take their bits like any held effect (the glide itself is tick()'s pbn) */
@@ -608,20 +608,21 @@ static void perf(void)
     player_stop();
     CHECK(mo_find(0, 0x96, 62, -1) >= 0, "reverse did not walk the rows back to 14");
 
-    /* freeze: the row holds and the note sustains -- nothing new sounds while held; the release resumes the
-     * sequence (row 2's note comes) */
+    /* the momentary mute: nothing sounds while held, the cursor runs on -- the release lands on the row it
+     * reached (row 14 comes), not on row 0 again */
     mo_n = 0;
     player_play_phrase(0, 3);
     frames(1000);
-    player_perf(0, PERF_FREEZE, 1);
+    player_perf(0, PERF_MUTE, 1);
+    mo_n = 0;
     frames(30000);
     int fz = 0;
-    for (int i = 0; i < mo_n; i++) fz += mo[i][0] == 0x96 && mo[i][1] == 60;
-    CHECK(fz == 1, "frozen: %d notes struck, not 1", fz);
-    player_perf(0, PERF_FREEZE, 0);
-    frames(30000);
+    for (int i = 0; i < mo_n; i++) fz += mo[i][0] == 0x96;
+    CHECK(fz == 0, "muted: %d notes struck, not 0", fz);
+    player_perf(0, PERF_MUTE, 0);
+    frames(60000);
     player_stop();
-    CHECK(mo_find(0, 0x96, 64, -1) >= 0, "the release did not resume the sequence (row 2 silent)");
+    CHECK(mo_find(0, 0x96, 62, -1) >= 0, "the release did not land on the cursor's row (row 14 silent)");
 
     /* gate: the row's note struck again at a short rate with a hard cut -- several strikes inside one row */
     mo_n = 0;
@@ -689,6 +690,54 @@ static void perf(void)
     }
     CHECK(w64 >= 2 && w65 >= 2, "the 1/4 window did not loop its four rows (%d %d)", w64, w65);
     CHECK(w60 == 0 && w62 == 0, "the 1/4 window left its slice (row 0's note %d, row 14's %d)", w60, w62);
+    /* the press makes no attack of its own: the row is sounding from its start, the retrig's first hit lands
+     * on the rate's grid counted from the row's first tick (a second attack on the sounding note was the
+     * partial overlap) */
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(13000);                      /* (tick 13: one tick into row 2, which began at 12) */
+    mo_n = 0;
+    player_perf_retrig(0, PERF_RT8, 1);
+    frames(600);                        /* (under a tick: nothing yet) */
+    int pn = 0;
+    for (int i = 0; i < mo_n; i++) pn += mo[i][0] == 0x96;
+    CHECK(pn == 0, "the retrig press struck at once (%d notes)", pn);
+    frames(12000);                      /* (the 1/8's window, 12 ticks from the row's start: its hit at tick 24) */
+    player_perf_retrig(0, PERF_RT8, 0);
+    player_stop();
+    pn = 0;
+    for (int i = 0; i < mo_n; i++) pn += mo[i][0] == 0x96 && mo[i][1] == 64;
+    CHECK(pn == 1, "the 1/8 did not hit once on the row's grid (%d)", pn);
+    /* the retrig under which the cursor runs on, silent: held from row 2 for about 25 ticks, the rows the
+     * cursor passes (row 5's note) stay silent, and the release lands where the cursor is -- row 14 comes
+     * about 70 ticks after the press, not 72 ticks after the release */
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(13000);
+    player_perf_retrig(0, PERF_RT32, 1);
+    frames(25000);
+    player_perf_retrig(0, PERF_RT32, 0);
+    mo_n = 0;
+    frames(50000);                      /* (cursor ticks 38 .. 88: row 14 starts at 84) */
+    player_stop();
+    int r62 = 0, r65 = 0;
+    for (int i = 0; i < mo_n; i++) {
+        if (mo[i][0] != 0x96) continue;
+        r62 += mo[i][1] == 62; r65 += mo[i][1] == 65;
+    }
+    CHECK(r62 >= 1, "the release did not land on the cursor's own row (row 14 never came: %d)", r62);
+    CHECK(r65 == 0, "the cursor under the held retrig sounded its own rows (row 5's note %d)", r65);
+    /* the recorded gestures replay: BND, SCU through the state the keys set, the mute has none */
+    prj.phrases[3].s[0].fx[0] = (fm8_fx_t){ FX_BND, 1 };
+    prj.phrases[3].s[1].fx[0] = (fm8_fx_t){ FX_SCU, 1 };
+    player_play_phrase(0, 3);
+    frames(9000);                       /* (row 1's span: ticks 6-11) */
+    CHECK((player_perf_bits(0) & (PERF_BENDUP | PERF_SCALE)) == (PERF_BENDUP | PERF_SCALE),
+          "the recorded bend and scale did not take (%x)", player_perf_bits(0));
+    player_stop();
+    frames(2000);
+    CHECK(player_perf_bits(0) == 0, "the stop left the recorded bend held");
+    prj.phrases[3].s[0].fx[0].cmd = FX_NONE; prj.phrases[3].s[1].fx[0].cmd = FX_NONE;
     /* SYNC: the phrase is NOT snapped -- it plays its row out and starts again from its top in time, the
      * same cell, the chain unbroken (a mid-phrase snap would leave the track out of phase with the song row
      * it is meant to rejoin). And SYNC ends what held the track: a stuck slice can never reach its end */

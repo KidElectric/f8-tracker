@@ -469,6 +469,7 @@ int main(void)
         int lp = prj.chains[prj.song[0][1]].phrase[0];
         for (int r = 1; r < 16; r++) prj.phrases[lp].s[r].note = FM8_NONE;
         tap(B_ARP); tap(B_EDIT); turn(K_SELECT, -20);
+        turn(K_ALG, -8);                                 /* (the note column: in an FX column a note key writes nothing) */
         tap(B_PLAY); run(125 * 6 + 20);                  /* (a step is 125 ms at 120 BPM: into step 6) */
         player_view_t lv; player_view(&lv);
         int at = lv.step[1];

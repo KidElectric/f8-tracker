@@ -14,6 +14,7 @@
 #define CH 12     /* character cell height, as in ui.c */
 #define SCREEN_COLS 40
 #define SC_FIRST_ROW 2      /* first shortcut row (below the header) */
+#define SC_DIAG_ROWS 5      /* the pad's diagram above the first entry: shown only while the list is at its top */
 #define SC_LAST_ROW 19      /* last shortcut row */
 
 /* ---- the dictionary: one entry per (view, trigger) pair (transcribed from shortcuts.json) ---- */
@@ -291,13 +292,29 @@ static int sc_rows_needed(int i)
     return rows;
 }
 
-/* rebuild the list for the current view: global entries first, then view-specific */
+/* the clipboard's entries, which lead the list on the views that have them (select, copy, cut, paste, in that
+ * order): the gestures people look for first, otherwise 40 rows down under the globals */
+static const char *const SC_CLIP[] = { "Select", "Copy", "Cut", "Paste" };
+static int sc_clip_rank(const shortcut_t *s)
+{
+    if (s->view == S_All) return -1;
+    for (int k = 0; k < 4; k++) if (!strcmp(s->action, SC_CLIP[k])) return k;
+    return -1;
+}
+
+/* rebuild the list for the current view: the clipboard's entries first, then the global entries, then the
+ * view-specific ones */
 static void sc_rebuild(int view)
 {
     int n = 0;
+    for (int k = 0; k < 4; k++)
+        for (int i = 0; i < SHORTCUT_DICT_COUNT && n < 64; i++) {
+            const shortcut_t *s = &shortcut_dict[i];
+            if (s->view == view && sc_clip_rank(s) == k) sc_list[n++] = i;
+        }
     for (int i = 0; i < SHORTCUT_DICT_COUNT && n < 64; i++) {
         const shortcut_t *s = &shortcut_dict[i];
-        if (s->view == S_All || s->view == view)
+        if ((s->view == S_All || s->view == view) && sc_clip_rank(s) < 0)
             sc_list[n++] = i;
     }
     sc_count = n;
@@ -316,13 +333,14 @@ static void sc_clamp(void)
     /* rows from sc_scroll up to (not including) the cursor entry */
     int rows_to_cursor = 0;
     for (int i = sc_scroll; i < sc_cursor; i++) rows_to_cursor += sc_rows_needed(i);
-    int cursor_start = SC_FIRST_ROW + rows_to_cursor;
+    int base = SC_FIRST_ROW + (sc_scroll == 0 ? SC_DIAG_ROWS : 0);   /* (the diagram pushes the list down) */
+    int cursor_start = base + rows_to_cursor;
     int cursor_end = cursor_start + sc_rows_needed(sc_cursor) - 1;
     /* if the cursor runs past the bottom, advance sc_scroll until it fits */
     while (cursor_end > SC_FIRST_ROW + visible_rows - 1 && sc_scroll < sc_cursor) {
         rows_to_cursor -= sc_rows_needed(sc_scroll);
         sc_scroll++;
-        cursor_start = SC_FIRST_ROW + rows_to_cursor;
+        cursor_start = SC_FIRST_ROW + rows_to_cursor;   /* (scrolled: the diagram is gone) */
         cursor_end = cursor_start + sc_rows_needed(sc_cursor) - 1;
     }
 }
@@ -428,6 +446,21 @@ static int sc_draw_entry(int idx, int selected, int start_row)
     return row;
 }
 
+/* the pad's diagram, the M8's layout: the arrows on the left, the four held keys on the right -- OPTION over
+ * SHIFT and EDIT over PLAY -- the names every "(pad)" trigger below refers to. SC_DIAG_ROWS rows from `row` */
+static void sc_draw_pad(int row)
+{
+    g_text(0, row * CH, &FONT_T, "THE PAD (M8 LAYOUT):", C_LCYAN);
+    g_text(8 * CW, (row + 1) * CH, &FONT_T, "UP", C_DGREY);
+    g_text(2 * CW, (row + 2) * CH, &FONT_T, "LEFT", C_DGREY);
+    g_text(11 * CW, (row + 2) * CH, &FONT_T, "RIGHT", C_DGREY);
+    g_text(7 * CW, (row + 3) * CH, &FONT_T, "DOWN", C_DGREY);
+    g_text(22 * CW, (row + 1) * CH, &FONT_T, "OPTION", C_YELLOW);
+    g_text(31 * CW, (row + 1) * CH, &FONT_T, "EDIT", C_YELLOW);
+    g_text(22 * CW, (row + 3) * CH, &FONT_T, "SHIFT", C_YELLOW);
+    g_text(31 * CW, (row + 3) * CH, &FONT_T, "PLAY", C_YELLOW);
+}
+
 void shortcuts_draw(void)
 {
     if (!sc_open) return;
@@ -443,6 +476,7 @@ void shortcuts_draw(void)
 
     /* draw visible entries starting from sc_scroll, each on its own rows (the wrapped ones take more) */
     int row = SC_FIRST_ROW;
+    if (sc_scroll == 0) { sc_draw_pad(row); row += SC_DIAG_ROWS; }
     for (int i = sc_scroll; i < sc_count && row <= SC_LAST_ROW; i++) {
         row = sc_draw_entry(i, i == sc_cursor, row);
     }

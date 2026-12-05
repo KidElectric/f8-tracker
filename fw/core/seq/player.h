@@ -117,11 +117,15 @@ int player_snap_has(void);                   /* 1: a snapshot is saved */
  * shared instruments safe: a holder mask per send, restored when the last holder lets go); the octaves are
  * the track's (transposed while held, through track_pitch, live on the sounding note). */
 enum { PERF_CHO = 1, PERF_DEL = 2, PERF_REV = 4, PERF_OCTDN = 8, PERF_OCTUP = 16,
-       PERF_REVR = 32, PERF_GATE = 64, PERF_FREEZE = 128,   /* reverse, gate/stutter, freeze/hold */
+       PERF_REVR = 32, PERF_GATE = 64, PERF_MUTE = 128,     /* reverse, gate/stutter, momentary mute */
        PERF_BENDUP = 256, PERF_BENDDN = 512,                    /* the pitch bend: held, it glides up or down */
        PERF_LPF = 1024, PERF_HPF = 2048,                        /* the master filter: held, it closes low or opens high */
        PERF_SCALE = 4096 };                                      /* held: the track plays the next scale up */
 void player_perf(int track, uint16_t bits, int on);
+/* the master filter's held settings (prj.djf's scale): LPF about 250 Hz, HPF about 1.4 kHz -- a log mirror of
+ * each other around the middle, both well short of silence (LPF 10 was 47 Hz: a mute) */
+#define PERF_DJF_LPF 0x30
+#define PERF_DJF_HPF 0xD0
 void player_perf_off(void);                  /* every track's held effects cleared (the mode turning off) */
 
 /* The retrigs: while a key is held, the phrase loops under a time-window of the rate's length, from the row
@@ -134,9 +138,6 @@ void player_perf_off(void);                  /* every track's held effects clear
 enum { PERF_RT32 = 1, PERF_RT16, PERF_RT8, PERF_RT8T, PERF_RT4, PERF_RT4T };
 void player_perf_retrig(int track, uint8_t div, int on);
 int player_rt(int track);                  /* (the tests: the retrig sounding now -- 0 none) */
-void player_rt_strike(int track);          /* the retrig press's own strike: the slice's row struck at once,
-                                            * the last voice ended first -- a separate call from the state change
-                                            * so a recorded command never calls into play_step */
 int player_oct(int track);                 /* (the tests: the track's held octave shift in semitones -- 24, -24,
                                             * 0 none -- what a snapshot's perf bits hold) */
 int player_perf_bits(int track);           /* (the tests: the PERF_* bits the track holds -- what a stop clears) */
