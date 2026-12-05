@@ -96,7 +96,13 @@ int settings_boot(void)
 int settings_write(void)
 {
     int8_t where = -1;                                    /* the block the record counts, or -1 (none) */
-    for (int b = 0; b < SET_BLOCKS; b++) if (set_data(b)) { where = (int8_t)b; break; }
+    uint32_t best_seq = 0;                                /* (the newest whole one, as the boot takes it: both can be whole after a
+                                                           * power cut, and the write must erase the older) */
+    for (int b = 0; b < SET_BLOCKS; b++) {
+        shdr_t h;
+        if (!set_data(b) || plat_flash_read(set_at(b), &h, sizeof h)) continue;
+        if (where < 0 || (int32_t)(h.seq - best_seq) > 0) { where = (int8_t)b; best_seq = h.seq; }
+    }
     int to = where < 0 ? 0 : where ^ 1;                  /* the other block (or the first, with none) */
     if (plat_flash_erase(set_at(to))) return -1;
     memset(pg, 0xFF, sizeof pg);

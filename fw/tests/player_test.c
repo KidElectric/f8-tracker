@@ -435,6 +435,30 @@ static void snapshots(void)
     CHECK(prj.insts[4].del == 0x40, "the send stayed maxed on the instrument it took (%d)", prj.insts[4].del);
     player_stop();
     prj.insts[4].del = 0x40; prj.insts[5].del = 0x20;
+    /* a glide cut by PSL 00 the same row the next note arrives: no divide by the zero glide time (the sanitizer
+     * aborts the run on it) */
+    memset(&prj.phrases[6], FM8_NONE, sizeof prj.phrases[6]);
+    prj.phrases[6].s[0].note = 64; prj.phrases[6].s[0].inst = 4;
+    prj.phrases[6].s[0].fx[0].cmd = FX_PSL; prj.phrases[6].s[0].fx[0].val = 8;
+    prj.phrases[6].s[1].note = 67; prj.phrases[6].s[1].inst = 4;
+    prj.phrases[6].s[1].fx[0].cmd = FX_PSL; prj.phrases[6].s[1].fx[0].val = 0;
+    player_play_phrase(0, 6);
+    frames(40000);
+    player_stop();
+    /* a groove of zeros gives the default step, not a step of nothing (the player once skipped a phrase's rows) */
+    {
+        fm8_groove_t keep = prj.grooves[0];
+        memset(&prj.grooves[0], FM8_NONE, sizeof prj.grooves[0]);
+        prj.grooves[0].t[0] = 0;
+        memset(&prj.phrases[6], FM8_NONE, sizeof prj.phrases[6]);
+        prj.phrases[6].s[0].note = 60; prj.phrases[6].s[0].inst = 4;
+        player_play_phrase(0, 6);
+        frames(6000);
+        player_view_t gv; player_view(&gv);
+        CHECK(gv.step[0] < 4, "a groove of zeros skipped the rows (step %d)", gv.step[0]);
+        player_stop();
+        prj.grooves[0] = keep;
+    }
     /* the recorded commands are performance state too: the phrases that carry them are saved with their
      * rows, so a recall undoes a recording made after the save -- commands and added lines alike -- and
      * leaves one made before it standing */

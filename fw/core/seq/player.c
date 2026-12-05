@@ -388,7 +388,9 @@ static void track_silence(int t)
 static int step_ticks_of(track_t *s)
 {
     const fm8_groove_t *g = &prj.grooves[s->groove < FM8_GROOVES ? s->groove : 0];
-    int tries = 0;
+    int any = 0;                        /* (a groove of zeros has no step to give: the default, not a step of nothing) */
+    for (int i = 0; i < FM8_STEPS && g->t[i] != FM8_NONE; i++) if (g->t[i]) { any = 1; break; }
+    if (!any) return 6;
     for (;;) {
         if (s->gpos >= FM8_STEPS || g->t[s->gpos] == FM8_NONE) s->gpos = 0;
         int v = g->t[s->gpos];
@@ -396,7 +398,6 @@ static int step_ticks_of(track_t *s)
         s->grow = s->gpos;
         s->gpos++;
         if (v) return v;
-        if (++tries > 16) return 6;     /* (a groove of zeros) */
         return 0;                       /* a 0 skips the step: the caller advances again */
     }
 }
@@ -476,7 +477,10 @@ static void apply_pitch(int t)
         int32_t sv = (int32_t)(s->vib_ph >> 22);       /* 0..1023 */
         p += (snd_sin_tab()[sv] * s->vib_depth * 8) >> 15;   /* depth F: ~ +-0.5 semitone */
     }
-    if (s->glide_left > 0) p = s->glide_from_q8 + (p - s->glide_from_q8) * (s->psl - s->glide_left) / s->psl;
+    if (s->glide_left > 0 && s->psl > 0) {      /* (a PSL 00 mid-glide leaves glide_left running: no divide by it) */
+        int gl = s->glide_left > s->psl ? s->psl : s->glide_left;
+        p = s->glide_from_q8 + (p - s->glide_from_q8) * (s->psl - gl) / s->psl;
+    }
     snd_pitch(t, p);
 }
 
@@ -981,8 +985,8 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
     case FX_TIC: s->ttic = (uint8_t)val; break;
     case FX_TBX:                        /* the aux table, alongside the instrument's; 00 stops it. Its row 0
                                          * runs at the end of this step, as a table's does at a trigger. */
-        s->aux = (uint8_t)val; s->aux_pos = 0; s->aux_cnt = 0; s->aux_now = 1;
-        if (!val) s->aux_tic = 0;
+        s->aux = (uint8_t)val; s->aux_pos = 0; s->aux_cnt = 0; s->aux_now = val ? 1 : 0;
+        if (!val) { s->aux_tic = 0; s->aux_tsp = 0; }   /* (00 stops it: table 00 is the first instrument's own, not run here) */
         break;
     case FX_TPO: set_tempo(val ? val : 1); break;
     case FX_TSP: prj.transpose = (int8_t)val; break;
@@ -1237,7 +1241,8 @@ static void tick_track(int t)
     if (s->off_on) { if (s->off_ticks == 0) { s->off_on = 0; track_note_off(t); s->arp_on = 0; } else s->off_ticks--; }
     /* bends, vibrato, glides */
     if (s->pbn) s->bend_q8 += s->pbn * 2;
-    if (s->vib_depth) s->vib_ph += (uint32_t)(s->vib_speed + 1) * 0x0A000000u / 4;
+    if (s->vib_depth) s->vib_ph += (uint32_t)(s->vib_speed + 1) * 0x02800000u;   /* (the /4 folded in: speeds up to 30 overflowed 32 bits
+                                                                                    * as a product of 0x0A000000) */
     if (s->glide_left > 0) s->glide_left--;
     /* the table */
     if (s->ttic && s->note != FM8_NONE && snd_active(t)) {
@@ -1274,9 +1279,8 @@ static void tick_track(int t)
             s->gate_acc = 0;
             const fm8_step_t *st = &prj.phrases[s->phrase].s[s->step];
             if (st->note != FM8_NONE && st->note != FM8_NOTE_OFF) {
-                int det;
-                int n = track_pitch(t, &det);
-                if (n < 0) n = 0;
+                int n = st->note;           /* (the row's written note: trigger() adds the offsets itself -- struck from
+                                             * the sounding pitch they were added twice, and again at every strike) */
                 if (n > 127) n = 127;
                 track_note_kill(t);
                 int8_t no_chd[1] = { 0 };
@@ -1724,7 +1728,6 @@ void player_snap_save(void)
 }
 
 int player_snap_has(void) { return snap_has; }
-void player_snap_clear(void) { snap_has = 0; }   /* another project in: the snapshot is the old one's rows and instruments */
 
 void player_perf(int track, uint16_t bits, int on)
 {
@@ -1891,6 +1894,24 @@ int player_perf_bits(int track) { return track >= 0 && track < FM8_TRACKS ? perf
 
 int player_oct(int track) { return track >= 0 && track < FM8_TRACKS ? tr[track].perf_oct : 0; }
 
+void player_snap_clear(void)             /* another project in (a load, a new song) */
+{
+    snap_has = 0;                       /* (the snapshot is the old one's rows and instruments) */
+    /* and the holds: they restore bases of the old project's instruments and filter. What a held key would put back
+     * is not in this project; what acts on the track (gate, reverse, mute, octave, bend) is let go, the sends and
+     * the filter are only forgotten */
+    for (int t = 0; t < FM8_TRACKS; t++) {
+        uint16_t keep = (uint16_t)(PERF_CHO | PERF_DEL | PERF_REV | PERF_LPF | PERF_HPF);
+        if (perf_bits[t] & ~keep) player_perf(t, (uint16_t)(perf_bits[t] & ~keep), 0);
+        perf_bits[t] = 0;
+        tr[t].perf_oct = 0;
+        player_perf_retrig(t, PERF_RT_ALL, 0);
+    }
+    memset(perf_hold, 0, sizeof perf_hold);
+    memset(perf_hold_inst, 0, sizeof perf_hold_inst);
+    filt_on = 0; filt_kind = 0; filt_pos = 0;
+}
+
 void player_sync(int track)
 {
     if (track < 0 || track >= FM8_TRACKS) return;
@@ -1990,6 +2011,7 @@ static int32_t ext_tick_step(void)
     int32_t clk_q8 = (int32_t)((n << 8) + (per_ms ? (((plat_ms() - at_ms) << 8) / per_ms) : 0u));
     uint32_t tf = ext_tick_q8;
     int32_t acc = tick_acc_q8 > 0 ? tick_acc_q8 : 0;
+    if ((uint32_t)acc > tf) acc = (int32_t)tf;         /* (a lengthened tick: the fraction does not go negative) */
     int32_t me_q8 = (int32_t)((play_tick_n << 8) + (((tf - (uint32_t)acc) << 8) / tf));
     int32_t err = clk_q8 - me_q8;
     if (err > 24 * 256 || err < -24 * 256) {                /* a beat or more: a jump, not drift */

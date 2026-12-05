@@ -733,6 +733,7 @@ int save_delete(int slot)               /* every copy of slot: its first block e
 void save_wipe(void)                    /* every copy, every slot (FACTORY RESET): the projects' whole region */
 {
     save_file_abort();
+    bank_file_abort();                  /* (a bank upload under way: its region is erased under it) */
     bank_drop();                        /* (the sound off the bank before its region is erased) */
     for (int c = 0; c < COPIES; c++) plat_flash_erase(copy_at(c));
     memset(copy_slot, -1, sizeof copy_slot);
