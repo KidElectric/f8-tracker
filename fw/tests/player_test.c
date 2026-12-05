@@ -404,6 +404,19 @@ static void snapshots(void)
           "a clean save did not recall to a clean performance (%d %d %d)", prj.insts[4].del, player_oct(0),
           player_rt(0));
     player_stop();
+    /* the recorded commands are performance state too: the phrases that carry them are saved with their
+     * rows, so a recall undoes a recording made after the save -- commands and added lines alike -- and
+     * leaves one made before it standing */
+    memset(&prj.phrases[7], FM8_NONE, sizeof prj.phrases[7]);
+    prj.phrases[7].s[3].fx[0].cmd = FX_OCT; prj.phrases[7].s[3].fx[0].val = 0x18;
+    player_snap_save();
+    prj.phrases[7].s[3].fx[0].cmd = FX_NONE;             /* (the recording, deleted after the save) */
+    prj.phrases[7].s[5].note = 60;                       /* (a line added after the save) */
+    CHECK(player_snap_load() == 0, "loading the rows' snapshot failed");
+    CHECK(prj.phrases[7].s[3].fx[0].cmd == FX_OCT && prj.phrases[7].s[3].fx[0].val == 0x18,
+          "the recalled rows did not restore the recorded command (%02X)", prj.phrases[7].s[3].fx[0].cmd);
+    CHECK(prj.phrases[7].s[5].note == FM8_NONE, "the recalled rows did not undo the line added after the save (%d)",
+          prj.phrases[7].s[5].note);
 
     player_all_on();                     /* (the loads' mutes and solo are the state they came back as: cleared,
                                           * or the next test's tracks would be gated by them) */

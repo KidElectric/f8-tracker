@@ -66,6 +66,8 @@ void player_all_on(void);                     /* every track on: all mutes off, 
  * recalled rotation has to survive the stop every play start runs. */
 #define SNAP_INSTS 16                          /* the most instruments a snapshot carries: a live set's own,
                                                * the tracks' and the ones the project's phrases name, as found */
+#define SNAP_PHRS 16                          /* the most recorded phrases a snapshot carries: the ones whose
+                                               * rows hold a recorded performance command, as found */
 typedef struct {
     uint8_t id;                                /* FM8_NONE: the entry unused */
     fm8_inst_t in;
@@ -95,6 +97,12 @@ typedef struct {
     /* the instruments in use, params and modulation slots alike (the sound of the set, not the bank) */
     uint8_t n_insts;
     fm8_snap_inst_t insts[SNAP_INSTS];
+    /* the rows of the phrases that carry a recorded performance command: PERF REC's output is performance
+     * state as much as a held effect is, so a recall puts those rows back as they were at the save -- the
+     * mode's own entry snapshot then undoes a recording session whole, commands and all */
+    uint8_t n_phr;
+    uint8_t phr_id[SNAP_PHRS];
+    fm8_step_t phr_rows[SNAP_PHRS][FM8_STEPS];
 } fm8_snap_t;
 void player_snap_save(void);                 /* the state into the snapshot */
 int player_snap_load(void);                  /* the snapshot into the state: 0, or -1 (none saved) */

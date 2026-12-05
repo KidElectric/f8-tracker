@@ -1573,6 +1573,14 @@ static uint8_t snap_has;                     /* 1: one is saved */
 /* the instruments a session uses: each track's own, then the ones the project's phrases name, in the order
  * found, each once; the count (up to the array's length), FM8_PHRASES x FM8_STEPS is a fast scan and a slot is
  * saved on a button, not per block */
+/* a command PERF REC writes (and FX_RTG, from a recording made before the retrigs came out of recording):
+ * the row carries a recorded effect, so the snapshot carries the row */
+static int snap_rec_cmd(uint8_t cmd)
+{
+    return cmd == FX_CHO || cmd == FX_DEL_SEND || cmd == FX_REV || cmd == FX_OCT ||
+           cmd == FX_RVR || cmd == FX_GTG || cmd == FX_FZG || cmd == FX_RTG;
+}
+
 static int snap_inst_scan(uint8_t *id, int max)
 {
     int n = 0;
@@ -1631,6 +1639,21 @@ void player_snap_save(void)
     int n = snap_inst_scan(id, SNAP_INSTS);
     s->n_insts = (uint8_t)n;
     for (int k = 0; k < n; k++) { s->insts[k].id = id[k]; s->insts[k].in = prj.insts[id[k]]; }
+    /* the rows of the phrases that carry a recorded performance command: PERF REC's output is performance
+     * state as much as a held effect is, and the mode's own entry snapshot then undoes a recording session
+     * whole -- the commands and all */
+    s->n_phr = 0;
+    for (int p = 0; p < FM8_PHRASES && s->n_phr < SNAP_PHRS; p++) {
+        int hit = 0;
+        for (int r = 0; r < FM8_STEPS && !hit; r++)
+            for (int k = 0; k < 3; k++)
+                if (snap_rec_cmd(prj.phrases[p].s[r].fx[k].cmd)) { hit = 1; break; }
+        if (hit) {
+            s->phr_id[s->n_phr] = (uint8_t)p;
+            memcpy(s->phr_rows[s->n_phr], prj.phrases[p].s, sizeof s->phr_rows[0]);
+            s->n_phr++;
+        }
+    }
     snap_has = 1;
 }
 
@@ -1789,6 +1812,11 @@ int player_snap_load(void)
         prj.insts[id] = s->insts[k].in;
         player_inst_changed(id);               /* (a sounding note takes the recalled sound) */
     }
+    for (int k = 0; k < s->n_phr && k < SNAP_PHRS; k++)   /* (the recorded commands go back as they were: a
+                                                         * recording made after the save is undone, one before
+                                                         * it stands -- the rows come back either way) */
+        if (s->phr_id[k] < FM8_PHRASES)
+            memcpy(prj.phrases[s->phr_id[k]].s, s->phr_rows[k], sizeof s->phr_rows[k]);
     return 0;
 }
 
