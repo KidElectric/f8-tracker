@@ -36,7 +36,7 @@ def strip_module(src):
     return re.sub(r"^import .*?;\n", "", src, flags=re.M)
 
 
-def make(pkg, product, out, version="", disk=None, debug=False, clean=None, part=None):
+def make(pkg, product, out, version="", build="", disk=None, debug=False, clean=None, part=None):
     """debug: the debug build's page (specs/debug.md): web/debug.html, with figures.js at its /*FIGURES*/,
     autotest.js at its /*AUTOTEST*/, the debug part (part: its head and code, f8tracker-debug-part.bin) at its
     /*DEBUGPART*/ and its font, Iosevka Aile (webfont.py), at its /*FONTS*/, written in at <!--DEBUG-->;
@@ -55,7 +55,7 @@ def make(pkg, product, out, version="", disk=None, debug=False, clean=None, part
     dbytes = Path(disk).read_bytes() if disk else b""
     if dbytes and dbytes[:8] != b"PTFMDISK":
         raise SystemExit(f"make_installer: {disk} is not an F8 Tracker disk")
-    meta = json.dumps({"product": product, "version": version, "size": len(pkg),
+    meta = json.dumps({"product": product, "version": version, "build": build, "size": len(pkg),
                        "sha256": hashlib.sha256(pkg).hexdigest(),
                        "disk": {"size": len(dbytes), "sha256": hashlib.sha256(dbytes).hexdigest()} if dbytes else None,
                        "clean": bool(clean and dbytes)})

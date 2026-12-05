@@ -261,7 +261,7 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
   function cleanLabel() {                            /* INSTALL FIRMWARE's line under it says which install it does */
     $("gosub").textContent = cleanOn()
       ? `clean: F8 Tracker ${meta.version || "?"}, then an empty user area`
-      : `F8 Tracker ${meta.version || "?"} onto the FM-1, your work kept`;
+      : `F8 Tracker ${meta.version || "?"}${meta.build ? " " + meta.build : ""} onto the FM-1, your work kept`;
   }
 
 /* MIDI from the one page when this runs in its frame (F8_page.midi: the browser asks there, at the top -- a
@@ -621,9 +621,10 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
   $("clean").addEventListener("change", cleanLabel);
   $("ident").textContent = meta.product;
   /* the version this page uploads, always on screen: the chip by name, and the INSTALL button's own line under
-     it. (The FM-1's own version cannot be read yet: its protocol answers the transfer's commands, not the
-     seeding session's HELLO the page would ask for -- when the firmware grows one, the chip can compare.) */
-  $("ver").innerHTML = `F8 TRACKER <b>${meta.version || "?"}</b>`;
+     it -- the version and the build's code, the two that say WHICH firmware it is (the device's own build shows
+     its code on its VERSION screen: compare). (The FM-1's version cannot be read yet: its protocol answers the
+     transfer's commands, not the seeding session's HELLO the page would ask for.) */
+  $("ver").innerHTML = `F8 TRACKER <b>${meta.version || "?"}</b>${meta.build ? " · " + meta.build : ""}`;
   cleanLabel();
   $("foot").textContent = `F8 Tracker ${meta.version || ""}, package ${meta.product}, SHA-256 ${meta.sha256}` +
     (meta.disk ? `; demo disk SHA-256 ${meta.disk.sha256}` : "") + ". Free software, GPL-3.0-only.";

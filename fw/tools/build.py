@@ -1034,7 +1034,7 @@ def main():
     demo = DIST / "demo.f8dsk"
     part = (OUT / "f8tracker-debug-part.bin").read_bytes() if debug else None
     page = make_installer.make(pkg, PRODUCT, dest / (f"{name}-install.html" if bringup else "install.html"),
-                               version=ver, disk=demo if demo.exists() else None, debug=debug, part=part)
+                               version=ver, build=code, disk=demo if demo.exists() else None, debug=debug, part=part)
     print(f"version  {ver}  build {code}  (built {time.strftime('%Y-%m-%d %H:%M', time.localtime(t_built))}, "
           f"{time.strftime('%H:%M', time.gmtime(t_built))} UTC)")
     print(f"app      {OUT / 'f8tracker.bin'}  {len(img)} B")
