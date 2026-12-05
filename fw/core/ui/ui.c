@@ -4691,7 +4691,8 @@ static void leds(void)
             lit = 1;                    /* (a chord's added tones -- the keys' and the tracks'; in CHAIN and PHRASE
                                          * while a track of these sounds, as the lit set is not per track) */
         if (n == KEY_MODE) { plat_led(LED_NOTE(n), 204); continue; }   /* (80%: the keys' mode switch) */
-        if (n == KEY_REST && view == V_PHRASE) { plat_led(LED_NOTE(n), 128); continue; }   /* (the rest key, lit in both modes) */
+        if (n == KEY_REST) { plat_led(LED_NOTE(n), 128); continue; }   /* (the rest key, lit in both modes and every view: it was
+                                                                         * PHRASE's alone, which left it dark elsewhere) */
         if (pad_here(n)) {              /* the pad's keys, lit (a held SEL, SHIFT, HOME: full). The rest of the
                                            keybed still lights as notes, because it still writes them */
             int a = pad_of(n);
@@ -4879,6 +4880,7 @@ void ui_poll(void)
         {   /* the diagram lights what is held: the input's own pad, and the keys that are the pad when it is on */
             uint16_t held = in.pad;
             if (in.notes >> KEY_MODE & 1) held |= 1u << 8;        /* (the keyboard switch, in either key mode) */
+            if (in.notes >> KEY_REST & 1) held |= 1u << 9;        /* (the rest key) */
             if (pad_on())
                 for (int n = 0; n < 27; n++) if ((in.notes >> n & 1) && pad_of(n)) held |= (uint16_t)(1u << (pad_of(n) - 1));
             static uint16_t held_was;
@@ -4896,7 +4898,7 @@ void ui_poll(void)
         }
         /* the FM-1's keys as arrows when the pad is on: key 9 down, key 10 up
          * edge-triggered: only on the press, not while held */
-        int note_up = 0, note_down = 0, click = pdown != 0 || ((in.notes & ~last.notes) >> KEY_MODE & 1);
+        int note_up = 0, note_down = 0, click = pdown != 0 || ((in.notes & ~last.notes) & (1u << KEY_MODE | 1u << KEY_REST));
         if (pad_on()) {
             uint32_t kdown = in.notes & ~last.notes;
             if (kdown & (1u << 10)) note_up = 1;

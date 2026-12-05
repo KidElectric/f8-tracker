@@ -15,7 +15,7 @@ int shortcuts_count(void);      /* (the tests) how many entries the list holds *
 void shortcuts_input(uint32_t pressed, uint32_t released, int pad_up, int pad_down, int note_up, int note_down);  /* input while open */
 void shortcuts_draw(void);      /* draw while open */
 void shortcuts_pad_held(uint16_t mask);  /* the pad's keys held now, a bit each in the PAD_* order (UP DOWN LEFT RIGHT
-                                          * EDIT SHIFT OPTION PLAY), bit 8 the keyboard switch (KEYMODE): the diagram
+                                          * EDIT SHIFT OPTION PLAY), bit 8 the keyboard switch (KEYMODE), bit 9 the rest key: the diagram
                                           * lights them while the popup is open */
 
 /* A dictionary entry: one shortcut, one view (or a sentinel below). */
