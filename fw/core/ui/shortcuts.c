@@ -14,7 +14,7 @@
 #define CH 12     /* character cell height, as in ui.c */
 #define SCREEN_COLS 40
 #define SC_FIRST_ROW 2      /* first shortcut row (below the header) */
-#define SC_DIAG_ROWS 6     /* the pad's diagram above the first entry: shown only while the list is at its top */
+#define SC_DIAG_ROWS 5    /* the pad's diagram above the first entry: shown only while the list is at its top */
 #define SC_LAST_ROW 19      /* last shortcut row */
 
 /* ---- the dictionary: one entry per (view, trigger) pair (transcribed from shortcuts.json) ---- */
@@ -472,16 +472,18 @@ static void sc_pad_label(int x, int row, const char *t, int bit)   /* yellow; gr
 static void sc_draw_pad(int row)
 {
     g_text(0, row * CH, &FONT_T, "THE PAD (M8 LAYOUT):", C_LCYAN);
-    sc_pad_label(31, row, "KEYMODE", 8);     /* (the keyboard switch: the last black key) */
-    sc_pad_label(31, row + 4, "REST", 9);    /* (the rest key: the last white key, a step cleared in PHRASE) */
     sc_pad_label(8, row + 1, "UP", 0);
     sc_pad_label(2, row + 2, "LEFT", 2);
     sc_pad_label(11, row + 2, "RIGHT", 3);
     sc_pad_label(7, row + 3, "DOWN", 1);
-    sc_pad_label(22, row + 1, "OPTION", 6);
-    sc_pad_label(31, row + 1, "EDIT", 4);
-    sc_pad_label(22, row + 3, "SHIFT", 5);
-    sc_pad_label(31, row + 3, "PLAY", 7);
+    /* the keys, two rows of three: OPTION EDIT KEYMODE over SHIFT PLAY REST (KEYMODE the keyboard switch, the
+     * last black key; REST the last white key, a step cleared in PHRASE) */
+    sc_pad_label(18, row + 1, "OPTION", 6);
+    sc_pad_label(26, row + 1, "EDIT", 4);
+    sc_pad_label(32, row + 1, "KEYMODE", 8);
+    sc_pad_label(18, row + 2, "SHIFT", 5);
+    sc_pad_label(26, row + 2, "PLAY", 7);
+    sc_pad_label(32, row + 2, "REST", 9);
 }
 
 void shortcuts_draw(void)
