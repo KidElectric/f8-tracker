@@ -984,7 +984,11 @@ def main():
         raise SystemExit("build: FM8_BUILD's placeholder is not in the image (nothing shows the build code)")
     code = hashlib.sha256(img).hexdigest()[:8].upper()
     img = img.replace(BUILD_PLACEHOLDER.encode(), code.encode())
-    (OUT / "f8tracker.bin").write_bytes(img)        # (the image's, the code patched in: what the package carries)
+    if DEBUG:      # (the debug part's head carries the image's CRC, which the code changed: the device checks the two)
+        dp = (OUT / "f8tracker-debug-part.bin").read_bytes()
+        (OUT / "f8tracker-debug-part.bin").write_bytes(
+            dp[:4] + struct.pack("<I", zlib.crc32(img)) + dp[8:])
+    (OUT / "f8tracker.bin").write_bytes(img)       # (the image's, the code patched in: what the package carries)
     map_text = (OUT / "f8tracker.map").read_text(errors="replace")
     lo, top = (re.search(r"^([0-9a-f]+) .*\s" + n + r"$", syms, re.M) for n in ("_data_lo", "_data_top"))
     print(report(by_object(map_text), int(top.group(1), 16) - int(lo.group(1), 16) if lo and top else 0))

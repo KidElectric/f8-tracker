@@ -40,7 +40,12 @@ function audioWake() {
 const sleep = (ms) => {
   const c = audioWake();
   if (!c) return new Promise((r) => setTimeout(r, ms));
-  return new Promise((r) => {
+  return new Promise((res) => {
+    let done = false;
+    const r = () => { if (!done) { done = true; res(); } };
+    // the audio clock is the wait; a timer a little behind it is the way out if the context is not running
+    // (no user gesture, the output lost or interrupted): a stalled clock must not hang an install half-written
+    setTimeout(r, ms + 250);
     try {
       const o = c.createOscillator(), g = c.createGain();
       g.gain.value = 0;

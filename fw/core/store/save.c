@@ -989,6 +989,8 @@ int inst_lib_write(int slot, int inst)  /* (inst -1: the slot emptied) */
 {
     if (slot < 0 || slot >= INST_SLOTS || inst < -1 || inst >= FM8_INSTS) return SAVE_E_FLASH;
     if (inst >= 0 && ib_encode(inst) > 256u) return SAVE_E_BIG;   /* (before anything is erased) */
+    inst_lib_file_abort();                /* (the device wins: a library upload under way is dropped -- its half-written
+                                           * block reads as free, and this write could take it) */
     ib_scan();
     int g = slot / IB_PER, old = ib_newest(g), used[IB_BLOCKS];
     uint32_t seq = 0;
@@ -1158,6 +1160,7 @@ int inst_lib_file_end(void)
 
 void inst_lib_wipe(void)                /* every block (FACTORY RESET): the library's whole region */
 {
+    inst_lib_file_abort();                /* (an upload under way is dropped, as the project writers drop theirs) */
     for (int b = 0; b < IB_BLOCKS; b++) plat_flash_erase(ib_at(b));
     memset(ib_group, -1, sizeof ib_group);
 }

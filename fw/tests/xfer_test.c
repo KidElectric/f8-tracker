@@ -15,6 +15,8 @@
 #include "store/bank.h"
 #include "fake_flash.h"
 
+uint32_t plat_ms(void) { return 0; }    /* (the settings' write-behind clock: save.c's last-slot note links it in) */
+
 static int fails, checks;
 #define WANT(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
 

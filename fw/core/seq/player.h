@@ -109,6 +109,7 @@ typedef struct {
 } fm8_snap_t;
 void player_snap_save(void);                 /* the state into the snapshot */
 int player_snap_load(void);                  /* the snapshot into the state: 0, or -1 (none saved) */
+void player_snap_clear(void);                /* another project in (a load, a new song): the snapshot no longer applies */
 int player_snap_has(void);                   /* 1: a snapshot is saved */
 
 /* Performance effects (PLAN.md, Performance mode): momentary overrides while a key is held, set on the
@@ -137,6 +138,7 @@ void player_perf_off(void);                  /* every track's held effects clear
  * 1/16 six, 1/8-twelve, 1/8-triplet eight, 1/4-twenty-four, 1/4-triplet sixteen.) One rate sounds a track
  * at a time: a second key's press takes over, and its release picks the next one still held. */
 enum { PERF_RT32 = 1, PERF_RT16, PERF_RT8, PERF_RT8T, PERF_RT4, PERF_RT4T };
+#define PERF_RT_ALL 0x7F        /* (player_perf_retrig, a release: every rate let go) */
 void player_perf_retrig(int track, uint8_t div, int on);
 int player_rt(int track);                  /* (the tests: the retrig sounding now -- 0 none) */
 int player_oct(int track);                 /* (the tests: the track's held octave shift in semitones -- 24, -24,

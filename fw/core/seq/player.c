@@ -153,7 +153,7 @@ static void dj_filter(int32_t *b)
     int32_t a2 = (int32_t)(((int64_t)g * a1) >> 16), a3 = (int32_t)(((int64_t)g * a2) >> 16);
     for (int i = 0; i < SND_BLOCK * 2; i++) {
         int ch = i & 1;
-        int32_t x = b[i] << 4, s1 = dj_s1[ch], s2 = dj_s2[ch];
+        int32_t x = b[i] * 16, s1 = dj_s1[ch], s2 = dj_s2[ch];
         int32_t v3 = x - s2;
         int32_t v1 = (int32_t)(((int64_t)a1 * s1 + (int64_t)a2 * v3) >> 16);         /* band-pass */
         int32_t v2 = s2 + (int32_t)(((int64_t)a2 * s1 + (int64_t)a3 * v3) >> 16);    /* low-pass */
@@ -1039,7 +1039,7 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
     case FX_RTG:   /* retrig: 01-06 the rate (1/32 .. 1/4t). FF turns every retrig on the track off -- the
                     * recorded pair's off need not know which rate sounded */
         if (val >= 1 && val <= 6) player_perf_retrig(t, (uint8_t)val, 1);
-        else player_perf_retrig(t, PERF_RT32 | PERF_RT16 | PERF_RT8 | PERF_RT8T | PERF_RT4 | PERF_RT4T, 0);
+        else player_perf_retrig(t, PERF_RT_ALL, 0);
         break;
     case FX_RVR: case FX_GTG:
         player_perf(t, cmd == FX_RVR ? PERF_REVR : PERF_GATE, val == 1);
@@ -1648,6 +1648,7 @@ static int snap_inst_scan(uint8_t *id, int max)
 
 /* ---- the performance effects: held per track, the sends held per instrument's send ---- */
 static uint16_t perf_bits[FM8_TRACKS];        /* the PERF_* bits each track holds */
+static uint8_t perf_hold_inst[FM8_TRACKS][3];  /* the instrument each track's send key took at its press */
 static uint8_t perf_hold[FM8_INSTS][3];      /* a bit a track: holding that send maxed (0 MOD, 1 DEL, 2 REV) */
 static void filt_sync(void);                 /* (the master filter's holders, below player_perf) */
 static uint8_t perf_base[FM8_INSTS][3];      /* the sends as they were, saved when the first holder took them */
@@ -1723,6 +1724,7 @@ void player_snap_save(void)
 }
 
 int player_snap_has(void) { return snap_has; }
+void player_snap_clear(void) { snap_has = 0; }   /* another project in: the snapshot is the old one's rows and instruments */
 
 void player_perf(int track, uint16_t bits, int on)
 {
@@ -1775,7 +1777,9 @@ void player_perf(int track, uint16_t bits, int on)
     static const uint8_t SEND_BIT[3] = { PERF_CHO, PERF_DEL, PERF_REV };
     for (int k = 0; k < 3; k++) {
         if (!(bits & SEND_BIT[k])) continue;
-        uint8_t i = s->inst;
+        if (on) perf_hold_inst[track][k] = s->inst;     /* (the instrument the key took: a row that changes the track's
+                                                         * instrument mid-hold cannot strand the max on the first) */
+        uint8_t i = perf_hold_inst[track][k];
         if (i >= FM8_INSTS) continue;
         uint8_t *holders = &perf_hold[i][k];
         uint8_t was = *holders;
@@ -1844,7 +1848,7 @@ void player_perf_off(void)
         }
         tr[t].perf_oct = 0;
         tr[t].pbn = 0; tr[t].bend_q8 = 0;
-        player_perf_retrig(t, PERF_RT32 | PERF_RT16 | PERF_RT8 | PERF_RT8T | PERF_RT4 | PERF_RT4T, 0);
+        player_perf_retrig(t, PERF_RT_ALL, 0);
     }
     filt_sync();
 }
@@ -1854,8 +1858,12 @@ void player_perf_retrig(int track, uint8_t divs, int on)
 {
     if (track < 0 || track >= FM8_TRACKS) return;
     track_t *s = &tr[track];
+    if (divs != PERF_RT_ALL && (divs < PERF_RT32 || divs > PERF_RT4T)) return;
+    uint8_t bit = divs == PERF_RT_ALL ? 0x3F : (uint8_t)(1u << (divs - 1));   /* (the held mask is a bit a rate; the
+                                                                              * sounding rate an index into RT_TICKS) */
     if (on) {
-        s->perf_rt_held |= divs;
+        if (divs == PERF_RT_ALL) return;
+        s->perf_rt_held |= bit;
         s->perf_rt = divs;                           /* (the last key pressed sounds) */
         s->rt_row = s->step;                         /* (the row the cursor is on now: the slice starts there) */
         s->rt_phrase = s->phrase; s->rt_tsp = s->tsp;
@@ -1866,10 +1874,12 @@ void player_perf_retrig(int track, uint8_t divs, int on)
         s->rt_stick = s->tick_in_step; s->rt_srow = s->rt_row;
         s->rt_acc = (uint8_t)(s->tick_in_step % RT_TICKS[s->perf_rt]);
     } else {
-        s->perf_rt_held &= (uint8_t)~divs;
-        if (s->perf_rt & divs) {                     /* (the sounding one let go: the next still held, or none) */
+        s->perf_rt_held &= (uint8_t)~bit;
+        if (divs == PERF_RT_ALL || s->perf_rt == divs) {   /* (the sounding one let go: the next still held, or none) */
             uint8_t next = s->perf_rt_held;
-            s->perf_rt = next ? (uint8_t)(next & (uint8_t)(0 - next)) : 0;   /* (the lowest held bit) */
+            uint8_t r = 0;
+            while (next && !(next & 1)) { next >>= 1; r++; }   /* (the lowest held rate) */
+            s->perf_rt = next ? (uint8_t)(r + 1) : 0;
             s->rt_acc = 0;
         }
     }
@@ -1887,9 +1897,9 @@ void player_sync(int track)
     track_t *s = &tr[track];
     /* what held the track ends first: the reverse, gate, freeze, the octaves, the retrigs -- a track stuck
      * in a slice can never reach its phrase's end, and the end is where the restart lands */
-    uint8_t b = perf_bits[track];
+    uint16_t b = perf_bits[track];
     if (b) player_perf(track, b, 0);
-    player_perf_retrig(track, PERF_RT32 | PERF_RT16 | PERF_RT8 | PERF_RT8T | PERF_RT4 | PERF_RT4T, 0);
+    player_perf_retrig(track, PERF_RT_ALL, 0);
     if (!s->playing || s->phrase == FM8_NONE) return;
     /* the phrase plays its row out and starts again from its top, in time: the same cell, the chain unbroken,
      * the restart landing on the beat the phrase's end falls on -- a snap mid-phrase would leave the track
@@ -1908,7 +1918,9 @@ int player_snap_load(void)
     for (int t = 0; t < FM8_TRACKS; t++) {
         if (s->perf[t]) player_perf(t, s->perf[t], 1);
         if (s->rt[t]) {
-            player_perf_retrig(t, s->rt_held[t] ? s->rt_held[t] : s->rt[t], 1);
+            for (int r = PERF_RT32; r <= PERF_RT4T; r++)      /* (the keys held, then the one sounding as the last pressed) */
+                if (s->rt_held[t] >> (r - 1) & 1) player_perf_retrig(t, (uint8_t)r, 1);
+            player_perf_retrig(t, (uint8_t)s->rt[t], 1);
             tr[t].rt_row = s->rt_row[t];               /* (the row it was re-triggering from, not the one now) */
             tr[t].rt_srow = tr[t].rt_row; tr[t].rt_stick = 0;
             tr[t].rt_phrase = tr[t].phrase; tr[t].rt_tsp = tr[t].tsp;

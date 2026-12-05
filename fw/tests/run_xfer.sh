@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")/../.."
 mkdir -p build
 gcc -O1 -g -Wall -fsanitize=address,undefined,alignment -fno-sanitize-recover=all -Ifw/core -Ifw/tests \
-    fw/core/seq/model.c fw/core/store/save.c fw/core/store/bank.c fw/core/store/xfer.c fw/tests/xfer_test.c -o build/xfer_test
+    fw/core/seq/model.c fw/core/store/save.c fw/core/store/bank.c fw/core/store/settings.c fw/core/store/xfer.c fw/tests/xfer_test.c -o build/xfer_test
 # a project renamed by the page's xfer.js (the golden save as xfer_web_test makes it), for xfer_test to load
 node -e '
 const fs = require("fs"), X = require("./fw/web/xfer.js"), s = fs.readFileSync("fw/tests/save_golden.bin");

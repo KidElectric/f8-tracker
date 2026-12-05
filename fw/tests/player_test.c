@@ -404,6 +404,37 @@ static void snapshots(void)
           "a clean save did not recall to a clean performance (%d %d %d)", prj.insts[4].del, player_oct(0),
           player_rt(0));
     player_stop();
+    /* the retrig rates are indexes, the held keys a bit each: two held together, one let go, the other still sounds
+     * (the indexes OR'd as bits made 1/8 + 1/8T read as rate 7, past the table), and a snapshot of two held recalls */
+    player_perf_off();
+    player_perf_retrig(0, PERF_RT8, 1);
+    player_perf_retrig(0, PERF_RT8T, 1);
+    CHECK(player_rt(0) == PERF_RT8T, "the last pressed rate does not sound (%d)", player_rt(0));
+    player_snap_save();
+    player_perf_retrig(0, PERF_RT8T, 0);
+    CHECK(player_rt(0) == PERF_RT8, "the rate still held does not take over (%d)", player_rt(0));
+    player_perf_retrig(0, PERF_RT16, 1);
+    player_perf_retrig(0, PERF_RT16, 0);
+    CHECK(player_rt(0) == PERF_RT8, "a rate pressed and let go changed the held one (%d)", player_rt(0));
+    CHECK(player_snap_load() == 0, "loading the two-rate snapshot failed");
+    CHECK(player_rt(0) == PERF_RT8T, "the recalled two-rate retrig is not the last pressed (%d)", player_rt(0));
+    player_perf_retrig(0, PERF_RT8T, 0);
+    player_perf_retrig(0, PERF_RT8, 0);
+    CHECK(player_rt(0) == 0, "the retrigs did not all let go (%d)", player_rt(0));
+    /* a send held across a row that changes the track's instrument is let go on the instrument it took */
+    player_perf_off();
+    memset(&prj.phrases[6], FM8_NONE, sizeof prj.phrases[6]);
+    prj.phrases[6].s[0].note = 60; prj.phrases[6].s[0].inst = 4;
+    prj.phrases[6].s[1].note = 62; prj.phrases[6].s[1].inst = 5;
+    prj.insts[4].del = 0x40; prj.insts[5].del = 0x20;
+    player_play_phrase(0, 6);
+    frames(2000);
+    player_perf(0, PERF_DEL, 1);
+    frames(24000);                     /* (row 1: the track's instrument is 5 now) */
+    player_perf(0, PERF_DEL, 0);
+    CHECK(prj.insts[4].del == 0x40, "the send stayed maxed on the instrument it took (%d)", prj.insts[4].del);
+    player_stop();
+    prj.insts[4].del = 0x40; prj.insts[5].del = 0x20;
     /* the recorded commands are performance state too: the phrases that carry them are saved with their
      * rows, so a recall undoes a recording made after the save -- commands and added lines alike -- and
      * leaves one made before it standing */

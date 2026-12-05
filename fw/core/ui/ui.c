@@ -428,7 +428,8 @@ static void perf_rec_write(int cmd, int val)
     for (int k = 0; k < 3; k++)
         if (s->fx[k].cmd == FX_NONE) {
             s->fx[k].cmd = (uint8_t)cmd; s->fx[k].val = (uint8_t)val;
-            dirty = 1;
+            changed();                                 /* (a recorded performance is an edit: the SAVE light and the
+                                                        * unsaved warnings know it) */
             return;
         }
     say("ROW FULL: NO FX LANE");
@@ -1893,7 +1894,8 @@ static void draw_fields(void)
         player_view_t pv;
         player_view(&pv);
         static const char *SL[5] = { "VO", "FX", "EQ", "MS", "ETC" };
-        static const uint8_t SX[5] = { 14, 20, 26, 14, 20 }, SY[5] = { 7, 7, 7, 9, 9 };
+        static const uint8_t SX[5] = { 1, 7, 13, 19, 25 }, SY[5] = { 7, 7, 7, 7, 7 };   /* (the one free row: the second
+                                                                                    * row had been ABOUT's) */
         for (int i = 0; i < 5; i++) {
             uint32_t pc = pv.st_max[i] * 100 / h;
             put(SX[i], SY[i], SL[i], C_DGREY);
@@ -1901,13 +1903,13 @@ static void draw_fields(void)
         }
         /* core 2's own most (the reverb's blocks, handed over), or OFF when it is not running (held after a fault,
          * kept off after a crash until a power-on, or SECOND CORE off) */
-        put(26, 9, "C2", C_DGREY);
+        put(32, 7, "C2", C_DGREY);
         if (c.c2_state == PLAT_C2_ON) {
             uint32_t pc = c.c2_max_us * 100 / h;
-            put(29, 9, dec((int)(pc > 999 ? 999 : pc)), C_LGREY);
+            put(35, 7, dec((int)(pc > 99 ? 99 : pc)), C_LGREY);
         } else {                        /* why not: SECOND CORE off; starting; or stopped, and what stopped it */
             static const char *WHY[6] = { "STOP", "NOANS", "MISRD", "STUCK", "FAULT", "CRASH" };
-            put(29, 9, c.c2_state == PLAT_C2_STARTING ? "..." : c.c2_state == PLAT_C2_OFF ? "OFF" :
+            put(35, 7, c.c2_state == PLAT_C2_STARTING ? "..." : c.c2_state == PLAT_C2_OFF ? "OFF" :
                        c.c2_why < 6 ? WHY[c.c2_why] : "STOP", C_LCYAN);
         }
     }
@@ -2791,7 +2793,7 @@ static void insert_value(void)
             build_fields();
             int *fc = field_cursor();
             if (*fc >= nfields) return;
-            if (fields[*fc].p == &new_go) { model_new(); snd_bank_bench(0); undo_clear(); unsaved = 0; say("NEW SONG CREATED"); return; }
+            if (fields[*fc].p == &new_go) { model_new(); snd_bank_bench(0); player_snap_clear(); undo_clear(); unsaved = 0; say("NEW SONG CREATED"); return; }
             if (fields[*fc].p == &prj.scale) { go(V_SCALE); return; }   /* (the SCALE field: the scale page) */
             if (fields[*fc].p == &chords_go) { ch_back = V_PROJECT; go(V_CHORDS); return; }   /* (the bank's page) */
         }
@@ -3921,6 +3923,7 @@ static void load_now(void)              /* the player stopped: the project in */
     cur_track = 0; tb_num = -1; inst_num = 0; inst_shown = -1;
     last_chain = last_phrase = last_inst = 0; inst_picked = 0;
     unsaved = 0;
+    player_snap_clear();                /* (nor does the performance snapshot) */
     undo_clear();                       /* (another project: this one's history does not apply) */
     save_close();
     say("LOADED");
@@ -4154,7 +4157,7 @@ static void key(int n, int down)
             switch (n) {
             case 1:                                    /* OP1, the left black key: the snapshot back (the mode's
                                                        * own entry saved it, and OCT- + OCT+ saves over it) */
-                if (player_snap_has()) { player_snap_load(); say("SNAPSHOT RECALLED"); }
+                if (player_snap_has()) { player_snap_load(); changed(); say("SNAPSHOT RECALLED"); }   /* (it rewrites the song) */
                 else say("NO SNAPSHOT");
                 break;
             case 2: b = PERF_DEL; break;
@@ -4810,7 +4813,7 @@ static void undo_do(int redo)
 void ui_poll(void)
 {
     uint32_t now = plat_ms();
-    if (view == V_PROJECT && now - cpu_drawn >= 250) { cpu_drawn = now; dirty = 1; }   /* (the CPU figures, live) */
+    if ((view == V_PROJECT || view == V_SETTINGS) && now - cpu_drawn >= 250) { cpu_drawn = now; dirty = 1; }   /* (the CPU figures, live) */
     /* CHAIN REC: REC on, the chain (or the song) playing on the cursor's track, PHRASE showing its chain --
      * PHRASE follows the playing phrase down the chain (and the song down its rows), so live notes go into
      * whichever phrase plays, not one phrase looped. Only when the play was started from the song or chain page
