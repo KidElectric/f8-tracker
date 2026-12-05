@@ -142,7 +142,7 @@ int main(int argc, char **argv)
      * pages (ABOUT and ERASE's question, both left kept), and GLO the way out -- on to the save's pages */
     tap(B_GLO); tap(B_GLO);
     shot("settings");
-    turn(K_SELECT, 6);                    /* ABOUT, the page's last field (PAD CLICK is the 5th) */
+    turn(K_SELECT, 6);                    /* ABOUT (VERSION and CPU TEST sit below it; PAD CLICK is the 5th) */
     tap(B_SEL);
     shot("settings-about");
     tap(B_HOME);
@@ -227,12 +227,12 @@ int main(int argc, char **argv)
         prj.insts[ui_inst()] = keep; run(20);
     }
     printf("playing: mode %d track0 step %d note %d\n", v.mode, v.step[0], v.note[0]);
-    /* the CPU test: PROJECT, CPU TEST: HARMONICS X8, SEL loads it; PLAY: every track sounds */
+    /* the CPU test: SETTINGS, CPU TEST: HARMONICS X8, SEL loads it; PLAY: every track sounds */
     tap(B_PLAY);
     run(100);
-    tap(B_GLO);
+    tap(B_GLO); tap(B_GLO);             /* (PROJECT, then the settings' page: the test's home now) */
     turn(K_SELECT, -20);
-    turn(K_SELECT, 6);
+    turn(K_SELECT, 8);                  /* THEME KEYS VEL OCT CLICK ERASE ABOUT VERSION CPU TEST */
     turn(K_K1, 1);
     tap(B_SEL);                         /* (it loads and plays) */
     run(600);
@@ -871,7 +871,8 @@ int main(int argc, char **argv)
         prj.key = 0; prj.scale = 1;                       /* C major */
         tap(B_GLO); if (ui_view() != 7) tap(B_GLO);
         turn(K_SELECT, -200); turn(K_ALG, -20);
-        turn(K_SELECT, 14); turn(K_ALG, 1);               /* (CHORDS: CHORUS's row... DELAY's, the right column) */
+        turn(K_SELECT, 13); turn(K_ALG, 1);               /* (CHORDS: CHORUS's row... DELAY's, the right column;
+                                                        * one row short since CPU TEST moved to the settings) */
         tap(B_SEL);
         WANT(ui_view() == 16 - 1, "SEL on PROJECT's CHORDS: view %d, not the CHORDS page", ui_view());
         if (ui_view() == 15) {

@@ -926,6 +926,17 @@ static void draw_runall(void)
 
 static uint8_t new_go;                  /* (the PROJECT page's NEW row: nothing reads it) */
 static const char *new_name(int v) { (void)v; return "SEL: NEW SONG"; }   /* (as CPU TEST's "SEL: RESET MAX") */
+static uint8_t ver_go;                  /* (the settings' VERSION row: read-only, nothing reads it) */
+static const char *version_name(int v)  /* ("0.1 AE63194A": no stdio on the device, so the join by hand) */
+{
+    static char s[24];
+    int i = 0, k = 0;
+    while (FM8_VERSION[i] && i < 10) { s[i] = FM8_VERSION[i]; i++; }
+    s[i++] = ' ';
+    while (FM8_BUILD[k] && i < (int)sizeof s - 1) { s[i] = FM8_BUILD[k]; i++; k++; }
+    s[i] = 0;
+    return s;
+}
 static uint8_t chords_go;               /* (the PROJECT page's CHORDS row: a way in, as NEW's) */
 static const char *chords_name(int v) { (void)v; return "SEL: EDIT"; }
 /* LIVE QUANTIZE: where SEL + PLAY's queue takes over (player.c: q_due_at_end) */
@@ -940,7 +951,6 @@ static void proj_fields(void)
     field("SWING A", 6, 0, FK_HEX, &prj.grooves[0].t[0], 1, 24, 0, 6);
     field("SWING B", 7, 0, FK_HEX, &prj.grooves[0].t[1], 1, 24, 0, 6);
     field("CLOCK OUT", 6, 14, FK_ONOFF, &prj.clock_out, 0, 1, onoff_name, 1);
-    field("CPU TEST", 8, 0, FK_ENUM, &cpu_test, 0, CT_COUNT - 1, cpu_test_name, 0);
     field("MAIN", 9, 0, FK_HEX, &prj.vol_main, 0, 255, 0, 255);
     static const char *TN[8] = { "TRACK 1", "TRACK 2", "TRACK 3", "TRACK 4", "TRACK 5", "TRACK 6", "TRACK 7", "TRACK 8" };
     for (int t = 0; t < 8; t++) field(TN[t], 10 + (t & 3), t < 4 ? 0 : 14, FK_HEX, &prj.vol_track[t], 0, 255, 0, 255);
@@ -1052,6 +1062,10 @@ static void settings_fields(void)
     field("PAD CLICK", 6, 0, FK_HEX, &settings.click, 0, 8, click_name, 2);
     field("ERASE DATA", 8, 0, FK_ONOFF, &erase_go, 0, 1, erase_name, 0);
     field("ABOUT", 9, 0, FK_ONOFF, &about_go, 0, 1, about_name, 0);
+    field("VERSION", 10, 0, FK_ONOFF, &ver_go, 0, 0, version_name, 0);
+    field_name_only();                        /* (the firmware's own version and build, read-only: ABOUT's short form) */
+    field("CPU TEST", 11, 0, FK_ENUM, &cpu_test, 0, CT_COUNT - 1, cpu_test_name, 0);   /* (PROJECT's, moved: the
+                                                * page of load figures and the runs belong with the settings) */
 }
 
 /* A settings' change: step it (held at its ends, as a hex's: no wrap -- a theme a step at a time through the
@@ -1860,7 +1874,8 @@ static void draw_fields(void)
     /* (PROJECT showed the firmware's version and build at the right column's foot, rows 15-16, until CHORDS
      * took row 16 there: BUILD and its code drew over CHORDS 00 SEL: EDIT, illegible, 2026-11-30. The version and
      * build are on ABOUT, in the settings) */
-    if (view == V_PROJECT) {            /* the audio interrupt's load: the last half's, the most, the dropouts */
+    if (view == V_SETTINGS) {            /* the audio interrupt's load: the last half's, the most, the dropouts
+                                           * (PROJECT's, moved with CPU TEST to the settings' page) */
         plat_cpu_t c;
         plat_cpu(&c, 0);
         uint32_t h = c.half_us ? c.half_us : 5804;
@@ -2769,6 +2784,12 @@ static void insert_value(void)
         if (*fc >= nfields) return;
         if (fields[*fc].p == &erase_go) { erase_open = 1; about_open = 0; dirty = 1; return; }
         if (fields[*fc].p == &about_go) { about_open = 1; erase_open = 0; dirty = 1; return; }
+        if (fields[*fc].p == &cpu_test) {          /* (PROJECT's SEL, moved with the field) */
+            if (cpu_test == CT_RUN_ALL) ra_start(0);
+            else if (cpu_test) cpu_test_load(cpu_test);
+            else { plat_cpu_t c; plat_cpu(&c, 1); player_cpu_reset(); say("CPU MAX RESET"); }
+            return;
+        }
         break; }   /* (the values: SEL inserts nothing here) */
     default:
         if (view == V_PROJECT) {
@@ -2776,12 +2797,6 @@ static void insert_value(void)
             int *fc = field_cursor();
             if (*fc >= nfields) return;
             if (fields[*fc].p == &new_go) { model_new(); snd_bank_bench(0); undo_clear(); unsaved = 0; say("NEW SONG CREATED"); return; }
-            if (fields[*fc].p == &cpu_test) {
-                if (cpu_test == CT_RUN_ALL) ra_start(0);
-                else if (cpu_test) cpu_test_load(cpu_test);
-                else { plat_cpu_t c; plat_cpu(&c, 1); player_cpu_reset(); say("CPU MAX RESET"); }
-                return;
-            }
             if (fields[*fc].p == &prj.scale) { go(V_SCALE); return; }   /* (the SCALE field: the scale page) */
             if (fields[*fc].p == &chords_go) { ch_back = V_PROJECT; go(V_CHORDS); return; }   /* (the bank's page) */
         }

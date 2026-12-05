@@ -197,7 +197,8 @@ int main(void)
     /* the field cursor is a row/column one: PROJECT, TRACK 1, right (TRACK 5), down (TRACK 6), down to CHORUS (a
      * shorter row: the left) and up: the field above CHORUS (TRACK 4), not the one it came from */
     tap(B_GLO); turn(K_SELECT, -30);
-    for (int i = 0; i < 8; i++) turn(K_SELECT, 1);      /* NAME (row 2), down eight rows: TRACK 1 (row 10) */
+    for (int i = 0; i < 7; i++) turn(K_SELECT, 1);      /* NAME (row 2), down seven rows (CPU TEST moved to the
+                                                    * settings' page): TRACK 1 (row 10) */
     turn(K_ALG, 1); turn(K_SELECT, 1);
     uint8_t v6 = prj.vol_track[5], v1 = prj.vol_track[1];
     turn(K_K1, -1);
@@ -210,7 +211,7 @@ int main(void)
     /* the same with the arrow keys (outside the phrase view): up to NAME, D-5 down eight, E-5 right, D-5 down:
      * TRACK 6; C-5 left: TRACK 2 */
     for (int i = 0; i < 12; i++) key(P_UP);              /* D#-5: up to NAME */
-    for (int i = 0; i < 8; i++) key(P_DOWN);
+    for (int i = 0; i < 7; i++) key(P_DOWN);
     key(P_RIGHT); key(P_DOWN);
     v6 = prj.vol_track[5];
     turn(K_K1, -1);
@@ -245,7 +246,7 @@ int main(void)
     tap(B_SEQ);
     khold(P_SHIFT); key(P_UP); krel(P_SHIFT);
     for (int i = 0; i < 12; i++) key(P_UP);
-    for (int i = 0; i < 8; i++) key(P_DOWN);
+    for (int i = 0; i < 7; i++) key(P_DOWN);
     prj.vol_track[0] = 0x80;
     khold(P_EDIT); key(P_LEFT); key(P_DOWN); krel(P_EDIT);
     WANT(prj.vol_track[0] == 0x80 - 1 - 16, "EDIT + arrows: TRACK 1 %02X, not 6F", prj.vol_track[0]);
@@ -373,7 +374,7 @@ int main(void)
     tap(B_SEQ);
     tap(B_HOME);
     for (int i = 0; i < 12; i++) key(P_UP);
-    for (int i = 0; i < 8; i++) key(P_DOWN);
+    for (int i = 0; i < 7; i++) key(P_DOWN);
     prj.vol_track[0] = 0x80;
     khold(P_EDIT); key(P_LEFT); krel(P_EDIT);
     WANT(prj.vol_track[0] == 0x7F, "pad HOME from SONG: not PROJECT (TRACK 1 %02X)", prj.vol_track[0]);
