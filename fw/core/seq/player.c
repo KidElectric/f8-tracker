@@ -65,6 +65,8 @@ typedef struct {
                                               * cursor itself runs on, silent, underneath */
     uint8_t rt_phrase; int8_t rt_tsp;      /* the slice's phrase and the chain's transpose for it */
     uint8_t rt_srow, rt_stick;             /* the slice's own playhead: its row and the ticks it has played */
+    uint8_t rv_row, rv_phrase; int8_t rv_tsp;   /* REVERSE's own playhead: its row, and the phrase and the transpose
+                                              * it was pressed under (the cursor runs forward, silent, beside it) */
     int8_t perf_dir;                       /* performance mode: -1 while REVERSE is held -- the rows go back */
     uint8_t perf_mute, perf_gate;          /* MUTE: held, the track is silent, its cursor runs on. GATE: the row's note
                                               * struck again at a short rate with a hard cut -- the stutter */
@@ -808,18 +810,20 @@ static uint8_t play_what = PM_NOTE | PM_FX;
 static void play_step(int t, const fm8_step_t *st, int from_pending);
 static void play_cursor(int t, const fm8_step_t *st, int from_pending)
 {
-    play_what = tr[t].perf_rt ? PM_FX : (PM_NOTE | PM_FX);
+    play_what = tr[t].perf_rt || tr[t].perf_dir ? PM_FX : (PM_NOTE | PM_FX);   /* (a held retrig or reverse sounds the
+                                                                   * track: the cursor under it is silent) */
     play_step(t, st, from_pending);
     play_what = PM_NOTE | PM_FX;
 }
-static void play_slice(int t, int row)
+static void play_slice(int t, int phrase, int8_t tsp_of, int row)
 {
     track_t *s = &tr[t];
+    if (phrase == FM8_NONE) return;
     int8_t tsp = s->tsp;
-    s->tsp = s->rt_tsp;
+    s->tsp = tsp_of;
     track_note_kill(t);                    /* (the last hit's voice ends first: no overlapping double-hits) */
     play_what = PM_NOTE;
-    play_step(t, &prj.phrases[s->rt_phrase].s[row], 0);
+    play_step(t, &prj.phrases[phrase].s[row], 0);
     play_what = PM_NOTE | PM_FX;
     s->tsp = tsp;
 }
@@ -1248,11 +1252,11 @@ static void tick_track(int t)
         s->rt_stick++;
         if (++s->rt_acc >= RT_TICKS[s->perf_rt]) {         /* (the window is up: the slice from its first row) */
             s->rt_acc = 0; s->rt_srow = s->rt_row; s->rt_stick = 0;
-            play_slice(t, s->rt_srow);
+            play_slice(t, s->rt_phrase, s->rt_tsp, s->rt_srow);
         } else if (s->rt_stick >= s->step_ticks) {         /* (the slice's row is played: its next) */
             s->rt_stick = 0;
             s->rt_srow = (uint8_t)(s->rt_srow + 1 < FM8_STEPS ? s->rt_srow + 1 : s->rt_row);
-            play_slice(t, s->rt_srow);
+            play_slice(t, s->rt_phrase, s->rt_tsp, s->rt_srow);
         }
         /* (the cursor's own clock runs on below, silent) */
     } else s->rt_acc = 0;
@@ -1284,13 +1288,12 @@ static void tick_track(int t)
         if (q_kind != PM_STOP && prj.quantize && s->step + 1 < FM8_STEPS && (s->step + 1) % prj.quantize == 0) {
             q_fire = 1; return;         /* (LIVE QUANTIZE's step: what was queued takes over, tick()) */
         }
-        if (s->perf_dir) {              /* REVERSE: the row goes back, wrapping 0 to 15; no hop, no rotation,
-                                         * no queue's end -- the release resumes forward from here */
-            s->step = (uint8_t)((s->step + FM8_STEPS - 1) & 15);
-            s->tick_in_step = 0;
-            s->loops++;
-            if (s->phrase != FM8_NONE) play_cursor(t, &prj.phrases[s->phrase].s[s->step], 0);
-            return;
+        if (s->perf_dir) {              /* REVERSE: the notes' own playhead goes back a row, wrapping 0 to 15 in the
+                                         * phrase it was pressed in; the cursor goes on forward underneath, silent
+                                         * (as under a retrig, which wins when both are held), so the release
+                                         * lands where the cursor would have been */
+            s->rv_row = (uint8_t)((s->rv_row + FM8_STEPS - 1) & 15);
+            if (!s->perf_rt) play_slice(t, s->rv_phrase, s->rv_tsp, s->rv_row);
         }
         advance_step(t);
         if (q_fire) return;             /* (what was queued takes over: tick()) */
@@ -1744,7 +1747,11 @@ void player_perf(int track, uint16_t bits, int on)
             s->sca_key = key; s->sca_scale = (uint8_t)((scale + 1) & 15); s->sca_on = 1;
         } else s->sca_on = 0;
     }
-    if (bits & PERF_REVR) s->perf_dir = on ? -1 : 0;
+    if (bits & PERF_REVR) {
+        s->perf_dir = on ? -1 : 0;
+        if (on) { s->rv_row = s->step; s->rv_phrase = s->phrase; s->rv_tsp = s->tsp; }   /* (the row sounding now is
+                                                  * left to ring: the first step back is at the next boundary) */
+    }
     if (bits & PERF_MUTE) {                       /* the momentary mute: the cursor runs on, nothing sounds; the
                                                    * sounding notes end at the press, the release lets the next
                                                    * note in (the rows are never held back) */

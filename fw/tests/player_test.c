@@ -608,6 +608,23 @@ static void perf(void)
     player_stop();
     CHECK(mo_find(0, 0x96, 62, -1) >= 0, "reverse did not walk the rows back to 14");
 
+    /* reverse takes the retrig's resume: held from row 2 for 60 ticks, the notes walk back (row 0's note
+     * sounds), the cursor runs on forward beneath them, and the release lands on it -- row 14 comes about
+     * 11 ticks after the release (tick 84), not 36 ticks later from a cursor that had gone back */
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(13000);
+    mo_n = 0;
+    player_perf(0, PERF_REVR, 1);
+    frames(60000);
+    int rv0 = 0;
+    for (int i = 0; i < mo_n; i++) rv0 += mo[i][0] == 0x96 && mo[i][1] == 60;
+    CHECK(rv0 >= 1, "the held reverse did not walk the notes back to row 0 (%d)", rv0);
+    player_perf(0, PERF_REVR, 0);
+    mo_n = 0;
+    frames(15000);
+    player_stop();
+    CHECK(mo_find(0, 0x96, 62, -1) >= 0, "the reverse's release did not land on the cursor's row (row 14 silent)");
     /* the momentary mute: nothing sounds while held, the cursor runs on -- the release lands on the row it
      * reached (row 14 comes), not on row 0 again */
     mo_n = 0;
