@@ -42,7 +42,7 @@ const shortcut_t shortcut_dict[] = {
 { S_All, "PRESETS", "Track", "The track (1-8); on INST., MODS and the pool the instrument; on SCALE the scale" },
 { S_All, "SEL + a knob", "Bigger step", "The bigger step (the pad's SHIFT too): x16 on hex values, x10 on large numbers, to the first / last on PRESETS in SCALE" },
 { S_All, "pad arrows", "Move (held: repeat)", "The pad's four arrows move the cursor. Hold one and it repeats after about a third of a second." },
-{ S_All, "SHIFT + arrows (pad)", "Views (map)", "Moves over the views' map: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG; MIXER below. On a PHRASE or TABLE FX column, up/down opens the FX help." },
+{ S_All, "SHIFT + arrows (pad)", "Views (map)", "Moves over the views' map: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG; MODS above INST.; MIXER below. On a PHRASE or TABLE FX column, up/down opens the FX help." },
 { S_All, "EDIT tap (pad)", "As SEL", "A quick press of the pad's EDIT does what the SEL button does." },
 { S_All, "EDIT held (pad)", "As SEL held", "As SEL held: clones in SONG and CHAIN" },
 { S_All, "EDIT + arrows (pad)", "Value 1 / 16", "The value: left/right by 1, up/down by the big step (16 on hex). EDIT + ALG / SELECT the same, by knob" },
