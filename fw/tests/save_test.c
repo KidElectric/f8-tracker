@@ -21,14 +21,14 @@ int save_fresh_ok(void);
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
-static fm8_project_t want;
+static f8_project_t want;
 static uint32_t rng = 1;
 static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
 static void some_project(int seed)      /* a few of everything changed */
 {
     model_new();
     rng = (uint32_t)seed * 2654435761u + 1;
-    snprintf(prj.name, FM8_NAME, "SONG%d", seed);
+    snprintf(prj.name, F8_NAME, "SONG%d", seed);
     prj.tempo = (uint16_t)(90 + seed);
     for (int r = 0; r < 12; r++) for (int t = 0; t < 8; t++) if (rnd() & 1) prj.song[r * 3][t] = (uint8_t)(rnd() % 40);
     for (int c = 0; c < 40; c++) for (int i = 0; i < 16; i++) if (rnd() & 1) prj.chains[c].phrase[i] = (uint8_t)(rnd() % 60);
@@ -41,18 +41,18 @@ static void some_project(int seed)      /* a few of everything changed */
     prj.insts[0].type = IT_NONE;        /* (instrument 0 made other than model_new's) */
     prj.key = (uint8_t)(seed % 12); prj.scale = (uint8_t)(seed % 16);
     prj.scales[seed % 16].en[2] = 1; prj.scales[seed % 16].det[5] = (int16_t)(seed % 100);   /* (a scale moved) */
-    prj.chords[seed % 16][1] = (int8_t)-(seed % 9); prj.chords[seed % 16][5] = FM8_CHORD_OFF;   /* (a chord moved) */
+    prj.chords[seed % 16][1] = (int8_t)-(seed % 9); prj.chords[seed % 16][5] = F8_CHORD_OFF;   /* (a chord moved) */
     prj.midi_map_chan = (uint8_t)(1 + seed % 16);       /* (MIDI mappings: a few, saved as a count and those) */
     prj.n_maps = (uint8_t)(1 + seed % 5);
     for (int i = 0; i < prj.n_maps; i++) {
-        fm8_map_t *m = &prj.maps[i];
+        f8_map_t *m = &prj.maps[i];
         m->cc = (uint8_t)(rnd() & 0xFF); m->lo = (uint8_t)rnd(); m->hi = (uint8_t)rnd(); m->flo = 0; m->fhi = 0xFF;
         /* (a setting a mapping can name: the mixer's TRK n, an instrument's CUTOFF or p[k], a scale's EN) */
-        uint32_t k = rnd() % 3, off = k == 0 ? (uint32_t)offsetof(fm8_project_t, vol_track) + rnd() % 8
-                   : k == 1 ? (uint32_t)offsetof(fm8_project_t, insts) + (rnd() % 8) * (uint32_t)sizeof(fm8_inst_t)
-                              + (uint32_t)(rnd() & 1 ? offsetof(fm8_inst_t, cutoff) : offsetof(fm8_inst_t, p) + rnd() % 32)
-                   : (uint32_t)offsetof(fm8_project_t, scales) + (rnd() % 16) * (uint32_t)sizeof(fm8_scale_t)
-                     + (uint32_t)offsetof(fm8_scale_t, en) + rnd() % 12;
+        uint32_t k = rnd() % 3, off = k == 0 ? (uint32_t)offsetof(f8_project_t, vol_track) + rnd() % 8
+                   : k == 1 ? (uint32_t)offsetof(f8_project_t, insts) + (rnd() % 8) * (uint32_t)sizeof(f8_inst_t)
+                              + (uint32_t)(rnd() & 1 ? offsetof(f8_inst_t, cutoff) : offsetof(f8_inst_t, p) + rnd() % 32)
+                   : (uint32_t)offsetof(f8_project_t, scales) + (rnd() % 16) * (uint32_t)sizeof(f8_scale_t)
+                     + (uint32_t)offsetof(f8_scale_t, en) + rnd() % 12;
         m->off[0] = (uint8_t)off; m->off[1] = (uint8_t)(off >> 8); m->off[2] = (uint8_t)(off >> 16);
     }
 }
@@ -81,9 +81,9 @@ static const uint8_t GOLDEN_CMDS[] = {   /* every command as it stood, by name, 
 static void golden_project(void)
 {
     model_new();
-    memcpy(prj.name, "GOLDEN\0\0\0\0\0", FM8_NAME);
+    memcpy(prj.name, "GOLDEN\0\0\0\0\0", F8_NAME);
     prj.tempo = 133; prj.transpose = -3; prj.quantize = 4; prj.clock_out = 0;
-    prj.vol_main = 0xE0; for (int i = 0; i < FM8_TRACKS; i++) prj.vol_track[i] = (uint8_t)(0x80 + i);
+    prj.vol_main = 0xE0; for (int i = 0; i < F8_TRACKS; i++) prj.vol_track[i] = (uint8_t)(0x80 + i);
     prj.vol_cho = 0x11; prj.vol_del = 0x22; prj.vol_rev = 0x33;
     prj.lim = 0x30; prj.djf = 0x60; prj.ott = 0x20;
     prj.soft_clip = 1; prj.lim_atk = 5; prj.lim_rel = 0x40; prj.dj_res = 0x90; prj.dj_type = DJT_BSHP;
@@ -91,27 +91,27 @@ static void golden_project(void)
     prj.midi_sync_in = MS_CLOCK | MS_TRANSPORT; prj.midi_rec_chan = 2; prj.midi_rec_vel = 1; prj.midi_rec_del = 1;
     prj.midi_map_chan = 9; prj.midi_cue_chan = 10;
     static const uint8_t MODES[3] = { MM_MONO, MM_LEGATO, MM_POLY };
-    for (int t = 0; t < FM8_TRACKS; t++) { prj.midi_ch[t] = (uint8_t)(t + 1); prj.midi_tinst[t] = (uint8_t)t; prj.midi_tpg[t] = (uint8_t)(t & 1); prj.midi_tmode[t] = MODES[t % 3]; }
+    for (int t = 0; t < F8_TRACKS; t++) { prj.midi_ch[t] = (uint8_t)(t + 1); prj.midi_tinst[t] = (uint8_t)t; prj.midi_tpg[t] = (uint8_t)(t & 1); prj.midi_tmode[t] = MODES[t % 3]; }
     for (int e = 0; e < FXE_COUNT; e++) for (int k = 0; k < FXP_COUNT; k++) prj.fx_p[e][k] = (uint8_t)(0x10 * e + k + 1);
     /* (by name, so a renumbered enum shows: every value below that is an enum's is set by its name) */
     prj.fx_p[FXE_MOD][FXP_TYPE] = MX_PHASER; prj.fx_p[FXE_DEL][FXP_FB] = 0xA1; prj.fx_p[FXE_REV][FXP_SHIM] = 0xA2;
     prj.fx_p[FXE_REV][FXP_DECAY] = 0xA3; prj.fx_p[FXE_MOD][FXP_RSEND] = 0xA4; prj.fx_p[FXE_DEL][FXP_TIME_R] = 0xA5;
     prj.key = 2; prj.scale = 3;
     memcpy(prj.scales[5].name, "GOLD", 4); prj.scales[5].en[2] = (uint8_t)!prj.scales[5].en[2]; prj.scales[5].det[7] = -150;
-    prj.chords[3][0] = 2; prj.chords[3][1] = -5; prj.chords[3][5] = FM8_CHORD_OFF;
-    for (int r = 0; r < 40; r++) prj.song[r][r % FM8_TRACKS] = (uint8_t)(r % 4);   /* (past 32 rows: two records) */
+    prj.chords[3][0] = 2; prj.chords[3][1] = -5; prj.chords[3][5] = F8_CHORD_OFF;
+    for (int r = 0; r < 40; r++) prj.song[r][r % F8_TRACKS] = (uint8_t)(r % 4);   /* (past 32 rows: two records) */
     prj.song[255][7] = 3;                                                        /* (the last row) */
-    for (int c = 0; c < 4; c++) for (int i = 0; i < FM8_STEPS; i++) { prj.chains[c].phrase[i] = (uint8_t)(c * 16 + i); prj.chains[c].tsp[i] = (int8_t)(i - 8); }
+    for (int c = 0; c < 4; c++) for (int i = 0; i < F8_STEPS; i++) { prj.chains[c].phrase[i] = (uint8_t)(c * 16 + i); prj.chains[c].tsp[i] = (int8_t)(i - 8); }
     /* every command, its id's place: phrases 10 on, three a step */
     for (unsigned i = 1; i < sizeof GOLDEN_CMDS; i++) {
         unsigned at = i - 1;
-        fm8_step_t *s = &prj.phrases[10 + at / 48].s[at / 3 % 16];
+        f8_step_t *s = &prj.phrases[10 + at / 48].s[at / 3 % 16];
         s->note = (uint8_t)(36 + at % 48); s->vel = (uint8_t)at; s->inst = (uint8_t)(at % 8);
         s->fx[at % 3].cmd = GOLDEN_CMDS[i]; s->fx[at % 3].val = (uint8_t)(i * 7);
     }
-    prj.phrases[0].s[15].note = FM8_NOTE_OFF;
-    for (int j = 0; j < FM8_STEPS; j++) {
-        fm8_tstep_t *s = &prj.tables[0x81].s[j];
+    prj.phrases[0].s[15].note = F8_NOTE_OFF;
+    for (int j = 0; j < F8_STEPS; j++) {
+        f8_tstep_t *s = &prj.tables[0x81].s[j];
         s->n = (uint8_t)(int8_t)(j - 8); s->vel = (uint8_t)(j * 9); s->fx[j % 3].cmd = GOLDEN_CMDS[1 + j * 9]; s->fx[j % 3].val = (uint8_t)j;
     }
     prj.tables[5].s[2].fx[1].cmd = FX_VOL; prj.tables[5].s[2].fx[1].val = 0x44;
@@ -121,7 +121,7 @@ static void golden_project(void)
     static const uint8_t LI[6] = { LIM_CLIP, LIM_SIN, LIM_FOLD, LIM_WRAP, LIM_POST, LIM_POSTAD };
     static const uint8_t MTY[4] = { MT_AHD, MT_ADSR, MT_LFO, MT_TRACK }, MDE[4] = { MD_CUTOFF, MD_PAN, MD_MOD_BOTH, MD_ENGINE + 2 };
     for (int i = 0; i < 8; i++) {                    /* every instrument type, set off its defaults */
-        fm8_inst_t *in = &prj.insts[i];
+        f8_inst_t *in = &prj.insts[i];
         model_inst_default(in, TY[i]);
         memcpy(in->name, "GOLD-", 5); in->name[5] = (char)('0' + i);
         in->transp = (uint8_t)(i & 1); in->tic = (uint8_t)i;
@@ -129,7 +129,7 @@ static void golden_project(void)
         in->filter = FL[i % 5]; in->cutoff = (uint8_t)(0x40 + i); in->res = 0x21; in->amp = 0x22;
         in->lim = LI[i % 6]; in->pan = 0x70; in->dry = 0xC0; in->cho = 0x10; in->del = 0x20; in->rev = 0x30;
         for (int s = 0; s < 4; s++) {
-            fm8_mod_t *m = &in->mod[s];
+            f8_mod_t *m = &in->mod[s];
             m->type = MTY[(i + s) % 4]; m->dest = MDE[(i + s) % 4]; m->amt = (uint8_t)(0x30 + s);
             m->a = m->type == MT_LFO ? LFO_DRUNK : 1; m->b = m->type == MT_LFO ? LFO_ONCE : 2; m->c = 3; m->d = 4; m->src = (uint8_t)(0x80 + s);
         }
@@ -144,17 +144,17 @@ static void golden_project(void)
     prj.insts[6].p[MP_CHAN] = 0x0C; prj.insts[6].p[MP_CC + 4] = 0x4A; prj.insts[6].p[MP_CCV + 9] = MIDI_OFF;
     prj.insts[7].p[HP_SCALE] = HP_SCALE_TRACK; prj.insts[7].p[HP_SUBOSC] = 0xA1;
     prj.n_maps = 3;                                  /* a setting before the song, an instrument's, a scale's */
-    const uint32_t mo[3] = { (uint32_t)offsetof(fm8_project_t, vol_track) + 3,
-                             (uint32_t)offsetof(fm8_project_t, insts) + 4 * (uint32_t)sizeof(fm8_inst_t) + (uint32_t)offsetof(fm8_inst_t, cutoff),
-                             (uint32_t)offsetof(fm8_project_t, scales) + 5 * (uint32_t)sizeof(fm8_scale_t) + (uint32_t)offsetof(fm8_scale_t, en) + 2 };
+    const uint32_t mo[3] = { (uint32_t)offsetof(f8_project_t, vol_track) + 3,
+                             (uint32_t)offsetof(f8_project_t, insts) + 4 * (uint32_t)sizeof(f8_inst_t) + (uint32_t)offsetof(f8_inst_t, cutoff),
+                             (uint32_t)offsetof(f8_project_t, scales) + 5 * (uint32_t)sizeof(f8_scale_t) + (uint32_t)offsetof(f8_scale_t, en) + 2 };
     for (int i = 0; i < 3; i++) {
-        fm8_map_t *m = &prj.maps[i];
+        f8_map_t *m = &prj.maps[i];
         m->cc = (uint8_t)(20 + i); m->lo = 0x10; m->hi = 0xE0; m->flo = 0; m->fhi = i == 2 ? 1 : 0xFF;
         m->off[0] = (uint8_t)mo[i]; m->off[1] = (uint8_t)(mo[i] >> 8); m->off[2] = (uint8_t)(mo[i] >> 16);
     }
 }
 static uint8_t gbuf[SAVE_ROOM], gbuf2[SAVE_ROOM + 512], gbuf3[SAVE_ROOM];
-static fm8_project_t gwant;
+static f8_project_t gwant;
 static void golden_tests(void)
 {
     /* the command ids: every command one, none twice */
@@ -162,7 +162,7 @@ static void golden_tests(void)
         int bad = 0, seen[256] = { 0 };
         for (int c = 1; c < FX_COUNT; c++) {
             int id = save_cmd_id(c);
-            if (!id || seen[id]++ || save_cmd_of(id) != c) { bad++; printf("  command %d (%s): id %d\n", c, fm8_cmd_name(c), id); }
+            if (!id || seen[id]++ || save_cmd_of(id) != c) { bad++; printf("  command %d (%s): id %d\n", c, f8_cmd_name(c), id); }
         }
         CHECK(!bad, "%d command(s) without one id of their own: add them to the END of save.c's CMD_OF_ID", bad);
     }
@@ -191,7 +191,7 @@ static void golden_tests(void)
      * applied -- REVISION 2, its LFOs' plain shapes (in ticks, then) their T shapes; REVISION 3 and 4, MIDI OUT's
      * and HYPERSYN's SCALE the track's (00 in the M8's numbering: the builder's HP_SCALE_TRACK, 10 then) */
     #define GOLDEN_REV 1
-    fm8_project_t *gconv = malloc(sizeof *gconv);
+    f8_project_t *gconv = malloc(sizeof *gconv);
     memcpy(gconv, &gwant, sizeof *gconv);
     for (int i = 0; i < 8; i++)                      /* (the eight it sets: the rest are not in the save) */
         for (int s = 0; s < 4; s++)
@@ -230,11 +230,11 @@ static void golden_tests(void)
         #define XR() (x ^= x << 13, x ^= x >> 17, x ^= x << 5, x)
         for (int i = 0; i < IT_COUNT; i++) {
             uint8_t *b = (uint8_t *)&prj.insts[20 + i];
-            for (unsigned k = 0; k < sizeof(fm8_inst_t); k++) b[k] = (uint8_t)XR();
+            for (unsigned k = 0; k < sizeof(f8_inst_t); k++) b[k] = (uint8_t)XR();
             prj.insts[20 + i].type = (uint8_t)i;
         }
-        for (int j = 0; j < FM8_STEPS; j++) {
-            fm8_step_t *s = &prj.phrases[70].s[j]; fm8_tstep_t *u = &prj.tables[0x90].s[j];
+        for (int j = 0; j < F8_STEPS; j++) {
+            f8_step_t *s = &prj.phrases[70].s[j]; f8_tstep_t *u = &prj.tables[0x90].s[j];
             s->note = (uint8_t)XR(); s->vel = (uint8_t)XR(); s->inst = (uint8_t)XR(); u->n = (uint8_t)XR(); u->vel = (uint8_t)XR();
             for (int c = 0; c < 3; c++) {
                 s->fx[c].cmd = (uint8_t)(1 + XR() % (FX_COUNT - 1)); s->fx[c].val = (uint8_t)XR();
@@ -273,14 +273,14 @@ static void golden_tests(void)
         for (uint32_t at = 0; at + 4 <= gn; ) {
             uint32_t tag = gbuf[at] | (uint32_t)gbuf[at + 1] << 8, len = gbuf[at + 2] | (uint32_t)gbuf[at + 3] << 8;
             uint32_t nl = len;
-            if (tag == 0x0207 && gbuf[at + 4] == 3) nl = len - (2 + 4 * (uint32_t)sizeof(fm8_mod_t));   /* (instrument 3) */
+            if (tag == 0x0207 && gbuf[at + 4] == 3) nl = len - (2 + 4 * (uint32_t)sizeof(f8_mod_t));   /* (instrument 3) */
             memcpy(gbuf2 + o, gbuf + at, 4 + nl);
             gbuf2[o + 2] = (uint8_t)nl; gbuf2[o + 3] = (uint8_t)(nl >> 8);
             o += 4 + nl; at += 4 + len;
         }
         model_new();
         int rc = save_decode_mem(gbuf2, o);
-        fm8_inst_t d; model_inst_default(&d, gwant.insts[3].type);
+        f8_inst_t d; model_inst_default(&d, gwant.insts[3].type);
         CHECK(rc == SAVE_OK && !memcmp(prj.insts[3].mod, d.mod, sizeof d.mod) && prj.insts[3].rev == gwant.insts[3].rev
               && !memcmp(&prj.insts[4], &gwant.insts[4], sizeof prj.insts[4]),
               "an older save's instrument (no mod slots): not its type's defaults there, its own the rest");
@@ -288,12 +288,12 @@ static void golden_tests(void)
     /* the library's page: an instrument with every byte set, its table every step full, still fits */
     {
         model_new();
-        fm8_inst_t *in = &prj.insts[2];
+        f8_inst_t *in = &prj.insts[2];
         model_inst_default(in, IT_MIDIOUT);
-        memset(in->name, 'W', FM8_NAME - 1);
+        memset(in->name, 'W', F8_NAME - 1);
         for (int k = 0; k < 32; k++) in->p[k] = 0x7E;
         for (int s = 0; s < 4; s++) memset(&in->mod[s], 0x55, sizeof in->mod[s]);
-        for (int j = 0; j < FM8_STEPS; j++) {
+        for (int j = 0; j < F8_STEPS; j++) {
             prj.tables[2].s[j].n = 0x0C; prj.tables[2].s[j].vel = 0x40;
             for (int c = 0; c < 3; c++) { prj.tables[2].s[j].fx[c].cmd = FX_VOL; prj.tables[2].s[j].fx[c].val = 0x33; }
         }
@@ -301,7 +301,7 @@ static void golden_tests(void)
         printf("save: the fullest library entry takes %u of 256 bytes\n", sz);
         CHECK(sz <= 256, "the fullest instrument and table do not fit the library's page (%u)", sz);
         ff_reset(0xFF);
-        fm8_inst_t wi = *in; fm8_table_t wt = prj.tables[2];
+        f8_inst_t wi = *in; f8_table_t wt = prj.tables[2];
         CHECK(inst_lib_write(40, 2) == SAVE_OK, "library: the fullest entry did not save");
         model_new();
         CHECK(inst_lib_load(40, 6) == SAVE_OK && !memcmp(&prj.insts[6], &wi, sizeof wi) && !memcmp(&prj.tables[6], &wt, sizeof wt),
@@ -374,9 +374,9 @@ int main(void)
 
     /* a power cut at every write of a save: the slot loads either the old or (only when whole) the new */
     some_project(2000); CHECK(save_write(1) == SAVE_OK, "save 1");
-    fm8_project_t *old = malloc(sizeof *old); memcpy(old, &prj, sizeof prj);
+    f8_project_t *old = malloc(sizeof *old); memcpy(old, &prj, sizeof prj);
     some_project(2001);
-    fm8_project_t *nu = malloc(sizeof *nu); memcpy(nu, &prj, sizeof prj);
+    f8_project_t *nu = malloc(sizeof *nu); memcpy(nu, &prj, sizeof prj);
     ff_fail_after = -1; ff_writes = 0;
     { uint8_t *keep = malloc(sizeof ff_mem); memcpy(keep, ff_mem, sizeof ff_mem);
       CHECK(save_write(1) == SAVE_OK, "the full save");
@@ -401,7 +401,7 @@ int main(void)
     ff_reset(0xFF);
     some_project(3); CHECK(save_write(2) == SAVE_OK, "save 2");
     memcpy(&want, &prj, sizeof prj);
-    for (int p = 0; p < FM8_PHRASES; p++) for (int s = 0; s < 16; s++) prj.phrases[p].s[s].note = (uint8_t)(s + p);
+    for (int p = 0; p < F8_PHRASES; p++) for (int s = 0; s < 16; s++) prj.phrases[p].s[s].note = (uint8_t)(s + p);
     ff_writes = 0;
     CHECK(save_write(2) == SAVE_E_BIG && ff_writes == 0, "too big: %u writes", ff_writes);
     model_new();
@@ -409,7 +409,7 @@ int main(void)
 
     /* the instruments' library: saved and loaded with the table; slots apart; many overwrites; power cuts */
     {
-        static fm8_inst_t wi; static fm8_table_t wt;
+        static f8_inst_t wi; static f8_table_t wt;
         ff_reset(0xFF);
         inst_slot_t IL[INST_SLOTS];
         inst_lib_scan(IL);
@@ -434,7 +434,7 @@ int main(void)
         CHECK(inst_lib_load(17, 41) == SAVE_OK && !memcmp(&prj.insts[41], &wi, sizeof wi), "library: 17 changed by its neighbours' saves");
         /* a cut at every write of a save of 17: 17 loads the old or the whole new */
         uint8_t *keep = malloc(sizeof ff_mem); memcpy(keep, ff_mem, sizeof ff_mem);
-        fm8_inst_t nu = wi; nu.cutoff = 0x99;
+        f8_inst_t nu = wi; nu.cutoff = 0x99;
         prj.insts[5] = nu;
         ff_writes = 0; CHECK(inst_lib_write(17, 5) == SAVE_OK, "library: the full save");
         uint32_t total = ff_writes; int bad = 0;
@@ -477,8 +477,8 @@ int main(void)
     some_project(3);
     CHECK(save_write(2) == SAVE_OK, "write for the format check");
     save_scan(L);
-    char saved_name[FM8_NAME];
-    memcpy(saved_name, L[2].name, FM8_NAME);
+    char saved_name[F8_NAME];
+    memcpy(saved_name, L[2].name, F8_NAME);
     /* the slot's newest copy: the copies rotate, so find the header that names slot 2 */
     uint8_t *hdr = 0;
     for (int c = 0; c < 23; c++) {
@@ -492,7 +492,7 @@ int main(void)
         save_scan(L);
         CHECK(!L[2].ok, "a save this firmware cannot vouch for reads as loadable");
         CHECK(save_load(2) == SAVE_OK, "loading a damaged slot should make a new project, not fail");
-        CHECK(memcmp(prj.name, saved_name, FM8_NAME) != 0, "a damaged save's project was loaded as data");
+        CHECK(memcmp(prj.name, saved_name, F8_NAME) != 0, "a damaged save's project was loaded as data");
     }
 
     /* An older format's save, its header whole (re-stamped and its CRC made again, as the older firmware wrote
@@ -510,7 +510,7 @@ int main(void)
         }
         CHECK(h != 0, "the older-format check's header");
         if (h) {
-            const uint32_t hn = 4 + 4 + 16 + FM8_NAME;   /* (the header up to its own CRC: save.c's hdr_t) */
+            const uint32_t hn = 4 + 4 + 16 + F8_NAME;   /* (the header up to its own CRC: save.c's hdr_t) */
             h[4] = (uint8_t)(h[4] - 1);                  /* (the format before this one) */
             uint32_t c = 0xFFFFFFFFu;
             for (uint32_t i = 0; i < hn; i++) {

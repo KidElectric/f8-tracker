@@ -41,7 +41,7 @@ static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v
 /* The buffers are on the main loop's stack, not static: RAM is the FM-1's scarcest thing, and a message is handled
  * whole in one call. BODY_MAX: the largest payload either way -- LISTED's, 19 + 21 a slot, or the bank's header in its END -- and a reply on the wire,
  * the device's frame (640) at most */
-#define LIST_MAX (19u + SAVE_SLOTS_ALL * (9u + FM8_NAME) + 6u)
+#define LIST_MAX (19u + SAVE_SLOTS_ALL * (9u + F8_NAME) + 6u)
 #define BODY_MAX (LIST_MAX > sizeof(bank_hdr_t) ? LIST_MAX : sizeof(bank_hdr_t))   /* (END of the bank: its header) */
 typedef char body_fits[BODY_MAX >= 5u + XFER_DATA && 6u + (BODY_MAX + 6u) / 7u * 8u <= 640u ? 1 : -1];
 
@@ -110,9 +110,9 @@ static void list(uint32_t flags, int cur)
         b[n++] = (uint8_t)((!there ? 0 : ok ? 1 : 2) | (there && save_file_in_region(s) ? 0x10u : 0u));
         wr32(b + n, there ? total : 0); n += 4;
         wr32(b + n, there ? crc : 0); n += 4;
-        memset(b + n, 0, FM8_NAME);
-        if (there) memcpy(b + n, sl[s].name, FM8_NAME - 1);
-        n += FM8_NAME;
+        memset(b + n, 0, F8_NAME);
+        if (there) memcpy(b + n, sl[s].name, F8_NAME - 1);
+        n += F8_NAME;
     }
     {   /* the library: there, its entries, its file's CRC */
         int e = 0;

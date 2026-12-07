@@ -79,11 +79,11 @@ static void dump(const char *what)
     player_view_t v; player_view(&v);
     printf("%-34s", what);
     for (int t = 0; t < 2; t++) {
-        int c = prj.song[0][t], ph = c == FM8_NONE ? -1 : prj.chains[c].phrase[0];
+        int c = prj.song[0][t], ph = c == F8_NONE ? -1 : prj.chains[c].phrase[0];
         int in = -1;
-        for (int k = 0; ph >= 0 && k < 16 && in < 0; k++) if (prj.phrases[ph].s[k].inst != FM8_NONE) in = prj.phrases[ph].s[k].inst;
+        for (int k = 0; ph >= 0 && k < 16 && in < 0; k++) if (prj.phrases[ph].s[k].inst != F8_NONE) in = prj.phrases[ph].s[k].inst;
         printf(" | T%d chain %02X phrase %02X inst %02X %-8s step %2d", t + 1, c, ph & 0xFF, in & 0xFF,
-               in >= 0 && in < 128 ? fm8_inst_type_name(prj.insts[in].type) : "-", v.step[t]);
+               in >= 0 && in < 128 ? f8_inst_type_name(prj.insts[in].type) : "-", v.step[t]);
     }
     printf("\n");
 }
@@ -108,15 +108,15 @@ int main(void)
     int fails = 0;
 #define WANT(c, ...) do { if (!(c)) { fails++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
     int c0 = prj.song[0][0], c1 = prj.song[0][1];
-    WANT(c0 != FM8_NONE && c1 != FM8_NONE && c0 != c1, "the tracks share chain %02X", c0);
+    WANT(c0 != F8_NONE && c1 != F8_NONE && c0 != c1, "the tracks share chain %02X", c0);
     int p0 = prj.chains[c0].phrase[0], p1 = prj.chains[c1].phrase[0];
-    WANT(p0 != FM8_NONE && p1 != FM8_NONE && p0 != p1, "the tracks share phrase %02X", p0);
+    WANT(p0 != F8_NONE && p1 != F8_NONE && p0 != p1, "the tracks share phrase %02X", p0);
     /* no instrument is made for a note: both tracks' notes take the one there is (00), as the M8's; track 2's TYPE
      * change is 00's, so both play the SAMPLER (a track's own is made on purpose: SEL SEL, or ENV then TYPE) */
     int i0 = model_track_inst(0), i1 = model_track_inst(1);
-    int made = 0; for (int i = 0; i < FM8_INSTS; i++) made += prj.insts[i].type != IT_NONE;
+    int made = 0; for (int i = 0; i < F8_INSTS; i++) made += prj.insts[i].type != IT_NONE;
     WANT(i0 == 0 && i1 == 0 && made == 1, "notes made instruments: tracks on %02X and %02X, %d instruments", i0, i1, made);
-    WANT(prj.insts[0].type == IT_SAMPLER, "instrument 00 is %s, not the SAMPLER track 2 made it", fm8_inst_type_name(prj.insts[0].type));
+    WANT(prj.insts[0].type == IT_SAMPLER, "instrument 00 is %s, not the SAMPLER track 2 made it", f8_inst_type_name(prj.insts[0].type));
     player_view_t v; player_view(&v);
     WANT(v.mode == PM_SONG && v.step[0] > 0 && v.step[1] > 0, "not both tracks play (steps %d %d)", v.step[0], v.step[1]);
     /* SEL SEL in the song view: the last chain (reuse on purpose) */
@@ -129,7 +129,7 @@ int main(void)
     turn(K_ALG, -20);
     turn(K_ALG, 2);
     tap(B_REC);                         /* (clear the cell SEL SEL filled) */
-    for (int t = 2; t < FM8_TRACKS; t++) {
+    for (int t = 2; t < F8_TRACKS; t++) {
         run(500);                       /* (no double taps between tracks) */
         tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);
         static const int nk[8][2] = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 8 }, { 13, 14 }, { 19, 20 }, { 21, 22 },
@@ -141,19 +141,19 @@ int main(void)
     }
     press(B_PLAY); release(B_PLAY); run(800);
     player_view(&v);
-    for (int a = 0; a < FM8_TRACKS; a++) {
-        int ca = prj.song[0][a], pa = ca == FM8_NONE ? FM8_NONE : prj.chains[ca].phrase[0], ia = model_track_inst(a);
-        WANT(ca != FM8_NONE && pa != FM8_NONE && ia >= 0, "track %d: chain %02X phrase %02X inst %02X", a + 1, ca, pa, ia & 0xFF);
+    for (int a = 0; a < F8_TRACKS; a++) {
+        int ca = prj.song[0][a], pa = ca == F8_NONE ? F8_NONE : prj.chains[ca].phrase[0], ia = model_track_inst(a);
+        WANT(ca != F8_NONE && pa != F8_NONE && ia >= 0, "track %d: chain %02X phrase %02X inst %02X", a + 1, ca, pa, ia & 0xFF);
         WANT(v.step[a] > 0, "track %d does not play (step %d)", a + 1, v.step[a]);
         for (int b = 0; b < a; b++) {
             WANT(prj.song[0][b] != ca, "tracks %d and %d share chain %02X", b + 1, a + 1, ca);
             WANT(prj.chains[prj.song[0][b]].phrase[0] != pa, "tracks %d and %d share phrase %02X", b + 1, a + 1, pa);
         }
     }
-    {   int made = 0; for (int i = 0; i < FM8_INSTS; i++) made += prj.insts[i].type != IT_NONE;
+    {   int made = 0; for (int i = 0; i < F8_INSTS; i++) made += prj.insts[i].type != IT_NONE;
         WANT(made == 1, "eight tracks' notes made instruments: %d exist, want the one (00)", made); }
     printf("eight tracks:");
-    for (int a = 0; a < FM8_TRACKS; a++)
+    for (int a = 0; a < F8_TRACKS; a++)
         printf(" %d:%02X/%02X/%02X", a + 1, prj.song[0][a], prj.chains[prj.song[0][a]].phrase[0], model_track_inst(a));
     printf("  (chain/phrase/instrument)\n");
 
@@ -177,22 +177,22 @@ int main(void)
     turn(K_K1, IT_SAMPLER);             /* from NONE (a free one), at TYPE */
     tap(B_EDIT); key(0); key(2);
     c0 = prj.song[0][0]; c1 = prj.song[0][1];
-    WANT(c0 != FM8_NONE && c1 != FM8_NONE && c0 != c1, "K1: the tracks share chain %02X", c0);
-    p0 = c0 == FM8_NONE ? FM8_NONE : prj.chains[c0].phrase[0];
-    p1 = c1 == FM8_NONE ? FM8_NONE : prj.chains[c1].phrase[0];
-    WANT(p0 != FM8_NONE && p1 != FM8_NONE && p0 != p1, "K1: the tracks share phrase %02X", p0);
+    WANT(c0 != F8_NONE && c1 != F8_NONE && c0 != c1, "K1: the tracks share chain %02X", c0);
+    p0 = c0 == F8_NONE ? F8_NONE : prj.chains[c0].phrase[0];
+    p1 = c1 == F8_NONE ? F8_NONE : prj.chains[c1].phrase[0];
+    WANT(p0 != F8_NONE && p1 != F8_NONE && p0 != p1, "K1: the tracks share phrase %02X", p0);
     i0 = model_track_inst(0); i1 = model_track_inst(1);
     WANT(i0 >= 0 && i1 >= 0 && i0 != i1, "ENV first: the tracks share instrument %02X", i0);
     WANT(i0 >= 0 && prj.insts[i0].type == IT_FMSYNTH, "ENV first: track 1's instrument became %s",
-         i0 < 0 ? "-" : fm8_inst_type_name(prj.insts[i0].type));
+         i0 < 0 ? "-" : f8_inst_type_name(prj.insts[i0].type));
     WANT(i1 >= 0 && prj.insts[i1].type == IT_SAMPLER, "ENV first: track 2's instrument is %s",
-         i1 < 0 ? "-" : fm8_inst_type_name(prj.insts[i1].type));
+         i1 < 0 ? "-" : f8_inst_type_name(prj.insts[i1].type));
     /* a rest typed: key, the rest key (the last white: the step cleared, skipped), key */
     p1 = prj.chains[prj.song[0][1]].phrase[0];
     for (int r = 0; r < 3; r++) prj.phrases[p1].s[r].note = 60;
     turn(K_SELECT, -20);
     key(0); key(26); key(4);
-    WANT(prj.phrases[p1].s[0].note == 53 && prj.phrases[p1].s[1].note == FM8_NONE && prj.phrases[p1].s[2].note == 57,
+    WANT(prj.phrases[p1].s[0].note == 53 && prj.phrases[p1].s[1].note == F8_NONE && prj.phrases[p1].s[2].note == 57,
          "key REST key: %02X %02X %02X", prj.phrases[p1].s[0].note, prj.phrases[p1].s[1].note, prj.phrases[p1].s[2].note);
     /* the field cursor is a row/column one: PROJECT, TRACK 1, right (TRACK 5), down (TRACK 6), down to CHORUS (a
      * shorter row: the left) and up: the field above CHORUS (TRACK 4), not the one it came from */
@@ -258,54 +258,54 @@ int main(void)
     khold(P_SHIFT); key(P_DOWN); key(P_RIGHT); key(P_RIGHT); krel(P_SHIFT);
     /* in the phrase view: notes (key 0 writes); OCT- + OCT+: the pad (D-5 moves down, key 0 does not write);
      * again: notes */
-    int pp = prj.song[0][1] == FM8_NONE ? FM8_NONE : prj.chains[prj.song[0][1]].phrase[0];   /* (the cursor: track 2, row 0) */
-    WANT(pp != FM8_NONE, "SHIFT + arrows did not reach a phrase");
-    if (pp != FM8_NONE) {
-        for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = FM8_NONE;
+    int pp = prj.song[0][1] == F8_NONE ? F8_NONE : prj.chains[prj.song[0][1]].phrase[0];   /* (the cursor: track 2, row 0) */
+    WANT(pp != F8_NONE, "SHIFT + arrows did not reach a phrase");
+    if (pp != F8_NONE) {
+        for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = F8_NONE;
         /* The pad is on here as in every view. The keys it does not own still write notes; its own keys move the
          * cursor instead of writing. Writing a note walks the cursor down a row, so the rows below read as the row
          * the cursor reached. */
         turn(K_SELECT, -20);
         key(0);
-        WANT(prj.phrases[pp].s[0].note < FM8_NOTE_OFF, "phrase view, pad on: a plain key wrote no note");
+        WANT(prj.phrases[pp].s[0].note < F8_NOTE_OFF, "phrase view, pad on: a plain key wrote no note");
         key(P_DOWN); key(0);
-        WANT(prj.phrases[pp].s[2].note < FM8_NOTE_OFF && prj.phrases[pp].s[1].note == FM8_NONE,
+        WANT(prj.phrases[pp].s[2].note < F8_NOTE_OFF && prj.phrases[pp].s[1].note == F8_NONE,
              "the pad's DOWN did not move the cursor (row 1 %02X, row 2 %02X)",
              prj.phrases[pp].s[1].note, prj.phrases[pp].s[2].note);
         int had = 0, now = 0;
-        for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) had++;
+        for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < F8_NOTE_OFF) had++;
         key(P_LEFT); key(P_UP); key(P_DOWN); key(P_RIGHT);            /* the four arrows: none writes */
-        for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) now++;
+        for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < F8_NOTE_OFF) now++;
         WANT(now == had, "a pad key wrote a note in the phrase view (%d notes, was %d)", now, had);
         uint8_t fwas = prj.phrases[pp].s[3].note;                    /* the cursor's row after the arrows' up, down */
         key(12);                                                     /* F-5: freed -- a plain key again, it writes */
-        WANT(prj.phrases[pp].s[3].note < FM8_NOTE_OFF && prj.phrases[pp].s[3].note != fwas,
+        WANT(prj.phrases[pp].s[3].note < F8_NOTE_OFF && prj.phrases[pp].s[3].note != fwas,
              "F-5 with the pad on wrote nothing (or the same note): %02X, was %02X",
              prj.phrases[pp].s[3].note, fwas);
         turn(K_SELECT, -20); key(0);                      /* the rest key clears a step with the pad on too (it used
                                                              to be a notes-mode key only) */
         turn(K_SELECT, -20); key(26);
-        WANT(prj.phrases[pp].s[0].note == FM8_NONE, "the rest key did not clear the step with the pad on (%02X)",
+        WANT(prj.phrases[pp].s[0].note == F8_NONE, "the rest key did not clear the step with the pad on (%02X)",
              prj.phrases[pp].s[0].note);
         /* The keys as notes in the phrase view: C-5 writes. Out of the phrase (SEQ) the pad comes back on, and
          * stays on back in the phrase (2026-12-01: notes are for writing a phrase; elsewhere the keys move about) */
         press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
-        for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = FM8_NONE;
+        for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = F8_NONE;
         turn(K_SELECT, -20); key(P_LEFT);
-        now = 0; for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) now++;
+        now = 0; for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < F8_NOTE_OFF) now++;
         WANT(now == 1, "the keys as notes: C-5 wrote no note (%d notes, want 1)", now);
         tap(B_SEQ); tap(B_EDIT);
-        for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = FM8_NONE;
+        for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = F8_NONE;
         turn(K_SELECT, -20); key(P_LEFT);
-        now = 0; for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) now++;
+        now = 0; for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < F8_NOTE_OFF) now++;
         WANT(now == 0, "out of the phrase and back: the pad not back on (%d notes, want 0)", now);
         /* the switch's third stop, KEYS: CHORD, only where a chord sounds (MIDI OUT, HYPERSYN): this instrument
          * cannot, so the stop is skipped -- notes, then the pad again */
         press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
         press(B_OCTM); press(B_OCTP); release(B_OCTP); release(B_OCTM);
-        for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = FM8_NONE;
+        for (int r = 0; r < 16; r++) prj.phrases[pp].s[r].note = F8_NONE;
         turn(K_SELECT, -20); key(P_LEFT);
-        now = 0; for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < FM8_NOTE_OFF) now++;
+        now = 0; for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < F8_NOTE_OFF) now++;
         WANT(now == 0, "the pad came back on but C-5 wrote a note anyway (%d)", now);
 
         /* The FX command help. The encoders move its cursor -- SELECT the rows, ALGORITHM the columns, as on
@@ -447,9 +447,9 @@ int main(void)
      * phrase" is the row's, from any column of it), on the song page the cell's chain */
     {
         int sr = -1, sc = -1;
-        for (int r = 0; r < FM8_SONG_ROWS && sr < 0; r++)
-            for (int t = 0; t < FM8_TRACKS; t++)
-                if (prj.song[r][t] != FM8_NONE && prj.chains[prj.song[r][t]].phrase[0] != FM8_NONE)
+        for (int r = 0; r < F8_SONG_ROWS && sr < 0; r++)
+            for (int t = 0; t < F8_TRACKS; t++)
+                if (prj.song[r][t] != F8_NONE && prj.chains[prj.song[r][t]].phrase[0] != F8_NONE)
                     { sr = r; sc = t; break; }
         WANT(sr >= 0, "no song cell with a chain that has a phrase to clone");
         if (sr >= 0) {
@@ -460,22 +460,22 @@ int main(void)
             khold(P_OPTION); key(P_DOWN); krel(P_OPTION);  /* the cell's chain, on the chain page */
             WANT(ui_view() == 1, "OPTION + down: not the chain page (view %d)", ui_view());
             turn(K_SELECT, -20); turn(K_ALG, -8);         /* the chain's row 0, the phrase column (clamped) */
-            uint8_t n0 = FM8_NONE;
+            uint8_t n0 = F8_NONE;
             int p0 = prj.chains[c0].phrase[0];
-            if (p0 != FM8_NONE) n0 = prj.phrases[p0].s[0].note;
+            if (p0 != F8_NONE) n0 = prj.phrases[p0].s[0].note;
             khold(P_SHIFT); khold(P_OPTION); key(P_EDIT); krel(P_OPTION); krel(P_SHIFT);   /* the M8's clone */
             int p1 = prj.chains[c0].phrase[0];
-            WANT(p1 != FM8_NONE && p1 != p0, "chain page, phrase column: did not clone (was %02X, now %02X)",
+            WANT(p1 != F8_NONE && p1 != p0, "chain page, phrase column: did not clone (was %02X, now %02X)",
                  p0, p1);
             key(P_RIGHT);                                  /* the row's TSP column, where it used to dead-end */
             khold(P_SHIFT); khold(P_OPTION); key(P_EDIT); krel(P_OPTION); krel(P_SHIFT);
             int p2 = prj.chains[c0].phrase[0];
-            WANT(p2 != FM8_NONE && p2 != p1, "chain page, TSP column: did not clone (was %02X, now %02X)",
+            WANT(p2 != F8_NONE && p2 != p1, "chain page, TSP column: did not clone (was %02X, now %02X)",
                  p1, p2);
             /* the easy way: the way-in, released, then a quick EDIT -- holding all three is a mouthful */
             khold(P_SHIFT); khold(P_OPTION); krel(P_OPTION); krel(P_SHIFT); key(P_EDIT);
             int p3 = prj.chains[c0].phrase[0];
-            WANT(p3 != FM8_NONE && p3 != p2, "the way-in, released, then EDIT: did not clone (was %02X, now %02X)",
+            WANT(p3 != F8_NONE && p3 != p2, "the way-in, released, then EDIT: did not clone (was %02X, now %02X)",
                  p2, p3);
             WANT(prj.phrases[p2].s[0].note == n0, "the clone's content drifted (note %02X, want %02X)",
                  prj.phrases[p2].s[0].note, n0);
@@ -483,7 +483,7 @@ int main(void)
             turn(K_SELECT, -256); turn(K_ALG, -8); turn(K_SELECT, sr); turn(K_ALG, sc);
             khold(P_SHIFT); khold(P_OPTION); key(P_EDIT); krel(P_OPTION); krel(P_SHIFT);
             int n1 = prj.song[sr][sc];
-            WANT(n1 != FM8_NONE && n1 != c0, "song page: did not clone the cell's chain (was %02X, now %02X)",
+            WANT(n1 != F8_NONE && n1 != c0, "song page: did not clone the cell's chain (was %02X, now %02X)",
                  c0, n1);
         }
     }
@@ -492,7 +492,7 @@ int main(void)
     {
         tap(B_SEQ); turn(K_ALG, -20); turn(K_ALG, 1); turn(K_SELECT, -20);
         int lp = prj.chains[prj.song[0][1]].phrase[0];
-        for (int r = 1; r < 16; r++) prj.phrases[lp].s[r].note = FM8_NONE;
+        for (int r = 1; r < 16; r++) prj.phrases[lp].s[r].note = F8_NONE;
         tap(B_ARP); tap(B_EDIT); turn(K_SELECT, -20);
         turn(K_ALG, -8);                                 /* (the note column: in an FX column a note key writes nothing) */
         tap(B_PLAY); run(125 * 6 + 20);                  /* (a step is 125 ms at 120 BPM: into step 6) */
@@ -504,13 +504,13 @@ int main(void)
         WANT(hits == 1 && hit >= at - 1 && hit <= at + 1 && hit != 0, "LIVE REC: the note on row %d (%d of them), playing step %d",
              hit, hits, at);
         tap(B_PLAY);                                     /* stopped: the key at the cursor */
-        prj.phrases[lp].s[hit < 0 ? 1 : hit].note = FM8_NONE;
+        prj.phrases[lp].s[hit < 0 ? 1 : hit].note = F8_NONE;
         run(200);
         key(5);
         WANT(hit >= 0 && prj.phrases[lp].s[hit].note == key_note_of_test(5),
              "stopped: not at the cursor (left on row %d by the live note: %02X)", hit, hit < 0 ? 0 : prj.phrases[lp].s[hit].note);
         /* over OFFs (as the rest key leaves them): every key's note written, none left OFF where it went */
-        for (int r = 0; r < 16; r++) prj.phrases[lp].s[r].note = FM8_NOTE_OFF;
+        for (int r = 0; r < 16; r++) prj.phrases[lp].s[r].note = F8_NOTE_OFF;
         tap(B_PLAY);
         int lost = 0;
         for (int k = 0; k < 24; k++) {
@@ -536,14 +536,14 @@ int main(void)
     tap(B_SEQ); turn(K_ALG, 2);
     run(500); tap(B_SEL); tap(B_ARP); tap(B_SEL);
     int c3 = prj.song[0][2];
-    WANT(c3 != FM8_NONE && prj.chains[c3].phrase[0] != FM8_NONE && prj.chains[c3].phrase[3] == FM8_NONE,
+    WANT(c3 != F8_NONE && prj.chains[c3].phrase[0] != F8_NONE && prj.chains[c3].phrase[3] == F8_NONE,
          "the new chain's phrase not on row 0 (chain %02X)", c3);
     tap(B_EDIT);
     /* SAVE: the list; keys and the pad write nothing while it is open; SEL on an empty slot saves (the list closes,
      * the view unchanged by that SEL); a filled slot asks, HOME backs out with nothing written, SEL SEL writes; at
      * start-up the newest save loads */
     {
-        static fm8_project_t before;
+        static f8_project_t before;
         tap(B_PLAY); run(100);
         tap(B_EDIT);
         memcpy(&before, &prj, sizeof prj);
@@ -596,7 +596,7 @@ int main(void)
         WANT(prj.tempo == 133, "a short SAVE press did more than open the list");
         /* the instruments' library (ENV): SEL + SAVE saves the instrument shown in INST_001; a change; SEL + SAVE
          * held lists that type's saved ones, SEL loads INST_001 back into it: one instrument restored */
-        static fm8_inst_t ib[FM8_INSTS];
+        static f8_inst_t ib[F8_INSTS];
         tap(B_SEQ); turn(K_ALG, -20); turn(K_SELECT, -20); tap(B_ARP); tap(B_EDIT); tap(B_ENV);
         press(B_SEL); press(B_SAVE); release(B_SAVE); release(B_SEL);
         tap(B_SEL); run(300);
@@ -604,10 +604,10 @@ int main(void)
         inst_lib_scan(IL);
         WANT(IL[0].used && IL[0].type != IT_NONE, "SEL + SAVE in ENV: INST_001 not saved (%d %d)", IL[0].used, IL[0].type);
         memcpy(ib, prj.insts, sizeof ib);
-        for (int i = 0; i < FM8_INSTS; i++) prj.insts[i].cutoff ^= 0x55;
+        for (int i = 0; i < F8_INSTS; i++) prj.insts[i].cutoff ^= 0x55;
         press(B_SEL); press(B_SAVE); run(700); release(B_SAVE); release(B_SEL);
         {   /* a key (not one of the pad's) plays the highlighted saved instrument; nothing changes in the project */
-            static fm8_project_t before2;
+            static f8_project_t before2;
             memcpy(&before2, &prj, sizeof prj);
             khold(0); run(60);
             WANT(snd_active(SND_KEYS), "the LOAD list's key did not sound");
@@ -616,7 +616,7 @@ int main(void)
         }
         tap(B_SEL); run(300);
         int back = 0, other = 0;
-        for (int i = 0; i < FM8_INSTS; i++) {
+        for (int i = 0; i < F8_INSTS; i++) {
             if (!memcmp(&prj.insts[i], &ib[i], sizeof ib[i])) { back++; if (ib[i].type != IL[0].type) other++; }
         }
         WANT(back == 1 && !other, "SEL + SAVE held, SEL: %d instruments restored (want 1 of type %d)", back, IL[0].type);
@@ -640,7 +640,7 @@ int main(void)
         tap(B_ARP); turn(K_SELECT, 1);                   /* row 1 (A) */
         press(B_SEL); run(600); release(B_SEL);
         int q = prj.chains[c].phrase[1];
-        WANT(q != ph[0] && q != FM8_NONE && !memcmp(&prj.phrases[q], &prj.phrases[ph[0]], sizeof prj.phrases[q]),
+        WANT(q != ph[0] && q != F8_NONE && !memcmp(&prj.phrases[q], &prj.phrases[ph[0]], sizeof prj.phrases[q]),
              "SEL held in CHAIN: row 1 %02X, not a copy of %02X", q, ph[0]);
         WANT(prj.chains[c].phrase[0] == ph[0], "SEL held changed row 0");
         /* SONG: the chain copied with its phrases: rows A q B A -> A' q' B' A' (each a new number; A copied once) */
@@ -648,8 +648,8 @@ int main(void)
         tap(B_SEQ);
         press(B_SEL); run(600); release(B_SEL);
         int n = prj.song[5][7];
-        WANT(n != c && n != FM8_NONE, "SEL held in SONG: the cell %02X, not a new chain", n);
-        if (n != FM8_NONE && n != c) {
+        WANT(n != c && n != F8_NONE, "SEL held in SONG: the cell %02X, not a new chain", n);
+        if (n != F8_NONE && n != c) {
             const uint8_t *r = prj.chains[n].phrase, *o = prj.chains[c].phrase;
             int ok = r[0] == r[3] && r[0] != r[1] && r[1] != r[2] && r[0] != r[2];
             for (int k = 0; k < 4; k++) ok &= r[k] != o[0] && r[k] != o[1] && r[k] != o[2] &&
@@ -658,23 +658,23 @@ int main(void)
             /* REC held in SONG: the copy deleted, its phrases emptied (numbers free) */
             int r0 = r[0];
             press(B_REC); run(600); release(B_REC);
-            WANT(prj.song[5][7] == FM8_NONE && model_chain_empty(n) && model_phrase_empty(r0),
+            WANT(prj.song[5][7] == F8_NONE && model_chain_empty(n) && model_phrase_empty(r0),
                  "REC held in SONG: cell %02X, chain empty %d, its phrase empty %d", prj.song[5][7], model_chain_empty(n), model_phrase_empty(r0));
         }
         prj.song[5][7] = (uint8_t)c;
         /* CHAIN: REC held on row 1 (q, only there): deleted; on row 0 (A, also row 3): only out of the row */
         tap(B_ARP); turn(K_SELECT, -20); turn(K_SELECT, 1);
         press(B_REC); run(600); release(B_REC);
-        WANT(prj.chains[c].phrase[1] == FM8_NONE && model_phrase_empty(q), "REC held on q: row %02X, empty %d",
+        WANT(prj.chains[c].phrase[1] == F8_NONE && model_phrase_empty(q), "REC held on q: row %02X, empty %d",
              prj.chains[c].phrase[1], model_phrase_empty(q));
         turn(K_SELECT, -1);
         press(B_REC); run(600); release(B_REC);
-        WANT(prj.chains[c].phrase[0] == FM8_NONE && !model_phrase_empty(ph[0]), "REC held on A (used twice): emptied it");
+        WANT(prj.chains[c].phrase[0] == F8_NONE && !model_phrase_empty(ph[0]), "REC held on A (used twice): emptied it");
         /* PHRASE: REC held switches recording off and on (it empties nothing there); the pad's SHIFT + EDIT
          * empties it (row 2: B) */
         turn(K_SELECT, 2); tap(B_EDIT);
         {
-            static fm8_phrase_t bk;
+            static f8_phrase_t bk;
             bk = prj.phrases[ph[1]];
             press(B_REC); run(600); release(B_REC);      /* REC off */
             turn(K_SELECT, -20); turn(K_ALG, -10);
@@ -693,26 +693,26 @@ int main(void)
         /* REC held in CHAIN on row 3 (A, now only there): deleted */
         tap(B_ARP); turn(K_SELECT, 1);
         press(B_REC); run(600); release(B_REC);
-        WANT(prj.chains[c].phrase[3] == FM8_NONE && model_phrase_empty(ph[0]), "REC held on A: not deleted");
+        WANT(prj.chains[c].phrase[3] == F8_NONE && model_phrase_empty(ph[0]), "REC held on A: not deleted");
         /* a short SEL press is still SEL (no copy) */
         tap(B_SEQ);
     }
     /* MODS: K1 the cursor's field, K2-K4 the next three down (on ATK of an ADSR: ATK DEC SUS REL; on HOLD of an
      * AHD: HOLD DEC, then the next slot's rows); on the MOD row K1 edits the type */
     {
-        static fm8_inst_t snap[FM8_INSTS];
+        static f8_inst_t snap[F8_INSTS];
         tap(B_EDIT); tap(B_LFO);
         turn(K_ALG, -5); turn(K_SELECT, -30); turn(K_SELECT, 1);   /* (the top is INST now) MOD1 */
         memcpy(snap, prj.insts, sizeof snap);
         turn(K_K1, MT_ADSR - MT_AHD);                   /* (new instruments' MOD1: AHD) */
         int in = -1;
-        for (int i = 0; i < FM8_INSTS; i++) if (memcmp(&snap[i], &prj.insts[i], sizeof snap[i])) in = i;
+        for (int i = 0; i < F8_INSTS; i++) if (memcmp(&snap[i], &prj.insts[i], sizeof snap[i])) in = i;
         WANT(in >= 0 && prj.insts[in].mod[0].type == MT_ADSR, "MODS: K1 on MOD1 did not make it ADSR");
         if (in >= 0) {
-            fm8_mod_t m0 = prj.insts[in].mod[0];
+            f8_mod_t m0 = prj.insts[in].mod[0];
             turn(K_SELECT, 3);                          /* ATK */
             turn(K_K1, 1); turn(K_K2, 2); turn(K_K3, -3); turn(K_K4, 4);
-            fm8_mod_t *m = &prj.insts[in].mod[0];
+            f8_mod_t *m = &prj.insts[in].mod[0];
             WANT(m->a == (uint8_t)(m0.a + 1) && m->b == (uint8_t)(m0.b + 2) && m->c == (uint8_t)(m0.c - 3) &&
                  m->d == (uint8_t)(m0.d + 4) && m->amt == m0.amt, "ADSR knobs: %02X %02X %02X %02X amt %02X",
                  m->a, m->b, m->c, m->d, m->amt);
@@ -733,15 +733,15 @@ int main(void)
     /* INST.: MACROSYN's page: K1-K4 SHAPE TIMBRE COLOR REDUX wherever the cursor is (the M8's MSH/TIM/COL/RDX);
      * the header's TYPE and NAME keep K1/K2; FMSYNTH's and SAMPLER's: on FILTER, K2 CUTOFF, K3 RES */
     {
-        static fm8_inst_t snap[FM8_INSTS];
+        static f8_inst_t snap[F8_INSTS];
         tap(B_ENV); turn(K_ALG, -5); turn(K_SELECT, -30); turn(K_SELECT, 1);   /* (the top is INST now) TYPE */
         memcpy(snap, prj.insts, sizeof snap);
         turn(K_K1, -10); turn(K_K1, IT_MACROSYN);
         int in = -1;
-        for (int i = 0; i < FM8_INSTS; i++) if (memcmp(&snap[i], &prj.insts[i], sizeof snap[i])) in = i;
+        for (int i = 0; i < F8_INSTS; i++) if (memcmp(&snap[i], &prj.insts[i], sizeof snap[i])) in = i;
         WANT(in >= 0 && prj.insts[in].type == IT_MACROSYN, "INST.: not made a MACROSYN");
         if (in >= 0) {
-            fm8_inst_t *x = &prj.insts[in], w = *x;
+            f8_inst_t *x = &prj.insts[in], w = *x;
             turn(K_SELECT, 3);                           /* NAME TRANSP. SHAPE */
             turn(K_K1, 1); turn(K_K2, 2); turn(K_K3, 3); turn(K_K4, 4);
             WANT(x->p[XP_SHAPE] == (uint8_t)(w.p[XP_SHAPE] + 1) && x->p[XP_TIMBRE] == (uint8_t)(w.p[XP_TIMBRE] + 2) &&
@@ -815,7 +815,7 @@ int main(void)
      * SELECT steps its pick; MODS, the pool and back keep it; looking at instruments does not change what an
      * empty I cell gets. */
     {
-        static fm8_phrase_t ph_snap[FM8_PHRASES];
+        static f8_phrase_t ph_snap[F8_PHRASES];
         tap(B_SEQ); turn(K_ALG, -20); turn(K_SELECT, -20);    /* track 1, song row 0 */
         tap(B_ARP); turn(K_SELECT, -20);                       /* its chain's first phrase */
         tap(B_EDIT); turn(K_SELECT, -20); turn(K_ALG, -10); turn(K_ALG, 2);   /* row 0's I */
@@ -880,11 +880,11 @@ int main(void)
                                           * the one last looked at (x + 5) */
         turn(K_SELECT, 15);              /* row 15's I */
         uint8_t *i15 = &prj.phrases[p].s[15].inst;
-        WANT(*i15 == FM8_NONE, "row 15's I is not empty (%02X)", *i15);
+        WANT(*i15 == F8_NONE, "row 15's I is not empty (%02X)", *i15);
         turn(K_K1, 1);
         WANT(*i15 == x, "an empty I cell after looking at %02X: got %02X, want the last edited %02X", x + 5, *i15, x);
         tap(B_REC);                      /* (cleared again) */
-        WANT(*i15 == FM8_NONE, "REC did not clear row 15's I");
+        WANT(*i15 == F8_NONE, "REC did not clear row 15's I");
         *i0 = was;
 
         /* steps 5-6: the pad's OPTION + arrows on INST. (the M8's), the pool's cursor and its ways out */
@@ -907,11 +907,11 @@ int main(void)
         turn(K_ALG, 1);                  /* a page */
         WANT(ui_inst() == base + 20, "ALG in the pool: %02X, want %02X (a page of 16)", ui_inst(), base + 20);
         PADK(15); key(11); PADR(15);     /* OPTION + RIGHT: the last */
-        WANT(ui_inst() == FM8_INSTS - 1, "OPTION + RIGHT in the pool: %02X, want 7F", ui_inst());
+        WANT(ui_inst() == F8_INSTS - 1, "OPTION + RIGHT in the pool: %02X, want 7F", ui_inst());
         PADK(15); key(7); key(9); PADR(15);   /* OPTION + LEFT: the first; OPTION + DOWN: 8 on */
         WANT(ui_inst() == 8, "OPTION + LEFT, DOWN in the pool: %02X, want 08", ui_inst());
         {   /* K1: the highlighted one's TYPE, as INST.'s TYPE field (an empty slot made one); the name kept */
-            fm8_inst_t was8 = prj.insts[8];
+            f8_inst_t was8 = prj.insts[8];
             prj.insts[8].type = IT_NONE;
             turn(K_K1, 1);
             WANT(prj.insts[8].type == IT_WAVSYNTH, "K1 in the pool on an empty slot: type %d, want WAVSYNTH",
@@ -933,9 +933,9 @@ int main(void)
         tap(B_ENV);
         tap(B_EDIT);                     /* the EDIT button: the phrase, the pick the default */
         WANT(ui_view() == 2, "EDIT in the pool: view %d, want the phrase", ui_view());
-        static fm8_phrase_t keep;
+        static f8_phrase_t keep;
         keep = prj.phrases[p];
-        for (int r = 0; r < FM8_STEPS; r++) prj.phrases[p].s[r].inst = FM8_NONE;   /* a phrase naming none */
+        for (int r = 0; r < F8_STEPS; r++) prj.phrases[p].s[r].inst = F8_NONE;   /* a phrase naming none */
         turn(K_SELECT, -20); turn(K_ALG, -10);   /* the note column (on I the keys are a bank's instruments) */
         key(0);                          /* a note: it takes the pick, though track 1 has its own */
         WANT(prj.phrases[p].s[0].inst == pick, "a note after the pool's pick took %02X, want %02X",
@@ -954,8 +954,8 @@ int main(void)
     /* Drum kits (INSTRUMENT_PLAN.md steps 8-10): the sixteen keys, MAKE KIT, and the I column's keys playing a bank.
      * The project is put back afterwards: the sections below expect it as it was. */
     {
-        static fm8_inst_t insts_keep[FM8_INSTS];
-        static fm8_phrase_t phrases_keep[FM8_PHRASES];
+        static f8_inst_t insts_keep[F8_INSTS];
+        static f8_phrase_t phrases_keep[F8_PHRASES];
         memcpy(insts_keep, prj.insts, sizeof insts_keep);
         memcpy(phrases_keep, prj.phrases, sizeof phrases_keep);
         /* step 8: with the pad on, exactly sixteen keys are digits, 0-F in key order, none the pad's or the two
@@ -980,14 +980,14 @@ int main(void)
         WANT(prj.insts[me].type == IT_DRUMSYN, "not made a DRUMSYN (%d)", prj.insts[me].type);
         int b = model_free_bank();
         WANT(b >= 0 && (b & 15) == 0, "no free bank (%d)", b);
-        fm8_inst_t mine = prj.insts[me];
+        f8_inst_t mine = prj.insts[me];
         turn(K_SELECT, 8);                               /* NAME TRANSP. MODEL DECAY TONE EXTRA LEVEL KIT */
         turn(K_K1, 3);                                   /* (a trigger: K1 leaves it, and everything, be) */
         WANT(!memcmp(&mine, &prj.insts[me], sizeof mine) && prj.insts[b].type == IT_NONE, "K1 on KIT changed something");
         tap(B_SEL);
         int ok = b >= 0;
         for (int m = 0; ok && m < 16; m++) {
-            const fm8_inst_t *in = &prj.insts[b + m];
+            const f8_inst_t *in = &prj.insts[b + m];
             if (m < DRUM_MODES) {
                 const char *nm = drum_model_name(m);
                 ok = in->type == IT_DRUMSYN && in->p[DP_MODEL] == m && !strncmp(in->name, nm, strlen(nm));
@@ -1003,25 +1003,25 @@ int main(void)
          * the last one; the cursor goes down; an empty slot's key is a note: written in the note column, the
          * row's instrument left to inherit, nothing made, the cursor down as a note's */
         tap(B_EDIT);
-        for (int r = 0; r < FM8_STEPS; r++) { prj.phrases[p].s[r].inst = FM8_NONE; prj.phrases[p].s[r].note = FM8_NONE; }
+        for (int r = 0; r < F8_STEPS; r++) { prj.phrases[p].s[r].inst = F8_NONE; prj.phrases[p].s[r].note = F8_NONE; }
         turn(K_SELECT, -20); turn(K_ALG, -10); turn(K_ALG, 2);   /* row 0's I */
-        fm8_step_t *s = prj.phrases[p].s;
+        f8_step_t *s = prj.phrases[p].s;
         s[0].note = 0x30;                                /* (a note there: the key keeps it) */
         key(2);                                          /* pad mode, key 2: x2, the snare */
         key(21);                                         /* key 21, the second above the pad: x7, the conga */
         tap(B_OCTP);                                     /* OCT 4: the ten keys are x6-xF */
         key(21);                                         /* x7 + 6: xD, an empty slot of the bank: a note */
         tap(B_OCTM);
-        WANT(s[2].inst == FM8_NONE && s[2].note != FM8_NONE && s[2].note < FM8_NOTE_OFF && prj.insts[b + 13].type == IT_NONE,
+        WANT(s[2].inst == F8_NONE && s[2].note != F8_NONE && s[2].note < F8_NOTE_OFF && prj.insts[b + 13].type == IT_NONE,
              "OCT 4, key 21 (an empty slot): row 2 inst %02X note %02X, slot %d (want a note, no instrument written or made)",
              s[2].inst, s[2].note, prj.insts[b + 13].type);
         key(6);                                          /* B-4, the gap below the pad: nothing */
         key(8);                                          /* C#5, a dead key among the pad's: nothing */
         WANT(s[0].inst == b + 2 && s[0].note == 0x30, "pad mode, key 2: row 0 inst %02X note %02X, want %02X, note 30 kept",
              s[0].inst, s[0].note, b + 2);
-        WANT(s[1].inst == b + 7 && s[1].note != FM8_NONE && s[1].note < FM8_NOTE_OFF,
+        WANT(s[1].inst == b + 7 && s[1].note != F8_NONE && s[1].note < F8_NOTE_OFF,
              "pad mode, key 21: row 1 inst %02X note %02X, want %02X and the last note", s[1].inst, s[1].note, b + 7);
-        WANT(s[3].inst == FM8_NONE && s[3].note == FM8_NONE, "a gap or dead key wrote row 3 (%02X %02X)", s[3].inst,
+        WANT(s[3].inst == F8_NONE && s[3].note == F8_NONE, "a gap or dead key wrote row 3 (%02X %02X)", s[3].inst,
              s[3].note);
         key(25);                                         /* the mode key: the keyboard */
         key(11);                                         /* keyboard mode, key 11: xB, the cymbal */
@@ -1035,7 +1035,7 @@ int main(void)
                                                           * on this instrument) */
         /* REC off (REC held): the keys sound and write nothing, on the I column and the note column */
         turn(K_SELECT, -1);
-        fm8_step_t r4 = s[4], r5 = s[5];
+        f8_step_t r4 = s[4], r5 = s[5];
         press(B_REC); run(600); release(B_REC);
         key(3); turn(K_ALG, -2); key(0); turn(K_ALG, 2);
         press(B_REC); run(600); release(B_REC);          /* (on again) */
@@ -1044,19 +1044,19 @@ int main(void)
         turn(K_ALG, -2);                                 /* the note column: keys are notes again */
         turn(K_SELECT, 1);
         key(0);
-        WANT(s[5].note != FM8_NONE && s[5].note < FM8_NOTE_OFF,
+        WANT(s[5].note != F8_NONE && s[5].note < F8_NOTE_OFF,
              "the note column after the I column: a key wrote no note on row 5 (%02X)", s[5].note);
         /* REC off: the rest key still clears the step at the cursor (2026-12-01) */
         turn(K_SELECT, -1);                              /* (back to row 5: writing walked the cursor down) */
         press(B_REC); run(600); release(B_REC);
         key(26);
         press(B_REC); run(600); release(B_REC);          /* (on again) */
-        WANT(s[5].note == FM8_NONE, "REC off: the rest key did not clear row 5 (%02X)", s[5].note);
+        WANT(s[5].note == F8_NONE, "REC off: the rest key did not clear row 5 (%02X)", s[5].note);
         /* SEL + the keys' mode switch (key 25): REC off and on without the hold, the keys' mode left alone, SEL's own
          * release not acting; the pad's SHIFT (key 16) + the switch, the same (2026-12-01) */
         {
             int mode0 = ui_keys_mode();
-            fm8_step_t r6 = s[6];
+            f8_step_t r6 = s[6];
             /* (the cursor on row 6: the rest key walked it down) */
             press(B_SEL); key(25); release(B_SEL); run(200);
             WANT(ui_keys_mode() == mode0, "SEL + the mode switch changed the keys' mode (%d, was %d)", ui_keys_mode(), mode0);
@@ -1064,10 +1064,10 @@ int main(void)
             WANT(!memcmp(&r6, &s[6], sizeof r6), "SEL + the mode switch: REC not off (row 6 written %02X)", s[6].note);
             press(B_SEL); key(25); release(B_SEL); run(200);
             key(0);
-            WANT(s[6].note != FM8_NONE && s[6].note < FM8_NOTE_OFF, "SEL + the mode switch again: REC not on (row 6 %02X)", s[6].note);
+            WANT(s[6].note != F8_NONE && s[6].note < F8_NOTE_OFF, "SEL + the mode switch again: REC not on (row 6 %02X)", s[6].note);
             if (ui_keys_mode() != 0) { key(25); if (ui_keys_mode() != 0) key(25); }   /* (the pad: its SHIFT is key 16) */
             turn(K_SELECT, -1);
-            fm8_step_t r6b = s[6];
+            f8_step_t r6b = s[6];
             next_in.notes |= 1u << 16; run(60); key(25); next_in.notes &= ~(1u << 16); run(60);
             WANT(ui_keys_mode() == 0, "SHIFT + the mode switch changed the keys' mode (%d)", ui_keys_mode());
             key(0);
@@ -1081,39 +1081,39 @@ int main(void)
      * phrase (neither another track's); a cell with a chain opens it, nothing made; from CHAIN, an empty row gets
      * a new phrase. The project is put back afterwards. */
     {
-        static fm8_project_t keep;
+        static f8_project_t keep;
         keep = prj;
         enum { R = 0x40 };
-        prj.song[R][7] = FM8_NONE;                       /* (an empty cell, whatever the session left) */
+        prj.song[R][7] = F8_NONE;                       /* (an empty cell, whatever the session left) */
         tap(B_SEQ); turn(K_ALG, 20); turn(K_SELECT, -300); turn(K_SELECT, R);   /* track 8, song row 40 */
         tap(B_EDIT);
-        int c = prj.song[R][7], p = c == FM8_NONE ? FM8_NONE : prj.chains[c].phrase[0];
-        WANT(ui_view() == 2 && c != FM8_NONE && p != FM8_NONE, "EDIT on an empty song cell: view %d chain %02X phrase %02X",
+        int c = prj.song[R][7], p = c == F8_NONE ? F8_NONE : prj.chains[c].phrase[0];
+        WANT(ui_view() == 2 && c != F8_NONE && p != F8_NONE, "EDIT on an empty song cell: view %d chain %02X phrase %02X",
              ui_view(), c, p);
         int others = 0;
-        for (int r = 0; r < FM8_SONG_ROWS; r++)
-            for (int t = 0; t < FM8_TRACKS; t++) if (!(r == R && t == 7) && prj.song[r][t] == c) others++;
-        for (int k = 0; c != FM8_NONE && k < FM8_CHAINS; k++)
-            for (int r = 0; r < FM8_STEPS; r++) if (k != c && prj.chains[k].phrase[r] == p) others++;
+        for (int r = 0; r < F8_SONG_ROWS; r++)
+            for (int t = 0; t < F8_TRACKS; t++) if (!(r == R && t == 7) && prj.song[r][t] == c) others++;
+        for (int k = 0; c != F8_NONE && k < F8_CHAINS; k++)
+            for (int r = 0; r < F8_STEPS; r++) if (k != c && prj.chains[k].phrase[r] == p) others++;
         WANT(!others, "EDIT's new chain %02X or phrase %02X is used elsewhere (%d)", c, p, others);
-        if (c != FM8_NONE && p != FM8_NONE) {   /* a chain of empty phrases is a rest (greyed); a note ends that; an
+        if (c != F8_NONE && p != F8_NONE) {   /* a chain of empty phrases is a rest (greyed); a note ends that; an
                                                  * OFF alone does not */
             WANT(model_chain_silent(c) && model_phrase_silent(p), "a new chain of an empty phrase is not silent");
             prj.phrases[p].s[0].note = 60;
             WANT(!model_chain_silent(c) && !model_phrase_silent(p), "a chain with a note counts as silent");
-            prj.phrases[p].s[0].note = FM8_NOTE_OFF;
+            prj.phrases[p].s[0].note = F8_NOTE_OFF;
             WANT(model_chain_silent(c), "a chain with only an OFF does not count as silent");
-            prj.phrases[p].s[0].note = FM8_NONE;
+            prj.phrases[p].s[0].note = F8_NONE;
         }
-        fm8_chain_t was_c = c == FM8_NONE ? prj.chains[0] : prj.chains[c];
+        f8_chain_t was_c = c == F8_NONE ? prj.chains[0] : prj.chains[c];
         tap(B_SEQ); tap(B_EDIT);                         /* the same cell again: opened, nothing new */
-        WANT(ui_view() == 2 && prj.song[R][7] == c && (c == FM8_NONE || !memcmp(&was_c, &prj.chains[c], sizeof was_c)),
+        WANT(ui_view() == 2 && prj.song[R][7] == c && (c == F8_NONE || !memcmp(&was_c, &prj.chains[c], sizeof was_c)),
              "EDIT on a song cell with a chain made something (chain %02X)", prj.song[R][7]);
         tap(B_ARP); turn(K_SELECT, -20); turn(K_SELECT, 1);   /* the chain's row 1: empty */
-        WANT(c == FM8_NONE || prj.chains[c].phrase[1] == FM8_NONE, "chain row 1 is not empty");
+        WANT(c == F8_NONE || prj.chains[c].phrase[1] == F8_NONE, "chain row 1 is not empty");
         tap(B_EDIT);
-        int p1 = c == FM8_NONE ? FM8_NONE : prj.chains[c].phrase[1];
-        WANT(ui_view() == 2 && p1 != FM8_NONE && p1 != p, "EDIT on an empty chain row: view %d phrase %02X", ui_view(), p1);
+        int p1 = c == F8_NONE ? F8_NONE : prj.chains[c].phrase[1];
+        WANT(ui_view() == 2 && p1 != F8_NONE && p1 != p, "EDIT on an empty chain row: view %d phrase %02X", ui_view(), p1);
         prj = keep;
         tap(B_SEQ); turn(K_ALG, -20); turn(K_SELECT, -300);
     }
@@ -1121,16 +1121,16 @@ int main(void)
      * columns, then all), OPTION copies, EDIT + OPTION cuts, SHIFT + EDIT pastes, HOME leaves; SHIFT + OPTION then
      * EDIT clones. The project is put back afterwards. */
     {
-        static fm8_project_t keep;
+        static f8_project_t keep;
         keep = prj;
         #define SHIFT_OPT() do { khold(P_SHIFT); key(P_OPTION); krel(P_SHIFT); } while (0)
         #define EDIT_OPT() do { khold(P_EDIT); key(P_OPTION); krel(P_EDIT); } while (0)
         #define PASTE() do { khold(P_SHIFT); key(P_EDIT); krel(P_SHIFT); } while (0)
         tap(B_SEQ); turn(K_ALG, -20); turn(K_SELECT, -300); tap(B_ARP); turn(K_SELECT, -20); tap(B_EDIT);
         int c = prj.song[0][0], p = prj.chains[c].phrase[0];
-        fm8_step_t *s = prj.phrases[p].s;
-        for (int r = 0; r < FM8_STEPS; r++) {
-            fm8_step_t z = { FM8_NONE, FM8_NONE, FM8_NONE, { { 0, 0 }, { 0, 0 }, { 0, 0 } } };
+        f8_step_t *s = prj.phrases[p].s;
+        for (int r = 0; r < F8_STEPS; r++) {
+            f8_step_t z = { F8_NONE, F8_NONE, F8_NONE, { { 0, 0 }, { 0, 0 }, { 0, 0 } } };
             if (r < 4) { z.note = (uint8_t)(60 + r); z.vel = (uint8_t)(0x40 + r); z.inst = 1; z.fx[0].cmd = FX_ARP; z.fx[0].val = 0x37; }
             s[r] = z;
         }
@@ -1139,41 +1139,41 @@ int main(void)
         tap(B_OPTION);                                   /* copied; selection mode left */
         turn(K_SELECT, 7); turn(K_ALG, -1);              /* row 8, the note */
         PASTE();
-        WANT(s[8].note == 60 && s[9].note == 61 && s[8].vel == 0x40 && s[9].vel == 0x41 && s[8].inst == FM8_NONE &&
-             s[10].note == FM8_NONE, "copy rows 0-1 (N V), paste at row 8: %02X %02X %02X %02X inst %02X",
+        WANT(s[8].note == 60 && s[9].note == 61 && s[8].vel == 0x40 && s[9].vel == 0x41 && s[8].inst == F8_NONE &&
+             s[10].note == F8_NONE, "copy rows 0-1 (N V), paste at row 8: %02X %02X %02X %02X inst %02X",
              s[8].note, s[9].note, s[8].vel, s[9].vel, s[8].inst);
         turn(K_SELECT, 4); turn(K_ALG, 2);               /* row 12, the I column: N V do not line up there */
         PASTE();
-        WANT(s[12].note == 60 && s[12].vel == 0x40 && s[12].inst == FM8_NONE,
+        WANT(s[12].note == 60 && s[12].vel == 0x40 && s[12].inst == F8_NONE,
              "a paste on a column of another kind: row 12 %02X %02X inst %02X (want the N V columns it came from)",
              s[12].note, s[12].vel, s[12].inst);
         turn(K_SELECT, -20); turn(K_ALG, -10);
         SHIFT_OPT(); SHIFT_OPT();                        /* the note column, every row */
         EDIT_OPT();
         int notes = 0;
-        for (int r = 0; r < FM8_STEPS; r++) notes += s[r].note != FM8_NONE;
+        for (int r = 0; r < F8_STEPS; r++) notes += s[r].note != F8_NONE;
         WANT(!notes && s[0].vel == 0x40 && s[0].inst == 1, "cut the note column: %d notes left, row 0 vel %02X inst %02X",
              notes, s[0].vel, s[0].inst);
         PASTE();                                         /* (back) */
         WANT(s[0].note == 60 && s[3].note == 63, "the cut column pasted back: %02X %02X", s[0].note, s[3].note);
         turn(K_ALG, 1);                                  /* row 0's vel: a single cut */
         EDIT_OPT();
-        WANT(s[0].vel == FM8_NONE, "EDIT + OPTION on a value: vel %02X", s[0].vel);
+        WANT(s[0].vel == F8_NONE, "EDIT + OPTION on a value: vel %02X", s[0].vel);
         turn(K_SELECT, 5); PASTE();
         WANT(s[5].vel == 0x40, "the cut value pasted on row 5: vel %02X", s[5].vel);
         SHIFT_OPT(); tap(B_HOME);                        /* HOME leaves selection mode, and only that */
         WANT(ui_view() == 2, "HOME in selection mode left the view (%d)", ui_view());
         tap(B_REC);                                      /* (REC is a clear again: the mode was left) */
-        WANT(s[5].vel == FM8_NONE, "after HOME, REC did not clear (vel %02X)", s[5].vel);
+        WANT(s[5].vel == F8_NONE, "after HOME, REC did not clear (vel %02X)", s[5].vel);
         SHIFT_OPT(); SHIFT_OPT(); SHIFT_OPT(); EDIT_OPT();   /* all, cut: the phrase emptied */
         WANT(model_phrase_empty(p), "select all + cut: the phrase is not empty");
         tap(B_ARP); turn(K_SELECT, -20); turn(K_ALG, -5);    /* CHAIN row 0: SHIFT + OPTION, then EDIT: a clone */
         khold(P_SHIFT); khold(P_OPTION); key(P_EDIT); krel(P_OPTION); krel(P_SHIFT);
-        WANT(prj.chains[c].phrase[0] != p && prj.chains[c].phrase[0] != FM8_NONE,
+        WANT(prj.chains[c].phrase[0] != p && prj.chains[c].phrase[0] != F8_NONE,
              "SHIFT + OPTION + EDIT on a chain row: phrase %02X (was %02X), not a clone", prj.chains[c].phrase[0], p);
         tap(B_SEQ); turn(K_SELECT, -300); turn(K_ALG, -20);  /* SONG: a cell copied into another track */
         int c00 = prj.song[0][0];
-        prj.song[0x40][1] = FM8_NONE;
+        prj.song[0x40][1] = F8_NONE;
         SHIFT_OPT(); tap(B_OPTION);
         turn(K_ALG, 1); turn(K_SELECT, 0x40); PASTE();
         WANT(prj.song[0x40][1] == c00, "SONG: track 1's row 0 pasted at track 2's row 40: %02X, want %02X",
@@ -1189,19 +1189,19 @@ int main(void)
     {
         int unnamed = 0, undescribed = 0, longdesc = 0, shortname = 0, first_bad = -1;
         for (int c = 1; c < FX_COUNT; c++) {
-            const char *n = fm8_cmd_name(c), *f = fm8_cmd_name_full(c), *d = fm8_cmd_desc(c);
+            const char *n = f8_cmd_name(c), *f = f8_cmd_name_full(c), *d = f8_cmd_desc(c);
             if (!n[0] || !strcmp(n, "---") || strlen(n) != 3) { unnamed++; if (first_bad < 0) first_bad = c; }
             if (!f[0]) shortname++;
             if (!d[0]) undescribed++;
             else if (strlen(d) > 40) longdesc++;      /* the footer's row: draw_footer puts it at one go */
         }
         WANT(!unnamed, "%d of %d commands have no name (first: %d -> \"%s\")", unnamed, FX_COUNT - 1,
-             first_bad, fm8_cmd_name(first_bad));
+             first_bad, f8_cmd_name(first_bad));
         WANT(!shortname, "%d commands have no spelled-out name", shortname);
         WANT(!undescribed, "%d commands have no description", undescribed);
         WANT(!longdesc, "%d descriptions run past the footer's 40 columns", longdesc);
     }
-    /* The commands an instrument offers are one contiguous run (fm8_cmd_for's -1 ends it), and the help popup
+    /* The commands an instrument offers are one contiguous run (f8_cmd_for's -1 ends it), and the help popup
      * must be able to hold them: it caps the list, and a cap below this silently drops the engine's own. */
     {
         static const int T[] = { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN,
@@ -1210,14 +1210,14 @@ int main(void)
         for (unsigned ti = 0; ti < sizeof T / sizeof *T; ti++) {
             int n = 0, ended = 0;
             for (int i = 0; i < 256; i++) {
-                int c = fm8_cmd_for(T[ti], i);
+                int c = f8_cmd_for(T[ti], i);
                 if (c < 0) { ended = 1; continue; }
                 if (ended) holes++;                    /* a command after the run ended */
                 n++;
             }
             if (n > most) most = n;
         }
-        WANT(!holes, "%d commands sit after fm8_cmd_for's end", holes);
+        WANT(!holes, "%d commands sit after f8_cmd_for's end", holes);
         WANT(most > 0 && most <= FX_HELP_MAX, "the busiest instrument offers %d commands, the popup holds %d",
              most, FX_HELP_MAX);
         printf("commands: %d ids, busiest instrument offers %d (popup holds %d)\n", FX_COUNT - 1, most, FX_HELP_MAX);
@@ -1325,7 +1325,7 @@ int main(void)
         /* a send with work is marked: an instrument sending into the reverb, then the page says so beside REVERB */
         /* a send with work is marked: the instruments sending into the reverb (every one, because which of them
          * the song reaches here depends on all the earlier sections), then the page says so beside REVERB */
-        for (int i = 0; i < FM8_INSTS; i++) prj.insts[i].rev = 0x40;
+        for (int i = 0; i < F8_INSTS; i++) prj.insts[i].rev = 0x40;
         tap(B_SEQ); turn(K_SELECT, -20);                /* SONG, row 0: PLAY there is the song (in FX it is a phrase) */
         tap(B_PLAY); run(300);
         player_view_t vv; player_view(&vv);
@@ -1361,7 +1361,7 @@ int main(void)
      * and ERASE wipes everything this test has made -- last, so a power-on after it is factory. */
     {
         player_stop(); run(600);                        /* stopped, and the tails left to die */
-        for (int i = 0; i < FM8_INSTS; i++) prj.insts[i].rev = 0;   /* (nothing under the keys' check but the keys) */
+        for (int i = 0; i < F8_INSTS; i++) prj.insts[i].rev = 0;   /* (nothing under the keys' check but the keys) */
         memset(prj.vol_track, 0xFF, sizeof prj.vol_track);   /* (the mixer's checks above left TRACK 1 at 00) */
         prj.vol_main = 0xFF;                       /* (and the help walk's last command went into a phrase the
                                                     * song later played: whatever it set, the keys' check needs
@@ -1512,7 +1512,7 @@ int main(void)
             WANT(bank_file_page(a, bk + a, sizeof bk - a < 256 ? sizeof bk - a : 256) == BANK_OK, "bank: page %X", a);
         WANT(bank_file_end(bk, sizeof(bank_hdr_t)) == BANK_OK && bank_usable(), "bank: END refused");
         WANT(!strcmp(snd_sample_name(SMP_BANK_FIRST), "U01 NOISE"), "bank: U01 is %s", snd_sample_name(SMP_BANK_FIRST));
-        fm8_inst_t *in = &prj.insts[0x20];
+        f8_inst_t *in = &prj.insts[0x20];
         model_inst_default(in, IT_SAMPLER);
         in->p[SP_SAMPLE] = SMP_BANK_FIRST; in->p[SP_PLAY] = SM_FWDLOOP; in->p[SP_SLICE] = 0;
         in->p[SP_SID] = 0xCD; in->p[SP_SID + 1] = 0xAB;

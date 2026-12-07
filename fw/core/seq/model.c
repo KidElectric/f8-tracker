@@ -5,7 +5,7 @@
 #include "model.h"
 #include "../plat.h"
 
-fm8_project_t prj PLAT_POOL;
+f8_project_t prj PLAT_POOL;
 
 static const char CMD_NAMES[][4] = {
     "---",
@@ -37,7 +37,7 @@ static const char ENGINE_NAMES[][4] = {
 _Static_assert(sizeof ENGINE_NAMES / sizeof ENGINE_NAMES[0] == FX_COUNT - FX_MOD_END,
                "ENGINE_NAMES must name FX_MOD_END .. FX_COUNT - 1");
 
-const char *fm8_cmd_name(int cmd)
+const char *f8_cmd_name(int cmd)
 {
     static char buf[4][4];
     static int n;
@@ -95,7 +95,7 @@ static const char *const ENGINE_FULL[] = {
 };
 _Static_assert(sizeof ENGINE_FULL / sizeof ENGINE_FULL[0] == FX_COUNT - FX_MOD_END, "ENGINE_FULL must match");
 
-const char *fm8_cmd_name_full(int cmd)
+const char *f8_cmd_name_full(int cmd)
 {
     static char b[2][20];
     static int n;
@@ -182,7 +182,7 @@ static const char *const ENGINE_DESC[] = {
 };
 _Static_assert(sizeof ENGINE_DESC / sizeof ENGINE_DESC[0] == FX_COUNT - FX_MOD_END, "ENGINE_DESC must match");
 
-const char *fm8_cmd_desc(int cmd)
+const char *f8_cmd_desc(int cmd)
 {
     if (cmd <= 0 || cmd >= FX_COUNT) return "";
     if (cmd < FX_MOD0) return CMD_DESC[cmd];
@@ -191,7 +191,7 @@ const char *fm8_cmd_desc(int cmd)
 }
 
 /* ---- MIDI IN's names (model.h) ---- */
-const char *fm8_sync_in_name(int v)
+const char *f8_sync_in_name(int v)
 {
     /* one name a BIT COMBINATION, so the table cannot drift from the bits (MS_CLOCK|MS_TRANSPORT|MS_SPP).
      * 4 and 5 (the song position without transport) move nowhere: the M8's own list has no such mode, and the
@@ -200,7 +200,7 @@ const char *fm8_sync_in_name(int v)
                                 "SPP", "CLK+SPP", "TRANS+SPP", "CLK+TR+SPP" };
     return N[v & 7];
 }
-const char *fm8_tmode_name(int m)
+const char *f8_tmode_name(int m)
 {
     static const char *N[3] = { "MONO", "LEGATO", "POLY" };
     return m >= 0 && m < 3 ? N[m] : "?";
@@ -210,12 +210,12 @@ const char *fm8_tmode_name(int m)
  * One row a parameter the effect has, in the order its page draws it. A byte of prj.fx_p that no row names is a
  * byte that effect does not have, and no field is drawn for it: a parameter shown but ignored is the dead-value
  * shape (FMSYNTH's MOD1-4, prj.quantize) and this table is what keeps the page, the DSP and the tests agreeing. */
-const char *fm8_fx_name(int e)
+const char *f8_fx_name(int e)
 {
     static const char *N[FXE_COUNT] = { "MOD FX", "DELAY", "REVERB" };
     return e >= 0 && e < FXE_COUNT ? N[e] : "?";
 }
-const char *fm8_mx_name(int t)
+const char *f8_mx_name(int t)
 {
     static const char *N[MX_COUNT] = { "CHORUS", "FLANGER", "PHASER" };
     return t >= 0 && t < MX_COUNT ? N[t] : "?";
@@ -232,18 +232,18 @@ static const struct { uint8_t p; const char *name; } FX_ROWS[FXE_COUNT][FXP_COUN
 };
 static const int FX_NROW[FXE_COUNT] = { 5, 5, 6 };
 
-int fm8_fx_nparam(int e) { return e >= 0 && e < FXE_COUNT ? FX_NROW[e] : 0; }
-int fm8_fx_param(int e, int i)
+int f8_fx_nparam(int e) { return e >= 0 && e < FXE_COUNT ? FX_NROW[e] : 0; }
+int f8_fx_param(int e, int i)
 {
     if (e < 0 || e >= FXE_COUNT || i < 0 || i >= FX_NROW[e]) return -1;
     return FX_ROWS[e][i].p;
 }
-const char *fm8_fx_param_name(int e, int i)
+const char *f8_fx_param_name(int e, int i)
 {
     if (e < 0 || e >= FXE_COUNT || i < 0 || i >= FX_NROW[e]) return "?";
     return FX_ROWS[e][i].name;
 }
-const char *fm8_midi_chan_name(int c)
+const char *f8_midi_chan_name(int c)
 {
     static char b[2][3];
     static int n;
@@ -283,7 +283,7 @@ static const uint8_t DRUM_CMDS[] = { FX_DMD, FX_DDC, FX_DTN, FX_DEX, FX_DLV };
 /* HYPERSYN's: its SHIFT SWARM WIDTH SUBOSC (p[1..4]); its chord is CRD's (the sequencer's) */
 static const uint8_t HYP_CMDS[] = { FX_HSF, FX_HSW, FX_HWD, FX_HSB };
 
-int fm8_cmd_for(int inst_type, int i)
+int f8_cmd_for(int inst_type, int i)
 {
     int n = (int)sizeof SEQ_CMDS;
     if (i < n) return SEQ_CMDS[i];
@@ -310,25 +310,25 @@ int fm8_cmd_for(int inst_type, int i)
 /* the heading the i-th offered command sits under (the help's SEQUENCER / MIXER / CURRENT INST). It depends
  * on the index alone, not the instrument: every type is offered the sequencer's then the mixer's, and its own
  * after them. */
-int fm8_cmd_section(int i)
+int f8_cmd_section(int i)
 {
     if (i < (int)sizeof SEQ_CMDS) return FXC_SEQ;
     i -= (int)sizeof SEQ_CMDS;
     return i < (int)sizeof MIX_CMDS ? FXC_MIX : FXC_INST;
 }
 
-const char *fm8_inst_type_name(int t)
+const char *f8_inst_type_name(int t)
 {
     static const char *N[] = { "NONE", "WAVSYNTH", "FMSYNTH", "SAMPLER", "MACROSYN", "DRUMSYN", "MIDI OUT",
                                "HYPERSYN" };
     return t >= 0 && t < IT_COUNT ? N[t] : "?";
 }
-const char *fm8_mod_type_name(int t)
+const char *f8_mod_type_name(int t)
 {
     static const char *N[] = { "OFF", "AHD ENV", "ADSR ENV", "DRUM ENV", "LFO", "TRIG ENV", "TRACKING" };
     return t >= 0 && t < MT_COUNT ? N[t] : "?";
 }
-const char *fm8_mod_dest_name(int inst_type, int d)
+const char *f8_mod_dest_name(int inst_type, int d)
 {
     static const char *N[] = { "OFF", "VOLUME", "PITCH", "FINETUNE", "CUTOFF", "RES", "AMP", "PAN", "MOD AMT", "MOD RATE" };
     static const char *W[] = { "SIZE", "MULT", "WARP", "MIRROR", "-", "-", "-", "-" };
@@ -351,13 +351,13 @@ const char *fm8_mod_dest_name(int inst_type, int d)
 static const uint8_t DEST_ORDER[MD_OFFERED] = {
     MD_OFF, MD_VOL, MD_PIT, MD_FINE, MD_ENGINE, MD_ENGINE + 1, MD_ENGINE + 2, MD_ENGINE + 3,
     MD_CUTOFF, MD_RES, MD_AMP, MD_PAN, MD_MOD_AMT, MD_MOD_RATE, MD_MOD_BOTH, MD_MOD_BINV };
-int fm8_mod_dest_at(int i) { return i >= 0 && i < MD_OFFERED ? DEST_ORDER[i] : MD_OFF; }
-int fm8_mod_dest_index(int d)
+int f8_mod_dest_at(int i) { return i >= 0 && i < MD_OFFERED ? DEST_ORDER[i] : MD_OFF; }
+int f8_mod_dest_index(int d)
 {
     for (int i = 0; i < MD_OFFERED; i++) if (DEST_ORDER[i] == d) return i;
     return 0;
 }
-const char *fm8_opmod_name(int v)
+const char *f8_opmod_name(int v)
 {
     static const char *T[FMT_COUNT] = { "LEV", "RAT", "PIT", "FBK" };
     static char b[8];
@@ -367,56 +367,56 @@ const char *fm8_opmod_name(int v)
     memcpy(b + 2, T[v % FMT_COUNT], 4);
     return b;
 }
-const char *fm8_shape_name(int s)
+const char *f8_shape_name(int s)
 {
     static const char *N[] = { "PULSE 12%", "PULSE 25%", "PULSE 50%", "PULSE 75%", "SAW", "TRIANGLE", "SINE",
                                "NOISE PITCHED", "NOISE", "OVERFLOW" };
     return s >= 0 && s < WS_SHAPES ? N[s] : "?";
 }
-const char *fm8_play_name(int m)
+const char *f8_play_name(int m)
 {
     static const char *N[] = { "FWD", "REV", "FWDLOOP", "REVLOOP", "FWD PP", "REV PP", "OSC", "OSC REV", "OSC PP",
                                "REPITCH", "REP REV", "REP PP", "REP BPM", "BPM REV", "BPM PP" };
     return m >= 0 && m < SM_MODES ? N[m] : "?";
 }
-const char *fm8_lim_name(int l)
+const char *f8_lim_name(int l)
 {
     static const char *N[] = { "CLIP", "SIN", "FOLD", "WRAP", "POST", "POST:AD", "POST:W1", "POST:W2", "POST:W3" };
     return l >= 0 && l < LIM_COUNT ? N[l] : "?";
 }
-const char *fm8_djt_name(int t)
+const char *f8_djt_name(int t)
 {
     static const char *N[] = { "LP/HP", "LP/BS", "BS/HP" };
     return t >= 0 && t < DJT_COUNT ? N[t] : "?";
 }
-const char *fm8_filter_name(int f)
+const char *f8_filter_name(int f)
 {
     static const char *N[] = { "OFF", "LOWPASS", "HIGHPASS", "BANDPASS", "BANDSTOP", "LP>HP", "ZDF LP", "ZDF HP" };
     return f >= 0 && f < FLT_COUNT ? N[f] : "?";
 }
-const char *fm8_track_src_name(int s)
+const char *f8_track_src_name(int s)
 {
     static const char *N[] = { "NOTE", "VELOCITY", "VEL TAKEOVER" };
     return s >= 0 && s < TRK_SRCS ? N[s] : "?";
 }
-const char *fm8_lfo_shape_name(int s)
+const char *f8_lfo_shape_name(int s)
 {
     static const char *N[] = { "TRI", "SIN", "RAMP DN", "RAMP UP", "EXP DN", "EXP UP", "SQU DN", "SQU UP", "RANDOM",
                                "DRUNK", "TRI T", "SIN T", "RAMP DN T", "RAMP UP T", "EXP DN T", "EXP UP T", "SQU DN T",
                                "SQU UP T", "RANDOM T", "DRUNK T" };
     return s >= 0 && s < LFO_SHAPES ? N[s] : "?";
 }
-const char *fm8_lfo_trig_name(int t)
+const char *f8_lfo_trig_name(int t)
 {
     static const char *N[] = { "FREE", "RETRIG", "HOLD", "ONCE" };
     return t >= 0 && t < LFO_TRIGS ? N[t] : "?";
 }
 
-void model_inst_default(fm8_inst_t *in, int type)
+void model_inst_default(f8_inst_t *in, int type)
 {
     memset(in, 0, sizeof *in);
     in->type = (uint8_t)type;
-    memset(in->name, '-', FM8_NAME - 1);
+    memset(in->name, '-', F8_NAME - 1);
     in->transp = 1;
     in->tic = 1;
     in->cutoff = 0xFF;
@@ -489,7 +489,7 @@ const uint8_t MIDI_CC_DEFAULT[MIDI_CCS] = { 1, 2, 7, 10, 11, 64, 71, 74, 73, 72 
  * The M8 preloads 92 factory scales from /Scales/Factory on its SD card (p. 28). The FM-1 has no card, so a set
  * of sixteen is compiled in: slot 00 is the chromatic, the M8's default scale -- snapping against it moves
  * nothing, so a song with no SCA/SCG and no transpose is untouched by scales. */
-static const char SCALE_NAMES[16][FM8_NAME] = {
+static const char SCALE_NAMES[16][F8_NAME] = {
     "CHROMATIC", "MAJOR", "MINOR", "HARM MIN", "MELOD MIN", "MAJ PENT", "MIN PENT", "BLUES",
     "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYD", "LOCRIAN", "WHOLE TONE", "HALFWH DIM", "HARM MAJ"
 };
@@ -512,17 +512,17 @@ static const int SCALE_IV[16][13] = {
     {0, 1, 3, 4, 6, 7, 9, 10, -1},                /* HALFWH DIM (minor) */
     {0, 2, 4, 5, 7, 8, 11, -1},                   /* HARM MAJ */
 };
-static void factory_at(int i, fm8_scale_t *out)
+static void factory_at(int i, f8_scale_t *out)
 {
     memset(out, 0, sizeof *out);
-    memcpy(out->name, SCALE_NAMES[i], FM8_NAME);
+    memcpy(out->name, SCALE_NAMES[i], F8_NAME);
     for (int k = 0; SCALE_IV[i][k] >= 0; k++) out->en[SCALE_IV[i][k]] = 1;
 }
 void model_scale_at(int i)
 {
     if (i >= 0 && i < 16) factory_at(i, &prj.scales[i]);
 }
-void model_scale_factory(int i, fm8_scale_t *out) { if (i >= 0 && i < 16) factory_at(i, out); }
+void model_scale_factory(int i, f8_scale_t *out) { if (i >= 0 && i < 16) factory_at(i, out); }
 void model_scales(void)
 {
     prj.key = 0; prj.scale = 0;                       /* C, the default scale */
@@ -531,8 +531,8 @@ void model_scales(void)
 
 /* the factory bank chords, in scale steps (so under a seven-note scale they are the key's own chords: a triad on
  * D in C major is D F A; under the chromatic scale they count semitones, and CHD 47 is the major triad there).
- * At most FM8_CHORD_N each; 99 ends the list. */
-static const int8_t CHORD_FACTORY[FM8_CHORDS][FM8_CHORD_N + 1] = {
+ * At most F8_CHORD_N each; 99 ends the list. */
+static const int8_t CHORD_FACTORY[F8_CHORDS][F8_CHORD_N + 1] = {
     { 2, 4, 99 },                       /* 00 triad */
     { 2, 4, 6, 99 },                    /* 01 seventh */
     { 1, 4, 99 },                       /* 02 sus2 */
@@ -552,17 +552,17 @@ static const int8_t CHORD_FACTORY[FM8_CHORDS][FM8_CHORD_N + 1] = {
 };
 void model_chord_factory(int i, int8_t *out)
 {
-    if (i < 0 || i >= FM8_CHORDS) return;
+    if (i < 0 || i >= F8_CHORDS) return;
     int k = 0;
-    for (; k < FM8_CHORD_N && CHORD_FACTORY[i][k] != 99; k++) out[k] = CHORD_FACTORY[i][k];
-    for (; k < FM8_CHORD_N; k++) out[k] = FM8_CHORD_OFF;
+    for (; k < F8_CHORD_N && CHORD_FACTORY[i][k] != 99; k++) out[k] = CHORD_FACTORY[i][k];
+    for (; k < F8_CHORD_N; k++) out[k] = F8_CHORD_OFF;
 }
-void model_chord_at(int i) { if (i >= 0 && i < FM8_CHORDS) model_chord_factory(i, prj.chords[i]); }
-void model_chords(void) { for (int i = 0; i < FM8_CHORDS; i++) model_chord_at(i); }
+void model_chord_at(int i) { if (i >= 0 && i < F8_CHORDS) model_chord_factory(i, prj.chords[i]); }
+void model_chords(void) { for (int i = 0; i < F8_CHORDS; i++) model_chord_at(i); }
 
 int floormod(int a, int b) { int r = a % b; if (r < 0) r += b; return r; }
 
-int scale_nearest(int r, const fm8_scale_t *s)
+int scale_nearest(int r, const f8_scale_t *s)
 {
     int best = -1, score = 99;
     r = floormod(r, 12);
@@ -584,7 +584,7 @@ static int scale_move(int r, int i)
     return up <= dn ? up : -dn;
 }
 
-void scale_note(int n, int key, const fm8_scale_t *s, int *out_note, int *out_det)
+void scale_note(int n, int key, const f8_scale_t *s, int *out_note, int *out_det)
 {
     int r = floormod(n - key, 12);
     int i = scale_nearest(r, s);
@@ -593,7 +593,7 @@ void scale_note(int n, int key, const fm8_scale_t *s, int *out_note, int *out_de
     *out_det = s->det[i];
 }
 
-int scale_off(int off, const fm8_scale_t *s)
+int scale_off(int off, const f8_scale_t *s)
 {
     int r = floormod(off, 12);
     int i = scale_nearest(r, s);
@@ -604,7 +604,7 @@ int scale_off(int off, const fm8_scale_t *s)
 void model_new(void)
 {
     memset(&prj, 0, sizeof prj);
-    memset(prj.name, '-', FM8_NAME - 1);
+    memset(prj.name, '-', F8_NAME - 1);
     prj.tempo = 120;
     prj.clock_out = 1;
     prj.vol_main = 0xFF;
@@ -620,8 +620,8 @@ void model_new(void)
     prj.eq_gain[2] = 0; prj.eq_freq[2] = 5000;  prj.eq_q[2] = 0x50; prj.eq_type[2] = EQT_HISHELF; prj.eq_mode[2] = EQM_STEREO;
     /* MIDI IN, all off: a new song answers nothing until it is set up (see the block in model.h) */
     prj.midi_sync_in = 0; prj.midi_rec_chan = 0; prj.midi_rec_vel = 0; prj.midi_rec_del = 0; prj.midi_cue_chan = 0;
-    for (int t = 0; t < FM8_TRACKS; t++) {
-        prj.midi_ch[t] = 0; prj.midi_tinst[t] = FM8_NONE; prj.midi_tpg[t] = 0; prj.midi_tmode[t] = MM_MONO;
+    for (int t = 0; t < F8_TRACKS; t++) {
+        prj.midi_ch[t] = 0; prj.midi_tinst[t] = F8_NONE; prj.midi_tpg[t] = 0; prj.midi_tmode[t] = MM_MONO;
     }
     /* The send effects start as a room you can hear: a chorus, a delay a beat long with three or four repeats and a
      * plate. Not zeros -- a page of zeros is an effect you cannot tell is there (DRUMSYN learned that). Their sends
@@ -637,28 +637,28 @@ void model_new(void)
     prj.fx_p[FXE_REV][FXP_WIDTH] = 0x80;
     model_scales();                      /* the sixteen factory scales (slot 00: the chromatic, a no-op) */
     model_chords();                      /* the sixteen factory bank chords */
-    for (int t = 0; t < FM8_TRACKS; t++) prj.vol_track[t] = 0xFF;
-    memset(prj.song, FM8_NONE, sizeof prj.song);
-    for (int c = 0; c < FM8_CHAINS; c++) memset(prj.chains[c].phrase, FM8_NONE, FM8_STEPS);
-    for (int p = 0; p < FM8_PHRASES; p++)
-        for (int s = 0; s < FM8_STEPS; s++)
-            prj.phrases[p].s[s].note = prj.phrases[p].s[s].vel = prj.phrases[p].s[s].inst = FM8_NONE;
-    for (int t = 0; t < FM8_TABLES; t++)
-        for (int s = 0; s < FM8_STEPS; s++)
-            prj.tables[t].s[s].vel = FM8_NONE;
-    for (int g = 0; g < FM8_GROOVES; g++) {
-        memset(prj.grooves[g].t, FM8_NONE, FM8_STEPS);
+    for (int t = 0; t < F8_TRACKS; t++) prj.vol_track[t] = 0xFF;
+    memset(prj.song, F8_NONE, sizeof prj.song);
+    for (int c = 0; c < F8_CHAINS; c++) memset(prj.chains[c].phrase, F8_NONE, F8_STEPS);
+    for (int p = 0; p < F8_PHRASES; p++)
+        for (int s = 0; s < F8_STEPS; s++)
+            prj.phrases[p].s[s].note = prj.phrases[p].s[s].vel = prj.phrases[p].s[s].inst = F8_NONE;
+    for (int t = 0; t < F8_TABLES; t++)
+        for (int s = 0; s < F8_STEPS; s++)
+            prj.tables[t].s[s].vel = F8_NONE;
+    for (int g = 0; g < F8_GROOVES; g++) {
+        memset(prj.grooves[g].t, F8_NONE, F8_STEPS);
         prj.grooves[g].t[0] = prj.grooves[g].t[1] = 6;
     }
-    for (int i = 0; i < FM8_INSTS; i++) model_inst_default(&prj.insts[i], IT_NONE);
+    for (int i = 0; i < F8_INSTS; i++) model_inst_default(&prj.insts[i], IT_NONE);
     model_inst_default(&prj.insts[0], IT_WAVSYNTH);   /* (so the keys sound from the start) */
     memcpy(prj.insts[0].name, "INIT", 4);
 }
 
 int model_chain_empty(int c)
 {
-    for (int i = 0; i < FM8_STEPS; i++)
-        if (prj.chains[c].phrase[i] != FM8_NONE) return 0;
+    for (int i = 0; i < F8_STEPS; i++)
+        if (prj.chains[c].phrase[i] != F8_NONE) return 0;
     return 1;
 }
 /* no note to play (OFFs and commands are not notes): a rest. The M8 greys such chains on its song screen (manual
@@ -666,22 +666,22 @@ int model_chain_empty(int c)
  * is what makes a chain free to reuse. */
 int model_phrase_silent(int p)
 {
-    for (int i = 0; i < FM8_STEPS; i++) if (prj.phrases[p].s[i].note < FM8_NOTE_OFF) return 0;
+    for (int i = 0; i < F8_STEPS; i++) if (prj.phrases[p].s[i].note < F8_NOTE_OFF) return 0;
     return 1;
 }
 int model_chain_silent(int c)
 {
-    for (int i = 0; i < FM8_STEPS; i++) {
+    for (int i = 0; i < F8_STEPS; i++) {
         int p = prj.chains[c].phrase[i];
-        if (p != FM8_NONE && !model_phrase_silent(p)) return 0;
+        if (p != F8_NONE && !model_phrase_silent(p)) return 0;
     }
     return 1;
 }
 int model_phrase_empty(int p)
 {
-    for (int i = 0; i < FM8_STEPS; i++) {
-        const fm8_step_t *s = &prj.phrases[p].s[i];
-        if (s->note != FM8_NONE || s->inst != FM8_NONE || s->vel != FM8_NONE || s->fx[0].cmd || s->fx[1].cmd ||
+    for (int i = 0; i < F8_STEPS; i++) {
+        const f8_step_t *s = &prj.phrases[p].s[i];
+        if (s->note != F8_NONE || s->inst != F8_NONE || s->vel != F8_NONE || s->fx[0].cmd || s->fx[1].cmd ||
             s->fx[2].cmd)
             return 0;
     }
@@ -689,54 +689,54 @@ int model_phrase_empty(int p)
 }
 int model_table_empty(int t)
 {
-    for (int i = 0; i < FM8_STEPS; i++) {
-        const fm8_tstep_t *s = &prj.tables[t].s[i];
-        if (s->n || s->vel != FM8_NONE || s->fx[0].cmd || s->fx[1].cmd || s->fx[2].cmd) return 0;
+    for (int i = 0; i < F8_STEPS; i++) {
+        const f8_tstep_t *s = &prj.tables[t].s[i];
+        if (s->n || s->vel != F8_NONE || s->fx[0].cmd || s->fx[1].cmd || s->fx[2].cmd) return 0;
     }
     return 1;
 }
 int model_chain_len(int c)
 {
     int n = 0;
-    while (n < FM8_STEPS && prj.chains[c].phrase[n] != FM8_NONE) n++;
+    while (n < F8_STEPS && prj.chains[c].phrase[n] != F8_NONE) n++;
     return n;
 }
 /* a free chain: empty and in no song cell; a free phrase: empty and in no chain (else two tracks given a "new"
  * one in a row would share it) */
 static int chain_in_song(int c)
 {
-    for (int r = 0; r < FM8_SONG_ROWS; r++)
-        for (int t = 0; t < FM8_TRACKS; t++) if (prj.song[r][t] == c) return 1;
+    for (int r = 0; r < F8_SONG_ROWS; r++)
+        for (int t = 0; t < F8_TRACKS; t++) if (prj.song[r][t] == c) return 1;
     return 0;
 }
 static int phrase_in_chain(int p)
 {
-    for (int c = 0; c < FM8_CHAINS; c++)
-        for (int i = 0; i < FM8_STEPS; i++) if (prj.chains[c].phrase[i] == p) return 1;
+    for (int c = 0; c < F8_CHAINS; c++)
+        for (int i = 0; i < F8_STEPS; i++) if (prj.chains[c].phrase[i] == p) return 1;
     return 0;
 }
 int model_free_chain(void)
 {
-    for (int c = 0; c < FM8_CHAINS; c++) if (model_chain_empty(c) && !chain_in_song(c)) return c;
+    for (int c = 0; c < F8_CHAINS; c++) if (model_chain_empty(c) && !chain_in_song(c)) return c;
     return -1;
 }
 int model_free_phrase(void)
 {
-    for (int p = 0; p < FM8_PHRASES; p++) if (model_phrase_empty(p) && !phrase_in_chain(p)) return p;
+    for (int p = 0; p < F8_PHRASES; p++) if (model_phrase_empty(p) && !phrase_in_chain(p)) return p;
     return -1;
 }
 /* the first instrument the phrases of track t's chains name (-1: none); and whether any other track's do name i */
 static int track_names(int t, int i)        /* i < 0: the first one named; else 1 if i is named */
 {
-    for (int r = 0; r < FM8_SONG_ROWS; r++) {
+    for (int r = 0; r < F8_SONG_ROWS; r++) {
         int c = prj.song[r][t];
-        if (c == FM8_NONE) continue;
-        for (int k = 0; k < FM8_STEPS; k++) {
+        if (c == F8_NONE) continue;
+        for (int k = 0; k < F8_STEPS; k++) {
             int p = prj.chains[c].phrase[k];
-            if (p == FM8_NONE) continue;
-            for (int s = 0; s < FM8_STEPS; s++) {
+            if (p == F8_NONE) continue;
+            for (int s = 0; s < F8_STEPS; s++) {
                 int n = prj.phrases[p].s[s].inst;
-                if (n == FM8_NONE) continue;
+                if (n == F8_NONE) continue;
                 if (i < 0) return n;
                 if (n == i) return 1;
             }
@@ -747,99 +747,99 @@ static int track_names(int t, int i)        /* i < 0: the first one named; else 
 int model_track_inst(int t) { return track_names(t, -1); }
 /* every instrument's tracks at once (bit t: track t's chains' phrases name it), for the pool's page: the song walked
  * once into each phrase's tracks, then each phrase's steps once -- not track_names a row at a time */
-void model_inst_tracks(uint8_t out[FM8_INSTS])
+void model_inst_tracks(uint8_t out[F8_INSTS])
 {
-    static uint8_t ph[FM8_PHRASES];
+    static uint8_t ph[F8_PHRASES];
     memset(ph, 0, sizeof ph);
-    memset(out, 0, FM8_INSTS);
-    for (int r = 0; r < FM8_SONG_ROWS; r++)
-        for (int t = 0; t < FM8_TRACKS; t++) {
+    memset(out, 0, F8_INSTS);
+    for (int r = 0; r < F8_SONG_ROWS; r++)
+        for (int t = 0; t < F8_TRACKS; t++) {
             int c = prj.song[r][t];
-            if (c == FM8_NONE) continue;
-            for (int k = 0; k < FM8_STEPS; k++) {
+            if (c == F8_NONE) continue;
+            for (int k = 0; k < F8_STEPS; k++) {
                 int p = prj.chains[c].phrase[k];
-                if (p != FM8_NONE) ph[p] |= (uint8_t)(1u << t);
+                if (p != F8_NONE) ph[p] |= (uint8_t)(1u << t);
             }
         }
-    for (int p = 0; p < FM8_PHRASES; p++) {
+    for (int p = 0; p < F8_PHRASES; p++) {
         if (!ph[p]) continue;
-        for (int s = 0; s < FM8_STEPS; s++) {
+        for (int s = 0; s < F8_STEPS; s++) {
             int n = prj.phrases[p].s[s].inst;
-            if (n != FM8_NONE) out[n & 0x7F] |= ph[p];
+            if (n != F8_NONE) out[n & 0x7F] |= ph[p];
         }
     }
 }
 int model_inst_on_other_track(int i, int t)
 {
-    for (int o = 0; o < FM8_TRACKS; o++) if (o != t && track_names(o, i)) return 1;
+    for (int o = 0; o < F8_TRACKS; o++) if (o != t && track_names(o, i)) return 1;
     return 0;
 }
 /* whether a song cell of another track than t holds chain c; a chain there holds phrase p */
 int model_chain_on_other_track(int c, int t)
 {
-    for (int r = 0; r < FM8_SONG_ROWS; r++)
-        for (int o = 0; o < FM8_TRACKS; o++) if (o != t && prj.song[r][o] == c) return 1;
+    for (int r = 0; r < F8_SONG_ROWS; r++)
+        for (int o = 0; o < F8_TRACKS; o++) if (o != t && prj.song[r][o] == c) return 1;
     return 0;
 }
 int model_phrase_on_other_track(int p, int t)
 {
-    for (int r = 0; r < FM8_SONG_ROWS; r++)
-        for (int o = 0; o < FM8_TRACKS; o++) {
+    for (int r = 0; r < F8_SONG_ROWS; r++)
+        for (int o = 0; o < F8_TRACKS; o++) {
             int c = prj.song[r][o];
-            if (o == t || c == FM8_NONE) continue;
-            for (int k = 0; k < FM8_STEPS; k++) if (prj.chains[c].phrase[k] == p) return 1;
+            if (o == t || c == F8_NONE) continue;
+            for (int k = 0; k < F8_STEPS; k++) if (prj.chains[c].phrase[k] == p) return 1;
         }
     return 0;
 }
 void model_phrase_clear(int p)
 {
     memset(&prj.phrases[p], 0, sizeof prj.phrases[p]);
-    for (int s = 0; s < FM8_STEPS; s++) prj.phrases[p].s[s].note = prj.phrases[p].s[s].vel = prj.phrases[p].s[s].inst = FM8_NONE;
+    for (int s = 0; s < F8_STEPS; s++) prj.phrases[p].s[s].note = prj.phrases[p].s[s].vel = prj.phrases[p].s[s].inst = F8_NONE;
 }
 void model_chain_clear(int c)
 {
     memset(&prj.chains[c], 0, sizeof prj.chains[c]);
-    memset(prj.chains[c].phrase, FM8_NONE, FM8_STEPS);
+    memset(prj.chains[c].phrase, F8_NONE, F8_STEPS);
 }
 void model_table_clear(int t)
 {
     memset(&prj.tables[t], 0, sizeof prj.tables[t]);
-    for (int s = 0; s < FM8_STEPS; s++) prj.tables[t].s[s].vel = FM8_NONE;
+    for (int s = 0; s < F8_STEPS; s++) prj.tables[t].s[s].vel = F8_NONE;
 }
 static int phrase_uses(int p)
 {
     int n = 0;
-    for (int c = 0; c < FM8_CHAINS; c++) for (int k = 0; k < FM8_STEPS; k++) n += prj.chains[c].phrase[k] == p;
+    for (int c = 0; c < F8_CHAINS; c++) for (int k = 0; k < F8_STEPS; k++) n += prj.chains[c].phrase[k] == p;
     return n;
 }
 static int chain_uses(int c)
 {
     int n = 0;
-    for (int r = 0; r < FM8_SONG_ROWS; r++) for (int t = 0; t < FM8_TRACKS; t++) n += prj.song[r][t] == c;
+    for (int r = 0; r < F8_SONG_ROWS; r++) for (int t = 0; t < F8_TRACKS; t++) n += prj.song[r][t] == c;
     return n;
 }
 int model_delete_phrase_at(int c, int row)
 {
     int p = prj.chains[c].phrase[row];
-    if (p == FM8_NONE) return 0;
+    if (p == F8_NONE) return 0;
     int alone = phrase_uses(p) == 1;
-    prj.chains[c].phrase[row] = FM8_NONE;
+    prj.chains[c].phrase[row] = F8_NONE;
     if (alone) model_phrase_clear(p);
     return alone;
 }
 int model_delete_chain_at(int row, int t)
 {
     int c = prj.song[row][t];
-    if (c == FM8_NONE) return 0;
+    if (c == F8_NONE) return 0;
     int alone = chain_uses(c) == 1;
-    prj.song[row][t] = FM8_NONE;
+    prj.song[row][t] = F8_NONE;
     if (!alone) return 0;
-    for (int k = 0; k < FM8_STEPS; k++) {
+    for (int k = 0; k < F8_STEPS; k++) {
         int p = prj.chains[c].phrase[k];
-        if (p == FM8_NONE) continue;
+        if (p == F8_NONE) continue;
         int elsewhere = 0;              /* (another chain plays it) */
-        for (int o = 0; o < FM8_CHAINS && !elsewhere; o++)
-            if (o != c) for (int j = 0; j < FM8_STEPS; j++) if (prj.chains[o].phrase[j] == p) { elsewhere = 1; break; }
+        for (int o = 0; o < F8_CHAINS && !elsewhere; o++)
+            if (o != c) for (int j = 0; j < F8_STEPS; j++) if (prj.chains[o].phrase[j] == p) { elsewhere = 1; break; }
         if (!elsewhere) model_phrase_clear(p);
     }
     model_chain_clear(c);
@@ -848,31 +848,31 @@ int model_delete_chain_at(int row, int t)
 int model_clone_phrase(int p)
 {
     int q = model_free_phrase();
-    if (q < 0 || p == FM8_NONE) return -1;
+    if (q < 0 || p == F8_NONE) return -1;
     prj.phrases[q] = prj.phrases[p];
     return q;
 }
 int model_clone_chain(int c)
 {
     int n = model_free_chain();
-    if (n < 0 || c == FM8_NONE) return -1;
+    if (n < 0 || c == F8_NONE) return -1;
     /* enough free phrases for each one the chain plays (counted first: a clone half made is none) */
     int distinct = 0, free_n = 0;
-    for (int k = 0; k < FM8_STEPS; k++) {
+    for (int k = 0; k < F8_STEPS; k++) {
         int p = prj.chains[c].phrase[k], seen = 0;
         for (int j = 0; j < k; j++) if (prj.chains[c].phrase[j] == p) seen = 1;
-        if (p != FM8_NONE && !seen) distinct++;
+        if (p != F8_NONE && !seen) distinct++;
     }
-    for (int p = 0; p < FM8_PHRASES; p++) if (model_phrase_empty(p) && !phrase_in_chain(p)) free_n++;
+    for (int p = 0; p < F8_PHRASES; p++) if (model_phrase_empty(p) && !phrase_in_chain(p)) free_n++;
     if (free_n < distinct) return -1;
     prj.chains[n] = prj.chains[c];      /* (the rows then renumbered: each phrase's copy, made at its first row) */
-    for (int k = 0; k < FM8_STEPS; k++) {
+    for (int k = 0; k < F8_STEPS; k++) {
         int p = prj.chains[c].phrase[k];
-        if (p == FM8_NONE) continue;
+        if (p == F8_NONE) continue;
         int done = -1;
         for (int j = 0; j < k; j++) if (prj.chains[c].phrase[j] == p) { done = prj.chains[n].phrase[j]; break; }
         if (done < 0) {
-            prj.chains[n].phrase[k] = FM8_NONE;   /* (so the phrase it held is not counted as used by n) */
+            prj.chains[n].phrase[k] = F8_NONE;   /* (so the phrase it held is not counted as used by n) */
             int q = model_free_phrase();
             prj.phrases[q] = prj.phrases[p];
             done = q;
@@ -883,21 +883,21 @@ int model_clone_chain(int c)
 }
 int model_free_inst(void)
 {
-    for (int i = 0; i < FM8_INSTS; i++) if (prj.insts[i].type == IT_NONE) return i;
+    for (int i = 0; i < F8_INSTS; i++) if (prj.insts[i].type == IT_NONE) return i;
     return -1;
 }
 /* the first bank of 16 (00, 10, ... 70) whose instruments are all empty and that no phrase names, or -1: where a
  * kit goes (MAKE KIT), so it never overwrites an instrument or takes a number a phrase already plays */
 int model_free_bank(void)
 {
-    static uint8_t named[FM8_INSTS / 16];
+    static uint8_t named[F8_INSTS / 16];
     memset(named, 0, sizeof named);
-    for (int p = 0; p < FM8_PHRASES; p++)
-        for (int s = 0; s < FM8_STEPS; s++) {
+    for (int p = 0; p < F8_PHRASES; p++)
+        for (int s = 0; s < F8_STEPS; s++) {
             int n = prj.phrases[p].s[s].inst;
-            if (n != FM8_NONE) named[(n & 0x7F) / 16] = 1;
+            if (n != F8_NONE) named[(n & 0x7F) / 16] = 1;
         }
-    for (int b = 0; b < FM8_INSTS / 16; b++) {
+    for (int b = 0; b < F8_INSTS / 16; b++) {
         if (named[b]) continue;
         int empty = 1;
         for (int i = 0; i < 16 && empty; i++) empty = prj.insts[b * 16 + i].type == IT_NONE;
@@ -907,14 +907,14 @@ int model_free_bank(void)
 }
 int model_free_table(void)
 {
-    for (int t = 0x80; t < FM8_TABLES; t++) if (model_table_empty(t)) return t;
+    for (int t = 0x80; t < F8_TABLES; t++) if (model_table_empty(t)) return t;
     return -1;
 }
 int model_phrase_used_elsewhere(int p, int chain)
 {
     int n = 0;
-    for (int c = 0; c < FM8_CHAINS; c++)
-        for (int i = 0; i < FM8_STEPS; i++)
+    for (int c = 0; c < F8_CHAINS; c++)
+        for (int i = 0; i < F8_STEPS; i++)
             if (prj.chains[c].phrase[i] == p) {
                 if (c != chain) return 1;
                 n++;
@@ -925,8 +925,8 @@ int model_phrase_used_elsewhere(int p, int chain)
 void model_note_name(char *dst, int note)
 {
     static const char N[12][3] = { "C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-" };
-    if (note == FM8_NONE) { memcpy(dst, "---", 4); return; }
-    if (note == FM8_NOTE_OFF) { memcpy(dst, "OFF", 4); return; }
+    if (note == F8_NONE) { memcpy(dst, "---", 4); return; }
+    if (note == F8_NOTE_OFF) { memcpy(dst, "OFF", 4); return; }
     if (note > 127) { memcpy(dst, "???", 4); return; }
     dst[0] = N[note % 12][0];
     dst[1] = N[note % 12][1];

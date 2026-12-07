@@ -39,10 +39,10 @@ int main(void){
     model_inst_default(&prj.insts[0],IT_DRUMSYN);
     prj.insts[0].p[0]=(uint8_t)m;
     prj.insts[0].p[1]=0x80;prj.insts[0].p[2]=0x80;prj.insts[0].p[3]=0x80;prj.insts[0].p[4]=0x80;
-    fm8_phrase_t*p=&prj.phrases[0];
+    f8_phrase_t*p=&prj.phrases[0];
     for(int s=0;s<16;s++){p->s[s].note=(uint8_t)(33+(s%2?3:0));p->s[s].vel=0x7F;if(s==0)p->s[s].inst=0;}
     prj.chains[0].phrase[0]=0;
-    for(int t=1;t<FM8_TRACKS;t++){prj.chains[t].phrase[0]=0xFF;prj.song[0][t]=0xFF;}
+    for(int t=1;t<F8_TRACKS;t++){prj.chains[t].phrase[0]=0xFF;prj.song[0][t]=0xFF;}
     prj.song[0][0]=0;prj.tempo=240;
     player_play_song(0);
     int halves=1*PLAT_RATE/PLAT_HALF;

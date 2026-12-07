@@ -571,7 +571,7 @@ int main(void)
     {
         model_new();
         fx_start(); player_init();
-        fm8_inst_t in;
+        f8_inst_t in;
         model_inst_default(&in, IT_WAVSYNTH);
         in.dry = 255; in.rev = 0xC0;                      /* a third of what it plays on into the reverb */
         prj.vol_rev = 0xFF;

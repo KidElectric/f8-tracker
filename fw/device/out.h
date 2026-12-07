@@ -9,8 +9,8 @@
  * (OUT_LINE_REF: a full-scale sample at -2 dBFS). Peaks above 0.8 of full scale are rounded off toward it,
  * never past it: y = knee + r - r^2 / (e + r), e the excess over the knee, r what is left above it; in
  * units of 256, so the square fits 32 bits. */
-#ifndef FM8_OUT_H
-#define FM8_OUT_H
+#ifndef F8_OUT_H
+#define F8_OUT_H
 #include <stdint.h>
 #include "snd/click.h"                  /* SETTINGS' PAD CLICK: the pad key's click, after MASTER and LINE GAIN */
 

@@ -33,7 +33,7 @@ void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2);
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
-static int det_is_enabled(const fm8_scale_t *sc, int d)
+static int det_is_enabled(const f8_scale_t *sc, int d)
 {
     if (d == 0) return 1;
     for (int k = 0; k < 12; k++) if (sc->en[k] && sc->det[k] == d) return 1;
@@ -45,7 +45,7 @@ static int det_is_enabled(const fm8_scale_t *sc, int d)
  * (the enabled interval at or below the root), clamped to 0-127. Indexing a pre-built list instead of walking
  * interval by interval is what catches a walk that mis-measures a step (a one-note scale's step as 0, not 12).
  * -1 when the home falls below 0, out of this list. */
-static int ref_tone(int root, int off, int key, const fm8_scale_t *sc, const int *l, int len, const int *idx)
+static int ref_tone(int root, int off, int key, const f8_scale_t *sc, const int *l, int len, const int *idx)
 {
     if (off == 0) return root;
     if (len == 0) { int t = root + off; return t < 0 ? 0 : (t > 127 ? 127 : t); }
@@ -66,8 +66,8 @@ static int ref_tone(int root, int off, int key, const fm8_scale_t *sc, const int
 int main(void)
 {
     model_new();
-    const fm8_scale_t *chr = &prj.scales[0];   /* CHROMATIC (all twelve) */
-    const fm8_scale_t *maj = &prj.scales[1];   /* MAJOR */
+    const f8_scale_t *chr = &prj.scales[0];   /* CHROMATIC (all twelve) */
+    const f8_scale_t *maj = &prj.scales[1];   /* MAJOR */
 
     /* C major CHD 24 on D: D F A (the plan's own example) */
     {
@@ -108,7 +108,7 @@ int main(void)
     }
     /* a scale with no enabled intervals: semitones */
     {
-        fm8_scale_t off;
+        f8_scale_t off;
         memset(&off, 0, sizeof off);
         int8_t st[2] = {0, -5};
         uint8_t note[2]; int16_t det[2];
@@ -118,7 +118,7 @@ int main(void)
     }
     /* the detune that comes with each tone: C major with E +50 cents, a triad on C */
     {
-        fm8_scale_t m2 = *maj;
+        f8_scale_t m2 = *maj;
         m2.det[4] = 50;
         int8_t st[3] = {0, 2, 4};
         uint8_t note[3]; int16_t det[3];
@@ -149,7 +149,7 @@ int main(void)
     /* a one-note scale: the next interval is itself, an octave away (the old (list[nxt]-list[cur]+12)%12
      * measured that step as 0 and stacked the whole chord on the root) */
     {
-        fm8_scale_t one;
+        f8_scale_t one;
         memset(&one, 0, sizeof one);
         one.en[11] = 1;   /* B only, key C */
         uint8_t note[2]; int16_t det[2];
@@ -166,7 +166,7 @@ int main(void)
     }
     /* a two-note scale (C and F): the steps alternate a fourth up and a fifth up (the tritone split unevenly) */
     {
-        fm8_scale_t two;
+        f8_scale_t two;
         memset(&two, 0, sizeof two);
         two.en[0] = 1; two.en[5] = 1;
         uint8_t note[2]; int16_t det[2];
@@ -190,7 +190,7 @@ int main(void)
      * checked exactly against root+offset; the other fifteen against the reference (a tone that is not a scale
      * note, or a step mis-measured, fails). The root's as-written and the detune's range hold throughout. */
     for (int s = 0; s < 16; s++) {
-        const fm8_scale_t *sc = &prj.scales[s];
+        const f8_scale_t *sc = &prj.scales[s];
         for (int key = 0; key < 12; key++) {
             int l[128], idx[128];
             int len = 0;

@@ -4,8 +4,8 @@
  * They are not part of a project (the M8 keeps its system settings out of the song): a change applies
  * at once, and the record the flash holds goes one moment later (settings_flush, the main loop) or with
  * SAVE. A power cut in that moment loses the last change, not the sound. */
-#ifndef FM8_SETTINGS_H
-#define FM8_SETTINGS_H
+#ifndef F8_SETTINGS_H
+#define F8_SETTINGS_H
 #include <stdint.h>
 
 #define SET_THEMES 16                 /* a theme's number (gfx.h's G_THEMES): one is the palette of sixteen roles */
@@ -18,9 +18,9 @@ typedef struct {
     uint8_t click;                    /* 0-8: the pad key's click (SETTINGS' PAD CLICK); 0: none */
     uint8_t last_slot;                /* 0-save.h's SAVE_SLOTS_ALL-1: the last project opened (save.c says it):
                                        * reopened at boot; 0xFF: none (a first power-on) */
-} fm8_settings_t;
+} f8_settings_t;
 
-extern fm8_settings_t settings;
+extern f8_settings_t settings;
 
 void settings_default(void);          /* the values as the flash is factory: theme 0, keys on, 60, octave 3,
                                        * click 2 */

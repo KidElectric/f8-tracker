@@ -9,8 +9,8 @@
  * Integer only, in blocks of SND_BLOCK frames, at the mix's 16-bit scale. Everything that must remember something
  * between blocks (the delay lines, the filters' state, the LFOs' phase) is here; nothing reads the song but the
  * settings (prj.fx_p) and the mixer's returns. */
-#ifndef FM8_FX_H
-#define FM8_FX_H
+#ifndef F8_FX_H
+#define F8_FX_H
 #include <stdint.h>
 #include "../seq/model.h"
 #include "../snd/voice.h"          /* SND_BLOCK */

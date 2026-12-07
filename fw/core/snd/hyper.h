@@ -6,8 +6,8 @@
  * snd_engine_mem): a voice runs one engine at a time.
  * The chord: the player works it out (seq/player.c: the chord layer, scale steps) and hands the voice its tones
  * as pitch deltas from the root (snd_chord), so whatever moves the root's pitch moves the whole chord. */
-#ifndef FM8_HYPER_H
-#define FM8_HYPER_H
+#ifndef F8_HYPER_H
+#define F8_HYPER_H
 #include <stdint.h>
 #ifdef __cplusplus
 extern "C" {

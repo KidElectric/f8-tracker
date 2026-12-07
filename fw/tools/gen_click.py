@@ -52,7 +52,7 @@ def main():
          " * 1.9 kHz body. The output stage (out.h) plays it after MASTER and LINE GAIN, through the soft",
          " * ceiling; USB audio never has it (the computer taps the mix before that stage). Read in place",
          " * from the flash. */",
-         "#ifndef FM8_CLICK_H", "#define FM8_CLICK_H",
+         "#ifndef F8_CLICK_H", "#define F8_CLICK_H",
          "#include <stdint.h>", "#include \"../plat.h\"", "",
          "#define CLICK_N 512", "",
          "static const int16_t CLICK_SMP[CLICK_N] PLAT_C2_RO = {"]

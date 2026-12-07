@@ -3,8 +3,8 @@
 /* The shortcuts popup: a modal overlay listing every shortcut relevant to the
  * current view, drawn from the dictionary in shortcuts.c. Opened by a held
  * chord (see SHORTCUTS_PLAN.md). */
-#ifndef FM8_SHORTCUTS_H
-#define FM8_SHORTCUTS_H
+#ifndef F8_SHORTCUTS_H
+#define F8_SHORTCUTS_H
 #include <stdint.h>
 
 void shortcuts_open(void);      /* open the popup for the current view */

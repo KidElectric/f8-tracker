@@ -3,8 +3,8 @@
 /* SAMPLER's built-in samples, made by fw/tools/gen_samples.py (do not edit): 8-bit mu-law (SMP_ULAW decodes),
  * read in place. A sample: its name, its first byte in SMP_DATA, its length, its rate (Hz at C-4), its slices'
  * first marker in SMP_SLICES and their number (markers: offsets into the sample). 129680 B of audio. */
-#ifndef FM8_SAMPLES_H
-#define FM8_SAMPLES_H
+#ifndef F8_SAMPLES_H
+#define F8_SAMPLES_H
 #include <stdint.h>
 
 typedef struct { char name[10]; uint32_t off, len; uint16_t rate; uint8_t slice0, nslices; uint32_t kstep; }

@@ -9,7 +9,7 @@
 #include "chord.h"
 
 /* the scale's enabled intervals in order (how many) */
-static int enabled_list(const fm8_scale_t *sc, uint8_t *list)
+static int enabled_list(const f8_scale_t *sc, uint8_t *list)
 {
     int n = 0;
     for (int i = 0; i < 12; i++) if (sc->en[i]) list[n++] = (uint8_t)i;
@@ -18,7 +18,7 @@ static int enabled_list(const fm8_scale_t *sc, uint8_t *list)
 
 /* the enabled interval at or below the root's (key-relative) place, counting down through the root itself
  * (the chord's home: an off-scale root counts from here). A scale with enabled intervals always has one. */
-static int home_of(int r_root, const fm8_scale_t *sc)
+static int home_of(int r_root, const f8_scale_t *sc)
 {
     for (int d = 0; d < 12; d++) {
         int i = floormod(r_root - d, 12);
@@ -27,7 +27,7 @@ static int home_of(int r_root, const fm8_scale_t *sc)
     return -1;   /* (unreachable with enabled intervals) */
 }
 
-int chord_tones(int root, const int8_t *steps, int n, int key, const fm8_scale_t *sc,
+int chord_tones(int root, const int8_t *steps, int n, int key, const f8_scale_t *sc,
                 uint8_t *note, int16_t *det)
 {
     if (n <= 0) return 0;
@@ -77,7 +77,7 @@ int chord_tones(int root, const int8_t *steps, int n, int key, const fm8_scale_t
     return n;
 }
 
-int chord_steps(const fm8_fx_t *fx, int8_t *steps)
+int chord_steps(const f8_fx_t *fx, int8_t *steps)
 {
     int n = 0;
     steps[n++] = 0;                                     /* the root itself */
@@ -87,9 +87,9 @@ int chord_steps(const fm8_fx_t *fx, int8_t *steps)
             if (n < CHORD_MAX) steps[n++] = (int8_t)(fx[k].val & 15);
         } else if (fx[k].cmd == FX_ADD) {
             steps[n++] = (int8_t)fx[k].val;
-        } else if (fx[k].cmd == FX_CRD && fx[k].val < FM8_CHORDS) {   /* (a bank chord's used offsets; FF: none) */
-            for (int i = 0; i < FM8_CHORD_N && n < CHORD_MAX; i++)
-                if (prj.chords[fx[k].val][i] != FM8_CHORD_OFF) steps[n++] = prj.chords[fx[k].val][i];
+        } else if (fx[k].cmd == FX_CRD && fx[k].val < F8_CHORDS) {   /* (a bank chord's used offsets; FF: none) */
+            for (int i = 0; i < F8_CHORD_N && n < CHORD_MAX; i++)
+                if (prj.chords[fx[k].val][i] != F8_CHORD_OFF) steps[n++] = prj.chords[fx[k].val][i];
         }
     }
     return n;
@@ -97,7 +97,7 @@ int chord_steps(const fm8_fx_t *fx, int8_t *steps)
 
 int chord_is_cmd(int cmd) { return cmd == FX_CHD || cmd == FX_ADD || cmd == FX_CRD; }
 
-int chord_cmds(const fm8_fx_t *fx, fm8_fx_t *out)
+int chord_cmds(const f8_fx_t *fx, f8_fx_t *out)
 {
     int n = 0;
     for (int k = 0; k < 3; k++) out[k].cmd = FX_NONE, out[k].val = 0;

@@ -4,8 +4,8 @@
  * (save.c says how). Main loop only (the
  * flash's erase and program borrow the screen's buffer and hold the audio off while they run: a save makes a gap
  * in the sound). */
-#ifndef FM8_SAVE_H
-#define FM8_SAVE_H
+#ifndef F8_SAVE_H
+#define F8_SAVE_H
 #include <stdint.h>
 #include "seq/model.h"
 
@@ -19,7 +19,7 @@
 typedef struct {
     uint8_t used;                       /* a save is there */
     uint8_t ok;                         /* this firmware can load it (0: another format: listed, not loadable) */
-    char name[FM8_NAME];                /* its project's NAME */
+    char name[F8_NAME];                /* its project's NAME */
 } save_slot_t;
 
 enum { SAVE_OK, SAVE_E_BIG = -1, SAVE_E_FLASH = -2, SAVE_E_NONE = -3, SAVE_E_FORMAT = -4, SAVE_E_BAD = -5 };
@@ -56,12 +56,12 @@ int save_file_in_region(int slot);      /* 1: its save is in the bank's region, 
 #define INST_SLOTS 120
 typedef struct {
     uint8_t used, type;                 /* type: IT_ */
-    char name[FM8_NAME];
+    char name[F8_NAME];
 } inst_slot_t;
 void inst_lib_scan(inst_slot_t out[INST_SLOTS]);
 int inst_lib_write(int slot, int inst);   /* instrument inst (and table inst) into slot: SAVE_OK or SAVE_E_FLASH (the
                                          * slot's last stands) */
-int inst_lib_peek(int slot, fm8_inst_t *out);   /* slot's instrument, as inst_lib_scan last found it: SAVE_OK or SAVE_E_NONE */
+int inst_lib_peek(int slot, f8_inst_t *out);   /* slot's instrument, as inst_lib_scan last found it: SAVE_OK or SAVE_E_NONE */
 int inst_lib_load(int slot, int inst);   /* slot into instrument inst and its table: SAVE_OK, SAVE_E_NONE, SAVE_E_BAD */
 int inst_lib_delete(int slot);          /* slot emptied (power-cut safe as a save) */
 void inst_lib_wipe(void);               /* every block erased (FACTORY RESET's half) */

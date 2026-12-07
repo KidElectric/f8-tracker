@@ -40,7 +40,7 @@ void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2);
 #define N (SND_BLOCK * 345)              /* half a second */
 static int32_t base[2 * N], out[2 * N];
 
-static void play(const fm8_inst_t *in, int32_t *o)
+static void play(const f8_inst_t *in, int32_t *o)
 {
     snd_init();
     memset(o, 0, sizeof(int32_t) * 2 * N);
@@ -63,10 +63,10 @@ int main(void)
     for (unsigned t = 0; t < sizeof T / sizeof T[0]; t++) {
         printf("%s\n", T[t].name);
         for (int di = 1; di < MD_OFFERED; di++) {               /* the MODS page's list, as it offers it */
-            const int d = fm8_mod_dest_at(di);
-            const char *dn = fm8_mod_dest_name(T[t].type, d);
+            const int d = f8_mod_dest_at(di);
+            const char *dn = f8_mod_dest_name(T[t].type, d);
             if (!strcmp(dn, "-")) continue;                      /* not offered for this type */
-            fm8_inst_t in;
+            f8_inst_t in;
             model_inst_default(&in, T[t].type);
             in.filter = FLT_LP; in.cutoff = 0x80; in.res = 0x40;   /* (so CUTOFF and RES have a filter to move) */
             /* each setting where the modulation has room to move it, so a destination at its end is not taken
@@ -108,7 +108,7 @@ int main(void)
     /* what modulating modulators does, not only that it does something (a MACROSYN, its VOLUME in slot 2) */
     int bad = 0;
     {   /* MOD AMT at 0%: slot 1 holds the next slot's depth at nothing -- the note as if slot 2 were off */
-        fm8_inst_t in;
+        f8_inst_t in;
         model_inst_default(&in, IT_MACROSYN);
         memset(in.mod, 0, sizeof in.mod);
         play(&in, base);
@@ -129,7 +129,7 @@ int main(void)
     {   /* FMSYNTH's operator MOD slots: each target -- LEV RAT PIT FBK -- moves with the MOD it is given */
         static const char *TN[FMT_COUNT] = { "LEV", "RAT", "PIT", "FBK" };
         for (int tg = 0; tg < FMT_COUNT; tg++) {
-            fm8_inst_t in;
+            f8_inst_t in;
             model_inst_default(&in, IT_FMSYNTH);
             memset(in.mod, 0, sizeof in.mod);
             in.p[FP_MOD + 1] = 0x80;                             /* MOD2, mid-way */
@@ -149,7 +149,7 @@ int main(void)
         }
     }
     {   /* MOD BINV at full: the rate flipped -- slot 2's envelope runs at x1/8, so the note lasts several times longer */
-        fm8_inst_t in;
+        f8_inst_t in;
         model_inst_default(&in, IT_MACROSYN);
         memset(in.mod, 0, sizeof in.mod);
         in.mod[1].type = MT_AHD; in.mod[1].dest = MD_VOL; in.mod[1].amt = 0xFF;
@@ -169,7 +169,7 @@ int main(void)
                end[1], end[0], r, ok ? "ok" : "WRONG");
     }
     {   /* MOD RATE at full: slot 2's envelope on VOLUME runs ~8x as fast, so the note ends ~8x sooner */
-        fm8_inst_t in;
+        f8_inst_t in;
         model_inst_default(&in, IT_MACROSYN);
         memset(in.mod, 0, sizeof in.mod);
         in.mod[1].type = MT_AHD; in.mod[1].dest = MD_VOL; in.mod[1].amt = 0xFF;

@@ -7,8 +7,8 @@
  * The MODEL picks Felucca's type (DR_PUNCH .. DR_CYM); the four knobs are that type's own parameters (DECAY,
  * TONE and the type's fourth control, plus LEVEL). A note picks the pitch inside the type's designed range, so
  * a kit's pieces sit where the ear expects them; the velocity is the accent. */
-#ifndef FM8_DRUM_H
-#define FM8_DRUM_H
+#ifndef F8_DRUM_H
+#define F8_DRUM_H
 #include <stdint.h>
 #include "drum_lane.h"
 

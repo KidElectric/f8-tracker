@@ -49,7 +49,7 @@ static int32_t out[BLOCKS * SND_BLOCK * 2];
 
 /* a note of in on voice 0 from a fresh start, BLOCKS blocks of it into out (a HYPERSYN a major triad, as the
  * player would hand it: the voice alone gets only the root) */
-static void play(const fm8_inst_t *in, int note)
+static void play(const f8_inst_t *in, int note)
 {
     static const int16_t TRIAD[3] = { 0, 4 * 256, 7 * 256 };
     snd_init();
@@ -62,7 +62,7 @@ static uint32_t sig(void) { uint32_t h = 2166136261u; for (unsigned i = 0; i < s
 static int lr_same(void) { for (int i = 0; i < BLOCKS * SND_BLOCK; i++) if (out[2 * i] != out[2 * i + 1]) return 0; return 1; }
 static int32_t peak(void) { int32_t p = 0; for (unsigned i = 0; i < sizeof out / 4; i++) { int32_t a = abs(out[i]); if (a > p) p = a; } return p; }
 
-static void hyper_inst(fm8_inst_t *in)
+static void hyper_inst(f8_inst_t *in)
 {
     model_inst_default(in, IT_HYPERSYN);
     in->mod[0].dest = MD_OFF;           /* (it sounds throughout) */
@@ -70,7 +70,7 @@ static void hyper_inst(fm8_inst_t *in)
 
 static void checks(void)
 {
-    fm8_inst_t in;
+    f8_inst_t in;
     hyper_inst(&in);
     play(&in, 57);
     WANT(peak() > 2000, "HYPERSYN at A-4: peak %d", (int)peak());
@@ -86,7 +86,7 @@ static void checks(void)
     play(&in, 57);
     uint32_t base = sig();
     for (int k = 0; k < 4; k++) {
-        fm8_inst_t t = in;
+        f8_inst_t t = in;
         t.p[K[k].p] = (uint8_t)(in.p[K[k].p] ^ 0xC0);
         play(&t, 57);
         WANT(sig() != base, "%s: no change in the render", K[k].name);
@@ -96,7 +96,7 @@ static void checks(void)
      * filter and AMP at full for the sanitizers alone */
     for (int n = 0; n <= 127; n += 127)
         for (int x = 0; x <= 255; x += 255) {
-            fm8_inst_t t = in;
+            f8_inst_t t = in;
             t.p[HP_SHIFT] = t.p[HP_SWARM] = t.p[HP_WIDTH] = t.p[HP_SUBOSC] = (uint8_t)x;
             play(&t, n);
             WANT(peak() <= 32768 && peak() > 500, "note %d, knobs %02X: peak %d", n, x, (int)peak());
@@ -106,7 +106,7 @@ static void checks(void)
     /* MACROSYN after HYPERSYN on one voice renders as a fresh MACROSYN (the scratch made its oscillator again):
      * CSAW (Braids' analog oscillators: the scratch's first bytes, which HYPERSYN's state overlays) and HARMONICS */
     for (int shape = 0; shape <= 24; shape += 24) {
-        fm8_inst_t m;
+        f8_inst_t m;
         model_inst_default(&m, IT_MACROSYN);
         m.p[XP_SHAPE] = (uint8_t)shape;
         m.mod[0].dest = MD_OFF;
@@ -144,9 +144,9 @@ static void show(int v) { const hyper_t *h = hs(v); printf("  (got %d:", h->n); 
 static void play_row(int note, int cmd, int val)
 {
     player_stop(); halves(2);
-    fm8_step_t *st = &prj.phrases[0].s[0];
+    f8_step_t *st = &prj.phrases[0].s[0];
     memset(&prj.phrases[0], 0xFF, sizeof prj.phrases[0]);
-    for (int i = 0; i < FM8_STEPS; i++) for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = 0;
+    for (int i = 0; i < F8_STEPS; i++) for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = 0;
     st->note = (uint8_t)note; st->inst = 0; st->vel = 0x7F;
     st->fx[0].cmd = (uint8_t)cmd; st->fx[0].val = (uint8_t)val;
     player_play_phrase(0, 0); halves(4);
@@ -158,7 +158,7 @@ static void chord_layer(void)
     prj.key = 0;
     /* the root: A-4 at 440 Hz (one tone, the saws together, no sub; rising zero crossings over a second) */
     {
-        fm8_inst_t in;
+        f8_inst_t in;
         hyper_inst(&in);
         in.p[HP_SWARM] = 0; in.p[HP_WIDTH] = 0; in.p[HP_SUBOSC] = 0;
         snd_init();
@@ -272,7 +272,7 @@ static void chord_layer(void)
     { static const int W[3] = { 0, 4 * 256 + 128, 7 * 256 }; WANT(chord_is(0, W, 3), "E +50c: its tone not +4.5"); if (!chord_is(0, W, 3)) show(0); }
     prj.scales[1].det[4] = 0;
     /* every bank chord at notes 0 and 127 (the sanitizers watch) */
-    for (int c = 0; c < FM8_CHORDS; c++)
+    for (int c = 0; c < F8_CHORDS; c++)
         for (int n = 0; n <= 127; n += 127) {
             prj.insts[0].p[HP_CHORD] = (uint8_t)c;
             play_row(n, 0, 0);
@@ -308,7 +308,7 @@ static void mono_same(void)
         { IT_DRUMSYN, 0, { 0x1c94c42bu, 0x7ff08f39u } } };
     for (unsigned i = 0; i < sizeof E / sizeof *E; i++)
         for (int lim = 0; lim < 2; lim++) {
-            fm8_inst_t in;
+            f8_inst_t in;
             model_inst_default(&in, E[i].type);
             in.p[0] = (uint8_t)E[i].shape;
             in.filter = FLT_LP; in.cutoff = 0x90; in.res = 0x60; in.amp = 0x40; in.lim = lim ? LIM_POSTAD : LIM_SIN;
@@ -321,7 +321,7 @@ static void mono_same(void)
             memset(out, 0, sizeof out);
             for (int b = 0; b < BLOCKS; b++) snd_render(out + b * SND_BLOCK * 2, SND_BLOCK);
             WANT(sig() == E[i].want[lim], "%s (LIM %d) renders otherwise than before the stereo path: %08x",
-                 fm8_inst_type_name(E[i].type), lim, sig());
+                 f8_inst_type_name(E[i].type), lim, sig());
         }
 }
 
@@ -331,7 +331,7 @@ static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t
 static double bench(int which, int *sounding, int nosends)   /* nosends: 1 the sends off, 2 the filter */
 {
     ui_cpu_test(which);
-    for (int t = 0; t < FM8_TRACKS; t++) {
+    for (int t = 0; t < F8_TRACKS; t++) {
         if (nosends & 1) prj.insts[t].cho = prj.insts[t].del = prj.insts[t].rev = 0;   /* (what the effects take) */
         if (nosends & 2) prj.insts[t].filter = FLT_OFF;     /* (what the filter takes: twice, a stereo engine) */
     }
@@ -346,7 +346,7 @@ static double bench(int which, int *sounding, int nosends)   /* nosends: 1 the s
         if (h % 4 == 0) app_poll();
     }
     *sounding = 0;
-    for (int t = 0; t < FM8_TRACKS; t++) *sounding += snd_active(t);
+    for (int t = 0; t < F8_TRACKS; t++) *sounding += snd_active(t);
     return spent / 20.0;
 }
 

@@ -11,7 +11,7 @@ and its install page.
                      (set by hand) with " DEV" after it
   --release          ../dist/firmware/f8tracker.fwsc, ../dist/firmware/install.html; the version: fw/VERSION's
                      number alone (the build's time printed beside it)
-  --debug            the debug build (../specs/debug.md): FM8_DEBUG defined, identity FM-1_7102, the version:
+  --debug            the debug build (../specs/debug.md): F8_DEBUG defined, identity FM-1_7102, the version:
                      the number, its own build time (month, day, hour, minute) and " DEBUG", so each debug
                      build is told apart, within the 23 characters its records keep; ../dist/debug/f8tracker-debug.fwsc,
                      ../dist/debug/install.html (with its
@@ -404,15 +404,15 @@ def packed_copies():
 
 
 def build_app(version, code, bringup):
-    debug = ["-DFM8_DEBUG", DBG_SEC] if DEBUG else []  # (the debug build: specs/debug.md; its cold code in the debug
+    debug = ["-DF8_DEBUG", DBG_SEC] if DEBUG else []  # (the debug build: specs/debug.md; its cold code in the debug
                                                         # part, core/plat.h's PLAT_DBG)
     dflags = [*CFLAGS, *APP_EXTRA, "-Ihal", "-Idevice", "-Icore", "-I" + rel(GEN_DEV), f'-DFW_ID="{PRODUCT}"', *C2_SEC,
-              f'-DFM8_VERSION="{version}"', f'-DFM8_BUILD="{code}"',   # (the crash screens')
-              *(["-DFM8_BRINGUP"] if bringup else []), *debug]
+              f'-DF8_VERSION="{version}"', f'-DF8_BUILD="{code}"',   # (the crash screens')
+              *(["-DF8_BRINGUP"] if bringup else []), *debug]
     rw = None                                      # (F8 Tracker keeps its texts as plain strings: no packed copies)
     core_inc = rel(rw) if rw else "core"
     cflags = [*CFLAGS, *APP_EXTRA, "-I" + core_inc, "-Idevice/include", "-I" + rel(GEN), POOL, SPARE_SEC, *C2_SEC, COLD,
-              f'-DFM8_VERSION="{version}"', f'-DFM8_BUILD="{code}"',   # (PROJECT names both)
+              f'-DF8_VERSION="{version}"', f'-DF8_BUILD="{code}"',   # (PROJECT names both)
               *(["-DUI_TXT_PACKED", "-Werror=int-conversion"] if rw else []), *debug]
     # (packed: a table's text number given where a text is wanted, without T(), is an error, not a warning)
     jobs = [(SRC / "device" / "crt0.S", OBJ / "crt0.o", []),
@@ -986,7 +986,7 @@ def main():
     # same image and so the same code; the device shows it, the page carries it, and they always agree.
     n_ph = img.count(BUILD_PLACEHOLDER.encode())
     if not n_ph:
-        raise SystemExit("build: FM8_BUILD's placeholder is not in the image (nothing shows the build code)")
+        raise SystemExit("build: F8_BUILD's placeholder is not in the image (nothing shows the build code)")
     code = hashlib.sha256(img).hexdigest()[:8].upper()
     img = img.replace(BUILD_PLACEHOLDER.encode(), code.encode())
     if DEBUG:      # (the debug part's head carries the image's CRC, which the code changed: the device checks the two)

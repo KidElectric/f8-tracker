@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 F8 Tracker contributors
-"""Braids' tables for F8 Tracker's sample rate: fw/core/third_party/braids/resources.cc, resources.h and fm8_rate.h.
+"""Braids' tables for F8 Tracker's sample rate: fw/core/third_party/braids/resources.cc, resources.h and f8_rate.h.
 
     python3 -I fw/tools/gen_braids.py [RATE]      (from fm-8/; RATE defaults to 44100)
     python3 -I fw/tools/gen_braids.py --check     the generator at 96000 gives upstream's files byte for byte
@@ -8,7 +8,7 @@
 Braids (Mutable Instruments, MIT) runs at 96 kHz; its tables come from braids/resources/lookup_tables.py (Python 2).
 Only the tables that depend on the rate are made here, by that file's formulas in Python 3, and written over the
 upstream resources.cc / resources.h (kept in fw/tools/braids_upstream/); every other table is upstream's as it is.
-fm8_rate.h holds the time constants digital_oscillator.cc counts in samples, rescaled: an excitation's decay
+f8_rate.h holds the time constants digital_oscillator.cc counts in samples, rescaled: an excitation's decay
 d / 4096 a sample becomes (d / 4096) ^ (96000 / RATE), a delay of n samples n * RATE / 96000, and the per-sample rate
 lut_granular_envelope_rate gives is scaled there by BRAIDS_RATE_SCALE_Q12 (the table stays upstream's: scaled, it
 would not fit its 16 bits).
@@ -98,7 +98,7 @@ def rate_h(sample_rate):
     decay = lambda d: int(round(4096 * (d / 4096.0) ** k))
     L = ["// SPDX-License-Identifier: MIT",
          "// F8 Tracker: Braids' time constants counted in samples, for %d Hz (made by fw/tools/gen_braids.py)." % sample_rate,
-         "#ifndef BRAIDS_FM8_RATE_H_", "#define BRAIDS_FM8_RATE_H_", "",
+         "#ifndef BRAIDS_F8_RATE_H_", "#define BRAIDS_F8_RATE_H_", "",
          "#define BRAIDS_SAMPLE_RATE %d" % sample_rate]
     for d in DECAYS:
         L.append("#define BRAIDS_DECAY_%d %d   // set_decay(%d) at 96 kHz" % (d, decay(d), d))
@@ -130,7 +130,7 @@ def main():
     note = "// F8 Tracker: the rate-dependent tables made for %d Hz by fw/tools/gen_braids.py (upstream: 96000).\n" % rate
     open(os.path.join(OUT, "resources.cc"), "w").write(note + cc)
     open(os.path.join(OUT, "resources.h"), "w").write(note + h)
-    open(os.path.join(OUT, "fm8_rate.h"), "w").write(rate_h(rate))
+    open(os.path.join(OUT, "f8_rate.h"), "w").write(rate_h(rate))
     print("gen_braids: tables for %d Hz -> %s" % (rate, OUT))
     return 0
 

@@ -26,7 +26,7 @@ static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 static int32_t mix[SND_BLOCK * 2];
-static fm8_inst_t in;
+static f8_inst_t in;
 
 static void inst(int sample, int mode)
 {
@@ -383,9 +383,9 @@ int main(int argc, char **argv)
         in.p[SP_LOOP] = 0x10;                           /* (the kick's body, loud) */
         in.p[SP_STEPS] = 2;
         n = run_len(48, 4 * kick);
-        CHECK(n >= 4 * kick, "%s stopped at %d", fm8_play_name(loops[k]), n);
+        CHECK(n >= 4 * kick, "%s stopped at %d", f8_play_name(loops[k]), n);
         int32_t pk = peak_at(48, 3 * kick, 4096);
-        CHECK(pk > 1000, "%s silent late: %d", fm8_play_name(loops[k]), pk);
+        CHECK(pk > 1000, "%s silent late: %d", f8_play_name(loops[k]), pk);
     }
 
     /* OSC: the loop region a cycle of the note: A-4 here (MIDI 57, 220 Hz) repeats every 200.45 frames */

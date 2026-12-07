@@ -10,7 +10,7 @@ kind, scrambled so it reads as no date, and a check that catches most misread di
 The word under the scramble: bits 0-23 the minutes since 2026-01-01 00:00 UTC (to 2057), 24-25 the kind
 (KINDS), 26-31 the check; the scramble is a bijection on 32 bits (two odd multiplies between xor-shifts), so
 every word has one code and back. build.py makes the code (SOURCE_DATE_EPOCH, when set, is the build's time: a
-rebuild then gives the same image) and passes it to the device's code as FM8_BUILD.
+rebuild then gives the same image) and passes it to the device's code as F8_BUILD.
 """
 import sys
 import time

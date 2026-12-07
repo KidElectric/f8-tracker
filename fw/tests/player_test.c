@@ -78,7 +78,7 @@ static void scales(void)
     model_inst_default(&prj.insts[2], IT_MIDIOUT); prj.insts[2].p[MP_CHAN] = 7;
     model_inst_default(&prj.insts[3], IT_MIDIOUT); prj.insts[3].p[MP_CHAN] = 8;
     for (int ph = 5; ph < 7; ph++) {
-        memset(&prj.phrases[ph], FM8_NONE, sizeof prj.phrases[ph]);
+        memset(&prj.phrases[ph], F8_NONE, sizeof prj.phrases[ph]);
         for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[ph].s[i].fx[k].cmd = FX_NONE;
     }
     prj.key = 0; prj.scale = 0; prj.transpose = 0;
@@ -95,7 +95,7 @@ static void scales(void)
     CHECK(mo_find(0, 0x96, 62, -1) < 0, "an untransposed note was snapped (62): choice A");
 
     /* the same note under a chain transpose comes out on the scale: C#4 + 2 = D#4, off major: E4 */
-    memset(prj.chains[0].phrase, FM8_NONE, 16); prj.chains[0].phrase[0] = 5;
+    memset(prj.chains[0].phrase, F8_NONE, 16); prj.chains[0].phrase[0] = 5;
     memset(prj.chains[0].tsp, 0, 16); prj.chains[0].tsp[0] = 2;
     mo_n = 0;
     player_play_chain(0, 0);
@@ -131,10 +131,10 @@ static void scales(void)
     prj.transpose = 1; prj.scale = 6;   /* (the project: C MIN PENT) */
     prj.phrases[5].s[1].note = 63;
     prj.phrases[6].s[1].note = 63; prj.phrases[6].s[1].inst = 3;
-    memset(prj.chains[0].tsp, 0, 16); memset(prj.chains[1].phrase, FM8_NONE, 16); prj.chains[1].phrase[0] = 6;
+    memset(prj.chains[0].tsp, 0, 16); memset(prj.chains[1].phrase, F8_NONE, 16); prj.chains[1].phrase[0] = 6;
     memset(prj.chains[1].tsp, 0, 16);
-    for (int t = 0; t < 8; t++) prj.song[0][t] = t == 0 ? 0 : t == 1 ? 1 : FM8_NONE;
-    for (int t = 0; t < 8; t++) prj.song[1][t] = FM8_NONE;
+    for (int t = 0; t < 8; t++) prj.song[0][t] = t == 0 ? 0 : t == 1 ? 1 : F8_NONE;
+    for (int t = 0; t < 8; t++) prj.song[1][t] = F8_NONE;
     mo_n = 0;
     player_play_song(0);
     frames(40000);
@@ -156,12 +156,12 @@ static void scales(void)
 
     /* FF clears, to what is under: SCA FF to the song's SCG, SCG FF to the project's.
      * C4 + 1 = C#: major D, min pent and blues C. F#4 + 1 = G#: major and min pent A, blues G# */
-    prj.phrases[5].s[0].fx[0] = (fm8_fx_t){ FX_SCA, 0x01 };
-    prj.phrases[5].s[1].note = 60; prj.phrases[5].s[2].fx[0] = (fm8_fx_t){ FX_SCA, 0xFF };
+    prj.phrases[5].s[0].fx[0] = (f8_fx_t){ FX_SCA, 0x01 };
+    prj.phrases[5].s[1].note = 60; prj.phrases[5].s[2].fx[0] = (f8_fx_t){ FX_SCA, 0xFF };
     prj.phrases[5].s[4].note = 65;
-    prj.phrases[6].s[0].fx[0] = (fm8_fx_t){ FX_SCG, 0x07 };
+    prj.phrases[6].s[0].fx[0] = (f8_fx_t){ FX_SCG, 0x07 };
     prj.phrases[6].s[1].note = 60;
-    prj.phrases[6].s[6].fx[0] = (fm8_fx_t){ FX_SCG, 0xFF };
+    prj.phrases[6].s[6].fx[0] = (f8_fx_t){ FX_SCG, 0xFF };
     prj.phrases[6].s[8].note = 65;               /* (after the song's FF: the project's scale) */
     mo_n = 0;
     player_play_song(0);
@@ -176,13 +176,13 @@ static void scales(void)
 
     /* a key nibble C-F (not a pitch class) leaves the key as it was: the project's 9 (A), only the scale taken */
     prj.key = 9; prj.transpose = 0;
-    prj.phrases[6].s[0].fx[0].cmd = FX_NONE; prj.phrases[6].s[1].note = FM8_NONE; prj.phrases[6].s[4].note = FM8_NONE;
-    prj.phrases[6].s[6].fx[0].cmd = FX_NONE; prj.phrases[6].s[8].note = FM8_NONE;
-    prj.phrases[5].s[0].fx[0] = (fm8_fx_t){ FX_SCA, 0xC1 };   /* (key nibble C: keep A, scale MAJOR) */
-    prj.phrases[5].s[1].note = 47; prj.phrases[5].s[1].fx[0] = (fm8_fx_t){ FX_PIT, 0x01 };
+    prj.phrases[6].s[0].fx[0].cmd = FX_NONE; prj.phrases[6].s[1].note = F8_NONE; prj.phrases[6].s[4].note = F8_NONE;
+    prj.phrases[6].s[6].fx[0].cmd = FX_NONE; prj.phrases[6].s[8].note = F8_NONE;
+    prj.phrases[5].s[0].fx[0] = (f8_fx_t){ FX_SCA, 0xC1 };   /* (key nibble C: keep A, scale MAJOR) */
+    prj.phrases[5].s[1].note = 47; prj.phrases[5].s[1].fx[0] = (f8_fx_t){ FX_PIT, 0x01 };
     prj.phrases[5].s[2].fx[0].cmd = FX_NONE;
-    prj.phrases[5].s[3].fx[0] = (fm8_fx_t){ FX_SCA, 0x01 };   /* (key nibble 0: C) */
-    prj.phrases[5].s[4].note = 47; prj.phrases[5].s[4].fx[0] = (fm8_fx_t){ FX_PIT, 0x01 };
+    prj.phrases[5].s[3].fx[0] = (f8_fx_t){ FX_SCA, 0x01 };   /* (key nibble 0: C) */
+    prj.phrases[5].s[4].note = 47; prj.phrases[5].s[4].fx[0] = (f8_fx_t){ FX_PIT, 0x01 };
     player_play_song(0);
     int seen_a = -1, seen_b = -1;
     for (int f = 0; f < 200000; f += PLAT_HALF) {
@@ -198,9 +198,9 @@ static void scales(void)
 
     /* TRANSP off: no scale, and no transpose either (PIT still moves the pitch) */
     prj.key = 0; prj.scale = 0; prj.transpose = 1;
-    prj.phrases[5].s[0].fx[0] = (fm8_fx_t){ FX_SCA, 0x01 };
-    prj.phrases[5].s[1].note = 47; prj.phrases[5].s[1].fx[0] = (fm8_fx_t){ FX_PIT, 0x01 };
-    prj.phrases[5].s[3].fx[0].cmd = FX_NONE; prj.phrases[5].s[4].note = FM8_NONE;
+    prj.phrases[5].s[0].fx[0] = (f8_fx_t){ FX_SCA, 0x01 };
+    prj.phrases[5].s[1].note = 47; prj.phrases[5].s[1].fx[0] = (f8_fx_t){ FX_PIT, 0x01 };
+    prj.phrases[5].s[3].fx[0].cmd = FX_NONE; prj.phrases[5].s[4].note = F8_NONE;
     prj.phrases[5].s[4].fx[0].cmd = FX_NONE;
     prj.insts[2].transp = 0;
     mo_n = 0;
@@ -235,7 +235,7 @@ static void scales(void)
     prj.transpose = 0;
     prj.scales[1].det[4] = 50;
     prj.phrases[5].s[0].fx[0].cmd = FX_SCA; prj.phrases[5].s[0].fx[0].val = 0x01;
-    prj.phrases[5].s[1].note = 49; prj.phrases[5].s[1].fx[0] = (fm8_fx_t){ FX_PIT, 0x03 };   /* (49 + 3 = E: E, detune in)
+    prj.phrases[5].s[1].note = 49; prj.phrases[5].s[1].fx[0] = (f8_fx_t){ FX_PIT, 0x03 };   /* (49 + 3 = E: E, detune in)
                                                                                                  * -> 52×256 + 128) */
     prj.phrases[5].s[4].note = 52; prj.phrases[5].s[4].fx[0].cmd = FX_NONE;               /* (E written, o = 0: not moved,
                                                                                                  * its interval's detune) */
@@ -263,7 +263,7 @@ static void scales(void)
      * as raw (the offsets, no snap). The previous play's D# (51×256) lingers in the voice's pitch until the
      * new play's first note sounds. */
     prj.scales[1].det[4] = 50;
-    prj.phrases[5].s[1].fx[0] = (fm8_fx_t){ FX_PIT, 0x03 };
+    prj.phrases[5].s[1].fx[0] = (f8_fx_t){ FX_PIT, 0x03 };
     prj.insts[2].transp = 0;
     player_play_phrase(0, 5);
     int t_new = -1, t_off = -1, plain_off = 0;
@@ -285,8 +285,8 @@ static void scales(void)
 
     /* back where the other tests left the project */
     prj.key = 0; prj.scale = 0; prj.transpose = 0;
-    for (int t = 0; t < 8; t++) prj.song[0][t] = prj.song[1][t] = FM8_NONE;
-    memset(prj.chains[0].phrase, FM8_NONE, 16); memset(prj.chains[1].phrase, FM8_NONE, 16);
+    for (int t = 0; t < 8; t++) prj.song[0][t] = prj.song[1][t] = F8_NONE;
+    memset(prj.chains[0].phrase, F8_NONE, 16); memset(prj.chains[1].phrase, F8_NONE, 16);
 }
 
 /* ---- snapshots (PLAN.md, Performance mode): the performance parameters, and the runtime scales ---- */
@@ -321,11 +321,11 @@ static void snapshots(void)
      * stopped -- and what the screens read (the view's sc_key / sc_scale, from sc_active) is what a note would
      * snap against, so it is the proof the state came back */
     prj.key = 0;
-    prj.phrases[5].s[0].fx[0] = (fm8_fx_t){ FX_SCA, 0x01 };   /* (key C, MAJOR on the track) */
-    prj.phrases[6].s[0].fx[0] = (fm8_fx_t){ FX_SCG, 0x07 };   /* (key C, BLUES on the song) */
-    memset(prj.chains[0].phrase, FM8_NONE, 16); prj.chains[0].phrase[0] = 5;
-    memset(prj.chains[1].phrase, FM8_NONE, 16); prj.chains[1].phrase[0] = 6;
-    for (int t = 0; t < 8; t++) prj.song[0][t] = t == 0 ? 0 : t == 1 ? 1 : FM8_NONE;
+    prj.phrases[5].s[0].fx[0] = (f8_fx_t){ FX_SCA, 0x01 };   /* (key C, MAJOR on the track) */
+    prj.phrases[6].s[0].fx[0] = (f8_fx_t){ FX_SCG, 0x07 };   /* (key C, BLUES on the song) */
+    memset(prj.chains[0].phrase, F8_NONE, 16); prj.chains[0].phrase[0] = 5;
+    memset(prj.chains[1].phrase, F8_NONE, 16); prj.chains[1].phrase[0] = 6;
+    for (int t = 0; t < 8; t++) prj.song[0][t] = t == 0 ? 0 : t == 1 ? 1 : F8_NONE;
     player_play_song(0);
     frames(8000);                       /* (step 0's first tick runs both commands; inside step 1 at 132) */
     player_snap_save();
@@ -372,7 +372,7 @@ static void snapshots(void)
      * send maxed again with its base safe, the octave's held shift and the sounding retrig back, and a save
      * taken with nothing held recalls to a clean performance */
     model_inst_default(&prj.insts[4], IT_WAVSYNTH);
-    memset(&prj.phrases[6], FM8_NONE, sizeof prj.phrases[6]);
+    memset(&prj.phrases[6], F8_NONE, sizeof prj.phrases[6]);
     prj.phrases[6].s[0].note = 60; prj.phrases[6].s[0].inst = 4;
     player_all_on();
     mo_n = 0;
@@ -423,7 +423,7 @@ static void snapshots(void)
     CHECK(player_rt(0) == 0, "the retrigs did not all let go (%d)", player_rt(0));
     /* a send held across a row that changes the track's instrument is let go on the instrument it took */
     player_perf_off();
-    memset(&prj.phrases[6], FM8_NONE, sizeof prj.phrases[6]);
+    memset(&prj.phrases[6], F8_NONE, sizeof prj.phrases[6]);
     prj.phrases[6].s[0].note = 60; prj.phrases[6].s[0].inst = 4;
     prj.phrases[6].s[1].note = 62; prj.phrases[6].s[1].inst = 5;
     prj.insts[4].del = 0x40; prj.insts[5].del = 0x20;
@@ -437,7 +437,7 @@ static void snapshots(void)
     prj.insts[4].del = 0x40; prj.insts[5].del = 0x20;
     /* a glide cut by PSL 00 the same row the next note arrives: no divide by the zero glide time (the sanitizer
      * aborts the run on it) */
-    memset(&prj.phrases[6], FM8_NONE, sizeof prj.phrases[6]);
+    memset(&prj.phrases[6], F8_NONE, sizeof prj.phrases[6]);
     prj.phrases[6].s[0].note = 64; prj.phrases[6].s[0].inst = 4;
     prj.phrases[6].s[0].fx[0].cmd = FX_PSL; prj.phrases[6].s[0].fx[0].val = 8;
     prj.phrases[6].s[1].note = 67; prj.phrases[6].s[1].inst = 4;
@@ -447,10 +447,10 @@ static void snapshots(void)
     player_stop();
     /* a groove of zeros gives the default step, not a step of nothing (the player once skipped a phrase's rows) */
     {
-        fm8_groove_t keep = prj.grooves[0];
-        memset(&prj.grooves[0], FM8_NONE, sizeof prj.grooves[0]);
+        f8_groove_t keep = prj.grooves[0];
+        memset(&prj.grooves[0], F8_NONE, sizeof prj.grooves[0]);
         prj.grooves[0].t[0] = 0;
-        memset(&prj.phrases[6], FM8_NONE, sizeof prj.phrases[6]);
+        memset(&prj.phrases[6], F8_NONE, sizeof prj.phrases[6]);
         prj.phrases[6].s[0].note = 60; prj.phrases[6].s[0].inst = 4;
         player_play_phrase(0, 6);
         frames(6000);
@@ -462,7 +462,7 @@ static void snapshots(void)
     /* the recorded commands are performance state too: the phrases that carry them are saved with their
      * rows, so a recall undoes a recording made after the save -- commands and added lines alike -- and
      * leaves one made before it standing */
-    memset(&prj.phrases[7], FM8_NONE, sizeof prj.phrases[7]);
+    memset(&prj.phrases[7], F8_NONE, sizeof prj.phrases[7]);
     prj.phrases[7].s[3].fx[0].cmd = FX_OCT; prj.phrases[7].s[3].fx[0].val = 0x18;
     player_snap_save();
     prj.phrases[7].s[3].fx[0].cmd = FX_NONE;             /* (the recording, deleted after the save) */
@@ -470,7 +470,7 @@ static void snapshots(void)
     CHECK(player_snap_load() == 0, "loading the rows' snapshot failed");
     CHECK(prj.phrases[7].s[3].fx[0].cmd == FX_OCT && prj.phrases[7].s[3].fx[0].val == 0x18,
           "the recalled rows did not restore the recorded command (%02X)", prj.phrases[7].s[3].fx[0].cmd);
-    CHECK(prj.phrases[7].s[5].note == FM8_NONE, "the recalled rows did not undo the line added after the save (%d)",
+    CHECK(prj.phrases[7].s[5].note == F8_NONE, "the recalled rows did not undo the line added after the save (%d)",
           prj.phrases[7].s[5].note);
     /* and the flow the user hit: the snapshot is taken BEFORE anything is recorded -- the song's phrases are
      * captured at the save whether they hold commands or not, so a command written after the save is undone
@@ -496,7 +496,7 @@ static void phrase_rotation(void)
     player_all_on();                     /* (the snapshots' loads leave their mutes and solo: this track must
                                           * sound, and the solo gate is trigger's) */
     model_inst_default(&prj.insts[2], IT_MIDIOUT); prj.insts[2].p[MP_CHAN] = 7;
-    memset(&prj.phrases[3], FM8_NONE, sizeof prj.phrases[3]);
+    memset(&prj.phrases[3], F8_NONE, sizeof prj.phrases[3]);
     for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[3].s[i].fx[k].cmd = FX_NONE;
     prj.phrases[3].s[0].note = 60; prj.phrases[3].s[0].inst = 2;
     prj.phrases[3].s[5].note = 62; prj.phrases[3].s[5].inst = 2;
@@ -519,8 +519,8 @@ static void phrase_rotation(void)
      * recalled rotation survives the stop every play start runs. The phrase's own rot goes back to 0:
      * everything below is the track's layer */
     prj.phrases[3].rot = 0;
-    prj.phrases[3].s[0].note = FM8_NONE;              /* (row 0 carries the command only) */
-    prj.phrases[3].s[0].fx[0] = (fm8_fx_t){ FX_ROT, 0x04 };
+    prj.phrases[3].s[0].note = F8_NONE;              /* (row 0 carries the command only) */
+    prj.phrases[3].s[0].fx[0] = (f8_fx_t){ FX_ROT, 0x04 };
     prj.phrases[3].s[2].note = 60; prj.phrases[3].s[2].inst = 2;
     prj.phrases[3].s[8].note = 62; prj.phrases[3].s[8].inst = 2;
     mo_n = 0;
@@ -531,7 +531,7 @@ static void phrase_rotation(void)
 
     /* FX_ROT FF clears it: a short play runs the command (the start was already chosen), and the play after
      * starts at the phrase's own row 0 -- the first note tells */
-    prj.phrases[3].s[0].fx[0] = (fm8_fx_t){ FX_ROT, 0xFF };
+    prj.phrases[3].s[0].fx[0] = (f8_fx_t){ FX_ROT, 0xFF };
     mo_n = 0;
     player_play_phrase(0, 3);
     frames(200000);                      /* (the loop starts at 4 -- row 0, where the command is, comes at its
@@ -566,7 +566,7 @@ static void perf(void)
     player_all_on();
     model_inst_default(&prj.insts[2], IT_MIDIOUT); prj.insts[2].p[MP_CHAN] = 7;
     prj.insts[2].del = 0x20;
-    memset(&prj.phrases[3], FM8_NONE, sizeof prj.phrases[3]);
+    memset(&prj.phrases[3], F8_NONE, sizeof prj.phrases[3]);
     for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[3].s[i].fx[k].cmd = FX_NONE;
     prj.phrases[3].s[0].note = 60; prj.phrases[3].s[0].inst = 2;
 
@@ -663,8 +663,8 @@ static void perf(void)
     player_stop();
     frames(2000);
     /* a recorded FLS replays the same sweep: 01 low-pass on its row, 00 lets go */
-    prj.phrases[3].s[0].fx[0] = (fm8_fx_t){ FX_FLS, 1 };
-    prj.phrases[3].s[2].fx[0] = (fm8_fx_t){ FX_FLS, 0 };
+    prj.phrases[3].s[0].fx[0] = (f8_fx_t){ FX_FLS, 1 };
+    prj.phrases[3].s[2].fx[0] = (f8_fx_t){ FX_FLS, 0 };
     player_play_phrase(0, 3);
     frames(9000);                       /* (row 1: the sweep is on) */
     CHECK((player_perf_bits(0) & PERF_LPF) && prj.djf < 0x7F, "the recorded FLS did not start the sweep (%04X, %02X)",
@@ -831,8 +831,8 @@ static void perf(void)
     CHECK(r62 >= 1, "the release did not land on the cursor's own row (row 14 never came: %d)", r62);
     CHECK(r65 == 0, "the cursor under the held retrig sounded its own rows (row 5's note %d)", r65);
     /* the recorded gestures replay: BND, SCU through the state the keys set, the mute has none */
-    prj.phrases[3].s[0].fx[0] = (fm8_fx_t){ FX_BND, 1 };
-    prj.phrases[3].s[1].fx[0] = (fm8_fx_t){ FX_SCU, 1 };
+    prj.phrases[3].s[0].fx[0] = (f8_fx_t){ FX_BND, 1 };
+    prj.phrases[3].s[1].fx[0] = (f8_fx_t){ FX_SCU, 1 };
     player_play_phrase(0, 3);
     frames(9000);                       /* (row 1's span: ticks 6-11) */
     CHECK((player_perf_bits(0) & (PERF_BENDUP | PERF_SCALE)) == (PERF_BENDUP | PERF_SCALE),
@@ -886,8 +886,8 @@ static void rep_carry(void)
     model_inst_default(&prj.insts[2], IT_MIDIOUT); prj.insts[2].p[MP_CHAN] = 7;
     prj.song[0][0] = 0; prj.chains[0].phrase[0] = 5;
     prj.phrases[5].s[1].note = 60; prj.phrases[5].s[1].inst = 2;
-    prj.phrases[5].s[2].fx[0] = (fm8_fx_t){ FX_PIT, 0x02 };   /* (the PIT the REP takes up) */
-    prj.phrases[5].s[3].fx[0] = (fm8_fx_t){ FX_REP, 0x01 };
+    prj.phrases[5].s[2].fx[0] = (f8_fx_t){ FX_PIT, 0x02 };   /* (the PIT the REP takes up) */
+    prj.phrases[5].s[3].fx[0] = (f8_fx_t){ FX_REP, 0x01 };
     player_play_song(0);
     int ramped = 0;
     for (int f = 0; f < 100000; f += PLAT_HALF) {
@@ -944,13 +944,13 @@ static int ch_notes(int from)
 /* phrase 8, written a row at a time (note < 0: no note; cmd 0: no command there) */
 static void ch_clear(void)
 {
-    memset(&prj.phrases[8], FM8_NONE, sizeof prj.phrases[8]);
+    memset(&prj.phrases[8], F8_NONE, sizeof prj.phrases[8]);
     for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[8].s[i].fx[k].cmd = FX_NONE;
 }
 static void ch_row(int r, int note, int inst, int c1, int v1, int c2, int v2, int c3, int v3)
 {
-    fm8_step_t *st = &prj.phrases[8].s[r];
-    st->note = note < 0 ? FM8_NONE : (uint8_t)note;
+    f8_step_t *st = &prj.phrases[8].s[r];
+    st->note = note < 0 ? F8_NONE : (uint8_t)note;
     st->inst = (uint8_t)inst; st->vel = 0x60;
     st->fx[0].cmd = (uint8_t)c1; st->fx[0].val = (uint8_t)v1;
     st->fx[1].cmd = (uint8_t)c2; st->fx[1].val = (uint8_t)v2;
@@ -971,19 +971,19 @@ static void chords(void)
                                                      * what these check -- C major's steps, CHROMATIC's semitones) */
     for (int i = 0; i < 2; i++) {
         memset(&prj.tables[4 + i], 0, sizeof prj.tables[4 + i]);
-        for (int r = 0; r < 16; r++) prj.tables[4 + i].s[r].vel = FM8_NONE;
+        for (int r = 0; r < 16; r++) prj.tables[4 + i].s[r].vel = F8_NONE;
     }
     prj.key = 0; prj.scale = 1; prj.transpose = 0;      /* key C, MAJOR active */
     prj.tempo = 120;
     prj.clock_out = 0;                                  /* (the chord's own messages, not 24 clocks a beat) */
     player_all_on();
-    memset(prj.song, FM8_NONE, sizeof prj.song);
+    memset(prj.song, F8_NONE, sizeof prj.song);
     memset(prj.chains[8].tsp, 0, sizeof prj.chains[8].tsp);
-    for (int i = 0; i < 16; i++) prj.chains[8].phrase[i] = FM8_NONE;
+    for (int i = 0; i < 16; i++) prj.chains[8].phrase[i] = F8_NONE;
     prj.chains[8].phrase[0] = 8; prj.song[0][0] = 8;
     ch_clear();
     memset(&prj.tables[0x82], 0, sizeof prj.tables[0x82]);
-    for (int r = 0; r < 16; r++) prj.tables[0x82].s[r].vel = FM8_NONE;
+    for (int r = 0; r < 16; r++) prj.tables[0x82].s[r].vel = F8_NONE;
 
     /* C major, CHD 24 on C: C E G -- the root first (the voice's own note), the added voices after it, and the
      * whole chord gone when the track stops */
@@ -1089,7 +1089,7 @@ static void chords(void)
     BAL(10, "a new note over a chord, then stop");
 
     /* the OFF row */
-    ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x24, 0, 0, 0, 0); ch_row(3, FM8_NOTE_OFF, 4, 0, 0, 0, 0, 0, 0);
+    ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x24, 0, 0, 0, 0); ch_row(3, F8_NOTE_OFF, 4, 0, 0, 0, 0, 0, 0);
     mo_n = 0;
     player_play_phrase(0, 8);
     frames(22000);
@@ -1135,7 +1135,7 @@ static void chords(void)
     prj.insts[4].tic = 2;
     prj.tables[0x82].s[0].fx[0].cmd = FX_TBL; prj.tables[0x82].s[0].fx[0].val = 0x83;
     memset(&prj.tables[0x83], 0, sizeof prj.tables[0x83]);
-    for (int r = 0; r < 16; r++) prj.tables[0x83].s[r].vel = FM8_NONE;
+    for (int r = 0; r < 16; r++) prj.tables[0x83].s[r].vel = F8_NONE;
     prj.tables[0x83].s[0].fx[0].cmd = FX_PIT; prj.tables[0x83].s[0].fx[0].val = 0x41;
     ch_clear(); ch_row(0, 60, 4, FX_CHD, 0x24, FX_TBL, 0x82, FX_OFF, 20);
     mo_n = 0;
@@ -1168,7 +1168,7 @@ static void chords(void)
 
     /* a restart: the song taken up again ends what the track was sounding before anything new starts (phrase 9
      * is empty, so what follows is the ends alone) */
-    memset(&prj.phrases[9], FM8_NONE, sizeof prj.phrases[9]);
+    memset(&prj.phrases[9], F8_NONE, sizeof prj.phrases[9]);
     for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[9].s[i].fx[k].cmd = FX_NONE;
     mo_n = 0;
     player_play_phrase(0, 8);
@@ -1190,10 +1190,10 @@ static void chords(void)
     for (int t = 0; t < 8; t++) {
         model_inst_default(&prj.insts[4 + t], IT_MIDIOUT);
         prj.insts[4 + t].p[MP_CHAN] = (uint8_t)(t + 1);
-        memset(&prj.phrases[8 + t], FM8_NONE, sizeof prj.phrases[8 + t]);
+        memset(&prj.phrases[8 + t], F8_NONE, sizeof prj.phrases[8 + t]);
         for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[8 + t].s[i].fx[k].cmd = FX_NONE;
         for (int r = 0; r < 2; r++) {
-            fm8_step_t *st = &prj.phrases[8 + t].s[r];
+            f8_step_t *st = &prj.phrases[8 + t].s[r];
             st->note = (uint8_t)(60 + t); st->inst = (uint8_t)(4 + t); st->vel = 0x60;
             /* the six steps that are all different: the seven tones a row can hold, every one sounding */
             st->fx[0].cmd = FX_CHD; st->fx[0].val = 0x12;
@@ -1202,7 +1202,7 @@ static void chords(void)
         }
         /* a chain each, from its own row 0: every track starts at its chain's row 0, so one chain shared by the
          * eight would have them all on one instrument, and one channel -- which is a collision, not a chord */
-        memset(&prj.chains[8 + t], FM8_NONE, sizeof prj.chains[8 + t]);
+        memset(&prj.chains[8 + t], F8_NONE, sizeof prj.chains[8 + t]);
         memset(prj.chains[8 + t].tsp, 0, sizeof prj.chains[8 + t].tsp);
         prj.chains[8 + t].phrase[0] = (uint8_t)(8 + t);
         prj.song[0][t] = (uint8_t)(8 + t);
@@ -1235,9 +1235,9 @@ static void chords(void)
     }
 
     for (int t = 0; t < 8; t++) {
-        memset(&prj.song[0][t], FM8_NONE, 1);
-        memset(&prj.chains[8 + t], FM8_NONE, sizeof prj.chains[8 + t]);
-        memset(&prj.phrases[8 + t], FM8_NONE, sizeof prj.phrases[8 + t]);
+        memset(&prj.song[0][t], F8_NONE, 1);
+        memset(&prj.chains[8 + t], F8_NONE, sizeof prj.chains[8 + t]);
+        memset(&prj.phrases[8 + t], F8_NONE, sizeof prj.phrases[8 + t]);
         model_inst_default(&prj.insts[4 + t], IT_MACROSYN);
     }
     player_all_on();
@@ -1258,12 +1258,12 @@ static void keys_chords(void)
     model_inst_default(&prj.insts[4], IT_MIDIOUT); prj.insts[4].p[MP_CHAN] = 11;    /* 0x9A / 0x8A */
     prj.insts[4].tic = 0;
     memset(&prj.tables[4], 0, sizeof prj.tables[4]);
-    for (int r = 0; r < 16; r++) prj.tables[4].s[r].vel = FM8_NONE;
+    for (int r = 0; r < 16; r++) prj.tables[4].s[r].vel = F8_NONE;
     model_inst_default(&prj.insts[6], IT_WAVSYNTH);
     prj.key = 0; prj.scale = 1; prj.transpose = 0;      /* C major */
     prj.clock_out = 0;
     player_all_on();
-    const fm8_fx_t triad[3] = { { FX_CHD, 0x24 }, { 0, 0 }, { 0, 0 } };
+    const f8_fx_t triad[3] = { { FX_CHD, 0x24 }, { 0, 0 }, { 0, 0 } };
 
     /* stopped, on the track's voice: C major's triad from each root -- D plays D F A, G plays G B D */
     player_keys_chord(0, triad);
@@ -1329,8 +1329,8 @@ static void keys_chords(void)
 
     /* the track's last chord, for the keys when the cursor's row has none: what a row last played */
     ch_clear(); ch_row(0, 60, 4, FX_ADD, 0x07, FX_CHD, 0x24, 0, 0);
-    memset(prj.song, FM8_NONE, sizeof prj.song);
-    for (int i = 0; i < 16; i++) prj.chains[8].phrase[i] = FM8_NONE;
+    memset(prj.song, F8_NONE, sizeof prj.song);
+    for (int i = 0; i < 16; i++) prj.chains[8].phrase[i] = F8_NONE;
     prj.chains[8].phrase[0] = 8;
     player_play_phrase(0, 8); frames(4000);
     ch_clear(); ch_row(0, 62, 4, 0, 0, 0, 0, 0, 0);           /* (a plain note after it: the last chord stays) */
@@ -1341,13 +1341,13 @@ static void keys_chords(void)
         CHECK(v.last_chd[0][0].cmd == FX_ADD && v.last_chd[0][0].val == 0x07 && v.last_chd[0][1].cmd == FX_CHD
               && v.last_chd[0][1].val == 0x24 && v.last_chd[0][2].cmd == FX_NONE,
               "the track's last chord is %s %02X %s %02X, not ADD 07 CHD 24",
-              fm8_cmd_name(v.last_chd[0][0].cmd), v.last_chd[0][0].val, fm8_cmd_name(v.last_chd[0][1].cmd),
+              f8_cmd_name(v.last_chd[0][0].cmd), v.last_chd[0][0].val, f8_cmd_name(v.last_chd[0][1].cmd),
               v.last_chd[0][1].val);
     }
 
     /* MIDI IN: a note that sounds the keys' track is a root too; one on another track is a single note */
-    for (int t = 0; t < FM8_TRACKS; t++) {
-        prj.midi_ch[t] = 0; prj.midi_tpg[t] = 0; prj.midi_tinst[t] = FM8_NONE; prj.midi_tmode[t] = MM_MONO;
+    for (int t = 0; t < F8_TRACKS; t++) {
+        prj.midi_ch[t] = 0; prj.midi_tpg[t] = 0; prj.midi_tinst[t] = F8_NONE; prj.midi_tmode[t] = MM_MONO;
     }
     prj.midi_ch[0] = 3; prj.midi_tinst[0] = 4;
     player_keys_chord(0, triad);
@@ -1369,10 +1369,10 @@ static void keys_chords(void)
     kc_midi(62, 1);
     kc_midi(62, 0);
     CHECK(mo_count(0x9A) == 1, "MIDI IN with no keys' chord sent %d note-on(s), not 1", mo_count(0x9A));
-    for (int t = 0; t < FM8_TRACKS; t++) { prj.midi_ch[t] = 0; prj.midi_tinst[t] = FM8_NONE; prj.midi_tmode[t] = MM_MONO; }
+    for (int t = 0; t < F8_TRACKS; t++) { prj.midi_ch[t] = 0; prj.midi_tinst[t] = F8_NONE; prj.midi_tmode[t] = MM_MONO; }
 
     ch_clear();
-    memset(prj.song, FM8_NONE, sizeof prj.song);
+    memset(prj.song, F8_NONE, sizeof prj.song);
     model_inst_default(&prj.insts[4], IT_MACROSYN);
     model_inst_default(&prj.insts[6], IT_MACROSYN);
     player_stop(); frames(PLAT_HALF * 4);
@@ -1388,14 +1388,14 @@ static void bank_chords(void)
     model_inst_default(&prj.insts[4], IT_MIDIOUT); prj.insts[4].p[MP_CHAN] = 11;    /* 0x9A / 0x8A */
     prj.insts[4].tic = 0;
     memset(&prj.tables[4], 0, sizeof prj.tables[4]);
-    for (int r = 0; r < 16; r++) prj.tables[4].s[r].vel = FM8_NONE;
+    for (int r = 0; r < 16; r++) prj.tables[4].s[r].vel = F8_NONE;
     prj.key = 0; prj.scale = 1; prj.transpose = 0;      /* C major */
     prj.tempo = 120; prj.clock_out = 0;
     player_all_on();
     player_keys_chord(-1, NULL);
     model_chords();
-    memset(prj.song, FM8_NONE, sizeof prj.song);
-    for (int i = 0; i < 16; i++) prj.chains[8].phrase[i] = FM8_NONE;
+    memset(prj.song, F8_NONE, sizeof prj.song);
+    for (int i = 0; i < 16; i++) prj.chains[8].phrase[i] = F8_NONE;
     memset(prj.chains[8].tsp, 0, sizeof prj.chains[8].tsp);
     prj.chains[8].phrase[0] = 8;
 
@@ -1430,7 +1430,7 @@ static void bank_chords(void)
 
     /* the bank is the song's: an edited chord plays as edited (01: down a step and up five -- B and A on C) */
     prj.chords[1][0] = -1; prj.chords[1][1] = 5;
-    for (int i = 2; i < FM8_CHORD_N; i++) prj.chords[1][i] = FM8_CHORD_OFF;
+    for (int i = 2; i < F8_CHORD_N; i++) prj.chords[1][i] = F8_CHORD_OFF;
     ch_clear(); ch_row(0, 60, 4, FX_CRD, 0x01, 0, 0, 0, 0);
     bc_play(8000);
     CHECK(mo_find(0, 0x9A, 59, -1) >= 0 && mo_find(0, 0x9A, 69, -1) >= 0 && bc_count(0x9A) == 3,
@@ -1459,12 +1459,12 @@ static void bank_chords(void)
     {
         player_view_t v; player_view(&v);
         CHECK(v.last_chd[0][0].cmd == FX_CRD && v.last_chd[0][0].val == 0x03 && v.last_chd[0][1].cmd == FX_NONE,
-              "the track's last chord is %s %02X, not CRD 03", fm8_cmd_name(v.last_chd[0][0].cmd),
+              "the track's last chord is %s %02X, not CRD 03", f8_cmd_name(v.last_chd[0][0].cmd),
               v.last_chd[0][0].val);
     }
 
     ch_clear();
-    memset(prj.song, FM8_NONE, sizeof prj.song);
+    memset(prj.song, F8_NONE, sizeof prj.song);
     model_inst_default(&prj.insts[4], IT_MACROSYN);
     player_stop(); frames(PLAT_HALF * 4);
     prj.clock_out = 1; prj.scale = 0; prj.key = 0;
@@ -1475,9 +1475,9 @@ int main(void)
     app_init();
     model_inst_default(&prj.insts[0], IT_WAVSYNTH);
     /* TBL in a phrase: the table's first row on the same step, after the row's other commands */
-    fm8_table_t *tb = &prj.tables[0x80];
+    f8_table_t *tb = &prj.tables[0x80];
     tb->s[0].fx[0].cmd = FX_VMV; tb->s[0].fx[0].val = 0x33;
-    fm8_step_t *st = &prj.phrases[0].s[0];
+    f8_step_t *st = &prj.phrases[0].s[0];
     st->note = 48; st->inst = 0;
     st->fx[0].cmd = FX_TBL; st->fx[0].val = 0x80;
     st->fx[1].cmd = FX_VMV; st->fx[1].val = 0x77;   /* (before the table's row: the table's 33 stands) */
@@ -1489,7 +1489,7 @@ int main(void)
     /* TBL from inside a table: the new table from its row 0 at the table's next tick (row 0 was once skipped) */
     player_stop();
     memset(&prj.tables[0x80], 0, sizeof prj.tables[0x80]);
-    for (int i = 0; i < 16; i++) prj.tables[0x80].s[i].vel = FM8_NONE, prj.tables[0x81].s[i].vel = FM8_NONE;
+    for (int i = 0; i < 16; i++) prj.tables[0x80].s[i].vel = F8_NONE, prj.tables[0x81].s[i].vel = F8_NONE;
     prj.tables[0x80].s[0].fx[0].cmd = FX_TBL; prj.tables[0x80].s[0].fx[0].val = 0x81;
     prj.tables[0x81].s[0].fx[0].cmd = FX_VMV; prj.tables[0x81].s[0].fx[0].val = 0x44;
     st->fx[1].cmd = FX_NONE;
@@ -1503,12 +1503,12 @@ int main(void)
     frames(PLAT_HALF);
     model_inst_default(&prj.insts[1], IT_MIDIOUT);
     prj.insts[1].p[MP_CHAN] = 3; prj.insts[1].p[MP_PROG] = 0x05; prj.insts[1].p[MP_CCV + 0] = 0x40;
-    memset(&prj.phrases[1], FM8_NONE, sizeof prj.phrases[1]);
+    memset(&prj.phrases[1], F8_NONE, sizeof prj.phrases[1]);
     for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[1].s[i].fx[k].cmd = FX_NONE;
-    fm8_step_t *m = prj.phrases[1].s;
+    f8_step_t *m = prj.phrases[1].s;
     m[0].note = 48; m[0].inst = 1; m[0].vel = 0x64;
     m[1].note = 50; m[1].fx[0].cmd = FX_CCB; m[1].fx[0].val = 0x10;
-    m[2].note = FM8_NOTE_OFF;
+    m[2].note = F8_NOTE_OFF;
     m[3].fx[0].cmd = FX_PGM; m[3].fx[0].val = 0x07;
     mo_n = 0;
     player_play_phrase(1, 1);
@@ -1545,11 +1545,11 @@ int main(void)
     prj.clock_out = 1;
 
     /* solo: another track soloed ends the MIDI note this one holds */
-    memset(&prj.phrases[2], FM8_NONE, sizeof prj.phrases[2]);
+    memset(&prj.phrases[2], F8_NONE, sizeof prj.phrases[2]);
     for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[2].s[i].fx[k].cmd = FX_NONE;
     prj.phrases[2].s[0].note = 60; prj.phrases[2].s[0].inst = 1;
-    memset(prj.song, FM8_NONE, sizeof prj.song);
-    for (int c = 0; c < 2; c++) memset(prj.chains[c].phrase, FM8_NONE, 16);
+    memset(prj.song, F8_NONE, sizeof prj.song);
+    for (int c = 0; c < 2; c++) memset(prj.chains[c].phrase, F8_NONE, 16);
     prj.song[0][0] = 0; prj.chains[0].phrase[0] = 2;
     prj.song[0][1] = 1; prj.chains[1].phrase[0] = 0;   /* (track 2: the WAVSYNTH phrase) */
     mo_n = 0;
@@ -1564,11 +1564,11 @@ int main(void)
         model_inst_default(&prj.insts[0x10 + t], IT_MIDIOUT);
         prj.insts[0x10 + t].p[MP_CHAN] = (uint8_t)(t + 1);
         for (int i = 0; i < 4; i++) prj.insts[0x10 + t].p[MP_CCV + i] = (uint8_t)(0x10 + i);
-        fm8_phrase_t *ph = &prj.phrases[0x10 + t];
-        memset(ph, FM8_NONE, sizeof *ph);
+        f8_phrase_t *ph = &prj.phrases[0x10 + t];
+        memset(ph, F8_NONE, sizeof *ph);
         for (int i = 0; i < 16; i++) { for (int k = 0; k < 3; k++) ph->s[i].fx[k].cmd = FX_NONE; ph->s[i].note = (uint8_t)(48 + i); }
         ph->s[0].inst = (uint8_t)(0x10 + t);
-        memset(prj.chains[0x10 + t].phrase, FM8_NONE, 16); prj.chains[0x10 + t].phrase[0] = (uint8_t)(0x10 + t);
+        memset(prj.chains[0x10 + t].phrase, F8_NONE, 16); prj.chains[0x10 + t].phrase[0] = (uint8_t)(0x10 + t);
         prj.song[0][t] = (uint8_t)(0x10 + t);
     }
     mo_n = 0;
@@ -1648,7 +1648,7 @@ int main(void)
         for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[0].s[i].fx[k].cmd = FX_NONE;
         for (int i = 0; i < 16; i++) { prj.phrases[0].s[i].note = 48; prj.phrases[0].s[i].inst = 0; }
         for (int t = 0; t < 3; t++) {
-            memset(prj.chains[0x20 + t].phrase, FM8_NONE, 16);
+            memset(prj.chains[0x20 + t].phrase, F8_NONE, 16);
             prj.chains[0x20 + t].phrase[0] = 0;
             prj.song[0][t] = (uint8_t)(0x20 + t);
         }
@@ -1726,7 +1726,7 @@ int main(void)
         prj.phrases[0].s[0].fx[0].cmd = FX_HOP; prj.phrases[0].s[0].fx[0].val = 0x05;   /* row 5 next phrase */
         memset(&prj.phrases[1], 0, sizeof prj.phrases[1]);
         for (int i = 0; i < 16; i++) { prj.phrases[1].s[i].note = 48; prj.phrases[1].s[i].inst = 0; }
-        memset(prj.chains[0x30].phrase, FM8_NONE, 16);
+        memset(prj.chains[0x30].phrase, F8_NONE, 16);
         prj.chains[0x30].phrase[0] = 0; prj.chains[0x30].phrase[1] = 1;
         prj.song[0][0] = 0x30;
         prj.song[1][0] = 0x30;
@@ -1751,9 +1751,9 @@ int main(void)
             prj.phrases[0].s[i].inst = 0;
             prj.phrases[0].s[i].vel = 0x50;
         }
-        memset(prj.chains[0x30].phrase, FM8_NONE, 16);
+        memset(prj.chains[0x30].phrase, F8_NONE, 16);
         prj.chains[0x30].phrase[0] = 0;
-        for (int t = 0; t < FM8_TRACKS; t++) prj.song[0][t] = FM8_NONE;
+        for (int t = 0; t < F8_TRACKS; t++) prj.song[0][t] = F8_NONE;
         prj.song[0][0] = 0x30;
         prj.tempo = 120;
         prj.clock_out = 0;
@@ -1821,7 +1821,7 @@ int main(void)
         player_view(&v);
         CHECK(v.mode == PM_SONG && v.song_row[0] == 4, "the cue, stopped, did not play row 4 (mode %d row %d)",
               v.mode, v.song_row[0]);
-        CHECK(v.note[2] == FM8_NONE, "a track on the cue's channel sounded the cue's note");
+        CHECK(v.note[2] == F8_NONE, "a track on the cue's channel sounded the cue's note");
         mi_push(0x96, 0, 0x40, now_ms);     /* playing: row 0, queued */
         for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
         player_view(&v);
@@ -1839,13 +1839,13 @@ int main(void)
         prj.midi_cue_chan = 0; prj.midi_ch[2] = 0;
         player_stop();
         for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
-        prj.song[4][0] = FM8_NONE;
+        prj.song[4][0] = F8_NONE;
     }
 
     /* ---- MIDI IN: F8 Tracker as a sound module (per-track note input) ---- */
     {
-        for (int t = 0; t < FM8_TRACKS; t++) {
-            prj.midi_ch[t] = 0; prj.midi_tpg[t] = 0; prj.midi_tinst[t] = FM8_NONE; prj.midi_tmode[t] = MM_MONO;
+        for (int t = 0; t < F8_TRACKS; t++) {
+            prj.midi_ch[t] = 0; prj.midi_tpg[t] = 0; prj.midi_tinst[t] = F8_NONE; prj.midi_tmode[t] = MM_MONO;
         }
         prj.midi_sync_in = 0;
         player_stop();
@@ -1859,7 +1859,7 @@ int main(void)
         player_view_t v; player_view(&v);
         CHECK(v.note[1] == 60 && snd_active(1), "the sound module did not play track 2 (note %d active %d)",
               v.note[1], snd_active(1));
-        CHECK(v.note[0] == FM8_NONE && !snd_active(0), "a track not on that channel sounded too (note %d)",
+        CHECK(v.note[0] == F8_NONE && !snd_active(0), "a track not on that channel sounded too (note %d)",
               v.note[0]);
         mi_push(0x82, 60, 0x00, now_ms);    /* note off */
         for (int i = 0; i < 300; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
@@ -1893,7 +1893,7 @@ int main(void)
 
         /* LEGATO. A silent track MUST retrigger on the first note: `midi_hold` is an array of notes, and a plain
          * zeroed one reads as a HELD NOTE 0, so the legato check would find the track already playing and
-         * nothing would ever sound on it. (That is why player_init memsets it to FM8_NONE.) */
+         * nothing would ever sound on it. (That is why player_init memsets it to F8_NONE.) */
         prj.midi_ch[0] = 9; prj.midi_tmode[0] = MM_LEGATO;
         prj.midi_ch[1] = 0;
         mi_clear();
@@ -1909,7 +1909,7 @@ int main(void)
         mi_push(0x88, 62, 0x00, now_ms);
         for (int i = 0; i < 200; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
         CHECK(!snd_active(0), "LEGATO's note did not let go");
-        for (int t = 0; t < FM8_TRACKS; t++) prj.midi_ch[t] = 0;
+        for (int t = 0; t < F8_TRACKS; t++) prj.midi_ch[t] = 0;
     }
 
     /* player_play_row: the transport stopped, one phrase row on its track -- its note on the instrument and velocity
@@ -1919,8 +1919,8 @@ int main(void)
         player_stop(); frames(PLAT_HALF * 4);
         model_inst_default(&prj.insts[5], IT_WAVSYNTH);
         prj.insts[5].mod[0].dest = MD_OFF;      /* (no envelope: only the row's end stops the note) */
-        fm8_phrase_t *ph = &prj.phrases[0x30];
-        memset(ph, FM8_NONE, sizeof *ph);
+        f8_phrase_t *ph = &prj.phrases[0x30];
+        memset(ph, F8_NONE, sizeof *ph);
         for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) ph->s[i].fx[k].cmd = FX_NONE, ph->s[i].fx[k].val = 0;
         ph->s[3].note = 57; ph->s[3].fx[0].cmd = FX_VMV; ph->s[3].fx[0].val = 0x5A;
         prj.vol_main = 0xFF;
@@ -1937,8 +1937,8 @@ int main(void)
         CHECK(!mo_count(0xFA) && !mo_count(0xF8) && !mo_count(0xFC), "a row sent the clock (%d FA, %d F8, %d FC)",
               mo_count(0xFA), mo_count(0xF8), mo_count(0xFC));
         /* while the song plays: nothing */
-        memset(prj.song, FM8_NONE, sizeof prj.song);
-        prj.song[0][0] = 0; memset(prj.chains[0].phrase, FM8_NONE, 16); prj.chains[0].phrase[0] = 0x30;
+        memset(prj.song, F8_NONE, sizeof prj.song);
+        prj.song[0][0] = 0; memset(prj.chains[0].phrase, F8_NONE, 16); prj.chains[0].phrase[0] = 0x30;
         player_play_song(0); frames(PLAT_HALF * 4);
         player_play_row(2, 0x30, 3, 5, 0x60); frames(PLAT_HALF * 2);
         CHECK(!snd_active(2), "a row played on another track while the song played");
@@ -1954,12 +1954,12 @@ int main(void)
         prj.tempo = 120;
         model_inst_default(&prj.insts[0], IT_WAVSYNTH);
         for (int q = 0x40; q <= 0x42; q++) {
-            memset(&prj.phrases[q], FM8_NONE, sizeof prj.phrases[q]);
+            memset(&prj.phrases[q], F8_NONE, sizeof prj.phrases[q]);
             for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[q].s[i].fx[k].cmd = FX_NONE;
             prj.phrases[q].s[0].note = (uint8_t)(48 + q - 0x40); prj.phrases[q].s[0].inst = 0;
         }
-        memset(prj.song, FM8_NONE, sizeof prj.song);
-        for (int c = 0x40; c <= 0x41; c++) memset(prj.chains[c].phrase, FM8_NONE, 16);
+        memset(prj.song, F8_NONE, sizeof prj.song);
+        for (int c = 0x40; c <= 0x41; c++) memset(prj.chains[c].phrase, F8_NONE, 16);
         prj.chains[0x40].phrase[0] = 0x41; prj.chains[0x41].phrase[0] = 0x42;
         prj.song[2][0] = 0x40; prj.song[2][1] = 0x41;
         prj.clock_out = 1; player_ext_sync(0); mo_full = 0;   /* (the clock ours, out: its START counted) */
@@ -1977,7 +1977,7 @@ int main(void)
               "before the phrase ended: mode %d phrase %02X step %d", qv.mode, qv.phrase[0], qv.step[0]);
         frames(PLAT_RATE * 3 / 10);             /* to 2.1 s: past its end */
         player_view(&qv);
-        CHECK(qv.mode == PM_SONG && qv.song_q == FM8_NONE, "the song did not start at the phrase's end (mode %d)", qv.mode);
+        CHECK(qv.mode == PM_SONG && qv.song_q == F8_NONE, "the song did not start at the phrase's end (mode %d)", qv.mode);
         CHECK(qv.song_row[0] == 2 && qv.phrase[0] == 0x41 && qv.step[0] <= 1 && qv.playing[1] && qv.phrase[1] == 0x42,
               "the song not from row 2 on every track: row %d phrase %02X step %d; track 2 %d %02X", qv.song_row[0],
               qv.phrase[0], qv.step[0], qv.playing[1], qv.phrase[1]);
@@ -1988,7 +1988,7 @@ int main(void)
         player_queue_song(2); frames(PLAT_HALF * 2);
         player_stop(); frames(PLAT_HALF * 2);
         player_view(&qv);
-        CHECK(qv.song_q == FM8_NONE, "a stop kept the queue (%d)", qv.song_q);
+        CHECK(qv.song_q == F8_NONE, "a stop kept the queue (%d)", qv.song_q);
         /* stopped: at once */
         player_queue_song(2); frames(PLAT_HALF * 2);
         player_view(&qv);
@@ -2019,7 +2019,7 @@ int main(void)
         frames(PLAT_RATE * 18 / 10);                            /* (4.3 s: past the chain's end) */
         player_view(&qv);
         CHECK(qv.mode == PM_SONG, "LIVE QUANTIZE 00: the song did not come in at the chain's end (mode %d)", qv.mode);
-        prj.chains[0x40].phrase[1] = FM8_NONE;
+        prj.chains[0x40].phrase[1] = F8_NONE;
         player_stop(); frames(PLAT_HALF * 4);
     }
     /* player_queue a phrase, then a chain: the song from row 2 playing on tracks 1 and 2; phrase 40 queued on track
@@ -2030,7 +2030,7 @@ int main(void)
         frames(PLAT_RATE / 2);
         player_queue(PM_PHRASE, 1, 0x40); frames(PLAT_HALF * 2);
         player_view_t qv; player_view(&qv);
-        CHECK(qv.mode == PM_SONG && qv.q_kind == PM_PHRASE && qv.q_track == 1 && qv.q_id == 0x40 && qv.song_q == FM8_NONE,
+        CHECK(qv.mode == PM_SONG && qv.q_kind == PM_PHRASE && qv.q_track == 1 && qv.q_id == 0x40 && qv.song_q == F8_NONE,
               "a phrase queued: mode %d, kind %d track %d id %02X", qv.mode, qv.q_kind, qv.q_track, qv.q_id);
         frames(PLAT_RATE * 18 / 10);                    /* (past the song's phrases' end, at 2 s) */
         player_view(&qv);
@@ -2055,31 +2055,31 @@ int main(void)
         player_stop(); frames(PLAT_HALF * 4);
         static const int T[] = { IT_MACROSYN, IT_WAVSYNTH, IT_FMSYNTH };
         for (int k = 0; k < 3; k++) {
-            fm8_inst_t in;
+            f8_inst_t in;
             model_inst_default(&in, T[k]);
             in.mod[0].type = MT_ADSR; in.mod[0].dest = MD_VOL; in.mod[0].amt = 0xFF;
             in.mod[0].a = 0; in.mod[0].b = 0x40; in.mod[0].c = 0xFF; in.mod[0].d = 0x40;
             snd_note_on(3, &in, 0, 60, 100);
             frames(PLAT_RATE / 2);
-            CHECK(snd_active(3), "%s: an ADSR at full sustain did not hold", fm8_inst_type_name(T[k]));
+            CHECK(snd_active(3), "%s: an ADSR at full sustain did not hold", f8_inst_type_name(T[k]));
             snd_note_off(3);
             frames(PLAT_RATE);
-            CHECK(!snd_active(3), "%s: the ADSR's voice went on after its release", fm8_inst_type_name(T[k]));
+            CHECK(!snd_active(3), "%s: the ADSR's voice went on after its release", f8_inst_type_name(T[k]));
             in.mod[0].type = MT_AHD; in.mod[0].a = 0; in.mod[0].b = 0; in.mod[0].c = 0x40;
             snd_note_on(3, &in, 0, 60, 100);
             frames(PLAT_RATE);
-            CHECK(!snd_active(3), "%s: the AHD's voice went on after its decay", fm8_inst_type_name(T[k]));
+            CHECK(!snd_active(3), "%s: the AHD's voice went on after its decay", f8_inst_type_name(T[k]));
             snd_retrig(3, 100);
             frames(PLAT_HALF * 2);
-            CHECK(snd_active(3), "%s: RET did not bring back a voice its envelope ended", fm8_inst_type_name(T[k]));
+            CHECK(snd_active(3), "%s: RET did not bring back a voice its envelope ended", f8_inst_type_name(T[k]));
             frames(PLAT_RATE);
             snd_param(3, FX_MOD0 + FX_MOD_RETRIG, 1);   /* (ET1) */
             frames(PLAT_HALF * 2);
-            CHECK(snd_active(3), "%s: ET1 did not bring back a voice its envelope ended", fm8_inst_type_name(T[k]));
+            CHECK(snd_active(3), "%s: ET1 did not bring back a voice its envelope ended", f8_inst_type_name(T[k]));
             in.mod[0].dest = MD_OFF;
             snd_note_on(3, &in, 0, 60, 100);
             frames(PLAT_RATE);
-            CHECK(snd_active(3), "%s: a voice with no volume envelope stopped", fm8_inst_type_name(T[k]));
+            CHECK(snd_active(3), "%s: a voice with no volume envelope stopped", f8_inst_type_name(T[k]));
             snd_kill(3); frames(PLAT_HALF * 8);
         }
     }
@@ -2099,7 +2099,7 @@ int main(void)
                     if (abs(l_) > mpk) mpk = abs(l_); } }                                                      \
             ml = sqrt(l2 / n); mr = sqrt(r2 / n); } while (0)
         model_inst_default(&prj.insts[5], IT_WAVSYNTH);
-        fm8_inst_t *mi = &prj.insts[5];
+        f8_inst_t *mi = &prj.insts[5];
         mi->mod[0].dest = MD_OFF;
         /* PAN: 00 all left, 80 even, FF all right, 40 the right at half (it went negative past the middle) */
         static const uint8_t PANS[4] = { 0x00, 0x40, 0x80, 0xFF };

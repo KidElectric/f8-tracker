@@ -2,8 +2,8 @@
  * Copyright (C) 2026 Vasily Kazantsev */
 /* What the app (fw/core) needs from the hardware. fw/device/ gives it on the FM-1, emulator/ in a
  * browser, fw/tests/ on the PC. Nothing in fw/core touches a register or a fw/hal header: only this. */
-#ifndef FM8_PLAT_H
-#define FM8_PLAT_H
+#ifndef F8_PLAT_H
+#define F8_PLAT_H
 #include <stdint.h>
 
 #define PLAT_RATE   44100   /* output frames a second */
@@ -210,7 +210,7 @@ int plat_fast(void (*fn)(const plat_input_t *in, uint32_t ms));
 #ifndef PLAT_DBG
 #define PLAT_DBG
 #endif
-#ifdef FM8_DEBUG
+#ifdef F8_DEBUG
 int plat_dbg_part(void);
 void plat_dbg_part_recheck(void);
 void plat_dbg_part_stop(void);          /* (nothing calls into it until the next recheck: a seeding may write it) */

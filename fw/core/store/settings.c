@@ -37,7 +37,7 @@ static uint8_t pg[256];               /* the data's page (its rest 0xFF, the str
 static uint8_t set_dirty;
 static uint32_t set_flush_at;
 
-fm8_settings_t settings;
+f8_settings_t settings;
 
 void settings_default(void)
 {

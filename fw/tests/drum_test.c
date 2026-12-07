@@ -38,12 +38,12 @@ int main(void)
     prj.insts[0].p[2] = 0x80;          /* TONE */
     prj.insts[0].p[3] = 0x80;          /* SNAP */
     prj.insts[0].p[4] = 0x80;          /* SWEEP */
-    fm8_phrase_t *p = &prj.phrases[0];
+    f8_phrase_t *p = &prj.phrases[0];
     p->s[0].note = 33;                 /* F-2: a bass drum */
     p->s[0].inst = 0;
     prj.chains[0].phrase[0] = 0;
     prj.song[0][0] = 0;
-    for (int t = 1; t < FM8_TRACKS; t++) { prj.chains[t].phrase[0] = 0xFF; prj.song[0][t] = 0xFF; }
+    for (int t = 1; t < F8_TRACKS; t++) { prj.chains[t].phrase[0] = 0xFF; prj.song[0][t] = 0xFF; }
     prj.tempo = 120;
     player_play_song(0);
 

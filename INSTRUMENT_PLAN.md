@@ -30,7 +30,7 @@ which on purpose; and an instrument pool that lists them and hands one to the ph
 
 ## What F8 Tracker already has (keep)
 
-- Model: `FM8_INSTS` 128 (`fw/core/seq/model.h:21`), `fm8_step_t.inst` per step (`model.h:32`).
+- Model: `F8_INSTS` 128 (`fw/core/seq/model.h:21`), `f8_step_t.inst` per step (`model.h:32`).
 - Player: a row's I sets the track's instrument and it stays (`fw/core/seq/player.c:464`), so per-step switching
   already plays.
 - Phrase editing of I: K1/EDIT (`edit_value`, `ui.c:1298`), SEL SEL a new instrument (`insert_new`,
@@ -77,7 +77,7 @@ which on purpose; and an instrument pool that lists them and hands one to the ph
   nothing else (twelve instruments appearing unasked would spend slots and scramble the user's numbering).
 - **The keys follow the phrase cursor's column.** N: notes (unchanged). I: the 16 instruments of a bank. V and FX
   values: the hex digits 0-F. FX commands: not mapped — there are more commands than keys, which ones exist
-  depends on the instrument type (`fm8_cmd_for`), and the keys carry no labels; the help (OPTION) is that chooser.
+  depends on the instrument type (`f8_cmd_for`), and the keys carry no labels; the help (OPTION) is that chooser.
 - **Exactly 16 keys are free in pad mode** (`pad_of`, `ui.c:1600`): the pad owns 7, 9-12, 15-18; KEY_MODE (25) and
   KEY_REST (26) are fixed; that leaves 0-6, 8, 13, 14, 19-24. They are split around the pad, so the order is
   learnable but not obvious: they are lit and the footer names them while they mean something other than notes.

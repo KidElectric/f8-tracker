@@ -30,7 +30,7 @@ int plat_sysex_send(const uint8_t *m, uint32_t n) { (void)m; (void)n; return 0; 
 int plat_battery(void) { return -1; }
 void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2); }
 
-static void put_fx(fm8_step_t *s, int k, int cmd, int val) { s->fx[k].cmd = (uint8_t)cmd; s->fx[k].val = (uint8_t)val; }
+static void put_fx(f8_step_t *s, int k, int cmd, int val) { s->fx[k].cmd = (uint8_t)cmd; s->fx[k].val = (uint8_t)val; }
 
 int main(int argc, char **argv)
 {
@@ -51,7 +51,7 @@ int main(int argc, char **argv)
     prj.insts[4].p[XP_SHAPE] = 28; prj.insts[4].dry = 0x90;
     prj.insts[4].mod[2].dest = MD_ENGINE + 0; prj.insts[4].mod[2].amt = 0x60; prj.insts[4].mod[2].c = 0x08;
     /* phrase 0: a bass line with an arp and a retrig; phrase 1: FM chords */
-    fm8_phrase_t *p0 = &prj.phrases[0], *p1 = &prj.phrases[1];
+    f8_phrase_t *p0 = &prj.phrases[0], *p1 = &prj.phrases[1];
     static const int bass[16] = { 36, -1, 36, -1, 43, -1, 36, -1, 41, -1, 41, 43, 36, -1, 48, -1 };
     for (int i = 0; i < 16; i++) if (bass[i] >= 0) { p0->s[i].note = (uint8_t)bass[i]; if (i == 0) p0->s[i].inst = 0; }
     put_fx(&p0->s[4], 0, FX_ARP, 0x37);
@@ -62,7 +62,7 @@ int main(int argc, char **argv)
     put_fx(&p1->s[12], 0, FX_PVB, 0x48);
     /* phrase 2: drums from the kit (F-4 KICK, G-4 SNARE, A#4 CL HAT, B-4 OP HAT), a slice cued by SLI and a
      * restart by STA; phrase 3: the break, its second half from STA 80 */
-    fm8_phrase_t *p2 = &prj.phrases[2], *p3 = &prj.phrases[3];
+    f8_phrase_t *p2 = &prj.phrases[2], *p3 = &prj.phrases[3];
     static const int drums[16] = { 53, 58, 58, 53, 55, 58, 58, 58, 53, 58, 53, 58, 55, 58, 59, 55 };
     for (int i = 0; i < 16; i++) { p2->s[i].note = (uint8_t)drums[i]; p2->s[i].vel = (i & 1) ? 0x40 : 0x7F; }
     p2->s[0].inst = 2;
@@ -72,7 +72,7 @@ int main(int argc, char **argv)
     prj.chains[2].phrase[0] = 2;
     prj.chains[3].phrase[0] = 3;
     prj.song[0][2] = 2; prj.song[0][3] = 3;
-    fm8_phrase_t *p4 = &prj.phrases[4];                  /* phrase 4: MACROSYN arpeggio */
+    f8_phrase_t *p4 = &prj.phrases[4];                  /* phrase 4: MACROSYN arpeggio */
     static const int arp[8] = { 60, 67, 72, 67, 63, 70, 75, 70 };
     for (int i = 0; i < 16; i += 2) p4->s[i].note = (uint8_t)arp[i / 2];
     p4->s[0].inst = 4;

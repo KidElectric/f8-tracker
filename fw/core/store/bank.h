@@ -19,8 +19,8 @@
  *
  * Claimed: a header whole and right (magic, version, its CRC). Usable: claimed and its data's CRC right too -- a
  * bank whose data is not (an upload cut short) is no samples, never a crash. Main loop only, as save.c. */
-#ifndef FM8_BANK_H
-#define FM8_BANK_H
+#ifndef F8_BANK_H
+#define F8_BANK_H
 #include <stdint.h>
 
 #define BANK_AT 0x93000u

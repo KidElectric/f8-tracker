@@ -30,7 +30,7 @@ static void page_data(uint32_t a, uint8_t *out) { if (plat_flash_read(a + 256u, 
 
 int main(void)
 {
-    fm8_settings_t w;                      /* a record's data, as the page holds it */
+    f8_settings_t w;                      /* a record's data, as the page holds it */
     memset(&w, 0xFF, sizeof w);
 
     /* 1: a first power-on (the flash erased) is the defaults, and says so */

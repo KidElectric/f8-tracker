@@ -54,7 +54,7 @@ static uint32_t r32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uin
 static void w32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 static int acked(uint8_t cmd) { return rx_cmd == XF_ACK && rx_n >= 6 && rx[0] == cmd ? rx[1] : -1; }   /* its result */
 
-typedef struct { int state, in_region; uint32_t total, crc; char name[FM8_NAME + 1]; } slot_t;
+typedef struct { int state, in_region; uint32_t total, crc; char name[F8_NAME + 1]; } slot_t;
 static slot_t L[SAVE_SLOTS_ALL];
 static struct { int claimed, usable, count; uint32_t total, crc, room; } B;
 static struct { int has, entries; uint32_t crc; } LB;   /* the library, as LIST has it */
@@ -70,7 +70,7 @@ static int list(void)
     for (int s = 0; s < n && s < SAVE_SLOTS_ALL; s++) {
         const uint8_t *e = rx + 19 + s * 21;
         L[s].state = e[0] & 15; L[s].in_region = (e[0] >> 4) & 1; L[s].total = r32(e + 1); L[s].crc = r32(e + 5);
-        memcpy(L[s].name, e + 9, FM8_NAME); L[s].name[FM8_NAME] = 0;
+        memcpy(L[s].name, e + 9, F8_NAME); L[s].name[F8_NAME] = 0;
     }
     return n;
 }
@@ -111,7 +111,7 @@ static void song(int tempo, const char *name)   /* a project with something in i
 {
     model_new();
     prj.tempo = (uint16_t)tempo;
-    memset(prj.name, 0, FM8_NAME); memcpy(prj.name, name, strlen(name));
+    memset(prj.name, 0, F8_NAME); memcpy(prj.name, name, strlen(name));
     model_inst_default(&prj.insts[3], IT_FMSYNTH);
     for (int s = 0; s < 16; s += 2) { prj.phrases[5].s[s].note = (uint8_t)(48 + s); prj.phrases[5].s[s].inst = 3; }
     prj.song[0][0] = 2; prj.chains[2].phrase[0] = 5;
@@ -357,15 +357,15 @@ static int write_lib(const uint8_t *f, int again)   /* END's result, or -1 earli
 static void lib_put(int slot, const char *name)
 {
     model_inst_default(&prj.insts[0], IT_WAVSYNTH);
-    memset(prj.insts[0].name, 0, FM8_NAME); memcpy(prj.insts[0].name, name, strlen(name));
+    memset(prj.insts[0].name, 0, F8_NAME); memcpy(prj.insts[0].name, name, strlen(name));
     WANT(inst_lib_write(slot, 0) == SAVE_OK, "library: write slot %d", slot);
 }
 static int lib_name_is(int slot, const char *name)
 {
-    fm8_inst_t in;
+    f8_inst_t in;
     static inst_slot_t sl[INST_SLOTS];
     inst_lib_scan(sl);                  /* (peek reads the last scan's blocks) */
-    return inst_lib_peek(slot, &in) == SAVE_OK && !strncmp(in.name, name, FM8_NAME);
+    return inst_lib_peek(slot, &in) == SAVE_OK && !strncmp(in.name, name, F8_NAME);
 }
 static void lib_tests(void)
 {

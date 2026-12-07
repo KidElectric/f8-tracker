@@ -220,7 +220,7 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 ## Missing Features Summary
 
 ### Not yet implemented, ranked (the full reasoning is in GAPS.md)
-1. **Scales** - DONE (steps 1-3b, `fe78107` → `458a8b3`): `fm8_scale_t` × 16 + `prj.key`/`prj.scale` before song (FORMAT 8); factory sixteen compiled in; quantizer core (scale_nearest, scale_note, scale_off); format-7 migration; playback (track_pitch, SCA/SCG commands, note entry quantization); the V_SCALE page as fields (PROJECT's SCALE field, SEL opens it: the scale and the KEY, the twelve intervals' EN and DET in centi-semitones; K1-K4 the page's rule, K1 the field at the cursor; PRESETS the scale, SEL held first/last; the pad's OPTION + arrows per p. 29; EDIT + OPTION the factory reset; undo the scale and the two bytes); SCA/SCG at enum tail (126/127); SCA clears on stop. Open questions, to check on an M8: a TSP or a chain row's transpose retunes a note still ringing; ARP by degrees or by semitones snapped (chosen: semitones).
+1. **Scales** - DONE (steps 1-3b, `fe78107` → `458a8b3`): `f8_scale_t` × 16 + `prj.key`/`prj.scale` before song (FORMAT 8); factory sixteen compiled in; quantizer core (scale_nearest, scale_note, scale_off); format-7 migration; playback (track_pitch, SCA/SCG commands, note entry quantization); the V_SCALE page as fields (PROJECT's SCALE field, SEL opens it: the scale and the KEY, the twelve intervals' EN and DET in centi-semitones; K1-K4 the page's rule, K1 the field at the cursor; PRESETS the scale, SEL held first/last; the pad's OPTION + arrows per p. 29; EDIT + OPTION the factory reset; undo the scale and the two bytes); SCA/SCG at enum tail (126/127); SCA clears on stop. Open questions, to check on an M8: a TSP or a chain row's transpose retunes a note still ringing; ARP by degrees or by semitones snapped (chosen: semitones).
 
 2. **MIDI CC** - one dispatch case (`0xB0`) plus a mapping table and its view; program change is read, but only
    as the track's instrument.
@@ -275,7 +275,7 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 - The FX help (OPTION on an FX column, or SHIFT/EDIT with UP/DOWN) is now the M8's screen: a banner, the
   highlighted command's spelled-out name and what it does, and every command the instrument offers under
   the headings SEQUENCER, MIXER/FX and CURRENT INST.
-- `fm8_cmd_name` (three letters), `fm8_cmd_name_full` (spelled out, the popup's title) and `fm8_cmd_desc`
+- `f8_cmd_name` (three letters), `f8_cmd_name_full` (spelled out, the popup's title) and `f8_cmd_desc`
   (what it does, one line) are all in `fw/core/seq/model.c`, indexed by the command id, with static
   asserts that their lengths match the enum's blocks. `flow_test` sweeps every id, so a command added
   without a name or a description fails the build's tests.

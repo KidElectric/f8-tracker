@@ -108,7 +108,7 @@ function check(f) {
 const NAME_CHARS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.";
 function cleanName(t) { return [...String(t || "").toUpperCase()].filter((c) => NAME_CHARS.includes(c)).join("").slice(0, NAME - 1); }
 function showName(n) { return String(n || "").replace(/[-\s]+$/, ""); }
-const T_NAME = 0x0101;                  // (save.c: T_PRJ + PRJ_F's id 1, the project's name, FM8_NAME bytes)
+const T_NAME = 0x0101;                  // (save.c: T_PRJ + PRJ_F's id 1, the project's name, F8_NAME bytes)
 function renamed(f, name) {
     const c = check(f);
     if (!c.ok) throw Object.assign(new Error(c.why), { code: "badfile" });

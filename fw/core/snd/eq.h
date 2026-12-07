@@ -5,8 +5,8 @@
  * level -- and read by the editor's page. A band is an RBJ cookbook biquad: LOWCUT, LOWSHELF, BELL, BANDPASS,
  * HISHELF, HICUT, ALLPASS, each in STEREO / MID / SIDE / LEFT / RIGHT. Settings are the song's (prj.eq_*); the
  * coefficients rebuild only when a setting changes, and their state is here. All integer (eq.c). */
-#ifndef FM8_EQ_H
-#define FM8_EQ_H
+#ifndef F8_EQ_H
+#define F8_EQ_H
 #include <stdint.h>
 #include "../seq/model.h"
 #include "voice.h"                       /* SND_BLOCK */

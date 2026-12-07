@@ -21,10 +21,10 @@ int main(void)
     /* 2000 steps, each a phrase step (9 B) or a name (odd) or a byte, changed */
     for (int k = 0; k < 2000; k++) {
         undo_begin();
-        fm8_step_t *s = &prj.phrases[k % 64].s[k % 16];
+        f8_step_t *s = &prj.phrases[k % 64].s[k % 16];
         int kind = k % 3;
         if (kind == 0) undo_watch(s, sizeof *s);
-        else if (kind == 1) undo_watch(prj.insts[k % 8].name, FM8_NAME);
+        else if (kind == 1) undo_watch(prj.insts[k % 8].name, F8_NAME);
         else undo_watch(&prj.tempo, 1);
         if (kind == 0) s->note = (uint8_t)(k & 0x7F);
         else if (kind == 1) prj.insts[k % 8].name[0] = (char)('A' + k % 26);

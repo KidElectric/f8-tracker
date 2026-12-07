@@ -18,9 +18,9 @@ already carries). The same sources give the same bytes.
 Options: --fw-end ADDR (hex) where the firmware's image ends on the FM-1 (FWS's free part starts
 after it; by default the device build's image when there is one, else 0x50000); --out DIR a dev
 build somewhere else (the tests' own); --extra DIR adds DIR's C files and headers (for trying the
-platform before every part of the app exists); --debug the debug build's figures and state (FM8_DEBUG:
+platform before every part of the app exists); --debug the debug build's figures and state (F8_DEBUG:
 the autotests' tests, fw/tests/run_autotest.sh), a dev build only; --define NAME (again for more) compiles with
--DNAME (FM8_EDITOR: the editor page's parts of fw/core, editor/build.py's).
+-DNAME (F8_EDITOR: the editor page's parts of fw/core, editor/build.py's).
 
 Needs clang and lld with the wasm32 target. The generated sources come from fw/tools/gen.py, into a
 directory of this build's own (build/fw/web/gen).
@@ -140,11 +140,11 @@ def main():
     files = sources(a.extra) + sorted(gen.glob("*.c"))
     wasm = work / "f8tracker.wasm"
     # (PROJECT names the version and the build's code: the emulator has no code of its own, so it says what it is)
-    debug = ["-DFM8_DEBUG", f'-DFM8_VERSION="{version(a.release)} DEBUG"'] if a.debug else \
-            [f'-DFM8_VERSION="{version(False)}"']
+    debug = ["-DF8_DEBUG", f'-DF8_VERSION="{version(a.release)} DEBUG"'] if a.debug else \
+            [f'-DF8_VERSION="{version(False)}"']
     if a.release:                                   # (STATUS and ABOUT name the version, as the device's release does)
-        debug = [f'-DFM8_VERSION="{version(True)}"']
-    debug.append('-DFM8_BUILD="EMULATOR"')
+        debug = [f'-DF8_VERSION="{version(True)}"']
+    debug.append('-DF8_BUILD="EMULATOR"')
     if a.debug and a.release:
         sys.exit("emulator/build.py: --debug is a dev build (--out), never the release's")
     defines = ["-D" + d for d in a.define]

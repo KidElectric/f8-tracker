@@ -3,11 +3,11 @@
 /* The red screens' drawing (../../specs/hardware.md, Updates and rescue): F8 TRACKER CRASH from what the fault found, and
  * the lines both red screens end with. main.c includes it after gfx.c and fills crash_info_t; the host test
  * (../tests/crash_screen_test.c) draws it on the PC, its CS_DRAW checking that every line fits its box. */
-#ifndef FM8_VERSION
-#define FM8_VERSION "DEV"               /* the version and the build's code (tools/build.py passes them; */
+#ifndef F8_VERSION
+#define F8_VERSION "DEV"               /* the version and the build's code (tools/build.py passes them; */
 #endif
-#ifndef FM8_BUILD                       /* tools/buildcode.py reads the code back) */
-#define FM8_BUILD "--------"
+#ifndef F8_BUILD                       /* tools/buildcode.py reads the code back) */
+#define F8_BUILD "--------"
 #endif
 #ifndef CS_DRAW
 #define CS_DRAW draw_text_box
@@ -117,12 +117,12 @@ static CS_CALL void crash_screen(const crash_info_t *x)
  * else two rows in the smaller (a debug build's stamp), then what to do */
 static void crash_tail(void)
 {
-    static const char vb[] = FM8_VERSION "  BUILD " FM8_BUILD;
+    static const char vb[] = F8_VERSION "  BUILD " F8_BUILD;
     if (text_w(&FONT_S, vb) <= 224)
         CS_DRAW(0, 191, 240, &FONT_S, vb, C_WHITE, 1);
     else {
-        CS_DRAW(0, 191, 240, &FONT_T, FM8_VERSION, C_WHITE, 1);
-        CS_DRAW(0, 204, 240, &FONT_T, "BUILD " FM8_BUILD, C_WHITE, 1);
+        CS_DRAW(0, 191, 240, &FONT_T, F8_VERSION, C_WHITE, 1);
+        CS_DRAW(0, 204, 240, &FONT_T, "BUILD " F8_BUILD, C_WHITE, 1);
     }
     CS_DRAW(0, 220, 240, &FONT_S, "PRESS A BUTTON TO RESTART", C_WHITE, 1);
 }

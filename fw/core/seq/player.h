@@ -2,8 +2,8 @@
  * Copyright (C) 2026 F8 Tracker contributors */
 /* The player: the transport, the 24-PPQ clock, the eight tracks walking song, chain and phrase, the FX commands,
  * the tables, the mix. The main loop asks (requests, applied at the next audio block); the audio context acts. */
-#ifndef FM8_PLAYER_H
-#define FM8_PLAYER_H
+#ifndef F8_PLAYER_H
+#define F8_PLAYER_H
 #include <stdint.h>
 #include "model.h"
 
@@ -44,9 +44,9 @@ void player_master_block(int32_t *b);   /* (tests: the DJ filter and the limiter
 /* the keys' chord (KEYS: CHORD): the CHD / ADD columns fx (null or none: single notes) the keys add to a root
  * when they play for track -- a key's preview, and a MIDI IN note that sounds that track. Kept until changed.
  * The track is also the fader the keys' voice takes, chord or none (the cursor's: ui.c sends it every poll). */
-void player_keys_chord(int track, const fm8_fx_t *fx);
+void player_keys_chord(int track, const f8_fx_t *fx);
 void player_preview_vol(uint8_t vel);               /* a preview note's velocity (the settings'; 0: the default) */
-void player_audition(const fm8_inst_t *in, int note, int on);   /* the keys: an instrument not in the project (copied) */
+void player_audition(const f8_inst_t *in, int note, int on);   /* the keys: an instrument not in the project (copied) */
 void player_preview_on_track(int track, int inst, int note);   /* a key in the phrase view: on the track's voice */
 void player_inst_changed(int inst);             /* an instrument edited: the notes it is sounding take the edit
                                                 * at the next block (snd_inst_refresh, in the audio context) */
@@ -72,26 +72,26 @@ void player_all_on(void);                     /* every track on: all mutes off, 
                                                * song's phrases BEFORE anything is recorded, so a recall undoes
                                                * a recording session whole */
 typedef struct {
-    uint8_t id;                                /* FM8_NONE: the entry unused */
-    fm8_inst_t in;
-} fm8_snap_inst_t;
+    uint8_t id;                                /* F8_NONE: the entry unused */
+    f8_inst_t in;
+} f8_snap_inst_t;
 typedef struct {
     uint16_t tempo;
     int8_t transpose;
     uint8_t mute;                           /* a bit a track, 1: muted */
-    uint8_t solo;                           /* the soloed track, FM8_NONE: none */
+    uint8_t solo;                           /* the soloed track, F8_NONE: none */
     uint8_t key, scale;                     /* the project's key and scale */
     uint8_t djf, lim, ott;                  /* the master stage */
     uint8_t scg_on, scg_key, scg_scale;     /* the song's scale (SCG) */
-    uint8_t sca_on[FM8_TRACKS], sca_key[FM8_TRACKS], sca_scale[FM8_TRACKS];   /* each track's (SCA) */
-    uint8_t rot[FM8_TRACKS];                    /* each track's live rotation (ROT; FM8_NONE: the phrase's own) */
+    uint8_t sca_on[F8_TRACKS], sca_key[F8_TRACKS], sca_scale[F8_TRACKS];   /* each track's (SCA) */
+    uint8_t rot[F8_TRACKS];                    /* each track's live rotation (ROT; F8_NONE: the phrase's own) */
     /* the live performance effects: each track's held effect bits, the retrigs' held masks, the rate sounding
      * and the row it re-triggers from. Recall undoes whatever is held now and redoes what was held at the
      * save -- a snapshot taken with nothing held recalls to a clean performance */
-    uint16_t perf[FM8_TRACKS], rt_held[FM8_TRACKS], rt[FM8_TRACKS], rt_row[FM8_TRACKS];
+    uint16_t perf[F8_TRACKS], rt_held[F8_TRACKS], rt[F8_TRACKS], rt_row[F8_TRACKS];
     /* the mixer and the effects: the volumes, the limiter's and the DJ filter's and OTT's own settings, the
      * main EQ's bands, and the three send effects' rows */
-    uint8_t vol_main, vol_track[FM8_TRACKS], vol_cho, vol_del, vol_rev;
+    uint8_t vol_main, vol_track[F8_TRACKS], vol_cho, vol_del, vol_rev;
     uint8_t soft_clip, lim_atk, lim_rel, dj_res, dj_type, ott_time, ott_color;
     int16_t eq_gain[EQ_BANDS];
     uint16_t eq_freq[EQ_BANDS];
@@ -99,14 +99,14 @@ typedef struct {
     uint8_t fx_p[FXE_COUNT][FXP_COUNT];
     /* the instruments in use, params and modulation slots alike (the sound of the set, not the bank) */
     uint8_t n_insts;
-    fm8_snap_inst_t insts[SNAP_INSTS];
+    f8_snap_inst_t insts[SNAP_INSTS];
     /* the rows of the phrases that carry a recorded performance command: PERF REC's output is performance
      * state as much as a held effect is, so a recall puts those rows back as they were at the save -- the
      * mode's own entry snapshot then undoes a recording session whole, commands and all */
     uint8_t n_phr;
     uint8_t phr_id[SNAP_PHRS];
-    fm8_step_t phr_rows[SNAP_PHRS][FM8_STEPS];
-} fm8_snap_t;
+    f8_step_t phr_rows[SNAP_PHRS][F8_STEPS];
+} f8_snap_t;
 void player_snap_save(void);                 /* the state into the snapshot */
 int player_snap_load(void);                  /* the snapshot into the state: 0, or -1 (none saved) */
 void player_snap_clear(void);                /* another project in (a load, a new song): the snapshot no longer applies */
@@ -134,7 +134,7 @@ void player_perf_off(void);                  /* every track's held effects clear
  * the key was pressed on -- a 1/4 retrig plays a quarter note's worth of rows (4 steps at the default step
  * length), a 1/32 re-hits the row every three ticks. Every wrap strikes the slice's first row again (the
  * last hit's voice ended first); the phrase never leaves the slice, and on release it carries on from where
- * the window left it. (The rate is the note's own length, in ticks -- FM8_PPQ 24 a quarter: 1/32 three,
+ * the window left it. (The rate is the note's own length, in ticks -- F8_PPQ 24 a quarter: 1/32 three,
  * 1/16 six, 1/8-twelve, 1/8-triplet eight, 1/4-twenty-four, 1/4-triplet sixteen.) One rate sounds a track
  * at a time: a second key's press takes over, and its release picks the next one still held. */
 enum { PERF_RT32 = 1, PERF_RT16, PERF_RT8, PERF_RT8T, PERF_RT4, PERF_RT4T };
@@ -151,24 +151,24 @@ void player_sync(int track);              /* SYNC: the track unstuck and its phr
                                             * would leave the track out of phase with the song row it rejoins */
 
 /* what the screens read (a copy made a half) */
-#define FM8_SCOPE 128                   /* the mix's scope: a point a block, 128 of them (about the last 186 ms) */
+#define F8_SCOPE 128                   /* the mix's scope: a point a block, 128 of them (about the last 186 ms) */
 typedef struct {
     uint8_t mode;
-    uint8_t song_q;                     /* a queued song's row, waiting for the phrase to end; FM8_NONE none */
+    uint8_t song_q;                     /* a queued song's row, waiting for the phrase to end; F8_NONE none */
     uint8_t q_kind, q_track, q_id;      /* what player_queue holds: PM_SONG / CHAIN / PHRASE (PM_STOP: none), its
                                          * track and its row, chain or phrase */
-    uint8_t playing[FM8_TRACKS];
-    uint8_t song_row[FM8_TRACKS], chain_pos[FM8_TRACKS], step[FM8_TRACKS];
-    uint8_t chain[FM8_TRACKS], phrase[FM8_TRACKS];
-    uint8_t note[FM8_TRACKS];           /* the note sounding, FM8_NONE none */
-    uint8_t level[FM8_TRACKS];
-    uint8_t levl[FM8_TRACKS], levr[FM8_TRACKS];   /* the channels' meters, 0-255 (full scale 0x80) */
-    uint8_t table_pos[FM8_TRACKS];
-    uint8_t groove[FM8_TRACKS], groove_row[FM8_TRACKS];   /* the groove a track plays (GRV) and its row now */
-    uint8_t sc_key[FM8_TRACKS], sc_scale[FM8_TRACKS];   /* a track's active scale: its SCA, else the song's SCG,
+    uint8_t playing[F8_TRACKS];
+    uint8_t song_row[F8_TRACKS], chain_pos[F8_TRACKS], step[F8_TRACKS];
+    uint8_t chain[F8_TRACKS], phrase[F8_TRACKS];
+    uint8_t note[F8_TRACKS];           /* the note sounding, F8_NONE none */
+    uint8_t level[F8_TRACKS];
+    uint8_t levl[F8_TRACKS], levr[F8_TRACKS];   /* the channels' meters, 0-255 (full scale 0x80) */
+    uint8_t table_pos[F8_TRACKS];
+    uint8_t groove[F8_TRACKS], groove_row[F8_TRACKS];   /* the groove a track plays (GRV) and its row now */
+    uint8_t sc_key[F8_TRACKS], sc_scale[F8_TRACKS];   /* a track's active scale: its SCA, else the song's SCG,
                                                         * else the project's (the note entry snaps against it) */
-    uint8_t tick_in_step[FM8_TRACKS], step_ticks[FM8_TRACKS];   /* where in the step (LIVE REC rounds by it) */
-    fm8_fx_t last_chd[FM8_TRACKS][3];   /* the CHD / ADD columns of the last row each track played a chord from
+    uint8_t tick_in_step[F8_TRACKS], step_ticks[F8_TRACKS];   /* where in the step (LIVE REC rounds by it) */
+    f8_fx_t last_chd[F8_TRACKS][3];   /* the CHD / ADD columns of the last row each track played a chord from
                                          * (compacted; empty: none yet) -- the keys' chord when the row has none */
     uint8_t chord_lit[16];              /* the notes sounding as a chord's added tones (a bit a note, 0-127) */
     uint8_t tick_frac;                  /* how far into the tick (0-255) */
@@ -183,9 +183,9 @@ typedef struct {
     uint8_t mix_l, mix_r;               /* the main output's peak, 0-255 (full scale 0x80; over it, the hump) */
     uint8_t mix_peak;                   /* the peak held: the loudest since it was cleared */
     uint8_t clip;                       /* 1: the output went over full scale since the last read */
-    int8_t scope[FM8_SCOPE];            /* the mix's waveform: a block's mean sample each, -128 .. 127, the
+    int8_t scope[F8_SCOPE];            /* the mix's waveform: a block's mean sample each, -128 .. 127, the
                                          * oldest first and the newest last (the mixer's scope) */
-    uint8_t scope_n;                    /* the entries filled so far (up to FM8_SCOPE) */
+    uint8_t scope_n;                    /* the entries filled so far (up to F8_SCOPE) */
 } player_view_t;
 void player_view(player_view_t *v);
 void player_cpu_reset(void);            /* the split's maxima, cleared (with plat_cpu's MAX) */

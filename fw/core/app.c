@@ -19,7 +19,7 @@ static void midi_channel_msg(uint8_t st, uint8_t d1, uint8_t d2)
 {
     int chan = (st & 0x0Fu) + 1;
     if (prj.midi_cue_chan && chan == prj.midi_cue_chan) {   /* SONGROW CUE CH: the note's number is the song row */
-        if ((st & 0xF0u) == 0x90u && d2 && d1 < FM8_SONG_ROWS) player_queue_song(d1);
+        if ((st & 0xF0u) == 0x90u && d2 && d1 < F8_SONG_ROWS) player_queue_song(d1);
         return;                                 /* (the channel is the cue's alone) */
     }
     switch (st & 0xF0u) {
@@ -110,7 +110,7 @@ void midi_poll(void)
                  * publish its own mapping; this is F8 Tracker's convention, and this division is the one line to
                  * change if it should be another.) */
                 uint32_t row = spp / 16u;
-                if (row >= FM8_SONG_ROWS) row = FM8_SONG_ROWS - 1;
+                if (row >= F8_SONG_ROWS) row = F8_SONG_ROWS - 1;
                 player_play_song((int)row);
             }
         } else if (st >= 0x80u && st < 0xF0u) {     /* a channel message: notes, CCs, program change */

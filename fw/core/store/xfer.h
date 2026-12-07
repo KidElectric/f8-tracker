@@ -36,8 +36,8 @@
  * BEGIN, CHUNK, END and ERASE are refused (BUSY) while the player runs, and a refused one drops the write under
  * way. A write cut short at any point leaves the slot's last save; another BEGIN starts over. Messages of this
  * prefix outside 50-5F are not the transfer's (the debug page's, the panel's) and get no answer from it. */
-#ifndef FM8_XFER_H
-#define FM8_XFER_H
+#ifndef F8_XFER_H
+#define F8_XFER_H
 #include <stdint.h>
 
 #define XFER_VERSION 1

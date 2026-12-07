@@ -2,8 +2,8 @@
  * Copyright (C) 2026 F8 Tracker contributors */
 /* The screens (ui.c): the views SONG, CHAIN, PHRASE, TABLE, INSTRUMENT, MODS and PROJECT on a 40 x 20 grid of
  * 6 x 12 characters, the FM-1's controls mapped onto the M8's grammar. */
-#ifndef FM8_UI_H
-#define FM8_UI_H
+#ifndef F8_UI_H
+#define F8_UI_H
 #include <stdint.h>
 
 enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_SCALE, V_CHORDS, V_LIMIT, V_MAPS, V_COUNT };

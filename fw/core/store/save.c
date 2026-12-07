@@ -63,7 +63,7 @@ typedef struct {
     char magic[4];                      /* "FM8P" */
     uint8_t format, slot, rsv[2];
     uint32_t seq, len, crc, layout;
-    char name[FM8_NAME];
+    char name[F8_NAME];
     uint32_t hcrc;                      /* the bytes before it */
 } hdr_t;
 
@@ -81,11 +81,11 @@ static uint32_t crc_upd(uint32_t c, const uint8_t *p, uint32_t n)
 }
 
 /* ---- what model_new leaves (save_test checks these against it) ---- */
-static union { fm8_chain_t c; fm8_phrase_t p; fm8_table_t t; fm8_groove_t g; fm8_inst_t i; uint8_t b[256]; } scratch;
+static union { f8_chain_t c; f8_phrase_t p; f8_table_t t; f8_groove_t g; f8_inst_t i; uint8_t b[256]; } scratch;
 enum { S_CHAIN, S_PHRASE, S_TABLE, S_GROOVE, S_INST, S_KINDS };
-static const uint16_t S_N[S_KINDS] = { FM8_CHAINS, FM8_PHRASES, FM8_TABLES, FM8_GROOVES, FM8_INSTS };
-static const uint16_t S_SIZE[S_KINDS] = { sizeof(fm8_chain_t), sizeof(fm8_phrase_t), sizeof(fm8_table_t),
-                                          sizeof(fm8_groove_t), sizeof(fm8_inst_t) };
+static const uint16_t S_N[S_KINDS] = { F8_CHAINS, F8_PHRASES, F8_TABLES, F8_GROOVES, F8_INSTS };
+static const uint16_t S_SIZE[S_KINDS] = { sizeof(f8_chain_t), sizeof(f8_phrase_t), sizeof(f8_table_t),
+                                          sizeof(f8_groove_t), sizeof(f8_inst_t) };
 static uint8_t *item(int k, int i)
 {
     switch (k) {
@@ -100,12 +100,12 @@ static const uint8_t *fresh(int k, int i)   /* item i of kind k as model_new mak
 {
     memset(&scratch, 0, sizeof scratch);
     switch (k) {
-    case S_CHAIN: memset(scratch.c.phrase, FM8_NONE, FM8_STEPS); break;
+    case S_CHAIN: memset(scratch.c.phrase, F8_NONE, F8_STEPS); break;
     case S_PHRASE:
-        for (int s = 0; s < FM8_STEPS; s++) scratch.p.s[s].note = scratch.p.s[s].vel = scratch.p.s[s].inst = FM8_NONE;
+        for (int s = 0; s < F8_STEPS; s++) scratch.p.s[s].note = scratch.p.s[s].vel = scratch.p.s[s].inst = F8_NONE;
         break;
-    case S_TABLE: for (int s = 0; s < FM8_STEPS; s++) scratch.t.s[s].vel = FM8_NONE; break;
-    case S_GROOVE: memset(scratch.g.t, FM8_NONE, FM8_STEPS); scratch.g.t[0] = scratch.g.t[1] = 6; break;
+    case S_TABLE: for (int s = 0; s < F8_STEPS; s++) scratch.t.s[s].vel = F8_NONE; break;
+    case S_GROOVE: memset(scratch.g.t, F8_NONE, F8_STEPS); scratch.g.t[0] = scratch.g.t[1] = 6; break;
     default:
         model_inst_default(&scratch.i, i == 0 ? IT_WAVSYNTH : IT_NONE);
         if (i == 0) memcpy(scratch.i.name, "INIT", 4);
@@ -192,7 +192,7 @@ enum { T_PRJ = 0x0100,                  /* + PRJ_F's id: a setting before the so
  * first bytes' meaning; a load copies what fits and leaves the rest at model_new's. A new setting: a new id here.
  * (fx_p a record an effect, so FXP_COUNT may grow.) */
 typedef struct { uint8_t id; uint16_t off, size; } pfield_t;
-#define PF(id, m) { id, (uint16_t)offsetof(fm8_project_t, m), (uint16_t)sizeof(((fm8_project_t *)0)->m) }
+#define PF(id, m) { id, (uint16_t)offsetof(f8_project_t, m), (uint16_t)sizeof(((f8_project_t *)0)->m) }
 static const pfield_t PRJ_F[] = {
     PF(1, name), PF(2, tempo), PF(3, transpose), PF(4, quantize), PF(5, clock_out), PF(6, vol_main),
     PF(7, vol_track), PF(8, vol_cho), PF(9, vol_del), PF(10, vol_rev), PF(11, lim), PF(12, djf), PF(13, ott),
@@ -205,13 +205,13 @@ static const pfield_t PRJ_F[] = {
 #define N_PRJ_F (sizeof PRJ_F / sizeof PRJ_F[0])
 /* An instrument's settings and a scale's, by id: only for naming a MIDI mapping's target (the instrument record
  * itself is positional, below). Frozen as PRJ_F's. */
-#define IF(id, m) { id, (uint16_t)offsetof(fm8_inst_t, m), (uint16_t)sizeof(((fm8_inst_t *)0)->m) }
+#define IF(id, m) { id, (uint16_t)offsetof(f8_inst_t, m), (uint16_t)sizeof(((f8_inst_t *)0)->m) }
 static const pfield_t INST_F[] = {
     IF(1, type), IF(2, name), IF(3, transp), IF(4, tic), IF(5, p), IF(6, filter), IF(7, cutoff), IF(8, res),
     IF(9, amp), IF(10, lim), IF(11, pan), IF(12, dry), IF(13, cho), IF(14, del), IF(15, rev),
     IF(16, mod[0]), IF(17, mod[1]), IF(18, mod[2]), IF(19, mod[3]),
 };
-#define SF(id, m) { id, (uint16_t)offsetof(fm8_scale_t, m), (uint16_t)sizeof(((fm8_scale_t *)0)->m) }
+#define SF(id, m) { id, (uint16_t)offsetof(f8_scale_t, m), (uint16_t)sizeof(((f8_scale_t *)0)->m) }
 static const pfield_t SCALE_F[] = { SF(1, name), SF(2, en), SF(3, det) };
 const uint8_t *save_prj_covered(uint32_t *n);   /* (save_test: the bytes before the song PRJ_F and the rest cover) */
 
@@ -220,8 +220,8 @@ const uint8_t *save_prj_covered(uint32_t *n);   /* (save_test: the bytes before 
  * (enc_ and dec_ alike), then the size here. */
 #define SAVED_AS(t, n) _Static_assert(sizeof(t) == (n), #t " changed: add the new field at the END of its record in " \
                                       "save.c (its enc_ and dec_), then this size -- or it is not saved")
-SAVED_AS(fm8_inst_t, 89); SAVED_AS(fm8_mod_t, 8); SAVED_AS(fm8_step_t, 9); SAVED_AS(fm8_tstep_t, 8);
-SAVED_AS(fm8_scale_t, 48); SAVED_AS(fm8_chain_t, 32); SAVED_AS(fm8_groove_t, 16); SAVED_AS(fm8_map_t, 8);
+SAVED_AS(f8_inst_t, 89); SAVED_AS(f8_mod_t, 8); SAVED_AS(f8_step_t, 9); SAVED_AS(f8_tstep_t, 8);
+SAVED_AS(f8_scale_t, 48); SAVED_AS(f8_chain_t, 32); SAVED_AS(f8_groove_t, 16); SAVED_AS(f8_map_t, 8);
 
 /* ---- a record, built in rec[] and then written ---- */
 static uint8_t rec[320];
@@ -241,26 +241,26 @@ static void rec_put(uint32_t tag)
 
 static void enc_steps(int k, int i)     /* a phrase or table: its steps that differ from model_new's */
 {
-    const int ss = k == S_PHRASE ? (int)sizeof(fm8_step_t) : (int)sizeof(fm8_tstep_t);
+    const int ss = k == S_PHRASE ? (int)sizeof(f8_step_t) : (int)sizeof(f8_tstep_t);
     const uint8_t *f = fresh(k, i), *it = item(k, i);
     uint16_t m = 0;
-    for (int j = 0; j < FM8_STEPS; j++) if (memcmp(it + j * ss, f + j * ss, (size_t)ss)) m = (uint16_t)(m | 1u << j);
-    b1((uint32_t)i); b1(FM8_STEPS); b1(3); b2(m);   /* the number, the steps, the FX columns, which steps follow */
-    for (int j = 0; j < FM8_STEPS; j++) {
+    for (int j = 0; j < F8_STEPS; j++) if (memcmp(it + j * ss, f + j * ss, (size_t)ss)) m = (uint16_t)(m | 1u << j);
+    b1((uint32_t)i); b1(F8_STEPS); b1(3); b2(m);   /* the number, the steps, the FX columns, which steps follow */
+    for (int j = 0; j < F8_STEPS; j++) {
         if (!(m >> j & 1)) continue;
-        const fm8_fx_t *fx;
-        if (k == S_PHRASE) { const fm8_step_t *s = &prj.phrases[i].s[j]; b1(s->note); b1(s->vel); b1(s->inst); fx = s->fx; }
-        else { const fm8_tstep_t *s = &prj.tables[i].s[j]; b1(s->n); b1(s->vel); fx = s->fx; }
+        const f8_fx_t *fx;
+        if (k == S_PHRASE) { const f8_step_t *s = &prj.phrases[i].s[j]; b1(s->note); b1(s->vel); b1(s->inst); fx = s->fx; }
+        else { const f8_tstep_t *s = &prj.tables[i].s[j]; b1(s->n); b1(s->vel); fx = s->fx; }
         for (int c = 0; c < 3; c++) { b1(cmd_id(fx[c].cmd)); b1(fx[c].val); }
     }
 }
-static void enc_inst(int i, const fm8_inst_t *in)   /* positional, every field: new ones only ever at the end */
+static void enc_inst(int i, const f8_inst_t *in)   /* positional, every field: new ones only ever at the end */
 {
-    b1((uint32_t)i); b1(in->type); barr(in->name, FM8_NAME); b1(in->transp); b1(in->tic); barr(in->p, sizeof in->p);
+    b1((uint32_t)i); b1(in->type); barr(in->name, F8_NAME); b1(in->transp); b1(in->tic); barr(in->p, sizeof in->p);
     b1(in->filter); b1(in->cutoff); b1(in->res); b1(in->amp); b1(in->lim); b1(in->pan); b1(in->dry);
     b1(in->cho); b1(in->del); b1(in->rev);
-    b1(4); b1(sizeof(fm8_mod_t));
-    for (int s = 0; s < 4; s++) bn(&in->mod[s], sizeof(fm8_mod_t));   /* (eight bytes, type .. src, in order) */
+    b1(4); b1(sizeof(f8_mod_t));
+    for (int s = 0; s < 4; s++) bn(&in->mod[s], sizeof(f8_mod_t));   /* (eight bytes, type .. src, in order) */
 }
 /* a MIDI mapping's setting, named by ids: area 1 a setting before the song (PRJ_F's id), 2 an instrument's (its
  * number, INST_F's id), 3 a scale's (its number, SCALE_F's id); and the byte within it. 0: none of those. */
@@ -270,10 +270,10 @@ static int map_name(uint32_t off, uint8_t *area, uint8_t *num, uint16_t *id, uin
         if (off >= PRJ_F[f].off && off < (uint32_t)PRJ_F[f].off + PRJ_F[f].size) {
             *area = 1; *num = 0; *id = PRJ_F[f].id; *el = (uint16_t)(off - PRJ_F[f].off); return 1;
         }
-    const uint32_t io = offsetof(fm8_project_t, insts), so = offsetof(fm8_project_t, scales);
+    const uint32_t io = offsetof(f8_project_t, insts), so = offsetof(f8_project_t, scales);
     const pfield_t *F = 0; unsigned nf = 0; uint32_t base = 0, sz = 0;
-    if (off >= io && off < io + sizeof prj.insts) { *area = 2; base = io; sz = sizeof(fm8_inst_t); F = INST_F; nf = sizeof INST_F / sizeof *INST_F; }
-    else if (off >= so && off < so + sizeof prj.scales) { *area = 3; base = so; sz = sizeof(fm8_scale_t); F = SCALE_F; nf = 3; }
+    if (off >= io && off < io + sizeof prj.insts) { *area = 2; base = io; sz = sizeof(f8_inst_t); F = INST_F; nf = sizeof INST_F / sizeof *INST_F; }
+    else if (off >= so && off < so + sizeof prj.scales) { *area = 3; base = so; sz = sizeof(f8_scale_t); F = SCALE_F; nf = 3; }
     else return 0;
     uint32_t n = (off - base) / sz, o = (off - base) % sz;
     for (unsigned f = 0; f < nf; f++)
@@ -287,34 +287,34 @@ static void put_project(void)
     for (unsigned f = 0; f < N_PRJ_F; f++) { bn((const uint8_t *)&prj + PRJ_F[f].off, PRJ_F[f].size); rec_put(T_PRJ + PRJ_F[f].id); }
     /* the scales and the chords that differ from the factory's (a load starts from those: model_new) */
     for (int i = 0; i < 16; i++) {
-        static fm8_scale_t fac;                   /* (compared with a copy: the song plays on while it saves --
+        static f8_scale_t fac;                   /* (compared with a copy: the song plays on while it saves --
                                                   * the audio reads the scales and chords, never altered here) */
         memset(&fac, 0, sizeof fac); model_scale_factory(i, &fac);
         if (!memcmp(&fac, &prj.scales[i], sizeof fac)) continue;
-        const fm8_scale_t *sc = &prj.scales[i];
-        b1((uint32_t)i); barr(sc->name, FM8_NAME); barr(sc->en, 12); barr(sc->det, sizeof sc->det);
+        const f8_scale_t *sc = &prj.scales[i];
+        b1((uint32_t)i); barr(sc->name, F8_NAME); barr(sc->en, 12); barr(sc->det, sizeof sc->det);
         rec_put(T_SCALE);
     }
-    for (int i = 0; i < FM8_CHORDS; i++) {
-        int8_t fac[FM8_CHORD_N];
+    for (int i = 0; i < F8_CHORDS; i++) {
+        int8_t fac[F8_CHORD_N];
         model_chord_factory(i, fac);
         if (!memcmp(fac, prj.chords[i], sizeof fac)) continue;
-        b1((uint32_t)i); barr(prj.chords[i], FM8_CHORD_N); rec_put(T_CHORD);
+        b1((uint32_t)i); barr(prj.chords[i], F8_CHORD_N); rec_put(T_CHORD);
     }
     int rows = 0;
-    for (int r = 0; r < FM8_SONG_ROWS; r++)
-        for (int t = 0; t < FM8_TRACKS; t++) if (prj.song[r][t] != FM8_NONE) rows = r + 1;
+    for (int r = 0; r < F8_SONG_ROWS; r++)
+        for (int t = 0; t < F8_TRACKS; t++) if (prj.song[r][t] != F8_NONE) rows = r + 1;
     for (int r0 = 0; r0 < rows; r0 += 32) {             /* the song: 32 rows a record (the first row, the tracks) */
         int n = rows - r0 < 32 ? rows - r0 : 32;
-        b1((uint32_t)r0); b1(FM8_TRACKS); bn(prj.song[r0], (uint32_t)n * FM8_TRACKS);
+        b1((uint32_t)r0); b1(F8_TRACKS); bn(prj.song[r0], (uint32_t)n * F8_TRACKS);
         rec_put(T_SONG);
     }
-    for (int i = 0; i < FM8_CHAINS; i++) {
+    for (int i = 0; i < F8_CHAINS; i++) {
         if (!memcmp(item(S_CHAIN, i), fresh(S_CHAIN, i), S_SIZE[S_CHAIN])) continue;
-        b1((uint32_t)i); barr(prj.chains[i].phrase, FM8_STEPS); barr(prj.chains[i].tsp, FM8_STEPS);
+        b1((uint32_t)i); barr(prj.chains[i].phrase, F8_STEPS); barr(prj.chains[i].tsp, F8_STEPS);
         rec_put(T_CHAIN);
     }
-    for (int i = 0; i < FM8_PHRASES; i++)
+    for (int i = 0; i < F8_PHRASES; i++)
         if (memcmp(item(S_PHRASE, i), fresh(S_PHRASE, i), S_SIZE[S_PHRASE])) {
             enc_steps(S_PHRASE, i);
             if (prj.phrases[i].rot) b1(prj.phrases[i].rot);   /* (the rotation last, and only when one is
@@ -322,17 +322,17 @@ static void put_project(void)
                                                                 * it and loads as 0) */
             rec_put(T_PHRASE);
         }
-    for (int i = 0; i < FM8_TABLES; i++)
+    for (int i = 0; i < F8_TABLES; i++)
         if (memcmp(item(S_TABLE, i), fresh(S_TABLE, i), S_SIZE[S_TABLE])) { enc_steps(S_TABLE, i); rec_put(T_TABLE); }
-    for (int i = 0; i < FM8_GROOVES; i++) {
+    for (int i = 0; i < F8_GROOVES; i++) {
         if (!memcmp(item(S_GROOVE, i), fresh(S_GROOVE, i), S_SIZE[S_GROOVE])) continue;
-        b1((uint32_t)i); barr(prj.grooves[i].t, FM8_STEPS);
+        b1((uint32_t)i); barr(prj.grooves[i].t, F8_STEPS);
         rec_put(T_GROOVE);
     }
-    for (int i = 0; i < FM8_INSTS; i++)
+    for (int i = 0; i < F8_INSTS; i++)
         if (memcmp(item(S_INST, i), fresh(S_INST, i), S_SIZE[S_INST])) { enc_inst(i, &prj.insts[i]); rec_put(T_INST); }
-    for (int i = 0; i < prj.n_maps && i < FM8_MAPS; i++) {
-        const fm8_map_t *m = &prj.maps[i];
+    for (int i = 0; i < prj.n_maps && i < F8_MAPS; i++) {
+        const f8_map_t *m = &prj.maps[i];
         uint8_t area, num; uint16_t id, el;
         if (!map_name(m->off[0] | (uint32_t)m->off[1] << 8 | (uint32_t)m->off[2] << 16, &area, &num, &id, &el)) continue;
         b1(m->cc); b1(m->lo); b1(m->hi); b1(m->flo); b1(m->fhi); b1(area); b1(num); b2(id); b2(el);
@@ -404,18 +404,18 @@ static void dec_steps(cur_t *c, int k, void *dst)   /* into a phrase or table (d
     if (!g1(c, &nsteps) || !g1(c, &nfx) || !g2(c, &m)) return;
     for (int j = 0; j < nsteps && j < 16; j++) {
         if (!(m >> j & 1)) continue;
-        fm8_fx_t *fx;
+        f8_fx_t *fx;
         if (k == S_PHRASE) {
-            fm8_step_t *s = &((fm8_phrase_t *)dst)->s[j < FM8_STEPS ? j : 0];
+            f8_step_t *s = &((f8_phrase_t *)dst)->s[j < F8_STEPS ? j : 0];
             uint8_t b[3];
             if (!gn(c, b, 3)) return;
-            if (j >= FM8_STEPS) { gn(c, 0, 2u * nfx); continue; }
+            if (j >= F8_STEPS) { gn(c, 0, 2u * nfx); continue; }
             s->note = b[0]; s->vel = b[1]; s->inst = b[2]; fx = s->fx;
         } else {
-            fm8_tstep_t *s = &((fm8_table_t *)dst)->s[j < FM8_STEPS ? j : 0];
+            f8_tstep_t *s = &((f8_table_t *)dst)->s[j < F8_STEPS ? j : 0];
             uint8_t b[2];
             if (!gn(c, b, 2)) return;
-            if (j >= FM8_STEPS) { gn(c, 0, 2u * nfx); continue; }
+            if (j >= F8_STEPS) { gn(c, 0, 2u * nfx); continue; }
             s->n = b[0]; s->vel = b[1]; fx = s->fx;
         }
         for (int f = 0; f < nfx; f++) {
@@ -426,7 +426,7 @@ static void dec_steps(cur_t *c, int k, void *dst)   /* into a phrase or table (d
     }
 }
 static uint8_t load_rev = REVISION;    /* the revision of the stream being read (dec_ converts from it) */
-static void inst_convert(fm8_inst_t *in)    /* an instrument from an older REVISION, as this one means it */
+static void inst_convert(f8_inst_t *in)    /* an instrument from an older REVISION, as this one means it */
 {
     if (load_rev < 2)                   /* (2: the LFO's plain shapes count in steps; they counted in ticks) */
         for (int s = 0; s < 4; s++)
@@ -438,16 +438,16 @@ static void inst_convert(fm8_inst_t *in)    /* an instrument from an older REVIS
         *v = *v < 0x10 ? (uint8_t)(*v + 1) : HP_SCALE_TRACK;
     }
 }
-static void dec_inst(cur_t *c, fm8_inst_t *in)      /* its type's defaults first: what an older save lacks */
+static void dec_inst(cur_t *c, f8_inst_t *in)      /* its type's defaults first: what an older save lacks */
 {
     uint8_t t;
     if (!g1(c, &t)) return;
     model_inst_default(in, t < IT_COUNT ? t : IT_NONE);   /* (a type this firmware does not know: an empty one) */
     if (t >= IT_COUNT) return;
-    char nm[FM8_NAME];
-    memcpy(nm, in->name, FM8_NAME);
-    if (!garr(c, nm, FM8_NAME)) return;
-    memcpy(in->name, nm, FM8_NAME);
+    char nm[F8_NAME];
+    memcpy(nm, in->name, F8_NAME);
+    if (!garr(c, nm, F8_NAME)) return;
+    memcpy(in->name, nm, F8_NAME);
     uint8_t *one[] = { &in->transp, &in->tic };
     for (int k = 0; k < 2; k++) if (!g1(c, one[k])) return;
     if (!garr(c, in->p, sizeof in->p)) return;
@@ -461,7 +461,7 @@ static void dec_inst(cur_t *c, fm8_inst_t *in)      /* its type's defaults first
         uint32_t take = ms < sizeof b ? ms : sizeof b;
         if (!gn(c, b, take)) return;
         gn(c, 0, ms - take);
-        if (s < 4) memcpy(&in->mod[s], b, take < sizeof(fm8_mod_t) ? take : sizeof(fm8_mod_t));
+        if (s < 4) memcpy(&in->mod[s], b, take < sizeof(f8_mod_t) ? take : sizeof(f8_mod_t));
     }
     inst_convert(in);
 }
@@ -469,8 +469,8 @@ static int map_find_off(uint8_t area, uint8_t num, uint16_t id, uint16_t el, uin
 {
     const pfield_t *F; unsigned nf; uint32_t base;
     if (area == 1) { F = PRJ_F; nf = N_PRJ_F; base = 0; }
-    else if (area == 2 && num < FM8_INSTS) { F = INST_F; nf = sizeof INST_F / sizeof *INST_F; base = offsetof(fm8_project_t, insts) + num * (uint32_t)sizeof(fm8_inst_t); }
-    else if (area == 3 && num < 16) { F = SCALE_F; nf = 3; base = offsetof(fm8_project_t, scales) + num * (uint32_t)sizeof(fm8_scale_t); }
+    else if (area == 2 && num < F8_INSTS) { F = INST_F; nf = sizeof INST_F / sizeof *INST_F; base = offsetof(f8_project_t, insts) + num * (uint32_t)sizeof(f8_inst_t); }
+    else if (area == 3 && num < 16) { F = SCALE_F; nf = 3; base = offsetof(f8_project_t, scales) + num * (uint32_t)sizeof(f8_scale_t); }
     else return 0;
     for (unsigned f = 0; f < nf; f++)
         if (F[f].id == id && el < F[f].size) { *off = base + F[f].off + el; return 1; }
@@ -488,40 +488,40 @@ static void dec_record(uint32_t tag, cur_t *c)
     switch (tag) {
     case T_SCALE: {
         if (!g1(c, &i) || i >= 16) return;
-        fm8_scale_t *sc = &prj.scales[i];
-        if (garr(c, sc->name, FM8_NAME) && garr(c, sc->en, 12)) garr(c, sc->det, sizeof sc->det);
-        sc->name[FM8_NAME - 1] = 0;
+        f8_scale_t *sc = &prj.scales[i];
+        if (garr(c, sc->name, F8_NAME) && garr(c, sc->en, 12)) garr(c, sc->det, sizeof sc->det);
+        sc->name[F8_NAME - 1] = 0;
         return; }
-    case T_CHORD: if (g1(c, &i) && i < FM8_CHORDS) garr(c, prj.chords[i], FM8_CHORD_N); return;
+    case T_CHORD: if (g1(c, &i) && i < F8_CHORDS) garr(c, prj.chords[i], F8_CHORD_N); return;
     case T_SONG: {
         uint8_t r0, nt;
         if (!g1(c, &r0) || !g1(c, &nt) || !nt) return;
-        for (int r = r0; r < FM8_SONG_ROWS && c->i + nt <= c->n; r++) {
-            gn(c, prj.song[r], nt < FM8_TRACKS ? nt : FM8_TRACKS);
-            if (nt > FM8_TRACKS) gn(c, 0, (uint32_t)(nt - FM8_TRACKS));
+        for (int r = r0; r < F8_SONG_ROWS && c->i + nt <= c->n; r++) {
+            gn(c, prj.song[r], nt < F8_TRACKS ? nt : F8_TRACKS);
+            if (nt > F8_TRACKS) gn(c, 0, (uint32_t)(nt - F8_TRACKS));
         }
         return; }
     case T_CHAIN:
-        if (g1(c, &i) && i < FM8_CHAINS && garr(c, prj.chains[i].phrase, FM8_STEPS)) garr(c, prj.chains[i].tsp, FM8_STEPS);
+        if (g1(c, &i) && i < F8_CHAINS && garr(c, prj.chains[i].phrase, F8_STEPS)) garr(c, prj.chains[i].tsp, F8_STEPS);
         return;
     case T_PHRASE:
-        if (g1(c, &i) && i < FM8_PHRASES) {
+        if (g1(c, &i) && i < F8_PHRASES) {
             dec_steps(c, S_PHRASE, &prj.phrases[i]);
             /* (the rotation, at the record's end since it was added: read when it is exactly the last byte --
              * an older save's record ends before it, and a newer save's extra fields past it are the end
              * ignored, as the format says. Anything but 0-15 reads as no rotation) */
             uint8_t rot;
-            if (c->n - c->i == 1 && g1(c, &rot) && rot < FM8_STEPS) prj.phrases[i].rot = rot;
+            if (c->n - c->i == 1 && g1(c, &rot) && rot < F8_STEPS) prj.phrases[i].rot = rot;
         }
         return;
     case T_TABLE: if (g1(c, &i)) dec_steps(c, S_TABLE, &prj.tables[i]); return;   /* (256 tables: any byte) */
-    case T_GROOVE: if (g1(c, &i) && i < FM8_GROOVES) garr(c, prj.grooves[i].t, FM8_STEPS); return;
-    case T_INST: if (g1(c, &i) && i < FM8_INSTS) dec_inst(c, &prj.insts[i]); return;
+    case T_GROOVE: if (g1(c, &i) && i < F8_GROOVES) garr(c, prj.grooves[i].t, F8_STEPS); return;
+    case T_INST: if (g1(c, &i) && i < F8_INSTS) dec_inst(c, &prj.insts[i]); return;
     case T_MAP: {
         uint8_t b[7]; uint16_t id, el; uint32_t off;
-        if (!gn(c, b, 7) || !g2(c, &id) || !g2(c, &el) || prj.n_maps >= FM8_MAPS) return;
+        if (!gn(c, b, 7) || !g2(c, &id) || !g2(c, &el) || prj.n_maps >= F8_MAPS) return;
         if (!map_find_off(b[5], b[6], id, el, &off)) return;
-        fm8_map_t *m = &prj.maps[prj.n_maps++];
+        f8_map_t *m = &prj.maps[prj.n_maps++];
         m->cc = b[0]; m->lo = b[1]; m->hi = b[2]; m->flo = b[3]; m->fhi = b[4];
         m->off[0] = (uint8_t)off; m->off[1] = (uint8_t)(off >> 8); m->off[2] = (uint8_t)(off >> 16);
         return; }
@@ -565,11 +565,11 @@ int save_decode_mem(const uint8_t *in, uint32_t n)      /* a stream into prj, ov
 }
 const uint8_t *save_prj_covered(uint32_t *n)    /* the bytes before the song the stream writes (1) or not (0) */
 {
-    static uint8_t cov[offsetof(fm8_project_t, song)];
+    static uint8_t cov[offsetof(f8_project_t, song)];
     memset(cov, 0, sizeof cov);
     for (unsigned f = 0; f < N_PRJ_F; f++) memset(cov + PRJ_F[f].off, 1, PRJ_F[f].size);
-    memset(cov + offsetof(fm8_project_t, scales), 1, sizeof prj.scales);   /* (T_SCALE's) */
-    memset(cov + offsetof(fm8_project_t, chords), 1, sizeof prj.chords);   /* (T_CHORD's) */
+    memset(cov + offsetof(f8_project_t, scales), 1, sizeof prj.scales);   /* (T_SCALE's) */
+    memset(cov + offsetof(f8_project_t, chords), 1, sizeof prj.chords);   /* (T_CHORD's) */
     *n = sizeof cov;
     return cov;
 }
@@ -611,8 +611,8 @@ void save_scan(save_slot_t out[SAVE_SLOTS_ALL])
         if (c < 0 || !read_hdr(c)) continue;
         out[s].used = 1;
         out[s].ok = (uint8_t)loadable();
-        memcpy(out[s].name, hdr.name, FM8_NAME);
-        out[s].name[FM8_NAME - 1] = 0;
+        memcpy(out[s].name, hdr.name, F8_NAME);
+        out[s].name[F8_NAME - 1] = 0;
     }
 }
 
@@ -706,8 +706,8 @@ int save_write(int slot)
     memcpy(hdr.magic, "FM8P", 4);
     hdr.format = FORMAT; hdr.slot = (uint8_t)slot;
     hdr.rsv[0] = REVISION; hdr.seq = seq + 1; hdr.len = n; hdr.crc = crc;
-    memcpy(hdr.name, prj.name, FM8_NAME);
-    hdr.name[FM8_NAME - 1] = 0;
+    memcpy(hdr.name, prj.name, F8_NAME);
+    hdr.name[F8_NAME - 1] = 0;
     hdr.hcrc = crc_upd(0, (const uint8_t *)&hdr, offsetof(hdr_t, hcrc));
     memcpy(pg, &hdr, sizeof hdr);
     if (plat_flash_prog(base, pg, sizeof hdr) || !read_hdr(to) || hdr.seq != seq + 1) return SAVE_E_FLASH;
@@ -866,7 +866,7 @@ int save_file_end(const uint8_t *head, uint32_t n)   /* the file's header (its f
     uint32_t seq = 0;
     for (int c = 0; c < COPIES; c++) if (copy_slot[c] >= 0 && (int32_t)(copy_seq[c] - seq) >= 0) seq = copy_seq[c];
     h.slot = (uint8_t)fw_.slot; h.seq = seq + 1;        /* (this device's slot and order: not the file's) */
-    h.name[FM8_NAME - 1] = 0;
+    h.name[F8_NAME - 1] = 0;
     h.hcrc = crc_upd(0, (const uint8_t *)&h, offsetof(hdr_t, hcrc));
     memcpy(pg, &h, sizeof h);
     if (plat_flash_prog(base, pg, sizeof h) || !read_hdr(fw_.copy) || hdr.seq != seq + 1) return SAVE_E_FLASH;
@@ -901,7 +901,7 @@ typedef struct {
 } ihdr_t;
 /* An entry, a page: 01, then the instrument's record and its table's (T_INST, T_TABLE: the project's own, so the
  * library keeps what a save keeps -- an older entry loads into a newer firmware the same way). */
-static struct { fm8_inst_t inst; fm8_table_t table; } ie;   /* (static: no large stack frame) */
+static struct { f8_inst_t inst; f8_table_t table; } ie;   /* (static: no large stack frame) */
 _Static_assert(0x93000u + 17u * COPY_BYTES <= IB_AT && IB_AT + IB_BLOCKS * 4096u <= 0xE0000u,
                "the library between the projects' copies and the update's staging");
 
@@ -980,15 +980,15 @@ void inst_lib_scan(inst_slot_t out[INST_SLOTS])
         if (!ib_entry(s)) continue;
         out[s].used = 1;
         out[s].type = ie.inst.type;
-        memcpy(out[s].name, ie.inst.name, FM8_NAME);
-        out[s].name[FM8_NAME - 1] = 0;
+        memcpy(out[s].name, ie.inst.name, F8_NAME);
+        out[s].name[F8_NAME - 1] = 0;
     }
 }
 
 int inst_lib_delete(int slot) { return inst_lib_write(slot, -1); }
 int inst_lib_write(int slot, int inst)  /* (inst -1: the slot emptied) */
 {
-    if (slot < 0 || slot >= INST_SLOTS || inst < -1 || inst >= FM8_INSTS) return SAVE_E_FLASH;
+    if (slot < 0 || slot >= INST_SLOTS || inst < -1 || inst >= F8_INSTS) return SAVE_E_FLASH;
     if (inst >= 0 && ib_encode(inst) > 256u) return SAVE_E_BIG;   /* (before anything is erased) */
     inst_lib_file_abort();                /* (the device wins: a library upload under way is dropped -- its half-written
                                            * block reads as free, and this write could take it) */
@@ -1027,7 +1027,7 @@ int inst_lib_write(int slot, int inst)  /* (inst -1: the slot emptied) */
     return SAVE_OK;
 }
 
-int inst_lib_peek(int slot, fm8_inst_t *out)
+int inst_lib_peek(int slot, f8_inst_t *out)
 {
     if (slot < 0 || slot >= INST_SLOTS || !ib_entry(slot) || ie.inst.type >= IT_COUNT) return SAVE_E_NONE;
     *out = ie.inst;
@@ -1036,7 +1036,7 @@ int inst_lib_peek(int slot, fm8_inst_t *out)
 
 int inst_lib_load(int slot, int inst)
 {
-    if (slot < 0 || slot >= INST_SLOTS || inst < 0 || inst >= FM8_INSTS) return SAVE_E_NONE;
+    if (slot < 0 || slot >= INST_SLOTS || inst < 0 || inst >= F8_INSTS) return SAVE_E_NONE;
     ib_scan();
     if (!ib_entry(slot)) return SAVE_E_NONE;
     if (ie.inst.type >= IT_COUNT) return SAVE_E_BAD;

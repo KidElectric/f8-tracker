@@ -235,7 +235,7 @@ static int fl_writable(uint32_t addr, uint32_t n)   /* the user area: the device
 
 const uint8_t *plat_flash_ptr(uint32_t addr)
 {
-#ifdef FM8_EDITOR
+#ifdef F8_EDITOR
     /* (the editor's preview may lay its user area from the slot's start, 0x4000: store.h's STORE_P_START,
      * store_preview_room) */
     return addr >= 0x004000u && addr < FL_USER2_END ? web_flash + addr : 0;
@@ -366,7 +366,7 @@ void plat_restart(void) { web_restart_asked = 1; }
 WEB_EXPORT("web_restart") uint32_t web_restart(void) { return web_restart_asked; }
 
 /* ------------------------------------------------- the debug build's figures --- */
-#ifdef FM8_DEBUG
+#ifdef F8_DEBUG
 #include "dbg.h"
 /* the platform's figures for the debug page (core/dbg.h): the audio's time is the PC's (web_clock_us), a half's
  * budget the device's; no flash reads in the audio context, no painted stacks, no USB audio, no CORE. Core 2's
@@ -407,7 +407,7 @@ static void web_ms(void)                 /* a millisecond: the main loop's pass,
         if (web_main_us < web_us + web_pass_min_us)
             web_main_us = web_us + web_pass_min_us;
         web_in_main = 0;
-#ifdef FM8_DEBUG
+#ifdef F8_DEBUG
         web_dbg.passes++;
 #endif
     }
@@ -441,7 +441,7 @@ static void web_one_half(void)           /* the device's time to this half's end
         web_cpu.max_us = us;
     if (us > HALF_US)
         web_cpu.late++;                  /* longer than the half it made */
-#ifdef FM8_DEBUG
+#ifdef F8_DEBUG
     web_dbg.isr_sum += us;
     if (us > web_dbg.isr_max)
         web_dbg.isr_max = us;

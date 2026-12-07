@@ -41,7 +41,7 @@ the platform call (plat.h; plat_weak.c's no-op for the host tests, which have no
 (`main.c`) and the emulator (`plat_web.c`) both define it as `click_arm`; the OTA branch arms 0, so a click cut
 short by the update's silence is not resumed.
 
-**The settings** -- `fm8_settings_t` gains `click` (uint8, 0-8); **SET_FORMAT 1 -> 2** (a record of the previous
+**The settings** -- `f8_settings_t` gains `click` (uint8, 0-8); **SET_FORMAT 1 -> 2** (a record of the previous
 build is a first power-on again: the settings' record is the user's own, not a project's save, and small; the
 clamps take a too-big value to 8, as a too-big theme goes to 0); default 2. The page's rows: THEME 2, KEYS 3,
 KEYS VEL 4, KEYS OCT 5, **PAD CLICK 6** (FK_HEX 0-8; 0 reads OFF, 1-8 their hex), ERASE DATA 8, ABOUT 9.
@@ -74,7 +74,7 @@ keys write at the cursor, as stopped.
 ## Uncommitted (commit next)
 
 - **PAD CLICK** (SETTINGS): the pad keys' click -- and the keyboard's switch key and the rest key's -- 0-8,
-  the output stage's own, never in the USB audio, only while stopped (its section above). `fm8_settings_t`
+  the output stage's own, never in the USB audio, only while stopped (its section above). `f8_settings_t`
   gained a byte; SET_FORMAT 2.
 
 - **Own identity:** package `FM-1_7108` (PT/FM is `FM-1_7101`); USB names "FM-1 FM-8", manufacturer "FM-8",
@@ -222,8 +222,8 @@ PIT modifier and the ARP-in-degrees question deferred and named.
 **The data** (`fw/core/seq/model.h`):
 
 ```c
-typedef struct { char name[FM8_NAME]; uint8_t en[12]; int16_t det[12]; } fm8_scale_t;   /* 48 B */
-/* fm8_project_t gains, before `song`: uint8_t key, scale;  fm8_scale_t scales[16];   (770 B) */
+typedef struct { char name[F8_NAME]; uint8_t en[12]; int16_t det[12]; } f8_scale_t;   /* 48 B */
+/* f8_project_t gains, before `song`: uint8_t key, scale;  f8_scale_t scales[16];   (770 B) */
 ```
 
 `det` is in **centi-semitones** (-2400..2400), shown as **+SS.CC semitones** (the manual's own notation), on a
@@ -244,7 +244,7 @@ instruments do not change. So:
   block is filled from `model_new`'s defaults (key 0, scale 00, the factory sixteen). `layout()` gains the old
   layout's hash as a second accepted value for format 7 only.
 - **The instrument library gets its own format number** (`IFORMAT`, starting at today's 7), so a project
-  change never again retires the instruments. It moves only when `fm8_inst_t` or the table does.
+  change never again retires the instruments. It moves only when `f8_inst_t` or the table does.
 - Tests (`save_test`): a format-7 project written by the old code path loads with its song intact and the
   default scales; an instrument saved before the change still loads.
 
@@ -430,7 +430,7 @@ the rest is from P. Ragde's M8 tutorial, sections 6.5 and 8.4):
 - A firmware changelog fixed "hanging note issue with CHD command for MIDIOUT" -- the note-offs are the trap.
 
 **The layer** (`fw/core/seq/chord.c`, no state):
-- `int chord_tones(int root, const int8_t *steps, int n, int key, const fm8_scale_t *sc, uint8_t *note,
+- `int chord_tones(int root, const int8_t *steps, int n, int key, const f8_scale_t *sc, uint8_t *note,
   int16_t *det)`: the root as given (choice A: a written note is not moved), each offset counted in the scale's
   enabled intervals from the root's place (an off-scale root counts from its nearest enabled interval below), each
   tone with its interval's detune; an all-off scale counts semitones; clamped to 0-127. Host-tested exhaustively
@@ -439,7 +439,7 @@ the rest is from P. Ragde's M8 tutorial, sections 6.5 and 8.4):
   CRD or the track's start). Built after the transposes, from `track_pitch`'s note, under `sc_active` and the
   TRANSP gate as every scale use -- so a chain TSP moves a progression *diatonically*.
 - **Chord banks**: the M8's are per instrument; F8 Tracker's `inst.p` is 32 B, so they are the **song's**
-  (`prj.chords[16][6]`, offsets in scale steps, `FM8_NONE` unused, 96 B, sixteen defaults: triad, 7th, sus2/4,
+  (`prj.chords[16][6]`, offsets in scale steps, `F8_NONE` unused, 96 B, sixteen defaults: triad, 7th, sus2/4,
   add9, 6th, 9th, power, octaves, ...). A deviation, written in M8_FEATURES. In the part before song, wherever
   it reads best; **no load path for saves without it** -- before a release a layout change retires old saves
   (FORMAT 9 dropped the format-7 conversion; see save.c). RAM: 96 B of the spare.
@@ -510,7 +510,7 @@ burst measured as above).
 **Step 4 done** (FORMAT 10, IFORMAT 9: old saves retired, no load path):
 - **The bank**: `prj.chords[16][6]` (int8, scale steps) after the scales in the part before song -- outside the
   default undo watch's span, so a mixer edit does not copy it; the CHORDS page watches the chord shown. Unused
-  is `FM8_CHORD_OFF` (-128), **not** `FM8_NONE`: 0xFF is -1, a real offset. Sixteen factory chords in scale steps
+  is `F8_CHORD_OFF` (-128), **not** `F8_NONE`: 0xFF is -1, a real offset. Sixteen factory chords in scale steps
   (`model_chords`; triad, 7th, sus2, sus4, add9, 6th, 9th, 11th, 13th, power, octaves, triad + octave, open,
   quartal, triad below, triad over the octave below), so under a seven-note scale they are the key's own chords;
   under 00 CHROMATIC they count semitones (CHD 47 is the major triad there).
@@ -552,7 +552,7 @@ AMP/LIM and the sends. The manual lists no Hypersynth FX commands.
 **State going in (revised 2026-11-24, after CHORDS steps 1-4 landed):** the chord layer exists and is what
 Hypersynth plays -- `chord_tones` (root + scale-step offsets -> notes, each with its interval's detune),
 `chord_steps` / `chord_cmds` (a row's CHD / ADD / CRD columns -> offsets), the song's bank `prj.chords[16][6]`
-(int8 scale steps, `FM8_CHORD_OFF` = -128 unused), `CRD` (sticky per track: `track_t.crd`), the CHORDS page that
+(int8 scale steps, `F8_CHORD_OFF` = -128 unused), `CRD` (sticky per track: `track_t.crd`), the CHORDS page that
 edits the bank, and KEYS: CHORD. **None of that is rebuilt here**: Hypersynth is the second consumer, after MIDI
 OUT. Saves follow the pre-release rule: a new instrument type, parameters or commands bump `FORMAT` / `IFORMAT`
 in `save.c` and retire old saves -- **no conversion code, no load path**.
@@ -719,7 +719,7 @@ the keys to NOTES (`keys_chord_ok`).
 `+02 +04 --` -- **not editable there**: SEL on it opens the CHORDS page at that chord, which already edits the
 bank, scale steps; it opens on `ch_num`); the page's fields as the other engines' (`ui.c`'s instrument fields,
 the per-type branch beside `IT_MACROSYN`'s), K1-K4 on SHIFT SWARM WIDTH SUBOSC; mod destinations the same four
-(`model.c`'s `fm8_mod_dest_name`, a table as MACROSYN's `X[]`); FX commands one a knob in the engines' block after DRUMSYN's (`model.h` + the three name tables in
+(`model.c`'s `f8_mod_dest_name`, a table as MACROSYN's `X[]`); FX commands one a knob in the engines' block after DRUMSYN's (`model.h` + the three name tables in
 `model.c` + `SEQ_CMDS`' engine list + `snd_param`), F8 Tracker's own (the M8 documents none). CHD / ADD / CRD stop being
 "silent by design" on this engine: `cmds_test` must hear them change the render on IT_HYPERSYN.
 
@@ -793,7 +793,7 @@ html then we can have fewer save slots").
      Felucca slot plays its sine: silence here). `snd_sample_slices()` reads the entry's markers, so SLICE and
      SLI work on user samples as on KIT and BREAK.
    - **A sample's identity**: each bank entry carries a 16-bit id (the CRC of its audio). The instrument keeps
-     it in a spare byte pair of its 32 (`SP_SID`, after `SP_STEPS`: `fm8_inst_t` does not change size, so no
+     it in a spare byte pair of its 32 (`SP_SID`, after `SP_STEPS`: `f8_inst_t` does not change size, so no
      `FORMAT`/`IFORMAT` move; 0 = a built-in or not set). When the bank is rewritten and a slot now holds other
      audio, the INST. page shows `SAMPLE MISSING` rather than silently playing the wrong sound, and a later step
      can look the id up in another slot (a reordered bank). Songs and library instruments moved between devices
@@ -850,12 +850,12 @@ html then we can have fewer save slots").
    tests on the new page; the page works from `file://`.
 6. **The name** -- **done 2026-11-30, as F8 Tracker** (the plan below said Dirtyvave F8 Tracker; what was done: the
    screens -- a splash, ABOUT, the crash screen --, the pages' titles and logos, the USB strings "F8 Tracker" /
-   "FM-1 F8 Tracker" (the serial kept), `f8tracker.*` builds, `.f8dsk` disks (`.ptfmdsk` still opens), `FM8_*`
+   "FM-1 F8 Tracker" (the serial kept), `f8tracker.*` builds, `.f8dsk` disks (`.ptfmdsk` still opens), `F8_*`
    macros, `F8*` JS globals, `tools/f8_records.py`; the emulator's IndexedDB and the pages' keys read their old
    names when the new are empty. Kept: every magic and the SysEx id's bytes; the update loader's screen, pinned by
    its hash, still says PT/FM until the loader is changed on purpose). The original plan: everything user-visible says **Dirtyvave
    F8 Tracker** / F8 Tracker: titles, headings, the start screen's letters, the README/BUILD/QUICKSTART. Code names follow:
-   `PTFM_*` macros -> `FM8_*` (`PTFM_DEBUG`, `PTFM_VERSION`, `PTFM_BUILD`, ...), `ptfm.wasm.js`/`ptfm.bin`/
+   `PTFM_*` macros -> `F8_*` (`PTFM_DEBUG`, `PTFM_VERSION`, `PTFM_BUILD`, ...), `ptfm.wasm.js`/`ptfm.bin`/
    `ptfm.fwsc`/`ptfm.map` -> `fm8.*`, the JS globals (`PTFM`, `PTFM_seed`, ...) -> `FM8*`, `ptfm_records.py`.
    **Compatibility kept:** a disk is written `.fm8dsk` but `.ptfmdsk` still opens; magic bytes already in flash
    or in files (`PTDP`, `PTFMDISK`, disk/record magics) keep their values (only the names in code change), as do
@@ -881,7 +881,7 @@ A single screen that lists every key shortcut, in one place, so the user never h
 leave the instrument to look them up. Reached from the SYSTEM SETTINGS view (or a held HOME), one screen
 per category (song/chain/phrase/table editing, instrument/mods, mixer/effects, pad/keyboard, global),
 scrollable with K3/K4, PRESETS steps categories. Each line: the key/chord, what it does, and the view it
-applies in. Printed from the same help strings the UI already uses (`fm8_cmd_name`, the view's field
+applies in. Printed from the same help strings the UI already uses (`f8_cmd_name`, the view's field
 labels, the pad map), so it stays in sync as commands are added. A test (`shortcuts_test`) sweeps every
 listed combination and asserts the corresponding handler exists.
 

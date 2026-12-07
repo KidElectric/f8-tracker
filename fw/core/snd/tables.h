@@ -2,8 +2,8 @@
  * Copyright (C) 2026 F8 Tracker contributors */
 /* The sound's tables, made by fw/tools/gen_snd_tables.py (kept in the tree; integer: the FM-1 has a single-precision FPU,
  * -mcpu=r3 -mfprev1, but this build does not enable it). */
-#ifndef FM8_SND_TABLES_H
-#define FM8_SND_TABLES_H
+#ifndef F8_SND_TABLES_H
+#define F8_SND_TABLES_H
 #include <stdint.h>
 
 static const int16_t SIN_Q15[1024] = {

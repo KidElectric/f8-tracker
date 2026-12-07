@@ -41,8 +41,8 @@ typedef struct {
 
 typedef struct {
     uint8_t on, inst_num, killing;
-    uint8_t vt;                         /* the track whose fader it answers to (snd_vol_track); FM8_NONE none */
-    fm8_inst_t in;
+    uint8_t vt;                         /* the track whose fader it answers to (snd_vol_track); F8_NONE none */
+    f8_inst_t in;
     int note, vel, tvel;
     int32_t pitch_q8;
     uint32_t phase;
@@ -65,7 +65,7 @@ typedef struct {
     uint8_t eended;                     /* its volume envelopes ended it (RET starts it again) */
     /* MIDI OUT */
     uint8_t mheld, mnote, mch;          /* a note sent and not yet ended: its number and channel (0-15) */
-    uint8_t scue;                       /* SLI's slice, or FM8_NONE */
+    uint8_t scue;                       /* SLI's slice, or F8_NONE */
     uint8_t shold;                      /* DEGRADE: frames left to hold sheld */
     int32_t sheld;
     /* the filter (lp2, bp2: the right channel's, for a stereo engine: HYPERSYN) */
@@ -198,7 +198,7 @@ static uint32_t rnd_next(uint32_t *s)
 /* ---- the modulators ---- */
 static void mod_start(voice_t *v, int i)
 {
-    const fm8_mod_t *m = &v->in.mod[i];
+    const f8_mod_t *m = &v->in.mod[i];
     mod_state_t *s = &v->m[i];
     switch (m->type) {
     case MT_AHD: case MT_DRUM:
@@ -231,7 +231,7 @@ static void mod_start(voice_t *v, int i)
 
 static void mod_release(voice_t *v, int i)
 {
-    const fm8_mod_t *m = &v->in.mod[i];
+    const f8_mod_t *m = &v->in.mod[i];
     mod_state_t *s = &v->m[i];
     if (m->type == MT_ADSR && s->stage && s->stage < 5) {
         s->stage = 5;
@@ -264,7 +264,7 @@ static int32_t lfo_shape(mod_state_t *s, int shape)
 /* a block's worth of modulation: the slot's value after SND_BLOCK frames */
 static int32_t mod_block(voice_t *v, int i)
 {
-    const fm8_mod_t *m = &v->in.mod[i];
+    const f8_mod_t *m = &v->in.mod[i];
     mod_state_t *s = &v->m[i];
     if (!s->stage || m->type == MT_OFF) return 0;
     const uint32_t rate = s->rate ? s->rate : 256;   /* (MOD RATE's: the frames this block is worth to the slot) */
@@ -548,7 +548,7 @@ uint16_t snd_sample_id(int i)
     const bank_entry_t *e = i >= SMP_COUNT ? uentry(i - SMP_COUNT) : 0;
     return e ? e->id : 0;
 }
-int snd_sample_missing(const fm8_inst_t *in)
+int snd_sample_missing(const f8_inst_t *in)
 {
     int i = in->p[SP_SAMPLE];
     if (in->type != IT_SAMPLER || i < SMP_COUNT) return 0;
@@ -591,8 +591,8 @@ static void smp_region(const voice_t *v, const smp_src_t *si, int st, int lp, in
 {
     int32_t r0 = 0, r1 = si->len;
     /* a slice: SLI's, else with SLICE on the note's (F-4 the first, wrapping); a sample without markers is one */
-    if (si->nslices && (v->scue != FM8_NONE || v->in.p[SP_SLICE])) {
-        int k = (v->scue != FM8_NONE ? v->scue : v->note - SMP_SLICE0) % si->nslices;
+    if (si->nslices && (v->scue != F8_NONE || v->in.p[SP_SLICE])) {
+        int k = (v->scue != F8_NONE ? v->scue : v->note - SMP_SLICE0) % si->nslices;
         if (k < 0) k += si->nslices;
         r0 = smp_slice(si, k);
         r1 = k + 1 < si->nslices ? smp_slice(si, k + 1) : si->len;
@@ -710,7 +710,7 @@ static void render_smp(voice_t *v, int32_t *out, int32_t pq, const int *ep)
 
     /* the step: a frame's advance in the sample, Q16 */
     pq += (int32_t)p[SP_DETUNE] - 128;  /* DETUNE: +-1/2 semitone */
-    int nonote = p[SP_SLICE] || v->scue != FM8_NONE || mode >= SM_REPBPM;   /* the note picks a slice / is ignored */
+    int nonote = p[SP_SLICE] || v->scue != F8_NONE || mode >= SM_REPBPM;   /* the note picks a slice / is ignored */
     if (nonote) pq += (SMP_ROOT - v->note) * 256;
     int64_t step;
     if (base >= SB_OSC) {               /* the loop region a cycle of the note's pitch */
@@ -914,7 +914,7 @@ static void amp_post(int32_t *buf, int32_t g, int lim)
 
 static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])   /* send: its core's sends */
 {
-    const fm8_inst_t *in = &v->in;
+    const f8_inst_t *in = &v->in;
     if (in->type == IT_MIDIOUT) {       /* no sound: the meter falls while the note is held */
         v->level = (uint8_t)(v->level - (v->level >> 4));
         v->levl = v->levr = 0;
@@ -929,7 +929,7 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
     if (in->type == IT_FMSYNTH)         /* (FMSYNTH's four are MOD1-4, which its operators' MOD slots read) */
         for (int k = 0; k < 4; k++) ep[k] = in->p[FP_MOD + k];
     for (int i = 0; i < 4; i++) {       /* each slot's value this block, at its own depth: -255..255 */
-        const fm8_mod_t *m = &in->mod[i];
+        const f8_mod_t *m = &in->mod[i];
         int32_t x = mod_block(v, i);
         int32_t amt = m->type == MT_TRIG || m->type == MT_LFO ? (int8_t)m->amt * 2 : m->amt;
         mc[i] = (int32_t)(((int64_t)x * amt) >> 15);
@@ -952,7 +952,7 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
         }
     }
     for (int i = 0; i < 4; i++) {
-        const fm8_mod_t *m = &in->mod[i];
+        const f8_mod_t *m = &in->mod[i];
         const int32_t c = mc[i];
         switch (m->dest) {
         case MD_VOL: volmod += c; volmodded = 1; break;
@@ -1038,7 +1038,7 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
      * until the pan, since a Q8 gain of the low end of the taper is a couple of units, or none. A track's voice
      * its own track's; the keys' voice the track the keys play for (it was always 0 dB, so a key played louder
      * than the same note from its track, and a fader pulled down left the keys where they were) */
-    int32_t tv = v->vt < FM8_TRACKS ? (int32_t)VOL_DB_Q16[prj.vol_track[v->vt]] : 65536;
+    int32_t tv = v->vt < F8_TRACKS ? (int32_t)VOL_DB_Q16[prj.vol_track[v->vt]] : 65536;
     int32_t sg16 = (int32_t)(((int64_t)gain * tv) >> 8);   /* the gain with the track volume, Q16: the sends' */
     if (v->killing) sg16 = 0;
     int32_t tg16 = (int32_t)(((int64_t)sg16 * in->dry) / 255);   /* ... and DRY's share of it: the dry's */
@@ -1104,7 +1104,7 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
     {
         int vol_done = 1, env = 0, env_done = 1;
         for (int i = 0; i < 4; i++) {
-            const fm8_mod_t *m = &in->mod[i];
+            const f8_mod_t *m = &in->mod[i];
             if (m->dest != MD_VOL || m->type == MT_OFF) continue;
             if (v->m[i].stage && v->m[i].stage != 6) vol_done = 0;
             if (m->type == MT_AHD || m->type == MT_ADSR || m->type == MT_DRUM) {
@@ -1118,7 +1118,7 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
 }
 
 /* ---- the API ---- */
-void snd_inst_refresh(int inst, const fm8_inst_t *in)
+void snd_inst_refresh(int inst, const f8_inst_t *in)
 {
     for (int k = 0; k < SND_VOICES; k++) {
         voice_t *v = &vc[k];
@@ -1129,7 +1129,7 @@ void snd_inst_refresh(int inst, const fm8_inst_t *in)
         v->in = *in;
     }
 }
-void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
+void snd_note_on(int vi, const f8_inst_t *in, int inst, int note, int vel)
 {
     voice_t *v = &vc[vi];
     midi_release(v);                    /* (a MIDI note this voice held ends: the next note, of any type) */
@@ -1137,14 +1137,14 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
     v->in = *in;
     v->levl = v->levr = 0;
     v->inst_num = (uint8_t)inst;
-    v->vt = (uint8_t)(vi < FM8_TRACKS ? vi : FM8_NONE);   /* (the keys': snd_vol_track, after) */
+    v->vt = (uint8_t)(vi < F8_TRACKS ? vi : F8_NONE);   /* (the keys': snd_vol_track, after) */
     v->note = note; v->vel = vel; v->tvel = 255;
     v->pitch_q8 = note * 256;
     v->on = 1; v->killing = 0;
     v->phase = 0; v->lp = v->bp = 0; v->lp2 = v->bp2 = 0; v->hp1 = v->hp12 = 0;
     memset(v->fph, 0, sizeof v->fph); memset(v->fprev, 0, sizeof v->fprev);
     v->wave_key[0] = 0xFF;              /* (rebuilt at the first block) */
-    v->sseek = 1; v->sdone = 0; v->sended = 0; v->soff = 0; v->scue = FM8_NONE; v->shold = 0; v->eended = 0;
+    v->sseek = 1; v->sdone = 0; v->sended = 0; v->soff = 0; v->scue = F8_NONE; v->shold = 0; v->eended = 0;
     if (in->type == IT_SAMPLER) { v->uc.slot = 0xFF; v->uc.f0 = v->uc.next = -1; }   /* (over wave: wave_key above) */
     if (in->type == IT_MACROSYN) macro_strike(vi);
     if (in->type == IT_HYPERSYN) hyper_start(vi);
@@ -1161,7 +1161,7 @@ void snd_note_on(int vi, const fm8_inst_t *in, int inst, int note, int vel)
         voice_t *o = &vc[k];
         if (!o->on) continue;
         for (int i = 0; i < 4; i++) {
-            const fm8_mod_t *m = &o->in.mod[i];
+            const f8_mod_t *m = &o->in.mod[i];
             if (m->type != MT_TRIG) continue;
             if (m->src == inst || (m->src >= 0x80 && m->src - 0x80 == vi)) {
                 mod_state_t *s = &o->m[i];
@@ -1241,7 +1241,7 @@ int snd_chord_kept(int vi, int8_t *steps, int *crd, int *t)
     return vc[vi].on && vc[vi].in.type == IT_HYPERSYN ? hyper_kept(vi, steps, crd, t) : 0;
 }
 void snd_note_set(int vi, int note) { vc[vi].note = (uint8_t)note; }
-void snd_vol_track(int vi, int t) { vc[vi].vt = (uint8_t)(t >= 0 && t < FM8_TRACKS ? t : FM8_NONE); }
+void snd_vol_track(int vi, int t) { vc[vi].vt = (uint8_t)(t >= 0 && t < F8_TRACKS ? t : F8_NONE); }
 void snd_vol(int vi, int vel, int tvel) { vc[vi].vel = vel; vc[vi].tvel = tvel == 0xFF ? 255 : tvel; }
 int snd_active(int vi) { return vc[vi].on; }
 int snd_note(int vi) { return vc[vi].on ? vc[vi].note : -1; }
@@ -1252,7 +1252,7 @@ void snd_meter(int vi, uint8_t *l, uint8_t *r) { *l = vc[vi].levl; *r = vc[vi].l
 int snd_param(int vi, int cmd, int val)
 {
     voice_t *v = &vc[vi];
-    fm8_inst_t *in = &v->in;
+    f8_inst_t *in = &v->in;
     switch (cmd) {
     case FX_VOL: v->vel = (v->vel * (val + 1)) >> 8; return 1;   /* (an offset in the M8; here a scale) */
     case FX_CUT: in->cutoff = (uint8_t)val; return 1;
@@ -1315,7 +1315,7 @@ int snd_param(int vi, int cmd, int val)
     }
     if (cmd >= FX_MOD0 && cmd < FX_MOD_END) {
         int k = cmd - FX_MOD0, slot = k >> 3;
-        fm8_mod_t *m = &in->mod[slot];
+        f8_mod_t *m = &in->mod[slot];
         switch (k & 7) {
         case FX_MOD_AMT: case FX_MOD_LAMT: m->amt = (uint8_t)val; break;
         case FX_MOD_ATK: {              /* (an attack under way: the rest of it timed by the new ATK, from where it
@@ -1355,7 +1355,7 @@ static void pl_v2_job(uint32_t j)
     (void)j;
     memset(v2_mix, 0, sizeof v2_mix);
     memset(v2_send, 0, sizeof v2_send);
-    for (int i = V2_FIRST; i < FM8_TRACKS; i++)
+    for (int i = V2_FIRST; i < F8_TRACKS; i++)
         if (vc[i].on) voice_block(&vc[i], v2_mix, v2_send);
 }
 
@@ -1369,11 +1369,11 @@ void snd_render(int32_t *lr, int frames)
         uint32_t t0 = plat_us();
         fx_send_clear();
         int v2 = 0;
-        for (int i = V2_FIRST; i < FM8_TRACKS; i++) v2 |= vc[i].on;
+        for (int i = V2_FIRST; i < F8_TRACKS; i++) v2 |= vc[i].on;
         if (v2) plat_c2_post(pl_v2_job, PLAT_C2_VOICE_JOB);   /* (core 1 runs it at once when core 2 is not taking
                                                               * the half: the same sound either way) */
         for (int i = 0; i < SND_VOICES; i++)
-            if (vc[i].on && (i < V2_FIRST || i >= FM8_TRACKS)) voice_block(&vc[i], lr + 2 * at, fx_send);
+            if (vc[i].on && (i < V2_FIRST || i >= F8_TRACKS)) voice_block(&vc[i], lr + 2 * at, fx_send);
         if (v2) {                       /* core 2's half of the voices: done, and into the mix and the sends */
             plat_c2_wait();
             int32_t *o = lr + 2 * at;

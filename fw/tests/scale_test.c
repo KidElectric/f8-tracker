@@ -103,7 +103,7 @@ int main(void)
     CHECK(prj.key == 0 && prj.scale == 0, "the project's key/scale defaults (got %d/%d)", prj.key, prj.scale);
 
     /* model_scale_at: one slot to its factory scale (the scale page's reset); out of range: nothing */
-    fm8_scale_t want = prj.scales[7];
+    f8_scale_t want = prj.scales[7];
     memset(&prj.scales[7], 0xAB, sizeof prj.scales[7]);
     model_scale_at(7);
     CHECK(!memcmp(&prj.scales[7], &want, sizeof want), "model_scale_at(7) not the factory's");
@@ -112,7 +112,7 @@ int main(void)
     CHECK(!memcmp(&prj.scales[7], &want, sizeof want), "model_scale_at out of range changed a slot");
 
     /* 00 the chromatic: a no-op, every note, every key (the M8's default scale: a song with no SCA/SCG is untouched) */
-    const fm8_scale_t *chr = &prj.scales[0];
+    const f8_scale_t *chr = &prj.scales[0];
     for (int key = 0; key < 12; key++)
         for (int n = 0; n <= 127; n++) {
             int o = 0, d = 0;
@@ -122,7 +122,7 @@ int main(void)
     for (int o = -36; o <= 36; o++) CHECK(scale_off(o, chr) == o, "chromatic offset %d", o);
 
     /* the nearest enabled interval: the fixed points, and a halfway tie goes up */
-    const fm8_scale_t *maj = &prj.scales[1];
+    const f8_scale_t *maj = &prj.scales[1];
     CHECK(scale_nearest(0, maj) == 0 && scale_nearest(2, maj) == 2 && scale_nearest(11, maj) == 11, "major's fixed points");
     CHECK(scale_nearest(1, maj) == 2, "major 1 -> 2 (tie up, got %d)", scale_nearest(1, maj));
     CHECK(scale_nearest(3, maj) == 4, "major 3 -> 4 (tie up)");
@@ -151,14 +151,14 @@ int main(void)
     CHECK(scale_off(-1, maj) == -1, "major off -1 (fixed)");
 
     /* the other factory scales, a few each */
-    const fm8_scale_t *minpent = &prj.scales[6];
+    const f8_scale_t *minpent = &prj.scales[6];
     CHECK(scale_off(1, minpent) == 0 && scale_off(2, minpent) == 3 && scale_off(4, minpent) == 5 &&
           scale_off(6, minpent) == 7 && scale_off(8, minpent) == 7 && scale_off(9, minpent) == 10,
           "minor pentatonic's nearest");
-    const fm8_scale_t *blues = &prj.scales[7];
+    const f8_scale_t *blues = &prj.scales[7];
     CHECK(scale_off(1, blues) == 0 && scale_off(2, blues) == 3 && scale_off(4, blues) == 5 &&
           scale_off(8, blues) == 7 && scale_off(9, blues) == 10, "blues's nearest");
-    const fm8_scale_t *wto = &prj.scales[13];
+    const f8_scale_t *wto = &prj.scales[13];
     CHECK(scale_off(1, wto) == 2 && scale_off(3, wto) == 4 && scale_off(5, wto) == 6 && scale_off(7, wto) == 8 &&
           scale_off(9, wto) == 10, "whole tone's nearest");
 
@@ -172,13 +172,13 @@ int main(void)
 
     /* a root the scale does not have: the note goes the short way, whichever side that is (only interval 11:
      * C# falls 2 to the B below; only interval 10: C falls 2 to the A below, not 10 up to the A above) */
-    fm8_scale_t b_only = prj.scales[1]; memset(b_only.en, 0, sizeof b_only.en); b_only.en[11] = 1;
-    fm8_scale_t a_only = prj.scales[1]; memset(a_only.en, 0, sizeof a_only.en); a_only.en[10] = 1;
+    f8_scale_t b_only = prj.scales[1]; memset(b_only.en, 0, sizeof b_only.en); b_only.en[11] = 1;
+    f8_scale_t a_only = prj.scales[1]; memset(a_only.en, 0, sizeof a_only.en); a_only.en[10] = 1;
     scale_note(61, 0, &b_only, &o, &d); CHECK(o == 59, "B-only: C#4 -> B3 (got %d)", o);
     scale_note(60, 0, &a_only, &o, &d); CHECK(o == 58, "A-only: C4 -> A3, the short way (got %d)", o);
 
     /* a scale with no interval enabled: the notes pass through (the M8 does not say; F8 Tracker's choice) */
-    fm8_scale_t off_scale = prj.scales[1];
+    f8_scale_t off_scale = prj.scales[1];
     memset(off_scale.en, 0, sizeof off_scale.en);
     CHECK(scale_nearest(0, &off_scale) == -1, "an all-off scale has no nearest");
     scale_note(62, 0, &off_scale, &o, &d);
@@ -186,7 +186,7 @@ int main(void)
     CHECK(scale_off(-6, &off_scale) == -6, "an all-off scale passes an offset through");
 
     /* the detune: the matched interval's, in centi-semitones, at the manual's extremes */
-    fm8_scale_t det = prj.scales[1];
+    f8_scale_t det = prj.scales[1];
     det.det[2] = -2400; det.det[9] = 2400; det.det[7] = 137;
     scale_note(62, 0, &det, &o, &d); CHECK(o == 62 && d == -2400, "det[2] (got %d)", d);
     scale_note(69, 0, &det, &o, &d); CHECK(o == 69 && d == 2400, "det[9]");

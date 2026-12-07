@@ -5,8 +5,8 @@
  *   the same cell, close together, is one step (the first one's "before"). undo_undo puts the last step back
  *   (and keeps what it replaced for undo_redo); a new step forgets the redos. undo_clear forgets everything (a
  *   project loaded or made new: its history is not this one's). */
-#ifndef FM8_UNDO_H
-#define FM8_UNDO_H
+#ifndef F8_UNDO_H
+#define F8_UNDO_H
 #include <stdint.h>
 
 void undo_clear(void);

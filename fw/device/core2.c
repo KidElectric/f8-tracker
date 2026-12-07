@@ -43,7 +43,7 @@ static volatile uint32_t c2_last, c2_max, c2_sum;   /* its jobs' time: the last 
                                           * since power-on (plat_cpu's) */
 static volatile uint32_t c2_late;        /* halves its last block was not done for when the next began (core 1 in time
                                           * for them), since reset */
-#ifdef FM8_DEBUG
+#ifdef F8_DEBUG
 static volatile struct {                 /* the debug build's window (37 FIGURES 2): since plat_dbg last took it */
     uint32_t wait_sum, wait_max;         /* core 1's waits for core 2 at the halves' starts, us */
     uint32_t late;                       /* halves core 2 was late for (core 1 in time) */
@@ -128,17 +128,17 @@ static void c2_half_start(void)
         return;
     }
     if (c2_pend) {
-#ifdef FM8_DEBUG
+#ifdef F8_DEBUG
         uint32_t t = fm1_ticks();
 #endif
         if (!fm1_cpu1_idle() && !late1) {
             c2_late++;                   /* (its last block not done when this half began, core 1 in time) */
-#ifdef FM8_DEBUG
+#ifdef F8_DEBUG
             c2_win.late++;
 #endif
         }
         c2_wait(C2_WAIT_HALF);
-#ifdef FM8_DEBUG
+#ifdef F8_DEBUG
         t = (fm1_ticks() - t) / FM1_TICKS_PER_US;
         c2_win.wait_sum += t;
         if (t > c2_win.wait_max)
@@ -156,7 +156,7 @@ static void c2_half_start(void)
         c2_sum += us;
         if (us > c2_max)
             c2_max = us;
-#ifdef FM8_DEBUG
+#ifdef F8_DEBUG
         c2_win.halves++;
         c2_win.sum += us;
         if (us > c2_win.max)
@@ -182,7 +182,7 @@ void plat_c2_post(void (*job)(uint32_t), uint32_t j)
         taken = fm1_cpu1_post(job, j);
     if (taken) {
         c2_pend = c2_used = 1;
-#ifdef FM8_DEBUG
+#ifdef F8_DEBUG
         c2_win.blocks += j != PLAT_C2_VOICE_JOB;   /* (the blocks: their effects' jobs; the voice jobs the player's) */
 #endif
         return;

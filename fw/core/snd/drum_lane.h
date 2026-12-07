@@ -8,8 +8,8 @@
  * DECAY, TONE, EXTRA (the type's fourth control: the kick's drive, the snare's snappiness, the clap's spread,
  * the hats' noise, the tom's bend, the rim's drive, the bell's strike) and LEVEL. Felucca's accent is the
  * velocity, so a hard note is a brighter hit. */
-#ifndef FM8_DRUM_LANE_H
-#define FM8_DRUM_LANE_H
+#ifndef F8_DRUM_LANE_H
+#define F8_DRUM_LANE_H
 #include <stdint.h>
 
 #define DRUM_TYPE_COUNT 12              /* Felucca's DVT_* (drum_voice.c) */

@@ -3,8 +3,8 @@
 /* The emulator's <string.h>: WebAssembly is built without a C library (-ffreestanding -nostdlib), so
  * what fw/core may use of it is here (libc.c): the same functions as the FM-1's build gives
  * (fw/device/include/string.h), no more, so what links here links there. */
-#ifndef FM8_WEB_STRING_H
-#define FM8_WEB_STRING_H
+#ifndef F8_WEB_STRING_H
+#define F8_WEB_STRING_H
 #include <stddef.h>
 
 void *memset(void *d, int c, size_t n);

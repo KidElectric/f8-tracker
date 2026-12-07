@@ -151,7 +151,7 @@ static int32_t vb[SND_BLOCK * 2];
 /* a voice's level in dB against the same note with the filter off: a sine at note, the filter as given */
 static int32_t voice_peak(int filter, int cutoff, int res, int lim, int amp, int note)
 {
-    fm8_inst_t in;
+    f8_inst_t in;
     model_inst_default(&in, IT_WAVSYNTH);
     in.p[WP_SHAPE] = WS_SINE; in.filter = (uint8_t)filter; in.cutoff = (uint8_t)cutoff; in.res = (uint8_t)res;
     in.lim = (uint8_t)lim; in.amp = (uint8_t)amp; in.cho = in.del = in.rev = 0;
@@ -194,7 +194,7 @@ static void filter_tests(void)
     for (int k = 0; k < 3; k++) w[k] = voice_peak(FLT_LP, 0xFF, 0, LIM_POSTW1 + k, 0xFF, 48);
     uint32_t sig[4] = { 0 };
     for (int k = 0; k < 4; k++) {                   /* (a render's signature: the shapes differ, not just the peaks) */
-        fm8_inst_t in; model_inst_default(&in, IT_WAVSYNTH);
+        f8_inst_t in; model_inst_default(&in, IT_WAVSYNTH);
         in.p[WP_SHAPE] = WS_SINE; in.filter = FLT_LP; in.cutoff = 0xFF; in.amp = 0xFF; in.cho = in.del = in.rev = 0;
         in.mod[0].type = MT_ADSR; in.mod[0].dest = MD_VOL; in.mod[0].amt = 0xFF; in.mod[0].a = 0; in.mod[0].b = 0; in.mod[0].c = 0xFF; in.mod[0].d = 0;
         in.lim = (uint8_t)(k ? LIM_POSTW1 + k - 1 : LIM_POST);
@@ -209,7 +209,7 @@ static void filter_tests(void)
     {
         int flips[2];
         for (int k = 0; k < 2; k++) {
-            fm8_inst_t in; model_inst_default(&in, IT_WAVSYNTH);
+            f8_inst_t in; model_inst_default(&in, IT_WAVSYNTH);
             in.p[WP_SHAPE] = WS_SINE; in.cho = in.del = in.rev = 0;
             in.mod[0].type = MT_ADSR; in.mod[0].dest = MD_VOL; in.mod[0].amt = 0x80; in.mod[0].a = 0; in.mod[0].b = 0; in.mod[0].c = 0xFF; in.mod[0].d = 0;
             in.mod[1].type = MT_OFF;
@@ -234,7 +234,7 @@ static void filter_tests(void)
         int32_t lv[2][2];
         for (int src = 0; src < 2; src++)
             for (int vel = 0; vel < 2; vel++) {
-                fm8_inst_t in; model_inst_default(&in, IT_WAVSYNTH);
+                f8_inst_t in; model_inst_default(&in, IT_WAVSYNTH);
                 in.p[WP_SHAPE] = WS_SINE; in.cho = in.del = in.rev = 0;
                 in.mod[0].type = MT_ADSR; in.mod[0].dest = MD_VOL; in.mod[0].amt = 0xFF; in.mod[0].a = 0; in.mod[0].b = 0; in.mod[0].c = 0xFF; in.mod[0].d = 0;
                 in.mod[1].type = MT_TRACK; in.mod[1].dest = MD_PAN; in.mod[1].src = (uint8_t)(src ? TRK_VELTO : TRK_VEL);
@@ -252,7 +252,7 @@ static void filter_tests(void)
     {
         uint32_t fs[12]; int quiet = 0, same = 0;
         for (int sh = 0; sh < 12; sh++) {
-            fm8_inst_t in; model_inst_default(&in, IT_FMSYNTH);
+            f8_inst_t in; model_inst_default(&in, IT_FMSYNTH);
             in.p[FP_ALGO] = 10;                     /* (A+B+C+D: each operator heard as its own shape) */
             for (int o = 0; o < 4; o++) { in.p[FP_OP + o * FP_OP_SIZE + FP_OP_SHAPE] = (uint8_t)sh; in.p[FP_OP + o * FP_OP_SIZE + FP_OP_FB] = 0; }
             in.cho = in.del = in.rev = 0;
@@ -276,13 +276,13 @@ int main(void)
     model_inst_default(&prj.insts[0], IT_WAVSYNTH);
     prj.insts[0].p[WP_SHAPE] = WS_SAW; prj.insts[0].filter = FLT_LP; prj.insts[0].cutoff = 0x90; prj.insts[0].res = 0x60;
     prj.insts[0].mod[1].type = MT_AHD; prj.insts[0].mod[1].dest = MD_CUTOFF; prj.insts[0].mod[1].amt = 0x80; prj.insts[0].mod[1].c = 0x60;
-    fm8_phrase_t *p = &prj.phrases[0];
+    f8_phrase_t *p = &prj.phrases[0];
     static const int bass[16] = { 36, -1, 36, -1, 43, -1, 36, -1, 41, -1, 41, 43, 36, -1, 48, -1 };
     for (int i = 0; i < 16; i++) if (bass[i] >= 0) { p->s[i].note = (uint8_t)bass[i]; if (i == 0) p->s[i].inst = 0; }
     prj.chains[0].phrase[0] = 0;
     prj.song[0][0] = 0;
-    for (int t = 1; t < FM8_TRACKS; t++) prj.chains[t].phrase[0] = 0xFF;   /* empty: no other tracks */
-    for (int t = 1; t < FM8_TRACKS; t++) prj.song[0][t] = 0xFF;
+    for (int t = 1; t < F8_TRACKS; t++) prj.chains[t].phrase[0] = 0xFF;   /* empty: no other tracks */
+    for (int t = 1; t < F8_TRACKS; t++) prj.song[0][t] = 0xFF;
     prj.tempo = 140;
     player_play_song(0);
 

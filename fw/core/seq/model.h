@@ -2,11 +2,11 @@
  * Copyright (C) 2026 F8 Tracker contributors */
 /* F8 Tracker's project: the data an M8-style tracker edits and plays, whole in RAM.
  *
- *   song      256 rows x 8 tracks of chain numbers (FM8_NONE: empty)
+ *   song      256 rows x 8 tracks of chain numbers (F8_NONE: empty)
  *   chain     16 rows of phrase number + transpose
  *   phrase    16 steps of note, velocity, instrument and three FX commands
  *   table     16 rows of transpose, velocity and three FX commands; 00-7F each instrument's own, 80-FF free
- *   groove    16 tick counts a step (FM8_NONE: end, loops)
+ *   groove    16 tick counts a step (F8_NONE: end, loops)
  *   inst      128 instruments: a type, its parameters, mixer sends and four modulation slots
  *
  * Numbers are hex on the screens, as on the M8.
@@ -17,42 +17,42 @@
  * FP_ SP_ MP_ XP_ DP_ HP_) and FXE_ / FXP_ (fx_p's rows and columns). The FX commands are the exception: their
  * enum may be reordered, save.c's CMD_OF_ID numbers them (a new one at ITS end). save_test's golden save fails on
  * a renumbering. The structs may grow or shrink: a save is tagged records, not their image. */
-#ifndef FM8_MODEL_H
-#define FM8_MODEL_H
+#ifndef F8_MODEL_H
+#define F8_MODEL_H
 #include <stdint.h>
 
-#define FM8_TRACKS      8
-#define FM8_SONG_ROWS   256
-#define FM8_CHAINS      255     /* 00-FE */
-#define FM8_PHRASES     255     /* 00-FE */
-#define FM8_INSTS       128     /* 00-7F */
-#define FM8_TABLES      256     /* 00-7F the instruments' own, 80-FF free */
-#define FM8_GROOVES     32
-#define FM8_STEPS       16
-#define FM8_NONE        0xFF
-#define FM8_NOTE_OFF    0xFE    /* in a step's note: OFF */
-#define FM8_VEL_DEFAULT 0x64
-#define FM8_NAME        12
-#define FM8_PPQ         24      /* ticks a quarter note; 6 a step by default */
-#define FM8_CHORDS      16      /* the song's chord banks (CRD 00-0F) */
-#define FM8_MAPS        128     /* MIDI mappings a song holds (the M8's) */
-#define FM8_CHORD_N     6       /* a bank chord's offsets: with the root, CHORD_MAX's seven */
-#define FM8_CHORD_OFF   (-128)  /* a bank chord's offset unused (not FM8_NONE: 0xFF is -1, one step down) */
+#define F8_TRACKS      8
+#define F8_SONG_ROWS   256
+#define F8_CHAINS      255     /* 00-FE */
+#define F8_PHRASES     255     /* 00-FE */
+#define F8_INSTS       128     /* 00-7F */
+#define F8_TABLES      256     /* 00-7F the instruments' own, 80-FF free */
+#define F8_GROOVES     32
+#define F8_STEPS       16
+#define F8_NONE        0xFF
+#define F8_NOTE_OFF    0xFE    /* in a step's note: OFF */
+#define F8_VEL_DEFAULT 0x64
+#define F8_NAME        12
+#define F8_PPQ         24      /* ticks a quarter note; 6 a step by default */
+#define F8_CHORDS      16      /* the song's chord banks (CRD 00-0F) */
+#define F8_MAPS        128     /* MIDI mappings a song holds (the M8's) */
+#define F8_CHORD_N     6       /* a bank chord's offsets: with the root, CHORD_MAX's seven */
+#define F8_CHORD_OFF   (-128)  /* a bank chord's offset unused (not F8_NONE: 0xFF is -1, one step down) */
 
-typedef struct { uint8_t cmd, val; } fm8_fx_t;                      /* cmd FX_NONE: empty */
-typedef struct { uint8_t note, vel, inst; fm8_fx_t fx[3]; } fm8_step_t;   /* 9 B */
-typedef struct { fm8_step_t s[FM8_STEPS]; uint8_t rot; } fm8_phrase_t;   /* rot: the phrase plays from this row
+typedef struct { uint8_t cmd, val; } f8_fx_t;                      /* cmd FX_NONE: empty */
+typedef struct { uint8_t note, vel, inst; f8_fx_t fx[3]; } f8_step_t;   /* 9 B */
+typedef struct { f8_step_t s[F8_STEPS]; uint8_t rot; } f8_phrase_t;   /* rot: the phrase plays from this row
                                             (the selection's whole-column rotation, recorded -- 0: from row 0) */
-typedef struct { uint8_t phrase[FM8_STEPS]; int8_t tsp[FM8_STEPS]; } fm8_chain_t;
-typedef struct { uint8_t n, vel; fm8_fx_t fx[3]; } fm8_tstep_t;     /* n: transpose, signed in a byte; 8 B */
-typedef struct { fm8_tstep_t s[FM8_STEPS]; } fm8_table_t;
-typedef struct { uint8_t t[FM8_STEPS]; } fm8_groove_t;
+typedef struct { uint8_t phrase[F8_STEPS]; int8_t tsp[F8_STEPS]; } f8_chain_t;
+typedef struct { uint8_t n, vel; f8_fx_t fx[3]; } f8_tstep_t;     /* n: transpose, signed in a byte; 8 B */
+typedef struct { f8_tstep_t s[F8_STEPS]; } f8_table_t;
+typedef struct { uint8_t t[F8_STEPS]; } f8_groove_t;
 
 /* a scale (the M8's Scale view, manual p. 28): each of the 12 intervals either on (en) or off, and its detune
  * from the interval, in centi-semitones (-2400..2400). A scale is what note-related events are quantized
  * against (player.c: track_pitch); the sixteen a project has are prj.scales (00 the default: a new song's
  * factory set, which model_scales fills). */
-typedef struct { char name[FM8_NAME]; uint8_t en[12]; int16_t det[12]; } fm8_scale_t;   /* 48 B */
+typedef struct { char name[F8_NAME]; uint8_t en[12]; int16_t det[12]; } f8_scale_t;   /* 48 B */
 
 /* instrument types */
 enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN, IT_MIDIOUT, IT_HYPERSYN, IT_COUNT };
@@ -61,7 +61,7 @@ enum { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN, IT
 enum { MT_OFF, MT_AHD, MT_ADSR, MT_DRUM, MT_LFO, MT_TRIG, MT_TRACK, MT_COUNT };
 /* their destinations: the common ones, then the engine's own from MD_ENGINE (four used, eight kept), then MOD BOTH
  * and MOD BINV -- after the engine's block, not with MOD AMT / RATE, so that a song saved before them keeps its
- * engine destinations' numbers (the MODS page lists them in the M8's order, fm8_mod_dest_at) */
+ * engine destinations' numbers (the MODS page lists them in the M8's order, f8_mod_dest_at) */
 enum { MD_OFF, MD_VOL, MD_PIT, MD_FINE, MD_CUTOFF, MD_RES, MD_AMP, MD_PAN, MD_MOD_AMT, MD_MOD_RATE, MD_ENGINE,
        MD_MOD_BOTH = MD_ENGINE + 8, MD_MOD_BINV, MD_COUNT };
 #define MD_OFFERED 16                   /* the MODS page's list: OFF to PAN, the engine's four, the four MOD ones */
@@ -80,7 +80,7 @@ typedef struct {
     uint8_t a, b, c, d;                 /* AHD: ATK HOLD DEC; ADSR: ATK DEC SUS REL; DRUM: PEAK BODY DEC;
                                          * LFO: OSC TRIG FREQ; TRIG: ATK HOLD DEC (d = SRC); TRACK: SRC LVAL HVAL */
     uint8_t src;                        /* TRIG: the source instrument (00-7F) or 80 + track; TRACK: 0 note, 1 vel */
-} fm8_mod_t;
+} f8_mod_t;
 
 /* an instrument: the common part, then 32 bytes the engine lays out (the WP_, FP_, SP_ and MP_ layouts over p) */
 enum { LIM_CLIP, LIM_SIN, LIM_FOLD, LIM_WRAP, LIM_POST, LIM_POSTAD,
@@ -93,14 +93,14 @@ enum { FLT_OFF, FLT_LP, FLT_HP, FLT_BP, FLT_BS,
        FLT_COUNT };
 typedef struct {
     uint8_t type;
-    char name[FM8_NAME];
+    char name[F8_NAME];
     uint8_t transp;                     /* 1: transposition applies */
     uint8_t tic;                        /* TABLE TIC: ticks a table step (0: a step a trigger) */
     uint8_t p[32];                      /* the engine's parameters */
     uint8_t filter, cutoff, res;
     uint8_t amp, lim, pan, dry, cho, del, rev;
-    fm8_mod_t mod[4];
-} fm8_inst_t;
+    f8_mod_t mod[4];
+} f8_inst_t;
 
 /* WAVSYNTH's parameters, over inst.p */
 enum { WS_PULSE12, WS_PULSE25, WS_PULSE50, WS_PULSE75, WS_SAW, WS_TRI, WS_SINE, WS_NOISE_PITCHED, WS_NOISE,
@@ -189,17 +189,17 @@ enum { EQM_STEREO, EQM_MID, EQM_SIDE, EQM_LEFT, EQM_RIGHT, EQM_COUNT };
 /* A MIDI mapping: CC cc (its top bit: the byte is signed) sets the byte at offset off[0] | off[1] << 8 | off[2] << 16
  * in prj to lo + (hi - lo) x value / 127 -- a range that may run backwards -- held inside flo..fhi, the parameter's
  * own range as its page has it (an ENUM's last name, not 255). */
-typedef struct { uint8_t cc, lo, hi, flo, fhi, off[3]; } fm8_map_t;
-#define FM8_MAP_SIGNED 0x80
+typedef struct { uint8_t cc, lo, hi, flo, fhi, off[3]; } f8_map_t;
+#define F8_MAP_SIGNED 0x80
 
 typedef struct {
-    char name[FM8_NAME];
+    char name[F8_NAME];
     uint16_t tempo;                     /* BPM */
     int8_t transpose;
     uint8_t quantize;                   /* LIVE QUANTIZE: where a queued play takes over -- 0 the chain's end, else
                                          * every that many steps (player.c, q_due_at_end) */
     uint8_t clock_out;                  /* 1: MIDI clock, START and STOP out while playing */
-    uint8_t vol_main, vol_track[FM8_TRACKS], vol_cho, vol_del, vol_rev;
+    uint8_t vol_main, vol_track[F8_TRACKS], vol_cho, vol_del, vol_rev;
     /* the master's own stage (the M8's mixer: after the tracks, before MIX): LIM's amount (00 off), the DJ
      * filter's cutoff (80 off: below it a low-pass, above a high-pass), OTT's amount (above 80, MIX fades out) */
     uint8_t lim, djf, ott;
@@ -227,10 +227,10 @@ typedef struct {
     uint8_t midi_cue_chan;              /* SONGROW CUE CH: 0 off, else 1-16 -- a note on it cues the song row of
                                          * its number (playing: queued, in time; stopped: at once), and on that
                                          * channel does nothing else (no track, no recording) */
-    uint8_t midi_ch[FM8_TRACKS];        /* the channel a track answers on: 0 off, else 1-16 */
-    uint8_t midi_tinst[FM8_TRACKS];     /* INST#: the instrument that track plays (FM8_NONE: its own) */
-    uint8_t midi_tpg[FM8_TRACKS];       /* 1: a program change picks that track's instrument */
-    uint8_t midi_tmode[FM8_TRACKS];     /* MM_MONO / MM_LEGATO / MM_POLY */
+    uint8_t midi_ch[F8_TRACKS];        /* the channel a track answers on: 0 off, else 1-16 */
+    uint8_t midi_tinst[F8_TRACKS];     /* INST#: the instrument that track plays (F8_NONE: its own) */
+    uint8_t midi_tpg[F8_TRACKS];       /* 1: a program change picks that track's instrument */
+    uint8_t midi_tmode[F8_TRACKS];     /* MM_MONO / MM_LEGATO / MM_POLY */
     /* The three send effects (the M8's Effect Settings view, under the mixer). Every effect reads its own row of
      * fx_p, whose meaning is FXP_* below: the same byte means a different thing to each effect, as the M8's
      * screen has it. A send's return volume is the mixer's vol_cho / vol_del / vol_rev. */
@@ -239,33 +239,33 @@ typedef struct {
      * page) and its default SCALE (the PROJECT page's field), then the project's sixteen scales (a new song's:
      * the factory set, model_scales). SCA/SCG override per track and per song at play (player.c). */
     uint8_t key, scale;
-    fm8_scale_t scales[16];
+    f8_scale_t scales[16];
     /* the chord banks (PLAN's CHORDS, step 4): sixteen chords, the song's -- the M8's Hypersynth keeps its own per
      * instrument, but an F8 Tracker instrument has 32 B of parameters -- each six offsets in the active scale's steps
-     * (signed; FM8_CHORD_OFF unused), added to a root as CHD's and ADD's are. CRD picks one per track (player.c);
+     * (signed; F8_CHORD_OFF unused), added to a root as CHD's and ADD's are. CRD picks one per track (player.c);
      * the CHORDS page edits them; model_chords fills the factory set. */
-    int8_t chords[FM8_CHORDS][FM8_CHORD_N];
-    uint8_t song[FM8_SONG_ROWS][FM8_TRACKS];
-    fm8_chain_t chains[FM8_CHAINS];
-    fm8_phrase_t phrases[FM8_PHRASES];
-    fm8_table_t tables[FM8_TABLES];
-    fm8_groove_t grooves[FM8_GROOVES];
-    fm8_inst_t insts[FM8_INSTS];
+    int8_t chords[F8_CHORDS][F8_CHORD_N];
+    uint8_t song[F8_SONG_ROWS][F8_TRACKS];
+    f8_chain_t chains[F8_CHAINS];
+    f8_phrase_t phrases[F8_PHRASES];
+    f8_table_t tables[F8_TABLES];
+    f8_groove_t grooves[F8_GROOVES];
+    f8_inst_t insts[F8_INSTS];
     /* MIDI mappings (the M8's MIDI Mapping view): a CC on CONTROL MAP CH sets a song byte, its 0-127 spread over
      * MIN..MAX. Packed: the first n_maps are used (a delete closes the gap), and only those are saved. */
-    fm8_map_t maps[FM8_MAPS];
+    f8_map_t maps[F8_MAPS];
     uint8_t n_maps;
-} fm8_project_t;
+} f8_project_t;
 
-extern fm8_project_t prj;
+extern f8_project_t prj;
 
 /* ---- FX commands ----
  * A command is a byte: 0 none, then the sequencer's, the mixer's, the instruments' common ones, the modulation
- * slots' (8 each) and the engines' own. fm8_cmd_name gives its three letters.
+ * slots' (8 each) and the engines' own. f8_cmd_name gives its three letters.
  *
- * The blocks below are contiguous and in the order fm8_cmd_name's tests walk them (CMD_NAMES up to FX_MOD0,
+ * The blocks below are contiguous and in the order f8_cmd_name's tests walk them (CMD_NAMES up to FX_MOD0,
  * MOD_CMD through FX_MOD_END, ENGINE_NAMES past it), so the tables beside them must stay in this order:
- * a new command goes IN its block, and the fm8_cmd_name sweep in flow_test (every id named) catches it if
+ * a new command goes IN its block, and the f8_cmd_name sweep in flow_test (every id named) catches it if
  * it does not. FX_COUNT is last: it is the number of commands, and the name tables' length. */
 enum {
     FX_NONE,
@@ -312,47 +312,47 @@ enum {
 /* (A save stores a command by its id in save.c's CMD_OF_ID, not by its place here: this enum's order is the
  * help's and free to change. A NEW COMMAND MUST ALSO BE ADDED TO THE END OF CMD_OF_ID -- save_test fails until it
  * is.) */
-const char *fm8_cmd_name(int cmd);      /* "ARP"; "---" for none */
-/* the help's list one instrument's commands are read into: fm8_cmd_for offers each command at most once, so
+const char *f8_cmd_name(int cmd);      /* "ARP"; "---" for none */
+/* the help's list one instrument's commands are read into: f8_cmd_for offers each command at most once, so
  * every command is the most it can ever hold. (It was 64, which silently dropped a synth's last 22.) */
 #define FX_HELP_MAX FX_COUNT
-const char *fm8_cmd_name_full(int cmd); /* "ARPEGGIO": the name spelled out, for the help popup's title */
-const char *fm8_cmd_desc(int cmd);      /* what it does, one line (at most the footer's 40 columns) */
-int fm8_cmd_for(int inst_type, int i);  /* the i-th command an instrument type offers (the help list); -1 past the end */
+const char *f8_cmd_name_full(int cmd); /* "ARPEGGIO": the name spelled out, for the help popup's title */
+const char *f8_cmd_desc(int cmd);      /* what it does, one line (at most the footer's 40 columns) */
+int f8_cmd_for(int inst_type, int i);  /* the i-th command an instrument type offers (the help list); -1 past the end */
 /* the help's headings, as the M8 groups them: the sequencer's commands, the mixer's, then the instrument's */
 enum { FXC_SEQ, FXC_MIX, FXC_INST, FXC_COUNT };
-int fm8_cmd_section(int i);             /* which heading the i-th offered command sits under */
-const char *fm8_inst_type_name(int t);
-const char *fm8_mod_type_name(int t);
-const char *fm8_mod_dest_name(int inst_type, int d);
-int fm8_mod_dest_at(int i);             /* the MODS page's i-th destination (0..MD_OFFERED-1), the M8's order */
-int fm8_mod_dest_index(int d);          /* and back: a destination's place in that list (0 for one not in it) */
-const char *fm8_opmod_name(int v);      /* an FM operator's MOD slot: "OFF", "1 LEV" .. "4 FBK" */
-const char *fm8_shape_name(int s);
-const char *fm8_lim_name(int l);
-const char *fm8_djt_name(int t);        /* "LP/HP", "LP/BS", "BS/HP" */
-const char *fm8_filter_name(int f);
-const char *fm8_lfo_shape_name(int s);
-const char *fm8_lfo_trig_name(int t);
-const char *fm8_track_src_name(int s);  /* "NOTE", "VELOCITY", "VEL TAKEOVER" */
-const char *fm8_play_name(int m);       /* SAMPLER's PLAY */
+int f8_cmd_section(int i);             /* which heading the i-th offered command sits under */
+const char *f8_inst_type_name(int t);
+const char *f8_mod_type_name(int t);
+const char *f8_mod_dest_name(int inst_type, int d);
+int f8_mod_dest_at(int i);             /* the MODS page's i-th destination (0..MD_OFFERED-1), the M8's order */
+int f8_mod_dest_index(int d);          /* and back: a destination's place in that list (0 for one not in it) */
+const char *f8_opmod_name(int v);      /* an FM operator's MOD slot: "OFF", "1 LEV" .. "4 FBK" */
+const char *f8_shape_name(int s);
+const char *f8_lim_name(int l);
+const char *f8_djt_name(int t);        /* "LP/HP", "LP/BS", "BS/HP" */
+const char *f8_filter_name(int f);
+const char *f8_lfo_shape_name(int s);
+const char *f8_lfo_trig_name(int t);
+const char *f8_track_src_name(int s);  /* "NOTE", "VELOCITY", "VEL TAKEOVER" */
+const char *f8_play_name(int m);       /* SAMPLER's PLAY */
 const char *drum_model_name(int m);     /* DRUMSYN's MODEL */
 
 /* ---- MIDI IN (the settings the song holds) ---- */
 enum { MS_CLOCK = 1, MS_TRANSPORT = 2, MS_SPP = 4 };   /* prj.midi_sync_in's bits */
 enum { MM_MONO, MM_LEGATO, MM_POLY };                  /* prj.midi_tmode */
-const char *fm8_sync_in_name(int v);    /* "OFF", "CLOCK", "TRANSPORT", "TRANS+SPP", "CLK+TR+SPP" */
-const char *fm8_tmode_name(int m);      /* "MONO", "LEGATO", "POLY" */
-const char *fm8_fx_name(int e);         /* an effect's own name: "MOD FX", "DELAY", "REVERB" */
-const char *fm8_mx_name(int t);         /* MOD FX's kind: "CHORUS", "FLANGER", "PHASER" */
-int fm8_fx_nparam(int e);               /* how many parameters its page has */
-int fm8_fx_param(int e, int i);         /* the i'th one's FXP_*, or -1 */
-const char *fm8_fx_param_name(int e, int i);   /* and how the page names it */
-const char *fm8_midi_chan_name(int c);  /* "OFF", "1" .. "16" */
+const char *f8_sync_in_name(int v);    /* "OFF", "CLOCK", "TRANSPORT", "TRANS+SPP", "CLK+TR+SPP" */
+const char *f8_tmode_name(int m);      /* "MONO", "LEGATO", "POLY" */
+const char *f8_fx_name(int e);         /* an effect's own name: "MOD FX", "DELAY", "REVERB" */
+const char *f8_mx_name(int t);         /* MOD FX's kind: "CHORUS", "FLANGER", "PHASER" */
+int f8_fx_nparam(int e);               /* how many parameters its page has */
+int f8_fx_param(int e, int i);         /* the i'th one's FXP_*, or -1 */
+const char *f8_fx_param_name(int e, int i);   /* and how the page names it */
+const char *f8_midi_chan_name(int c);  /* "OFF", "1" .. "16" */
 
 /* ---- the project ---- */
 void model_new(void);                   /* an empty project: the defaults */
-void model_inst_default(fm8_inst_t *in, int type);   /* an instrument of type as the M8 makes one */
+void model_inst_default(f8_inst_t *in, int type);   /* an instrument of type as the M8 makes one */
 extern const uint8_t MIDI_CC_DEFAULT[];   /* MIDI OUT's ten CC slots' numbers, new */
 
 /* ---- scales (the M8's Scale view) ---- */
@@ -360,14 +360,14 @@ void model_scales(void);                   /* the sixteen factory scales + the k
 void model_scale_at(int i);                /* slot i to its factory scale (the scale page's reset, EDIT+OPTION) */
 void model_chords(void);                   /* the sixteen factory bank chords (model_new's part) */
 void model_chord_at(int i);
-void model_scale_factory(int i, fm8_scale_t *out);   /* slot i's factory scale into out (the song's untouched) */
-void model_chord_factory(int i, int8_t *out);        /* bank chord i's factory offsets into out (FM8_CHORD_N) */                /* bank chord i to its factory one (the CHORDS page's reset, REC held) */
-int scale_nearest(int r, const fm8_scale_t *s);   /* the enabled interval nearest the pitch class r (0-11), -1 if
+void model_scale_factory(int i, f8_scale_t *out);   /* slot i's factory scale into out (the song's untouched) */
+void model_chord_factory(int i, int8_t *out);        /* bank chord i's factory offsets into out (F8_CHORD_N) */                /* bank chord i to its factory one (the CHORDS page's reset, REC held) */
+int scale_nearest(int r, const f8_scale_t *s);   /* the enabled interval nearest the pitch class r (0-11), -1 if
                                                  * none are enabled (a scale with no intervals passes its notes
                                                  * through); a halfway tie goes up */
-void scale_note(int n, int key, const fm8_scale_t *s, int *out_note, int *out_det);   /* n against key, snapped to
+void scale_note(int n, int key, const f8_scale_t *s, int *out_note, int *out_det);   /* n against key, snapped to
                                                  * the scale; out_det the matched interval's detune (0 if none) */
-int scale_off(int off, const fm8_scale_t *s);   /* a semitone offset snapped to the scale's intervals, its octave kept */
+int scale_off(int off, const f8_scale_t *s);   /* a semitone offset snapped to the scale's intervals, its octave kept */
 int floormod(int a, int b);                 /* floor-modulo: non-negative result even for negative a */
 int model_free_chain(void);             /* the first unused number, or -1 */
 int model_free_phrase(void);
@@ -386,7 +386,7 @@ int model_clone_chain(int c);           /* a copy in the first free chain, its p
                                          * however often the chain plays it): its number, or -1 (not enough free) */
 int model_track_inst(int track);        /* the first instrument the track's phrases name, or -1 */
 int model_inst_on_other_track(int inst, int track);   /* 1: another track's phrases name it */
-void model_inst_tracks(uint8_t out[FM8_INSTS]);   /* each instrument's tracks (bit t: track t's phrases name it) */
+void model_inst_tracks(uint8_t out[F8_INSTS]);   /* each instrument's tracks (bit t: track t's phrases name it) */
 int model_free_table(void);             /* 80-FF */
 int model_chain_empty(int c);           /* no phrase in it */
 int model_phrase_empty(int p);          /* no note, instrument or command */

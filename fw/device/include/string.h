@@ -2,8 +2,8 @@
  * Copyright (C) 2026 Vasily Kazantsev */
 /* The few string routines fw/core may call, for a freestanding build (no libc): the FM-1's
  * (fw/device/libc.c, fw/device/main.c define them). A host build uses its own <string.h>. */
-#ifndef FM8_STRING_H
-#define FM8_STRING_H
+#ifndef F8_STRING_H
+#define F8_STRING_H
 #include <stddef.h>
 
 void *memset(void *d, int c, size_t n);

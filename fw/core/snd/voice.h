@@ -3,14 +3,14 @@
 /* The sound: one voice a track (and one for the keys), each playing a copy of its instrument with the four
  * modulation slots, rendered in blocks of SND_BLOCK frames into a stereo int32 mix at the 16-bit scale.
  * Integer only. The player (seq/player.c) drives it from the audio context. */
-#ifndef FM8_VOICE_H
-#define FM8_VOICE_H
+#ifndef F8_VOICE_H
+#define F8_VOICE_H
 #include <stdint.h>
 #include "../seq/model.h"
 
 #define SND_BLOCK   64
-#define SND_VOICES  (FM8_TRACKS + 1)    /* the tracks, then the keys' preview voice */
-#define SND_KEYS    FM8_TRACKS
+#define SND_VOICES  (F8_TRACKS + 1)    /* the tracks, then the keys' preview voice */
+#define SND_KEYS    F8_TRACKS
 
 void snd_init(void);
 void snd_tick_frames(uint32_t frames_q8);       /* a tick's length now (Q8 frames): the modulators' time base */
@@ -19,8 +19,8 @@ void snd_tick_frames(uint32_t frames_q8);       /* a tick's length now (Q8 frame
 /* an instrument edited while its notes sound (the audio context: player_inst_changed's): every voice playing
  * instrument inst takes its new settings at once -- the M8's: a knob turned on INST. is heard on the note held. A
  * voice of another type than the new one (TYPE changed) is let go. */
-void snd_inst_refresh(int inst, const fm8_inst_t *in);
-void snd_note_on(int v, const fm8_inst_t *in, int inst, int note, int vel);
+void snd_inst_refresh(int inst, const f8_inst_t *in);
+void snd_note_on(int v, const f8_inst_t *in, int inst, int note, int vel);
 void snd_note_off(int v);               /* the ADSR envelopes release; a voice without one stops (a short fade), but
                                          * a SAMPLER one-shot plays to its end; snd_kill cuts anything */
 void snd_kill(int v);                   /* silence now (a short fade) */
@@ -30,7 +30,7 @@ void snd_pitch(int v, int32_t note_q8); /* the pitch to play: MIDI note in Q8 (t
  * semitones (delta[0] 0, the root); whatever moves the root's pitch (snd_pitch) moves them all. Other engines:
  * nothing */
 void snd_chord(int v, const int16_t *delta_q8, int n);
-int snd_inst(int v);                    /* the instrument it plays (00-7F; FM8_INSTS an audition), or -1 */
+int snd_inst(int v);                    /* the instrument it plays (00-7F; F8_INSTS an audition), or -1 */
 /* what the player worked a HYPERSYN note's chord out from (its steps, whether a CRD was among them, the track whose
  * scale counted), kept with the voice so an edit to the instrument's CHORD or SCALE re-chords the held note;
  * snd_chord_kept: how many steps (0: none kept) */
@@ -80,7 +80,7 @@ int snd_sample_count(void);             /* 31, always (an empty slot is a name, 
 const char *snd_sample_name(int i);     /* (a bank slot's: U01 NAME, in one of two buffers) */
 int snd_sample_slices(int i);           /* its slice markers, 0 none */
 uint16_t snd_sample_id(int i);          /* a bank slot's sample's id (SP_SID's), 0 empty or a built-in */
-int snd_sample_missing(const fm8_inst_t *in);   /* 1: a SAMPLER on a bank slot not holding the sample it was set to */
+int snd_sample_missing(const f8_inst_t *in);   /* 1: a SAMPLER on a bank slot not holding the sample it was set to */
 /* the sample bank the sound plays (main loop; store/bank.h's, read in place: app.c passes bank_on_change's), null
  * none. A voice on a bank sample whose slot now holds another (its id) plays nothing from its next block */
 struct bank_hdr_s;

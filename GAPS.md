@@ -195,7 +195,7 @@ The M8 has a Scale View (manual pp.28–29): up to 16 project scales plus factor
 per-interval enable and detune, and per-track override; scales quantise transpose, note entry, ARP and
 more, and drive the `SCA`/`SCG` FX commands.
 
-F8 Tracker now has **all of it** (steps 1-3b, `fe78107` → `458a8b3`): 16 scales in `fm8_project_t.scales[16]`, `prj.key` and
+F8 Tracker now has **all of it** (steps 1-3b, `fe78107` → `458a8b3`): 16 scales in `f8_project_t.scales[16]`, `prj.key` and
 `prj.scale` before song (FORMAT 8), the factory sixteen compiled in, V_SCALE (fifteenth view, no mini-map place;
 the page is fields — the scale, the KEY, the twelve intervals' EN and DET in centi-semitones, drawn +SS.CC / -SS.CC),
 PROJECT's SCALE field (SEL on it opens the page), SCA/SCG at the enum tail (126/127), `track_pitch` for playback
@@ -324,7 +324,7 @@ re-lit from scratch:
 |---|---|---|
 | 2026-11-16 | **MIDI IN** — clock-locked sync, transport, song position, per-track note input (F8 Tracker as a sound module), MIDI note recording with DEL/KIL | `player_test.c` (37 checks + 1138 scripted MIDI messages): a 250 BPM clock driven into a 120 BPM song for 2 s must give more than 24 steps where the song's own tempo gives about 16, so the test cannot pass by ignoring the clock; START/STOP/CONTINUE with the position surviving the pause; SPP 64 lands track 1 on song row 4 |
 | 2026-11-16 | **The FX command set** — RND, RNL, ARC, RTO, RMX, TBX were `break`-only stubs and all six run now; SNI and TBC were deleted as not-M8 commands | `M8_FEATURES.md` records the set; `flow_test` sweeps every id through name/description tables |
-| 2026-11-16 | **Three shipping command-table bugs** — `FX_COUNT` parked mid-enum (`fm8_cmd_name` said `---` for 93 of the 123 real ids and a wrong name for six more), `B_OPTION` declared past `B_COUNT` (the OPTION button did nothing at all), `FX_HOP`'s dead row | `flow_test` sweeps every id; `ui_test` (the help popup's tallest page is 19 rows against its 20-row budget) |
+| 2026-11-16 | **Three shipping command-table bugs** — `FX_COUNT` parked mid-enum (`f8_cmd_name` said `---` for 93 of the 123 real ids and a wrong name for six more), `B_OPTION` declared past `B_COUNT` (the OPTION button did nothing at all), `FX_HOP`'s dead row | `flow_test` sweeps every id; `ui_test` (the help popup's tallest page is 19 rows against its 20-row budget) |
 | 2026-11-16 | **DRUMSYN** — Felucca's twelve designed drum voices, replacing F8 Tracker's own eight models (which hard-clipped 25% of every tonal hit) | all twelve render and ring out (`drum_models_test` covers eight; measured by hand 2026-11-16 across twelve: peaks 9,826–20,592 of 32,767, so none clips today); `drum_test`, `drum_key_test` |
 | 2026-11-15 | **The master stage is real DSP** — DJF, LIM and OTT in the render path, plus MIX | `player.c:60-120` `master_stage`; `vol_test` (limiter peak 17226, OTT's floor moves 25692 → 22732) |
 | 2026-11-15 | **Stereo metering and the fader taper** — per-channel held-and-falling meters, and the M8's −0.24 dB/click taper in place of a linear gain that spent 58% of the travel inaudibly | `vol_test` pins every step between −0.40 and −0.10 dB and no silent value |

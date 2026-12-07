@@ -51,7 +51,7 @@ static void song(int type, int cmd, int val, int on)
 {
     app_init();
     now_ms = 0;
-    fm8_inst_t *in = &prj.insts[0];
+    f8_inst_t *in = &prj.insts[0];
     model_inst_default(in, type);
     in->filter = FLT_LP; in->cutoff = 0xA0; in->res = 0x40;
     in->cho = in->del = in->rev = 0x80;
@@ -66,7 +66,7 @@ static void song(int type, int cmd, int val, int on)
     in->mod[1].dest = MD_CUTOFF; in->mod[2].dest = MD_CUTOFF; in->mod[3].dest = MD_PAN;
     if (cmd >= FX_MOD0 && cmd < FX_MOD_END) {                /* the slot the command speaks to, of its kind */
         const int n = (cmd - FX_MOD0) / 8, k = (cmd - FX_MOD0) % 8;
-        fm8_mod_t *m = &in->mod[n];
+        f8_mod_t *m = &in->mod[n];
         const int lfo = k >= FX_MOD_LAMT;
         m->type = lfo ? MT_LFO : MT_AHD;
         m->dest = n == 0 ? MD_VOL : MD_CUTOFF;
@@ -75,21 +75,21 @@ static void song(int type, int cmd, int val, int on)
     }
     static const uint8_t NOTES[4] = { 48, 52, 55, 60 };
     for (int ph = 0; ph < 3; ph++) {
-        fm8_phrase_t *p = &prj.phrases[ph];
+        f8_phrase_t *p = &prj.phrases[ph];
         for (int r = 0; r < 16; r += 4) {
             p->s[r].note = (uint8_t)(NOTES[r / 4] - (ph == 1 ? 12 : 0) + (ph == 2 ? 7 : 0));
             p->s[r].inst = 0; p->s[r].vel = 0x60;
         }
     }
-    fm8_phrase_t *p0 = &prj.phrases[0];
+    f8_phrase_t *p0 = &prj.phrases[0];
     int row = 0;                                              /* the command's row, and its context */
     switch (cmd) {
-    case FX_REP: p0->s[0].fx[0] = (fm8_fx_t){ FX_CUT, 0x30 }; row = 2; break;
-    case FX_RTO: p0->s[0].fx[0] = (fm8_fx_t){ FX_CUT, 0x30 }; p0->s[2].fx[0] = (fm8_fx_t){ FX_REP, 0x10 }; row = 6; break;
-    case FX_RND: p0->s[0].fx[1] = (fm8_fx_t){ FX_PIT, 0x02 }; row = 4; break;
-    case FX_SED: p0->s[0].fx[1] = (fm8_fx_t){ FX_PIT, 0x02 }; p0->s[4].fx[0] = (fm8_fx_t){ FX_RND, 0x0C };
-                 p0->s[8].fx[0] = (fm8_fx_t){ FX_RND, 0x0C }; break;
-    case FX_ARC: p0->s[0].fx[1] = (fm8_fx_t){ FX_ARP, 0x37 }; break;
+    case FX_REP: p0->s[0].fx[0] = (f8_fx_t){ FX_CUT, 0x30 }; row = 2; break;
+    case FX_RTO: p0->s[0].fx[0] = (f8_fx_t){ FX_CUT, 0x30 }; p0->s[2].fx[0] = (f8_fx_t){ FX_REP, 0x10 }; row = 6; break;
+    case FX_RND: p0->s[0].fx[1] = (f8_fx_t){ FX_PIT, 0x02 }; row = 4; break;
+    case FX_SED: p0->s[0].fx[1] = (f8_fx_t){ FX_PIT, 0x02 }; p0->s[4].fx[0] = (f8_fx_t){ FX_RND, 0x0C };
+                 p0->s[8].fx[0] = (f8_fx_t){ FX_RND, 0x0C }; break;
+    case FX_ARC: p0->s[0].fx[1] = (f8_fx_t){ FX_ARP, 0x37 }; break;
     case FX_DJR: case FX_DJT: prj.djf = 0x40; break;   /* (the DJ filter on: its resonance and type have work) */
     default:                                                  /* ET: a retrigger, between notes (beside one, it */
         if (cmd >= FX_MOD0 && cmd < FX_MOD_END && (cmd - FX_MOD0) % 8 == FX_MOD_RETRIG) row = 2;   /* is the note's) */
@@ -106,7 +106,7 @@ static void song(int type, int cmd, int val, int on)
     prj.scale = 6;                                           /* a non-chromatic project scale: SCA and SCG's
                                                               * difference from it, the instruments TRANSP on */
     const int ct = cmd == FX_RMX ? 1 : 0;                     /* the command's track */
-    for (int t = 0; t < FM8_TRACKS; t++) { prj.song[0][t] = t == ct ? 0 : 1; prj.song[1][t] = 2; }
+    for (int t = 0; t < F8_TRACKS; t++) { prj.song[0][t] = t == ct ? 0 : 1; prj.song[1][t] = 2; }
     prj.tempo = 120;
 }
 
@@ -135,7 +135,7 @@ int main(void)
         printf("%s\n", T[t].name);
         int line = 0;
         for (int i = 0; ; i++) {
-            const int cmd = fm8_cmd_for(T[t].type, i);
+            const int cmd = f8_cmd_for(T[t].type, i);
             if (cmd < 0) break;
             int hit = -1;
             song(T[t].type, cmd, 0, 0); render(base);              /* its own baseline: its context, not it */
@@ -165,7 +165,7 @@ int main(void)
                 }
                 continue;
             }
-            if (hit < 0) { dead++; printf("%s  %s DEAD", line++ % 6 ? "" : "\n ", fm8_cmd_name(cmd)); }
+            if (hit < 0) { dead++; printf("%s  %s DEAD", line++ % 6 ? "" : "\n ", f8_cmd_name(cmd)); }
         }
         printf("\n");
     }

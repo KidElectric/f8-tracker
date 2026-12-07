@@ -209,7 +209,7 @@ def main():
          "/* SAMPLER's built-in samples, made by fw/tools/gen_samples.py (do not edit): 8-bit mu-law (SMP_ULAW decodes),",
          " * read in place. A sample: its name, its first byte in SMP_DATA, its length, its rate (Hz at C-4), its slices'",
          " * first marker in SMP_SLICES and their number (markers: offsets into the sample). %d B of audio. */" % len(data),
-         "#ifndef FM8_SAMPLES_H", "#define FM8_SAMPLES_H", "#include <stdint.h>", "",
+         "#ifndef F8_SAMPLES_H", "#define F8_SAMPLES_H", "#include <stdint.h>", "",
          "typedef struct { char name[10]; uint32_t off, len; uint16_t rate; uint8_t slice0, nslices; uint32_t kstep; }",
          "    smp_info_t;                       /* kstep: a frame's step (Q16) is (note_inc * kstep) >> 32 */",
          "#define SMP_ROOT_RECIP %du          /* 2^48 / NOTE_INC[C-4]: a note's ratio to C-4, Q16, is "

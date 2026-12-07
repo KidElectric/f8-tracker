@@ -48,18 +48,18 @@ static void go(int v);                     /* the view move (insert_value's way 
 
 /* what PROJECT says is running: fw/VERSION's number ("0.1 DEV") and the build's code, the one the installer and the
  * red screens print (fw/tools/build.py passes both; the emulator its version and EMULATOR; the host tests neither) */
-#ifndef FM8_VERSION
-#define FM8_VERSION "HOST"
+#ifndef F8_VERSION
+#define F8_VERSION "HOST"
 #endif
-#ifndef FM8_BUILD
-#define FM8_BUILD "--------"
+#ifndef F8_BUILD
+#define F8_BUILD "--------"
 #endif
 
 static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS", "GROOVE", "SCALE", "CHORDS", "LIMITER", "MIDI MAPS" };
 
 /* the mixer's cursor cells, in the page's order: the eight tracks' volumes, the three send returns, and the
  * master's block (MIX, LIM, DJF, OTT) */
-enum { MIX_F_TRK, MIX_F_CHO = MIX_F_TRK + FM8_TRACKS, MIX_F_DEL, MIX_F_REV, MIX_F_MAIN, MIX_F_LIM, MIX_F_DJF,
+enum { MIX_F_TRK, MIX_F_CHO = MIX_F_TRK + F8_TRACKS, MIX_F_DEL, MIX_F_REV, MIX_F_MAIN, MIX_F_LIM, MIX_F_DJF,
        MIX_F_OTT, MIX_F_COUNT };
 
 static int view = V_SONG;
@@ -85,7 +85,7 @@ static uint8_t rec_on = 1;              /* REC: the phrase's keys write (on) or 
 static int play_from = -1;              /* the view the last play command came from (play_tap): CHAIN REC's follow
                                          * follows the playing phrase only for a start from the song or chain page */
 static int octave = 3;
-static int last_chain, last_phrase, last_inst, last_note = 60, last_vel = FM8_VEL_DEFAULT, last_cmd = FX_ARP;
+static int last_chain, last_phrase, last_inst, last_note = 60, last_vel = F8_VEL_DEFAULT, last_cmd = FX_ARP;
 static int prev_chain, prev_phrase;     /* the last ones before SEL made a new one (SEL SEL puts them back) */
 static uint32_t unsaved;
 static char toast[40];
@@ -116,7 +116,7 @@ static int perf_key(int n)
         if (PERF_KEYS[i].k == n) return 1;
     return 0;
 }
-static int keys_chord_of(int row, fm8_fx_t *out);
+static int keys_chord_of(int row, f8_fx_t *out);
 static int dirty = 1;
 static uint32_t last_draw;
 static plat_input_t in, last;
@@ -359,7 +359,7 @@ static int cur_chain(void) { return prj.song[song_row][cur_track]; }
 static int cur_phrase(void)
 {
     int c = cur_chain();
-    return c == FM8_NONE ? FM8_NONE : prj.chains[c].phrase[chain_row];
+    return c == F8_NONE ? F8_NONE : prj.chains[c].phrase[chain_row];
 }
 /* last_inst was chosen on purpose: an I cell edited, SEL SEL's new instrument, the pool's pick. (Otherwise it is
  * only what ENV showed an empty phrase, or what the keys last filled in.) */
@@ -385,7 +385,7 @@ static int note_entry(int p, int row, int note, int *inst_out)
 {
     int inst = -1;
     for (int r = row; r >= 0 && inst < 0; r--)
-        if (prj.phrases[p].s[r].inst != FM8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
+        if (prj.phrases[p].s[r].inst != F8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
     if (inst < 0) inst = track_inst();
     if (inst_out) *inst_out = inst;
     if (prj.insts[inst].type == IT_NONE || !prj.insts[inst].transp)
@@ -397,11 +397,11 @@ static int note_entry(int p, int row, int note, int *inst_out)
 static int inst_at_cursor(void)
 {
     int p = cur_phrase();
-    if (p == FM8_NONE) return track_inst();
+    if (p == F8_NONE) return track_inst();
     for (int r = ph_row; r >= 0; r--)
-        if (prj.phrases[p].s[r].inst != FM8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
-    for (int r = ph_row + 1; r < FM8_STEPS; r++)    /* (above the first one named: that one) */
-        if (prj.phrases[p].s[r].inst != FM8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
+        if (prj.phrases[p].s[r].inst != F8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
+    for (int r = ph_row + 1; r < F8_STEPS; r++)    /* (above the first one named: that one) */
+        if (prj.phrases[p].s[r].inst != F8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
     return track_inst();
 }
 static int inst_page(int v) { return v == V_INST || v == V_MODS || v == V_INST_POOL; }
@@ -421,10 +421,10 @@ static void perf_rec_write(int cmd, int val)
     int t = cur_track;
     int live = pv.mode != PM_STOP && pv.playing[t];
     int p = live ? pv.phrase[t] : cur_phrase();
-    if (p == FM8_NONE || p >= FM8_PHRASES) return;
+    if (p == F8_NONE || p >= F8_PHRASES) return;
     int row = live ? pv.step[t] : ph_row;
-    if (row < 0 || row >= FM8_STEPS) return;
-    fm8_step_t *s = &prj.phrases[p].s[row];
+    if (row < 0 || row >= F8_STEPS) return;
+    f8_step_t *s = &prj.phrases[p].s[row];
     for (int k = 0; k < 3; k++)
         if (s->fx[k].cmd == FX_NONE) {
             s->fx[k].cmd = (uint8_t)cmd; s->fx[k].val = (uint8_t)val;
@@ -478,15 +478,15 @@ static void perf_rec_key(int n, int down)
 static int cur_table(void) { return tb_num >= 0 ? tb_num : cur_inst(); }
 /* the instrument whose commands the cell takes (the FX columns and their help): in TABLE an instrument's own table
  * (00-7F) that instrument's, else the instrument in hand */
-static int cmd_inst(void) { int t = view == V_TABLE ? cur_table() : -1; return t >= 0 && t < FM8_INSTS ? t : cur_inst(); }
+static int cmd_inst(void) { int t = view == V_TABLE ? cur_table() : -1; return t >= 0 && t < F8_INSTS ? t : cur_inst(); }
 
 /* ---- the grids (SONG, CHAIN, PHRASE, TABLE) as rows and columns of bytes, for the M8's selection mode, copy, cut
  * and paste (operation manual p. 7: SHIFT + OPTION select, OPTION copy, EDIT + OPTION cut, SHIFT + EDIT paste) ----
  * A column is one byte of a row: SONG a track's chain; CHAIN the phrase, TSP; PHRASE note, vel, inst, then each FX
  * command and value; TABLE transpose, vel, then each FX command and value. */
 static int grid_view(int v) { return v == V_SONG || v == V_CHAIN || v == V_PHRASE || v == V_TABLE; }
-static int grid_rows(void) { return view == V_SONG ? FM8_SONG_ROWS : FM8_STEPS; }
-static int grid_cols(void) { return view == V_SONG ? FM8_TRACKS : view == V_CHAIN ? 2 : view == V_PHRASE ? 9 : 8; }
+static int grid_rows(void) { return view == V_SONG ? F8_SONG_ROWS : F8_STEPS; }
+static int grid_cols(void) { return view == V_SONG ? F8_TRACKS : view == V_CHAIN ? 2 : view == V_PHRASE ? 9 : 8; }
 static int grid_row(void) { return view == V_SONG ? song_row : view == V_CHAIN ? chain_row : view == V_PHRASE ? ph_row : tb_row; }
 static int grid_col(void) { return view == V_SONG ? cur_track : view == V_CHAIN ? chain_col : view == V_PHRASE ? ph_col : tb_col; }
 /* selection mode: an anchor and the cursor; wider (SHIFT + OPTION again) 1 every row of those columns, 2 all */
@@ -523,15 +523,15 @@ static int in_sel(int r, int c)
 static int cmode(int r, int c, int cur) { return cur ? 1 : in_sel(r, c) ? 2 : 0; }   /* (cell's sel: 1 the cursor, 2 selected) */
 
 /* ---- the FX commands' help ----
- * The text is the model's (fm8_cmd_desc, beside the names): the footer draws a description alone, and the
+ * The text is the model's (f8_cmd_desc, beside the names): the footer draws a description alone, and the
  * help popup draws the spelled-out name and its description over it. */
-static const char *cmd_help(int cmd) { return fm8_cmd_desc(cmd); }
+static const char *cmd_help(int cmd) { return f8_cmd_desc(cmd); }
 
 /* the i-th of the commands an instrument offers, and a command's index there */
 static int cmd_index(int type, int cmd)
 {
     for (int i = 0; ; i++) {
-        int c = fm8_cmd_for(type, i);
+        int c = f8_cmd_for(type, i);
         if (c < 0) return -1;
         if (c == cmd) return i;
     }
@@ -543,7 +543,7 @@ static int cmd_step(int type, int cmd, int delta)
     i += delta;
     if (i < 0) i = 0;
     for (;;) {
-        int c = fm8_cmd_for(type, i);
+        int c = f8_cmd_for(type, i);
         if (c >= 0) return c;
         i--;
     }
@@ -556,7 +556,7 @@ static int cmd_step(int type, int cmd, int delta)
 enum { FK_HEX, FK_SHEX, FK_ENUM, FK_ONOFF, FK_NAME, FK_TYPE, FK_U16, FK_DEC, FK_CDB, FK_HZ, FK_DEST, FK_CENTS,
        FK_INST };   /* (FK_INST: the instrument slot INST. and MODS edit -- inst_num itself, not a byte of the
                      * instrument; the field's pointer is a placeholder, never dereferenced) */
-/* (FK_DEST: a modulation destination, stepped through the MODS page's list in the M8's order, fm8_mod_dest_at,
+/* (FK_DEST: a modulation destination, stepped through the MODS page's list in the M8's order, f8_mod_dest_at,
  * and shown as its place in it -- the numbers stored are not in that order) */
 typedef struct {
     const char *label;
@@ -588,7 +588,7 @@ static void field_vc(int vc) { if (nfields) fields[nfields - 1].vc = vc; }   /* 
 static void field_name_only(void) { if (nfields) fields[nfields - 1].name_only = 1; }   /* ... as its name alone */
 
 static const char *onoff_name(int v) { return v ? "ON" : "OFF"; }
-static const char *mod_dest_name_cur(int d) { return fm8_mod_dest_name(prj.insts[cur_inst()].type, d); }
+static const char *mod_dest_name_cur(int d) { return f8_mod_dest_name(prj.insts[cur_inst()].type, d); }
 static const char *fm_shape_name(int s)
 {
     static const char *N[] = { "SIN", "SW2", "SW3", "SW4", "SW5", "TRI", "SAW", "SQU", "PUL", "IMP", "SW6", "NOI" };
@@ -610,9 +610,9 @@ static const char *hyper_chord_name(int c)
 {
     static char b[28];
     int n = 0;
-    for (int i = 0; i < FM8_CHORD_N && c >= 0 && c < FM8_CHORDS; i++) {
+    for (int i = 0; i < F8_CHORD_N && c >= 0 && c < F8_CHORDS; i++) {
         int o = prj.chords[c][i];
-        if (o == FM8_CHORD_OFF) continue;
+        if (o == F8_CHORD_OFF) continue;
         int a = o < 0 ? -o : o;
         b[n++] = o < 0 ? '-' : '+';
         b[n++] = HEX[(a >> 4) & 15]; b[n++] = HEX[a & 15];
@@ -626,19 +626,19 @@ static const char *hyper_scale_name(int v) { return v >= 1 && v <= HP_SCALE_SLOT
 
 static uint8_t kit_go;                  /* (DRUMSYN's KIT row: a trigger, nothing reads it) */
 static const char *kit_name(int v) { (void)v; return "SEL: MAKE"; }   /* (ends at 19: CHO is at 21) */
-static void inst_fields(fm8_inst_t *in)
+static void inst_fields(f8_inst_t *in)
 {
     nfields = 0;
     /* the slot edited: a normal parameter at the page's top (row 1, under the header), as any field. PRESETS is
      * the track now, so the instrument needed a knob of its own. */
-    field("INST", 1, 0, FK_INST, (uint8_t *)&inst_num, 0, FM8_INSTS - 1, 0, 0);
-    field("TYPE", 2, 0, FK_TYPE, &in->type, 0, IT_COUNT - 1, fm8_inst_type_name, IT_NONE);
+    field("INST", 1, 0, FK_INST, (uint8_t *)&inst_num, 0, F8_INSTS - 1, 0, 0);
+    field("TYPE", 2, 0, FK_TYPE, &in->type, 0, IT_COUNT - 1, f8_inst_type_name, IT_NONE);
     field("NAME", 3, 0, FK_NAME, in->name, 0, 0, 0, 0);
     field("SCALE+TRP", 4, 0, FK_ONOFF, &in->transp, 0, 1, onoff_name, 1);   /* (the M8's TRANSP: the scale's own on/off, and the transpose's) */
     field("TABLE TIC", 4, 18, FK_HEX, &in->tic, 0, 255, 0, 1);
     if (in->type == IT_NONE) return;
     if (in->type == IT_WAVSYNTH) {
-        field("SHAPE", 6, 0, FK_ENUM, &in->p[WP_SHAPE], 0, WS_SHAPES - 1, fm8_shape_name, WS_PULSE50);
+        field("SHAPE", 6, 0, FK_ENUM, &in->p[WP_SHAPE], 0, WS_SHAPES - 1, f8_shape_name, WS_PULSE50);
         field("SIZE", 7, 0, FK_HEX, &in->p[WP_SIZE], 0, 255, 0, 0);
         field("MULT", 8, 0, FK_HEX, &in->p[WP_MULT], 0, 255, 0, 0);
         field("WARP", 9, 0, FK_HEX, &in->p[WP_WARP], 0, 255, 0, 0);
@@ -652,7 +652,7 @@ static void inst_fields(fm8_inst_t *in)
     } else if (in->type == IT_HYPERSYN) {
         /* CHORD: the bank chord a note plays when its row names none (SEL: the CHORDS page, at it); then the four
          * K1-K4 turn from SHIFT, and the SCALE its offsets count in */
-        field("CHORD", 6, 0, FK_HEX, &in->p[HP_CHORD], 0, FM8_CHORDS - 1, hyper_chord_name, 0);
+        field("CHORD", 6, 0, FK_HEX, &in->p[HP_CHORD], 0, F8_CHORDS - 1, hyper_chord_name, 0);
         field("SHIFT", 7, 0, FK_HEX, &in->p[HP_SHIFT], 0, 255, 0, 0);
         field("SWARM", 8, 0, FK_HEX, &in->p[HP_SWARM], 0, 255, 0, 0x40);
         field("WIDTH", 9, 0, FK_HEX, &in->p[HP_WIDTH], 0, 255, 0, 0x80);
@@ -689,7 +689,7 @@ static void inst_fields(fm8_inst_t *in)
     } else if (in->type == IT_SAMPLER) {
         int m = in->p[SP_PLAY] % SM_MODES;
         field("SAMPLE", 5, 0, FK_ENUM, &in->p[SP_SAMPLE], 0, snd_sample_count() - 1, smp_name, 13);
-        field("PLAY", 6, 0, FK_ENUM, &in->p[SP_PLAY], 0, SM_MODES - 1, fm8_play_name, SM_FWD);
+        field("PLAY", 6, 0, FK_ENUM, &in->p[SP_PLAY], 0, SM_MODES - 1, f8_play_name, SM_FWD);
         if (m >= SM_REPITCH) field("STEPS", 6, 21, FK_HEX, &in->p[SP_STEPS], 1, 255, 0, 0x10);
         field("SLICE", 7, 0, FK_ONOFF, &in->p[SP_SLICE], 0, 1, onoff_name, 1);
         field("START", 8, 0, FK_HEX, &in->p[SP_START], 0, 255, 0, 0);
@@ -707,9 +707,9 @@ static void inst_fields(fm8_inst_t *in)
             field("", 7 + o, 13, FK_HEX, &op[FP_OP_LEVEL], 0, 255, 0, 0x80);
             field("", 7 + o, 17, FK_HEX, &op[FP_OP_FB], 0, 255, 0, 0);
             /* its two MOD slots: which of MOD1-4 drives its LEV, RAT, PIT or FBK (the M8's; below them) */
-            field("", 7 + o, 22, FK_ENUM, &in->p[FP_OPMOD + o * 2], 0, FM_OPMOD_COUNT - 1, fm8_opmod_name, 0);
+            field("", 7 + o, 22, FK_ENUM, &in->p[FP_OPMOD + o * 2], 0, FM_OPMOD_COUNT - 1, f8_opmod_name, 0);
             field_vc(22);
-            field("", 7 + o, 29, FK_ENUM, &in->p[FP_OPMOD + o * 2 + 1], 0, FM_OPMOD_COUNT - 1, fm8_opmod_name, 0);
+            field("", 7 + o, 29, FK_ENUM, &in->p[FP_OPMOD + o * 2 + 1], 0, FM_OPMOD_COUNT - 1, f8_opmod_name, 0);
             field_vc(29);
         }
         field("MOD1", 11, 0, FK_HEX, &in->p[FP_MOD], 0, 255, 0, 0xFF);
@@ -717,14 +717,14 @@ static void inst_fields(fm8_inst_t *in)
         field("MOD3", 12, 0, FK_HEX, &in->p[FP_MOD + 2], 0, 255, 0, 0);
         field("MOD4", 12, 11, FK_HEX, &in->p[FP_MOD + 3], 0, 255, 0, 0); field_vc(16);
     }
-    field("FILTER", 13, 0, FK_ENUM, &in->filter, 0, FLT_COUNT - 1, fm8_filter_name, 0);
+    field("FILTER", 13, 0, FK_ENUM, &in->filter, 0, FLT_COUNT - 1, f8_filter_name, 0);
     field("CUTOFF", 14, 0, FK_HEX, &in->cutoff, 0, 255, 0, 255);
     field("RES", 15, 0, FK_HEX, &in->res, 0, 255, 0, 0);
     /* the mixer's column, on the right: beside the engine's rows -- FMSYNTH's under its grid, whose MOD A / B
      * columns take the right half of rows 7-10 (they were drawn over each other there) */
     const int mr = in->type == IT_FMSYNTH ? 11 : 7;
     field("AMP", mr, 21, FK_HEX, &in->amp, 0, 255, 0, 0);
-    field("LIM", mr + 1, 21, FK_ENUM, &in->lim, 0, LIM_COUNT - 1, fm8_lim_name, 0);
+    field("LIM", mr + 1, 21, FK_ENUM, &in->lim, 0, LIM_COUNT - 1, f8_lim_name, 0);
     field("PAN", mr + 2, 21, FK_HEX, &in->pan, 0, 255, 0, 0x80);
     field("DRY", mr + 3, 21, FK_HEX, &in->dry, 0, 255, 0, 0xC0);
     field("CHO", mr + 4, 21, FK_HEX, &in->cho, 0, 255, 0, 0);
@@ -732,15 +732,15 @@ static void inst_fields(fm8_inst_t *in)
     field("REV", mr + 6, 21, FK_HEX, &in->rev, 0, 255, 0, 0);
 }
 
-static void mods_fields(fm8_inst_t *in)
+static void mods_fields(f8_inst_t *in)
 {
     nfields = 0;
-    field("INST", 1, 0, FK_INST, (uint8_t *)&inst_num, 0, FM8_INSTS - 1, 0, 0);   /* (as INST.'s: the slot edited) */
+    field("INST", 1, 0, FK_INST, (uint8_t *)&inst_num, 0, F8_INSTS - 1, 0, 0);   /* (as INST.'s: the slot edited) */
     static const char *SLOT[4] = { "MOD1", "MOD2", "MOD3", "MOD4" };
     for (int i = 0; i < 4; i++) {
-        fm8_mod_t *m = &in->mod[i];
+        f8_mod_t *m = &in->mod[i];
         int row = i & 1 ? 10 : 2, col = i >= 2 ? 21 : 0;
-        field(SLOT[i], row, col, FK_ENUM, &m->type, 0, MT_COUNT - 1, fm8_mod_type_name, MT_OFF);
+        field(SLOT[i], row, col, FK_ENUM, &m->type, 0, MT_COUNT - 1, f8_mod_type_name, MT_OFF);
         field("DEST", row + 1, col, FK_DEST, &m->dest, 0, MD_OFFERED - 1, mod_dest_name_cur, MD_OFF);
         switch (m->type) {
         case MT_AHD:
@@ -764,8 +764,8 @@ static void mods_fields(fm8_inst_t *in)
             break;
         case MT_LFO:
             field("AMT", row + 2, col, FK_SHEX, &m->amt, -128, 127, 0, 0x7F);
-            field("OSC", row + 3, col, FK_ENUM, &m->a, 0, LFO_SHAPES - 1, fm8_lfo_shape_name, 0);
-            field("TRIG", row + 4, col, FK_ENUM, &m->b, 0, LFO_TRIGS - 1, fm8_lfo_trig_name, 0);
+            field("OSC", row + 3, col, FK_ENUM, &m->a, 0, LFO_SHAPES - 1, f8_lfo_shape_name, 0);
+            field("TRIG", row + 4, col, FK_ENUM, &m->b, 0, LFO_TRIGS - 1, f8_lfo_trig_name, 0);
             field("FREQ", row + 5, col, FK_HEX, &m->c, 0, 255, 0, 0x10);
             break;
         case MT_TRIG:
@@ -777,7 +777,7 @@ static void mods_fields(fm8_inst_t *in)
             break;
         case MT_TRACK:
             field("AMT", row + 2, col, FK_HEX, &m->amt, 0, 255, 0, 255);
-            field("SRC", row + 3, col, FK_ENUM, &m->src, 0, TRK_SRCS - 1, fm8_track_src_name, TRK_NOTE);
+            field("SRC", row + 3, col, FK_ENUM, &m->src, 0, TRK_SRCS - 1, f8_track_src_name, TRK_NOTE);
             field("LVAL", row + 4, col, FK_HEX, &m->b, 0, 255, 0, 0);
             field("HVAL", row + 5, col, FK_HEX, &m->c, 0, 255, 0, 255);
             break;
@@ -810,11 +810,11 @@ static void cpu_test_load(int which)
     memcpy(prj.name, "CPU TEST", 8);
     prj.tempo = 140;
     if (which == CT_HYPER) {            /* HYPERSYN's worst case: a bank chord of all six offsets */
-        static const int8_t SIX[FM8_CHORD_N] = { 2, 4, 6, 8, 10, 12 };
+        static const int8_t SIX[F8_CHORD_N] = { 2, 4, 6, 8, 10, 12 };
         memcpy(prj.chords[0x0F], SIX, sizeof SIX);
     }
-    for (int t = 0; t < FM8_TRACKS; t++) {
-        fm8_inst_t *in = &prj.insts[t];
+    for (int t = 0; t < F8_TRACKS; t++) {
+        f8_inst_t *in = &prj.insts[t];
         int type = which == CT_HYPER ? IT_HYPERSYN : which == CT_USER ? IT_SAMPLER : which != CT_ENGINES ? IT_MACROSYN :
                    t < 3 ? IT_SAMPLER : t < 5 ? IT_FMSYNTH : t < 7 ? IT_WAVSYNTH : IT_MACROSYN;
         model_inst_default(in, type);
@@ -850,7 +850,7 @@ static void cpu_test_load(int which)
         if (type == IT_WAVSYNTH) in->p[WP_SHAPE] = WS_SAW;
         prj.song[0][t] = (uint8_t)t;
         prj.chains[t].phrase[0] = (uint8_t)t;
-        for (int s = 0; s < FM8_STEPS; s++)   /* (USER SMP: an octave up, the reverse ones' step past 2) */
+        for (int s = 0; s < F8_STEPS; s++)   /* (USER SMP: an octave up, the reverse ones' step past 2) */
             prj.phrases[t].s[s].note = (uint8_t)(41 + (which == CT_USER ? 12 : 0) + t * 3 + (s * 7) % 12);
         prj.phrases[t].s[0].inst = (uint8_t)t;
     }
@@ -932,9 +932,9 @@ static const char *version_name(int v)  /* ("0.1 AE63194A": no stdio on the devi
 {
     static char s[24];
     int i = 0, k = 0;
-    while (FM8_VERSION[i] && i < 10) { s[i] = FM8_VERSION[i]; i++; }
+    while (F8_VERSION[i] && i < 10) { s[i] = F8_VERSION[i]; i++; }
     s[i++] = ' ';
-    while (FM8_BUILD[k] && i < (int)sizeof s - 1) { s[i] = FM8_BUILD[k]; i++; k++; }
+    while (F8_BUILD[k] && i < (int)sizeof s - 1) { s[i] = F8_BUILD[k]; i++; k++; }
     s[i] = 0;
     return s;
 }
@@ -973,24 +973,24 @@ static uint8_t maps_go;                 /* (the MIDI page's MAPPINGS row: a way 
 static const char *maps_go_name(int v);
 static void midi_fields(void)
 {
-    static const char *TRK[FM8_TRACKS] = { "TRK1", "TRK2", "TRK3", "TRK4", "TRK5", "TRK6", "TRK7", "TRK8" };
+    static const char *TRK[F8_TRACKS] = { "TRK1", "TRK2", "TRK3", "TRK4", "TRK5", "TRK6", "TRK7", "TRK8" };
     nfields = 0;
-    field("SYNC IN", 1, 0, FK_ENUM, &prj.midi_sync_in, 0, 7, fm8_sync_in_name, 0); field_vc(15);
-    field("REC NOTE CH", 2, 0, FK_ENUM, &prj.midi_rec_chan, 0, 16, fm8_midi_chan_name, 0); field_vc(15);
+    field("SYNC IN", 1, 0, FK_ENUM, &prj.midi_sync_in, 0, 7, f8_sync_in_name, 0); field_vc(15);
+    field("REC NOTE CH", 2, 0, FK_ENUM, &prj.midi_rec_chan, 0, 16, f8_midi_chan_name, 0); field_vc(15);
     field("REC VELOCITY", 3, 0, FK_ONOFF, &prj.midi_rec_vel, 0, 1, onoff_name, 0); field_vc(15);
     field("REC DEL/KIL", 4, 0, FK_ONOFF, &prj.midi_rec_del, 0, 1, onoff_name, 0); field_vc(15);
-    field("CONTROL MAP CH", 5, 0, FK_ENUM, &prj.midi_map_chan, 0, 16, fm8_midi_chan_name, 0); field_vc(15);
-    field("SONGROW CUE CH", 6, 0, FK_ENUM, &prj.midi_cue_chan, 0, 16, fm8_midi_chan_name, 0); field_vc(15);
+    field("CONTROL MAP CH", 5, 0, FK_ENUM, &prj.midi_map_chan, 0, 16, f8_midi_chan_name, 0); field_vc(15);
+    field("SONGROW CUE CH", 6, 0, FK_ENUM, &prj.midi_cue_chan, 0, 16, f8_midi_chan_name, 0); field_vc(15);
     field("CLOCK OUT", 7, 0, FK_ONOFF, &prj.clock_out, 0, 1, onoff_name, 1); field_vc(15);
     /* a track a row: the channel it answers on, the instrument it plays, whether a program change picks it,
      * and how the tracks sharing a channel share the notes */
-    for (int t = 0; t < FM8_TRACKS; t++) {
+    for (int t = 0; t < F8_TRACKS; t++) {
         int r = 8 + t;
         /* (TRK1 OFF  IN --  PG OFF  MD MONO: the names alone, the numbers beside them ran into the next label) */
-        field(TRK[t], r, 0, FK_ENUM, &prj.midi_ch[t], 0, 16, fm8_midi_chan_name, 0); field_vc(5); field_name_only();
-        field("IN", r, 10, FK_HEX, &prj.midi_tinst[t], 0, 0xFF, 0, FM8_NONE); field_vc(13);
+        field(TRK[t], r, 0, FK_ENUM, &prj.midi_ch[t], 0, 16, f8_midi_chan_name, 0); field_vc(5); field_name_only();
+        field("IN", r, 10, FK_HEX, &prj.midi_tinst[t], 0, 0xFF, 0, F8_NONE); field_vc(13);
         field("PG", r, 17, FK_ONOFF, &prj.midi_tpg[t], 0, 1, onoff_name, 0); field_vc(20); field_name_only();
-        field("MD", r, 25, FK_ENUM, &prj.midi_tmode[t], 0, MM_POLY, fm8_tmode_name, MM_MONO); field_vc(28); field_name_only();
+        field("MD", r, 25, FK_ENUM, &prj.midi_tmode[t], 0, MM_POLY, f8_tmode_name, MM_MONO); field_vc(28); field_name_only();
     }
     field("MAPPINGS", 16, 0, FK_ONOFF, &maps_go, 0, 1, maps_go_name, 0); field_vc(15);   /* (SEL: V_MAPS) */
 }
@@ -1122,7 +1122,7 @@ static const char NAME_CHARS[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.";
  * types' numbers are saved, so the enum stays as it is; this is the knob's order alone */
 static const uint8_t TYPE_ORDER[IT_COUNT] = { IT_NONE, IT_WAVSYNTH, IT_FMSYNTH, IT_SAMPLER, IT_MACROSYN, IT_DRUMSYN,
                                               IT_HYPERSYN, IT_MIDIOUT };
-static void inst_retype(fm8_inst_t *in, int delta)
+static void inst_retype(f8_inst_t *in, int delta)
 {
     int at = 0;
     for (int k = 0; k < IT_COUNT; k++) if (TYPE_ORDER[k] == in->type) at = k;
@@ -1132,11 +1132,11 @@ static void inst_retype(fm8_inst_t *in, int delta)
     int v = TYPE_ORDER[at];
     if (v == in->type) return;
     int idx = (int)(in - prj.insts);    /* (the instrument made or retyped is the most recent: the next notes take it) */
-    if (idx >= 0 && idx < FM8_INSTS && v != IT_NONE) last_inst = idx;
-    char name[FM8_NAME];
-    memcpy(name, in->name, FM8_NAME);
+    if (idx >= 0 && idx < F8_INSTS && v != IT_NONE) last_inst = idx;
+    char name[F8_NAME];
+    memcpy(name, in->name, F8_NAME);
     model_inst_default(in, v);
-    memcpy(in->name, name, FM8_NAME);
+    memcpy(in->name, name, F8_NAME);
 }
 int ui_field_at(int *row, int *col)
 {
@@ -1160,7 +1160,7 @@ static void field_edit(field_t *f, int delta)
         s[name_pos] = NAME_CHARS[i];
         break; }
     case FK_TYPE:
-        inst_retype((fm8_inst_t *)f->p, delta);   /* (type is the first byte) */
+        inst_retype((f8_inst_t *)f->p, delta);   /* (type is the first byte) */
         break;
     case FK_U16: {
         uint16_t *p = (uint16_t *)f->p;
@@ -1198,10 +1198,10 @@ static void field_edit(field_t *f, int delta)
         *f->p = (uint8_t)(int8_t)v;
         break;
     case FK_DEST:
-        v = fm8_mod_dest_index(*f->p) + delta;
+        v = f8_mod_dest_index(*f->p) + delta;
         if (v < 0) v = MD_OFFERED - 1;
         if (v >= MD_OFFERED) v = 0;
-        *f->p = (uint8_t)fm8_mod_dest_at(v);
+        *f->p = (uint8_t)f8_mod_dest_at(v);
         break;
     case FK_INST:                   /* the slot INST. and MODS edit: the instrument shown, held at 00 and 7F */
         v = inst_num + delta;
@@ -1225,7 +1225,7 @@ static void field_edit(field_t *f, int delta)
         *f->p = (uint8_t)v;
     }
     /* SAMPLE set: the instrument keeps which bank sample it means (SP_SID), so a bank rewritten under it is seen */
-    for (int i = 0; i < FM8_INSTS; i++)
+    for (int i = 0; i < F8_INSTS; i++)
         if (f->p == &prj.insts[i].p[SP_SAMPLE] && prj.insts[i].type == IT_SAMPLER) {
             uint16_t id = snd_sample_id(*f->p);
             prj.insts[i].p[SP_SID] = (uint8_t)id; prj.insts[i].p[SP_SID + 1] = (uint8_t)(id >> 8);
@@ -1243,9 +1243,9 @@ static void field_draw(field_t *f, int sel)
     if (lw) put(f->col, f->row, f->label, C_LGREY);
     int vc = f->vc ? f->vc : f->col + (lw ? (lw == 1 ? 2 : lw < 8 ? 8 : lw + 1) : 0);   /* a one-letter label (an FM operator) sits tight */
     if (f->kind == FK_NAME) {
-        char s[FM8_NAME];
-        memcpy(s, f->p, FM8_NAME - 1);
-        s[FM8_NAME - 1] = 0;
+        char s[F8_NAME];
+        memcpy(s, f->p, F8_NAME - 1);
+        s[F8_NAME - 1] = 0;
         put(vc, f->row, s, C_WHITE);
         if (sel) { char c[2] = { s[name_pos] ? s[name_pos] : ' ', 0 }; cell(vc + name_pos, f->row, c, C_WHITE, 1); }
         return;
@@ -1255,7 +1255,7 @@ static void field_draw(field_t *f, int sel)
     switch (f->kind) {
     case FK_INST: vs = hex2(inst_num); break;   /* (the slot itself, not the pointer's byte) */
     case FK_U16: case FK_HZ: vs = dec(*(uint16_t *)f->p); break;
-    case FK_DEST: vs = hex2(fm8_mod_dest_index(*f->p)); break;
+    case FK_DEST: vs = hex2(f8_mod_dest_index(*f->p)); break;
     case FK_CDB: {                      /* +6.0, -12.0, 0.0 (no stdio: the device has no C library) */
         char *b = fbuf[fn++ & 7];
         int c = *(int16_t *)f->p, a = c < 0 ? -c : c, t = (a + 5) / 10, i = 0;
@@ -1306,9 +1306,9 @@ static void draw_header(void)
     header_meter();
     int col = (int)strlen(name) + 1;
     switch (view) {
-    case V_CHAIN: { int c = cur_chain(); put(col, 0, c == FM8_NONE ? "--" : hex2(c), C_LCYAN); break; }
-    case V_PHRASE: { int p = cur_phrase(); put(col, 0, p == FM8_NONE ? "--" : hex2(p), C_LCYAN);
-        if (p != FM8_NONE && model_phrase_used_elsewhere(p, cur_chain())) put(col + 2, 0, "*", C_LGREY);
+    case V_CHAIN: { int c = cur_chain(); put(col, 0, c == F8_NONE ? "--" : hex2(c), C_LCYAN); break; }
+    case V_PHRASE: { int p = cur_phrase(); put(col, 0, p == F8_NONE ? "--" : hex2(p), C_LCYAN);
+        if (p != F8_NONE && model_phrase_used_elsewhere(p, cur_chain())) put(col + 2, 0, "*", C_LGREY);
         break; }
     case V_TABLE: put(col, 0, hex2(cur_table()), C_LCYAN); break;
     case V_GROOVE: put(col, 0, hex2(gr_num), C_LCYAN); break;
@@ -1327,15 +1327,15 @@ static void draw_header(void)
  * header's tempo and above the mini-map). Columns 33 on are clear in the four views that show it: the longest of
  * their own rows, the phrase's FX3 value, ends at column 28. Rows 18 and 19 are the footer's. */
 enum { TP_ROW0 = 2, TP_COL = 33 };
-_Static_assert(TP_ROW0 + FM8_TRACKS - 1 < 18, "the track monitor runs into the footer's rows");
+_Static_assert(TP_ROW0 + F8_TRACKS - 1 < 18, "the track monitor runs into the footer's rows");
 static void draw_tracks_pane(void)
 {
-    for (int t = 0; t < FM8_TRACKS; t++) {
+    for (int t = 0; t < F8_TRACKS; t++) {
         int row = TP_ROW0 + t;
         char nm[4];
         model_note_name(nm, pv.note[t]);
         put(TP_COL, row, dec(t + 1), player_muted(t) ? C_RED : player_soloed(t) ? C_YELLOW : t == cur_track ? C_WHITE : C_LGREY);
-        put(TP_COL + 2, row, nm, pv.note[t] == FM8_NONE ? C_DGREY : C_LGREEN);
+        put(TP_COL + 2, row, nm, pv.note[t] == F8_NONE ? C_DGREY : C_LGREEN);
         int lv = pv.level[t] / 64;
         if (lv > 3) lv = 3;
         for (int i = 0; i < lv; i++) g_rect((TP_COL + 5) * CW + i * 4, row * CH + 3, 3, 6, C_GREEN);
@@ -1362,7 +1362,7 @@ enum { MIX_METER_X = 196, MIX_METER_Y = 54, MIX_METER_H = 92 };
 
 static uint8_t *mixer_cell(int f)       /* the byte the cell edits, or 0 */
 {
-    if (f >= MIX_F_TRK && f < MIX_F_TRK + FM8_TRACKS) return &prj.vol_track[f - MIX_F_TRK];
+    if (f >= MIX_F_TRK && f < MIX_F_TRK + F8_TRACKS) return &prj.vol_track[f - MIX_F_TRK];
     switch (f) {
     case MIX_F_CHO: return &prj.vol_cho;
     case MIX_F_DEL: return &prj.vol_del;
@@ -1402,7 +1402,7 @@ static int mix_col_of(int f)
     return f - MIX_F_MAIN;
 }
 static int mix_row_first(int row) { return row == 0 ? MIX_F_TRK : row == 1 ? MIX_F_CHO : MIX_F_MAIN; }
-static int mix_row_count(int row) { return row == 0 ? FM8_TRACKS : row == 1 ? 3 : 4; }
+static int mix_row_count(int row) { return row == 0 ? F8_TRACKS : row == 1 ? 3 : 4; }
 
 static void mixer_move(int d, int across)
 {
@@ -1419,7 +1419,7 @@ static void mixer_move(int d, int across)
     }
 }
 
-static uint8_t mix_peak_l[FM8_TRACKS], mix_peak_r[FM8_TRACKS];   /* the tracks' meters' held peaks */
+static uint8_t mix_peak_l[F8_TRACKS], mix_peak_r[F8_TRACKS];   /* the tracks' meters' held peaks */
 static uint8_t mix_peak_ml, mix_peak_mr;                         /* the main mix's */
 
 /* a track's meter: its background, the level up from the bottom (green, its last rows yellow as it nears full
@@ -1484,14 +1484,14 @@ static void draw_mixer(void)
     {
         int mid = MIX_SCOPE_Y + MIX_SCOPE_H / 2;
         for (int i = 0; i < MIX_SCOPE_W; i++) {
-            int v = pv.scope[FM8_SCOPE - MIX_SCOPE_W + i];
+            int v = pv.scope[F8_SCOPE - MIX_SCOPE_W + i];
             int y = mid - (v * (MIX_SCOPE_H / 2 - 1)) / 128;
             g_px(MIX_SCOPE_X + i, y, C_LCYAN);
         }
     }
 
     /* the tracks: the L and R bars, and the volume under them (the M8's: in hex, E0 .. 00) */
-    for (int t = 0; t < FM8_TRACKS; t++) {
+    for (int t = 0; t < F8_TRACKS; t++) {
         int x = MIX_TX + t * MIX_TW, mute = player_muted(t), sel = mixer_field == MIX_F_TRK + t;
         g_text(x + 5, MIX_NUM_Y, &FONT_T, dec(t + 1),
                mute ? C_RED : player_soloed(t) ? C_YELLOW : sel ? C_WHITE : C_LGREY);
@@ -1532,12 +1532,12 @@ static void draw_mixer(void)
     }
 
     /* the tracks' notes, at the right: the numbers and what each track sounds (the current one bright) */
-    for (int t = 0; t < FM8_TRACKS; t++) {
+    for (int t = 0; t < F8_TRACKS; t++) {
         int y = MIX_LIST_Y + t * MIX_LIST_H, cur = t == cur_track;
         g_text(MIX_LIST_X, y, &FONT_T, dec(t + 1), player_muted(t) ? C_RED : cur ? C_WHITE : C_DGREY);
         char nm[4];
         model_note_name(nm, pv.note[t]);
-        g_text(MIX_LIST_X + 9, y, &FONT_T, nm, pv.note[t] == FM8_NONE ? C_DGREY : cur ? C_WHITE : C_LGREY);
+        g_text(MIX_LIST_X + 9, y, &FONT_T, nm, pv.note[t] == F8_NONE ? C_DGREY : cur ? C_WHITE : C_LGREY);
     }
 
     /* the main mix: its bar a channel at the right, the peak held on top and the clip's bar over it */
@@ -1556,24 +1556,24 @@ static int pool_scroll;
 enum { POOL_ROWS = 16 };
 static void draw_inst_pool(void)
 {
-    static uint8_t used[FM8_INSTS];
+    static uint8_t used[F8_INSTS];
     if (inst_num < pool_scroll) pool_scroll = inst_num;
     if (inst_num >= pool_scroll + POOL_ROWS) pool_scroll = inst_num - (POOL_ROWS - 1);
     model_inst_tracks(used);
     put(3, 1, "NAME", C_LGREY); put(15, 1, "TYPE", C_LGREY); put(24, 1, "TRACKS", C_LGREY);
     for (int i = 0; i < POOL_ROWS; i++) {
         int n = pool_scroll + i, y = 2 + i;
-        if (n >= FM8_INSTS) break;
-        const fm8_inst_t *in = &prj.insts[n];
+        if (n >= F8_INSTS) break;
+        const f8_inst_t *in = &prj.insts[n];
         int empty = in->type == IT_NONE;
         cell(0, y, hex2(n), empty ? C_DGREY : C_WHITE, n == inst_num);
         if (!empty) {
-            char nm[FM8_NAME];
-            memcpy(nm, in->name, FM8_NAME - 1); nm[FM8_NAME - 1] = 0;
+            char nm[F8_NAME];
+            memcpy(nm, in->name, F8_NAME - 1); nm[F8_NAME - 1] = 0;
             put(3, y, nm, C_LCYAN);
         }
-        put(15, y, empty ? "--" : fm8_inst_type_name(in->type), empty ? C_DGREY : C_LGREY);
-        for (int t = 0; t < FM8_TRACKS; t++) {
+        put(15, y, empty ? "--" : f8_inst_type_name(in->type), empty ? C_DGREY : C_LGREY);
+        for (int t = 0; t < F8_TRACKS; t++) {
             char d[2] = { (char)(used[n] >> t & 1 ? '1' + t : '.'), 0 };
             put(24 + t, y, d, used[n] >> t & 1 ? C_WHITE : C_DGREY);
         }
@@ -1582,17 +1582,17 @@ static void draw_inst_pool(void)
 
 static void draw_song(void)
 {
-    for (int t = 0; t < FM8_TRACKS; t++) put(3 + t * 3, 1, dec(t + 1), t == cur_track ? C_WHITE : C_LGREY);
+    for (int t = 0; t < F8_TRACKS; t++) put(3 + t * 3, 1, dec(t + 1), t == cur_track ? C_WHITE : C_LGREY);
     for (int i = 0; i < 16; i++) {
         int row = song_scroll + i;
         int queued = pv.song_q == row && (plat_ms() / 250u) & 1u;   /* (the queued row's number, flashing) */
         put(0, 2 + i, hex2(row), queued ? C_YELLOW : row == song_row ? C_WHITE : C_DGREY);
-        for (int t = 0; t < FM8_TRACKS; t++) {
+        for (int t = 0; t < F8_TRACKS; t++) {
             int c = prj.song[row][t];
             int sel = row == song_row && t == cur_track;
             int playing = pv.mode == PM_SONG && pv.playing[t] && pv.song_row[t] == row;
-            const char *s = c == FM8_NONE ? "--" : hex2(c);
-            int col = c == FM8_NONE ? C_DGREY : playing ? C_LGREEN : model_chain_silent(c) ? C_LGREY : C_LBLUE;   /* (no
+            const char *s = c == F8_NONE ? "--" : hex2(c);
+            int col = c == F8_NONE ? C_DGREY : playing ? C_LGREEN : model_chain_silent(c) ? C_LGREY : C_LBLUE;   /* (no
                                                                     * notes, a rest chain too: grey, as the M8's) */
             cell(3 + t * 3, 2 + i, s, col, cmode(row, t, sel));
         }
@@ -1603,20 +1603,20 @@ static void draw_chain(void)
 {
     int c = cur_chain();
     put(2, 1, "PH", C_LGREY); put(6, 1, "TSP", C_LGREY);
-    if (c == FM8_NONE) { put(2, 4, "NO CHAIN HERE", C_LGREY); put(2, 5, "SEL IN SONG TO ADD ONE", C_DGREY); return; }
+    if (c == F8_NONE) { put(2, 4, "NO CHAIN HERE", C_LGREY); put(2, 5, "SEL IN SONG TO ADD ONE", C_DGREY); return; }
     for (int r = 0; r < 16; r++) {
         int p = prj.chains[c].phrase[r];
         int playing = pv.playing[cur_track] && pv.chain[cur_track] == c && pv.chain_pos[cur_track] == r;
         put(0, 2 + r, hex1(r), playing ? C_LGREEN : C_DGREY);
-        cell(2, 2 + r, p == FM8_NONE ? "--" : hex2(p), p == FM8_NONE ? C_DGREY : model_phrase_silent(p) ? C_LGREY : C_LBLUE,
+        cell(2, 2 + r, p == F8_NONE ? "--" : hex2(p), p == F8_NONE ? C_DGREY : model_phrase_silent(p) ? C_LGREY : C_LBLUE,
              cmode(r, 0, r == chain_row && chain_col == 0));
         cell(6, 2 + r, hex2((uint8_t)prj.chains[c].tsp[r]), C_LGREY, cmode(r, 1, r == chain_row && chain_col == 1));
     }
 }
 
-static void draw_fx(int col, int row, const fm8_fx_t *f, int sel_cmd, int sel_val)
+static void draw_fx(int col, int row, const f8_fx_t *f, int sel_cmd, int sel_val)
 {
-    cell(col, row, f->cmd ? fm8_cmd_name(f->cmd) : "---", f->cmd ? C_LMAGENTA : C_DGREY, sel_cmd);
+    cell(col, row, f->cmd ? f8_cmd_name(f->cmd) : "---", f->cmd ? C_LMAGENTA : C_DGREY, sel_cmd);
     cell(col + 3, row, f->cmd ? hex2(f->val) : "00", f->cmd ? C_WHITE : C_DGREY, sel_val);
 }
 
@@ -1625,19 +1625,19 @@ static void draw_phrase(void)
     int p = cur_phrase();
     put(2, 1, "N", C_LGREY); put(6, 1, "V", C_LGREY); put(9, 1, "I", C_LGREY);
     put(12, 1, "FX1", C_LGREY); put(18, 1, "FX2", C_LGREY); put(24, 1, "FX3", C_LGREY);
-    if (p != FM8_NONE && prj.phrases[p].rot) {   /* (the rotation, when one is recorded: the loop starts there) */
+    if (p != F8_NONE && prj.phrases[p].rot) {   /* (the rotation, when one is recorded: the loop starts there) */
         put(31, 1, "ROT", C_DGREY); put(35, 1, hex2(prj.phrases[p].rot), C_LCYAN);
     }
-    if (p == FM8_NONE) { put(2, 4, "NO PHRASE HERE", C_LGREY); put(2, 5, "SEL IN CHAIN TO ADD ONE", C_DGREY); return; }
+    if (p == F8_NONE) { put(2, 4, "NO PHRASE HERE", C_LGREY); put(2, 5, "SEL IN CHAIN TO ADD ONE", C_DGREY); return; }
     for (int r = 0; r < 16; r++) {
-        const fm8_step_t *s = &prj.phrases[p].s[r];
+        const f8_step_t *s = &prj.phrases[p].s[r];
         int playing = pv.playing[cur_track] && pv.phrase[cur_track] == p && pv.step[cur_track] == r;
         char nm[4];
         model_note_name(nm, s->note);
         put(0, 2 + r, hex1(r), playing ? C_LGREEN : (r & 3) ? C_DGREY : C_LGREY);
-        cell(2, 2 + r, nm, s->note == FM8_NONE ? C_DGREY : s->note == FM8_NOTE_OFF ? C_LRED : C_WHITE, cmode(r, 0, r == ph_row && ph_col == 0));
-        cell(6, 2 + r, s->vel == FM8_NONE ? "--" : hex2(s->vel), s->vel == FM8_NONE ? C_DGREY : C_LCYAN, cmode(r, 1, r == ph_row && ph_col == 1));
-        cell(9, 2 + r, s->inst == FM8_NONE ? "--" : hex2(s->inst), s->inst == FM8_NONE ? C_DGREY : C_YELLOW, cmode(r, 2, r == ph_row && ph_col == 2));
+        cell(2, 2 + r, nm, s->note == F8_NONE ? C_DGREY : s->note == F8_NOTE_OFF ? C_LRED : C_WHITE, cmode(r, 0, r == ph_row && ph_col == 0));
+        cell(6, 2 + r, s->vel == F8_NONE ? "--" : hex2(s->vel), s->vel == F8_NONE ? C_DGREY : C_LCYAN, cmode(r, 1, r == ph_row && ph_col == 1));
+        cell(9, 2 + r, s->inst == F8_NONE ? "--" : hex2(s->inst), s->inst == F8_NONE ? C_DGREY : C_YELLOW, cmode(r, 2, r == ph_row && ph_col == 2));
         for (int k = 0; k < 3; k++)
             draw_fx(12 + k * 6, 2 + r, &s->fx[k], cmode(r, 3 + k * 2, r == ph_row && ph_col == 3 + k * 2),
                     cmode(r, 4 + k * 2, r == ph_row && ph_col == 4 + k * 2));
@@ -1647,23 +1647,23 @@ static void draw_phrase(void)
 /* ---- GROOVE (the M8's, over PHRASE): a groove's sixteen rows, the ticks each phrase step takes in turn -- six a
  * step at the default 24 a quarter note, so 06 06; "--" ends it (it loops from row 0 there), and 00 skips the
  * step. Groove 00 is every track's until a GRV names another. ---- */
-static int groove_len(const fm8_groove_t *g) { int n = 0; while (n < FM8_STEPS && g->t[n] != FM8_NONE) n++; return n; }
+static int groove_len(const f8_groove_t *g) { int n = 0; while (n < F8_STEPS && g->t[n] != F8_NONE) n++; return n; }
 /* the ticks a 16-step phrase takes with it (the M8's sum, under the page: 96 is the straight count) */
-static int groove_total(const fm8_groove_t *g)
+static int groove_total(const f8_groove_t *g)
 {
     int n = groove_len(g), sum = 0;
-    if (!n) return 6 * FM8_STEPS;
-    for (int i = 0; i < FM8_STEPS; i++) sum += g->t[i % n];
+    if (!n) return 6 * F8_STEPS;
+    for (int i = 0; i < F8_STEPS; i++) sum += g->t[i % n];
     return sum;
 }
 static void draw_groove(void)
 {
-    const fm8_groove_t *g = &prj.grooves[gr_num];
+    const f8_groove_t *g = &prj.grooves[gr_num];
     put(2, 1, "TIC", C_LGREY); put(8, 1, "PPQ", C_LGREY); put(13, 1, "SWING", C_LGREY);
     put(8, 2, "24", C_WHITE);
     {   /* SWING: the first pair's share to its first step, as the M8 shows it (06 06: 50.0%) */
         int a = g->t[0], b = g->t[1];
-        if (a != FM8_NONE && b != FM8_NONE && a + b) {
+        if (a != F8_NONE && b != F8_NONE && a + b) {
             int pm = (a * 1000 + (a + b) / 2) / (a + b);   /* (per mille, rounded) */
             char sw[8];
             strcpy(sw, dec(pm / 10)); strcat(sw, "."); strcat(sw, dec(pm % 10)); strcat(sw, "%");
@@ -1672,10 +1672,10 @@ static void draw_groove(void)
     }
     int playing_row = -1;               /* the row the cursor's track is on, when it plays this groove */
     if (pv.mode != PM_STOP && pv.playing[cur_track] && pv.groove[cur_track] == gr_num) playing_row = pv.groove_row[cur_track];
-    for (int r = 0; r < FM8_STEPS; r++) {
+    for (int r = 0; r < F8_STEPS; r++) {
         int v = g->t[r];
         put(0, 2 + r, hex1(r), r == playing_row ? C_LGREEN : C_DGREY);
-        cell(2, 2 + r, v == FM8_NONE ? "--" : hex2(v), v == FM8_NONE ? C_DGREY : v ? C_WHITE : C_LGREY, r == gr_row);
+        cell(2, 2 + r, v == F8_NONE ? "--" : hex2(v), v == F8_NONE ? C_DGREY : v ? C_WHITE : C_LGREY, r == gr_row);
     }
 }
 
@@ -1700,10 +1700,10 @@ static void draw_chords(void)
     uint8_t note[CHORD_MAX];
     int n = 0;
     steps[n++] = 0;
-    for (int r = 0; r < FM8_CHORD_N; r++) {
+    for (int r = 0; r < F8_CHORD_N; r++) {
         int v = c[r];
         put(0, 3 + r, hex1(r), C_DGREY);
-        if (v == FM8_CHORD_OFF) { cell(2, 3 + r, "---", C_DGREY, r == ch_row); continue; }
+        if (v == F8_CHORD_OFF) { cell(2, 3 + r, "---", C_DGREY, r == ch_row); continue; }
         char t[4];
         t[0] = v < 0 ? '-' : '+'; strcpy(t + 1, hex2(v < 0 ? -v : v));
         cell(2, 3 + r, t, C_WHITE, r == ch_row);
@@ -1724,11 +1724,11 @@ static void draw_table(void)
     put(2, 1, "N", C_LGREY); put(6, 1, "V", C_LGREY);
     put(9, 1, "FX1", C_LGREY); put(15, 1, "FX2", C_LGREY); put(21, 1, "FX3", C_LGREY);
     for (int r = 0; r < 16; r++) {
-        const fm8_tstep_t *s = &prj.tables[t].s[r];
-        int playing = pv.playing[cur_track] && pv.table_pos[cur_track] == r && pv.note[cur_track] != FM8_NONE;
+        const f8_tstep_t *s = &prj.tables[t].s[r];
+        int playing = pv.playing[cur_track] && pv.table_pos[cur_track] == r && pv.note[cur_track] != F8_NONE;
         put(0, 2 + r, hex1(r), playing ? C_LGREEN : C_DGREY);
         cell(2, 2 + r, hex2(s->n), s->n ? C_WHITE : C_DGREY, cmode(r, 0, r == tb_row && tb_col == 0));
-        cell(6, 2 + r, s->vel == FM8_NONE ? "--" : hex2(s->vel), s->vel == FM8_NONE ? C_DGREY : C_LCYAN, cmode(r, 1, r == tb_row && tb_col == 1));
+        cell(6, 2 + r, s->vel == F8_NONE ? "--" : hex2(s->vel), s->vel == F8_NONE ? C_DGREY : C_LCYAN, cmode(r, 1, r == tb_row && tb_col == 1));
         for (int k = 0; k < 3; k++)
             draw_fx(9 + k * 6, 2 + r, &s->fx[k], cmode(r, 2 + k * 2, r == tb_row && tb_col == 2 + k * 2),
                     cmode(r, 3 + k * 2, r == tb_row && tb_col == 3 + k * 2));
@@ -1837,9 +1837,9 @@ static const char *knob_label(int f)
 {
     static char kl[8];
     if (view == V_MIXER) {
-        static const char *const N[MIX_F_COUNT - FM8_TRACKS] = { "CHO", "DEL", "REV", "MIX", "LIM", "DJF", "OTT" };
-        if (f < FM8_TRACKS) { strcpy(kl, "TRK"); strcat(kl, dec(f + 1)); return kl; }
-        return N[f - FM8_TRACKS];
+        static const char *const N[MIX_F_COUNT - F8_TRACKS] = { "CHO", "DEL", "REV", "MIX", "LIM", "DJF", "OTT" };
+        if (f < F8_TRACKS) { strcpy(kl, "TRK"); strcat(kl, dec(f + 1)); return kl; }
+        return N[f - F8_TRACKS];
     }
     int gc = fm_grid_col(f);
     if (gc >= 0) {
@@ -1918,7 +1918,7 @@ static void draw_fields(void)
     }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_SAMPLER) {
         /* (column 26: a bank sample's name, U01 and ten letters, runs to 24) */
-        const fm8_inst_t *in = &prj.insts[cur_inst()];
+        const f8_inst_t *in = &prj.insts[cur_inst()];
         int n = snd_sample_slices(in->p[SP_SAMPLE]);
         if (snd_sample_missing(in)) put(26, 5, "MISSING", C_LCYAN);
         else if (n) { put(26, 5, "SLICES", C_DGREY); put(33, 5, dec(n), C_DGREY); }   /* (a count: decimal) */
@@ -2028,7 +2028,7 @@ static void limit_fields(void)
     field("ATK", 6, 0, FK_HEX, &prj.lim_atk, 0, 0xFF, lim_atk_name, 0); field_vc(11);
     field("REL", 7, 0, FK_HEX, &prj.lim_rel, 0, 0xFF, lim_rel_name, 0); field_vc(11);
     field("DJF", 9, 0, FK_HEX, &prj.djf, 0, 0xFF, djf_name, 0x80); field_vc(11);
-    field("TYPE", 10, 0, FK_ENUM, &prj.dj_type, 0, DJT_COUNT - 1, fm8_djt_name, DJT_LPHP); field_vc(11);
+    field("TYPE", 10, 0, FK_ENUM, &prj.dj_type, 0, DJT_COUNT - 1, f8_djt_name, DJT_LPHP); field_vc(11);
     field("RES", 11, 0, FK_HEX, &prj.dj_res, 0, 0xFF, 0, 0x40); field_vc(11);
     field("OTT", 13, 0, FK_HEX, &prj.ott, 0, 0xFF, 0, 0); field_vc(11);
     field("TIME", 14, 0, FK_HEX, &prj.ott_time, 0, 0xFF, ott_time_name, 0x80); field_vc(11);
@@ -2076,7 +2076,7 @@ static void draw_scale(void)
  * MIDI MAPS page (SEL on the MIDI page's MAPPINGS) lists them: CC, MIN, MAX and the parameter by name; K1 / K2
  * change them, REC deletes. A byte is mappable when it is the song's and one byte wide (hex, names, on/off,
  * signed hex); 16-bit ones (TEMPO, the EQ's) and modulation destinations are not. */
-static uint32_t map_off(const fm8_map_t *m) { return m->off[0] | (uint32_t)m->off[1] << 8 | (uint32_t)m->off[2] << 16; }
+static uint32_t map_off(const f8_map_t *m) { return m->off[0] | (uint32_t)m->off[1] << 8 | (uint32_t)m->off[2] << 16; }
 static int map_find(uint32_t off)
 {
     for (int i = 0; i < prj.n_maps; i++) if (map_off(&prj.maps[i]) == off) return i;
@@ -2121,9 +2121,9 @@ static const char *map_name(uint32_t off)
     }
     for (int f = 0; f < MIX_F_COUNT; f++)
         if (mixer_cell(f) == p) {
-            static const char *const N[MIX_F_COUNT - FM8_TRACKS] = { "MODFX VOL", "DELAY VOL", "REVERB VOL", "MIX", "LIM", "DJF", "OTT" };
-            if (f < FM8_TRACKS) { strcpy(nm, "TRK"); strcat(nm, dec(f + 1)); strcat(nm, " VOL"); return nm; }
-            return N[f - FM8_TRACKS];
+            static const char *const N[MIX_F_COUNT - F8_TRACKS] = { "MODFX VOL", "DELAY VOL", "REVERB VOL", "MIX", "LIM", "DJF", "OTT" };
+            if (f < F8_TRACKS) { strcpy(nm, "TRK"); strcat(nm, dec(f + 1)); strcat(nm, " VOL"); return nm; }
+            return N[f - F8_TRACKS];
         }
     const uint8_t fs = fx_sel, eb = eq_band;
     const char *pre = "";
@@ -2148,16 +2148,16 @@ static const char *map_name(uint32_t off)
     strcpy(nm, "BYTE "); strcat(nm, hex2((int)(off >> 16))); strcat(nm, hex2((int)(off >> 8))); strcat(nm, hex2((int)off));
     return nm;
 }
-static int map_signed(const fm8_map_t *m) { return (m->cc & FM8_MAP_SIGNED) != 0; }
-static int map_v(const fm8_map_t *m, uint8_t b) { return map_signed(m) ? (int8_t)b : b; }
+static int map_signed(const f8_map_t *m) { return (m->cc & F8_MAP_SIGNED) != 0; }
+static int map_v(const f8_map_t *m, uint8_t b) { return map_signed(m) ? (int8_t)b : b; }
 /* K1 / K2 on the page: the CC 0-127, MIN and MAX inside the parameter's own range */
 static void map_edit(int delta, int coarse)
 {
     if (maps_row >= prj.n_maps) return;
-    fm8_map_t *m = &prj.maps[maps_row];
+    f8_map_t *m = &prj.maps[maps_row];
     if (maps_col == 0) {
         int cc = clampi((m->cc & 0x7F) + delta * (coarse ? 10 : 1), 0, 127);
-        m->cc = (uint8_t)((m->cc & FM8_MAP_SIGNED) | cc);
+        m->cc = (uint8_t)((m->cc & F8_MAP_SIGNED) | cc);
     } else {
         uint8_t *x = maps_col == 1 ? &m->lo : &m->hi;
         int lo = map_v(m, m->flo), hi = map_v(m, m->fhi);
@@ -2184,7 +2184,7 @@ static void draw_maps(void)
     if (maps_row >= maps_top + ROWS) maps_top = maps_row - ROWS + 1;
     for (int k = 0; k < ROWS && maps_top + k < prj.n_maps; k++) {
         int i = maps_top + k, y = 3 + k, sel = i == maps_row;
-        const fm8_map_t *m = &prj.maps[i];
+        const f8_map_t *m = &prj.maps[i];
         char cc[4] = { (char)('0' + (m->cc & 0x7F) / 100), (char)('0' + (m->cc & 0x7F) / 10 % 10), (char)('0' + (m->cc & 0x7F) % 10), 0 };
         put(0, y, hex2(i), C_DGREY);
         cell(3, y, cc, C_WHITE, sel && maps_col == 0);
@@ -2253,20 +2253,20 @@ static void draw_splash(void)
     put_center(40, &FONT_X, "F8", C_WHITE);            /* 64 x 64 */
     put_center(108, &FONT_L, "TRACKER", C_LCYAN);      /* 112 x 32 */
     g_rect(64, 148, 112, 2, C_DGREY);
-    put_center(176, &FONT_T, FM8_VERSION, C_LGREY);
-    put_center(192, &FONT_T, "BUILD " FM8_BUILD, C_DGREY);
+    put_center(176, &FONT_T, F8_VERSION, C_LGREY);
+    put_center(192, &FONT_T, "BUILD " F8_BUILD, C_DGREY);
 }
 
 /* ABOUT: what the firmware is, and where the settings live (the M8's, as the FM-1 can give them). EDIT and
  * HOME both close it; nothing else acts while it is up (ui_poll's modal). */
 static void draw_about(void)
 {
-    static const char v[] = "F8 TRACKER " FM8_VERSION;
+    static const char v[] = "F8 TRACKER " F8_VERSION;
     put(0, 0, "ABOUT", C_WHITE);
     put(0, 2, sizeof v - 1 <= 24 ? v : "F8 TRACKER", C_LCYAN);
-    if (sizeof v - 1 > 24) put(30, 2, FM8_VERSION, C_LGREY);
+    if (sizeof v - 1 > 24) put(30, 2, F8_VERSION, C_LGREY);
     put(0, 3, "BUILD", C_LGREY);
-    put(8, 3, FM8_BUILD, C_LGREY);
+    put(8, 3, F8_BUILD, C_LGREY);
     put(0, 6, "THE M8'S SYSTEM SETTINGS,", C_LGREY);
     put(0, 7, "AS THE FM-1 CAN GIVE THEM.", C_LGREY);
     put(0, 9, "THE THEME, THE KEYS' PREVIEW", C_LGREY);
@@ -2327,9 +2327,9 @@ static void erase_run(void)
 static int meters_falling(void)
 {
     if (pv.mix_l || pv.mix_r || pv.mix_peak) return 1;
-    for (int t = 0; t < FM8_TRACKS; t++)
+    for (int t = 0; t < F8_TRACKS; t++)
         if (pv.levl[t] || pv.levr[t] || mix_peak_l[t] || mix_peak_r[t]) return 1;
-    for (int k = 0; k < FM8_SCOPE; k++) if (pv.scope[k]) return 1;
+    for (int k = 0; k < F8_SCOPE; k++) if (pv.scope[k]) return 1;
     return 0;
 }
 
@@ -2364,22 +2364,22 @@ static void draw_footer(void)
         h = (plat_ms() / 2000u) & 1u ? (view == V_PHRASE ? "EDIT+UP/DN OR K1: MOVE  SHIFT+OPT: WIDER"
                                                           : "SHIFT+OPT: WIDER  HOME: LEAVE")
                                      : "OPT COPY  EDIT+OPT CUT  SHIFT+EDIT PASTE";
-    else if (view == V_PHRASE && p != FM8_NONE && ph_col >= 3) h = cmd_help(prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].cmd);
-    else if (view == V_PHRASE && p != FM8_NONE && ph_col == 2) {   /* the I column: the bank the keys play, and
+    else if (view == V_PHRASE && p != F8_NONE && ph_col >= 3) h = cmd_help(prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].cmd);
+    else if (view == V_PHRASE && p != F8_NONE && ph_col == 2) {   /* the I column: the bank the keys play, and
                                                                        * what the cell names */
         static char ib[44];
         int i = prj.phrases[p].s[ph_row].inst, b = key_bank();
         int lo = b + key_window(), hi = pad_on() ? lo + 9 : b + 15;   /* (the pad: ten keys, OCT moves them) */
         strcpy(ib, "KEYS "); strcat(ib, hex2(lo)); strcat(ib, "-"); strcat(ib, hex2(hi)); strcat(ib, "  ");
-        if (i == FM8_NONE) { strcat(ib, "-- PLAYS "); strcat(ib, hex2(key_inst_of_row())); }
+        if (i == F8_NONE) { strcat(ib, "-- PLAYS "); strcat(ib, hex2(key_inst_of_row())); }
         else {
-            const fm8_inst_t *in = &prj.insts[i & 0x7F];
+            const f8_inst_t *in = &prj.insts[i & 0x7F];
             strcat(ib, hex2(i & 0x7F)); strcat(ib, " ");
-            strcat(ib, in->type == IT_NONE ? "EMPTY" : fm8_inst_type_name(in->type));
+            strcat(ib, in->type == IT_NONE ? "EMPTY" : f8_inst_type_name(in->type));
             if (in->type != IT_NONE) {
-                char nm[FM8_NAME];
-                memcpy(nm, in->name, FM8_NAME - 1); nm[FM8_NAME - 1] = 0;
-                for (int k = FM8_NAME - 2; k >= 0 && (nm[k] == '-' || nm[k] == ' ' || !nm[k]); k--) nm[k] = 0;   /* (the
+                char nm[F8_NAME];
+                memcpy(nm, in->name, F8_NAME - 1); nm[F8_NAME - 1] = 0;
+                for (int k = F8_NAME - 2; k >= 0 && (nm[k] == '-' || nm[k] == ' ' || !nm[k]); k--) nm[k] = 0;   /* (the
                                                                                   * name's blank tail: the row is 40) */
                 if (nm[0]) { strcat(ib, " "); strcat(ib, nm); }
             }
@@ -2390,7 +2390,7 @@ static void draw_footer(void)
     else if (view == V_GROOVE) {        /* the ticks a phrase takes with it (96: straight), as the M8 sums them */
         static char gb[44];
         int tot = groove_total(&prj.grooves[gr_num]);
-        strcpy(gb, "TICKS "); strcat(gb, dec(tot)); strcat(gb, tot == 6 * FM8_STEPS ? " (STRAIGHT)" : " (96 STRAIGHT)");
+        strcpy(gb, "TICKS "); strcat(gb, dec(tot)); strcat(gb, tot == 6 * F8_STEPS ? " (STRAIGHT)" : " (96 STRAIGHT)");
         strcat(gb, "  K3: GROOVE");
         h = gb;
     }
@@ -2438,11 +2438,11 @@ static void draw_footer(void)
             put(6, 19, "OCT", C_DGREY); put(9, 19, dec(octave), C_WHITE);
             if (keys_mode == KM_CHORD) {   /* KEYS: CHORD, and the chord a key plays now (the cursor's row's, or
                                             * the track's last; none: single notes) */
-                fm8_fx_t fx[3];
+                f8_fx_t fx[3];
                 put(12, 19, "CHORD", C_LCYAN);
                 if (keys_chord_of(ph_row, fx))
                     for (int k = 0; k < 2 && fx[k].cmd != FX_NONE; k++) {
-                        put(18 + k * 6, 19, fm8_cmd_name(fx[k].cmd), C_WHITE);
+                        put(18 + k * 6, 19, f8_cmd_name(fx[k].cmd), C_WHITE);
                         put(21 + k * 6, 19, hex2(fx[k].val), C_WHITE);
                     }
                 else put(18, 19, "NONE", C_DGREY);
@@ -2507,7 +2507,7 @@ static void draw(void)
 /* ---- editing ---- */
 static int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 
-static void edit_fx(fm8_fx_t *f, int on_cmd, int delta, int type)
+static void edit_fx(f8_fx_t *f, int on_cmd, int delta, int type)
 {
     if (on_cmd) {
         if (!f->cmd) f->cmd = (uint8_t)last_cmd;
@@ -2524,15 +2524,15 @@ static void edit_fx(fm8_fx_t *f, int on_cmd, int delta, int type)
  * that names one (as the player carries them down the phrase); no instrument above, the track's ---- */
 static int row_inst(int p, int row)     /* (as inst_at_cursor reads it: the screen's and SEL's the same one) */
 {
-    for (int r = row; r >= 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
-    for (int r = row + 1; r < FM8_STEPS; r++)    /* (above the first one named: that one) */
-        if (prj.phrases[p].s[r].inst != FM8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
+    for (int r = row; r >= 0; r--) if (prj.phrases[p].s[r].inst != F8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
+    for (int r = row + 1; r < F8_STEPS; r++)    /* (above the first one named: that one) */
+        if (prj.phrases[p].s[r].inst != F8_NONE) return prj.phrases[p].s[r].inst & 0x7F;
     return track_inst();
 }
 static int row_vel(int p, int row)
 {
-    for (int r = row; r >= 0; r--) if (prj.phrases[p].s[r].vel != FM8_NONE) return prj.phrases[p].s[r].vel & 0x7F;
-    return FM8_VEL_DEFAULT;
+    for (int r = row; r >= 0; r--) if (prj.phrases[p].s[r].vel != F8_NONE) return prj.phrases[p].s[r].vel & 0x7F;
+    return F8_VEL_DEFAULT;
 }
 /* a note changed by K1 / K2 (or the pad's EDIT + arrows, or SEL placing one), the song stopped: the row heard at
  * once, exactly as SEL plays it (player_play_row) -- its velocity, its instrument, its commands, a step long, on
@@ -2541,7 +2541,7 @@ static int row_vel(int p, int row)
  * silent: the change is heard when the row comes round, not on top of the song */
 static void knob_preview(int p, int row, int note)
 {
-    if (pv.mode != PM_STOP || note >= FM8_NOTE_OFF) return;
+    if (pv.mode != PM_STOP || note >= F8_NOTE_OFF) return;
     int i = row_inst(p, row);
     if (prj.insts[i].type == IT_NONE) return;
     player_play_row(cur_track, p, row, i, row_vel(p, row));
@@ -2551,7 +2551,7 @@ static void knob_preview(int p, int row, int note)
 static void row_play(void)
 {
     int p = cur_phrase();
-    if (p == FM8_NONE || pv.mode != PM_STOP) return;
+    if (p == F8_NONE || pv.mode != PM_STOP) return;
     player_play_row(cur_track, p, ph_row, row_inst(p, ph_row), row_vel(p, ph_row));
 }
 static void edit_value(int delta, int coarse)
@@ -2560,26 +2560,26 @@ static void edit_value(int delta, int coarse)
     switch (view) {
     case V_SONG: {
         uint8_t *c = &prj.song[song_row][cur_track];
-        if (*c == FM8_NONE) {           /* the last chain; a new one if another track plays it */
+        if (*c == F8_NONE) {           /* the last chain; a new one if another track plays it */
             int n = last_chain;
             if (model_chain_on_other_track(n, cur_track) && (n = model_free_chain()) < 0) { say("NO FREE CHAIN"); return; }
             *c = (uint8_t)n;
         }
-        else *c = (uint8_t)clampi(*c + delta * (coarse ? 16 : 1), 0, FM8_CHAINS - 1);
+        else *c = (uint8_t)clampi(*c + delta * (coarse ? 16 : 1), 0, F8_CHAINS - 1);
         last_chain = *c;
         changed();
         break; }
     case V_CHAIN: {
         int c = cur_chain();
-        if (c == FM8_NONE) return;
+        if (c == F8_NONE) return;
         if (chain_col == 0) {
             uint8_t *p = &prj.chains[c].phrase[chain_row];
-            if (*p == FM8_NONE) {       /* the last phrase; a new one if another track plays it */
+            if (*p == F8_NONE) {       /* the last phrase; a new one if another track plays it */
                 int n = last_phrase;
                 if (model_phrase_on_other_track(n, cur_track) && (n = model_free_phrase()) < 0) { say("NO FREE PHRASE"); return; }
                 *p = (uint8_t)n;
             }
-            else *p = (uint8_t)clampi(*p + delta * (coarse ? 16 : 1), 0, FM8_PHRASES - 1);
+            else *p = (uint8_t)clampi(*p + delta * (coarse ? 16 : 1), 0, F8_PHRASES - 1);
             last_phrase = *p;
         } else
             prj.chains[c].tsp[chain_row] = (int8_t)clampi(prj.chains[c].tsp[chain_row] + delta * (coarse ? 12 : 1), -128, 127);
@@ -2587,24 +2587,24 @@ static void edit_value(int delta, int coarse)
         break; }
     case V_PHRASE: {
         int p = cur_phrase();
-        if (p == FM8_NONE) return;
-        fm8_step_t *s = &prj.phrases[p].s[ph_row];
+        if (p == F8_NONE) return;
+        f8_step_t *s = &prj.phrases[p].s[ph_row];
         switch (ph_col) {
         case 0:
-            if (s->note >= FM8_NOTE_OFF) s->note = (uint8_t)last_note;
+            if (s->note >= F8_NOTE_OFF) s->note = (uint8_t)last_note;
             else s->note = (uint8_t)clampi(s->note + delta * (coarse ? 12 : 1), 0, 127);
             last_note = s->note;
             knob_preview(p, ph_row, s->note);
             break;
         case 1:
-            if (s->vel == FM8_NONE) s->vel = (uint8_t)last_vel;
+            if (s->vel == F8_NONE) s->vel = (uint8_t)last_vel;
             else s->vel = (uint8_t)clampi(s->vel + delta * (coarse ? 16 : 1), 0, 127);
             last_vel = s->vel;
             knob_preview(p, ph_row, s->note);   /* (the row at its new velocity) */
             break;
         case 2:
-            if (s->inst == FM8_NONE) s->inst = (uint8_t)last_inst;
-            else s->inst = (uint8_t)clampi(s->inst + delta * (coarse ? 16 : 1), 0, FM8_INSTS - 1);
+            if (s->inst == F8_NONE) s->inst = (uint8_t)last_inst;
+            else s->inst = (uint8_t)clampi(s->inst + delta * (coarse ? 16 : 1), 0, F8_INSTS - 1);
             last_inst = s->inst; inst_picked = 1;
             knob_preview(p, ph_row, s->note);   /* (the row on its new instrument: a kit's hits picked by ear) */
             break;
@@ -2615,10 +2615,10 @@ static void edit_value(int delta, int coarse)
         changed();
         break; }
     case V_TABLE: {
-        fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
+        f8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
         if (tb_col == 0) s->n = (uint8_t)clampi((int8_t)s->n + delta * (coarse ? 12 : 1), -128, 127);
         else if (tb_col == 1) {
-            if (s->vel == FM8_NONE) s->vel = 0xFF - 1;
+            if (s->vel == F8_NONE) s->vel = 0xFF - 1;
             s->vel = (uint8_t)clampi(s->vel + delta * (coarse ? 16 : 1), 0, 254);
         } else { edit_fx(&s->fx[(tb_col - 2) / 2], !((tb_col - 2) & 1), delta * (coarse ? 16 : 1), type); return; }
         changed();
@@ -2627,18 +2627,18 @@ static void edit_value(int delta, int coarse)
     case V_CHORDS: {                    /* an offset in scale steps: K1 one, K2 seven (a seven-note scale's octave);
                                          * an unused one starts at 00 */
         int8_t *o = &prj.chords[ch_num][ch_row];
-        if (*o == FM8_CHORD_OFF) { *o = 0; changed(); break; }
+        if (*o == F8_CHORD_OFF) { *o = 0; changed(); break; }
         *o = (int8_t)clampi(*o + delta * (coarse ? 7 : 1), -127, 127);
         changed();
         break; }
     case V_GROOVE: {                    /* the M8's: a row and the one after it move together, opposite ways, so
                                          * the pair keeps its length -- 06 06 to 07 05 is the swing. The last row
                                          * (the next one "--") moves alone; an empty row takes the one above's */
-        fm8_groove_t *g = &prj.grooves[gr_num];
+        f8_groove_t *g = &prj.grooves[gr_num];
         uint8_t *a = &g->t[gr_row];
-        if (*a == FM8_NONE) { *a = gr_row > 0 && g->t[gr_row - 1] != FM8_NONE ? g->t[gr_row - 1] : 6; changed(); break; }
+        if (*a == F8_NONE) { *a = gr_row > 0 && g->t[gr_row - 1] != F8_NONE ? g->t[gr_row - 1] : 6; changed(); break; }
         int d = delta * (coarse ? 16 : 1);
-        uint8_t *b = gr_row + 1 < FM8_STEPS && g->t[gr_row + 1] != FM8_NONE ? &g->t[gr_row + 1] : 0;
+        uint8_t *b = gr_row + 1 < F8_STEPS && g->t[gr_row + 1] != F8_NONE ? &g->t[gr_row + 1] : 0;
         int na = clampi(*a + d, 0, 0xFE);
         if (b) {                        /* (the pair's sum stays: as far as the partner can give) */
             int sum = *a + *b;
@@ -2684,23 +2684,23 @@ static void edit_value(int delta, int coarse)
 static void clear_value(void)
 {
     switch (view) {
-    case V_SONG: prj.song[song_row][cur_track] = FM8_NONE; changed(); break;
-    case V_CHAIN: { int c = cur_chain(); if (c == FM8_NONE) return;
-        if (chain_col == 0) prj.chains[c].phrase[chain_row] = FM8_NONE; else prj.chains[c].tsp[chain_row] = 0;
+    case V_SONG: prj.song[song_row][cur_track] = F8_NONE; changed(); break;
+    case V_CHAIN: { int c = cur_chain(); if (c == F8_NONE) return;
+        if (chain_col == 0) prj.chains[c].phrase[chain_row] = F8_NONE; else prj.chains[c].tsp[chain_row] = 0;
         changed(); break; }
-    case V_PHRASE: { int p = cur_phrase(); if (p == FM8_NONE) return;
-        fm8_step_t *s = &prj.phrases[p].s[ph_row];
-        if (ph_col == 0) s->note = s->note == FM8_NONE ? FM8_NOTE_OFF : FM8_NONE;
-        else if (ph_col == 1) s->vel = FM8_NONE;
-        else if (ph_col == 2) s->inst = FM8_NONE;
-        else { fm8_fx_t *f = &s->fx[(ph_col - 3) / 2]; f->cmd = FX_NONE; f->val = 0; }
+    case V_PHRASE: { int p = cur_phrase(); if (p == F8_NONE) return;
+        f8_step_t *s = &prj.phrases[p].s[ph_row];
+        if (ph_col == 0) s->note = s->note == F8_NONE ? F8_NOTE_OFF : F8_NONE;
+        else if (ph_col == 1) s->vel = F8_NONE;
+        else if (ph_col == 2) s->inst = F8_NONE;
+        else { f8_fx_t *f = &s->fx[(ph_col - 3) / 2]; f->cmd = FX_NONE; f->val = 0; }
         changed(); break; }
-    case V_GROOVE: prj.grooves[gr_num].t[gr_row] = FM8_NONE; changed(); break;   /* ("--": the groove ends there) */
-    case V_CHORDS: prj.chords[ch_num][ch_row] = FM8_CHORD_OFF; changed(); break;   /* ("---": unused) */
+    case V_GROOVE: prj.grooves[gr_num].t[gr_row] = F8_NONE; changed(); break;   /* ("--": the groove ends there) */
+    case V_CHORDS: prj.chords[ch_num][ch_row] = F8_CHORD_OFF; changed(); break;   /* ("---": unused) */
     case V_MAPS: if (map_delete(maps_row)) { changed(); say("MAPPING DELETED"); } break;
-    case V_TABLE: { fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
-        if (tb_col == 0) s->n = 0; else if (tb_col == 1) s->vel = FM8_NONE;
-        else { fm8_fx_t *f = &s->fx[(tb_col - 2) / 2]; f->cmd = FX_NONE; f->val = 0; }
+    case V_TABLE: { f8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
+        if (tb_col == 0) s->n = 0; else if (tb_col == 1) s->vel = F8_NONE;
+        else { f8_fx_t *f = &s->fx[(tb_col - 2) / 2]; f->cmd = FX_NONE; f->val = 0; }
         changed(); break; }
     case V_SETTINGS: {
         build_fields();
@@ -2717,7 +2717,7 @@ static void clear_value(void)
         int *fc = field_cursor();
         if (*fc < nfields) {
             field_t *f = &fields[*fc];
-            if (f->kind == FK_NAME) memset(f->p, '-', FM8_NAME - 1);
+            if (f->kind == FK_NAME) memset(f->p, '-', F8_NAME - 1);
             else if (f->kind == FK_U16 || f->kind == FK_HZ) *(uint16_t *)f->p = (uint16_t)f->def;
             else if (f->kind == FK_CDB) *(int16_t *)f->p = (int16_t)f->def;
             else if (f->kind == FK_CENTS) *(int16_t *)f->p = (int16_t)f->def;
@@ -2738,11 +2738,11 @@ static void make_kit(void)
     int b = model_free_bank();
     if (b < 0) { say("NO FREE BANK FOR A KIT"); return; }
     for (int m = 0; m < DRUM_MODES && m < 16; m++) {
-        fm8_inst_t *in = &prj.insts[b + m];
+        f8_inst_t *in = &prj.insts[b + m];
         model_inst_default(in, IT_DRUMSYN);
         in->p[DP_MODEL] = (uint8_t)m;
         const char *nm = drum_model_name(m);
-        for (int k = 0; nm[k] && k < FM8_NAME - 1; k++) in->name[k] = nm[k];
+        for (int k = 0; nm[k] && k < F8_NAME - 1; k++) in->name[k] = nm[k];
     }
     last_inst = b; inst_picked = 1;
     changed();
@@ -2755,20 +2755,20 @@ static void insert_value(void)
 {
     switch (view) {
     /* (SEL on an empty cell: a new chain or phrase, never one another track plays; SEL SEL: the last one instead) */
-    case V_SONG: if (prj.song[song_row][cur_track] == FM8_NONE) { prev_chain = last_chain; insert_new(); } break;
+    case V_SONG: if (prj.song[song_row][cur_track] == F8_NONE) { prev_chain = last_chain; insert_new(); } break;
     case V_CHAIN: { int c = cur_chain();
-        if (c != FM8_NONE && chain_col == 0 && prj.chains[c].phrase[chain_row] == FM8_NONE) { prev_phrase = last_phrase; insert_new(); }
+        if (c != F8_NONE && chain_col == 0 && prj.chains[c].phrase[chain_row] == F8_NONE) { prev_phrase = last_phrase; insert_new(); }
         break; }
-    case V_PHRASE: { int p = cur_phrase(); if (p == FM8_NONE) return;
+    case V_PHRASE: { int p = cur_phrase(); if (p == F8_NONE) return;
         row_play();                     /* (SEL anywhere on a row plays the row, empty cell or not: it used to fill
                                          * an empty cell with the last value -- an effect nobody chose. A cell is
                                          * filled with the knobs; SEL SEL still makes a new instrument or table) */
         break; }
-    case V_TABLE: { fm8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
-        if ((tb_col == 1 && s->vel == FM8_NONE) || (tb_col >= 2 && !s->fx[(tb_col - 2) / 2].cmd)) edit_value(0, 0);
+    case V_TABLE: { f8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
+        if ((tb_col == 1 && s->vel == F8_NONE) || (tb_col >= 2 && !s->fx[(tb_col - 2) / 2].cmd)) edit_value(0, 0);
         break; }
-    case V_GROOVE: if (prj.grooves[gr_num].t[gr_row] == FM8_NONE) edit_value(0, 0); break;
-    case V_CHORDS: if (prj.chords[ch_num][ch_row] == FM8_CHORD_OFF) edit_value(0, 0); break;
+    case V_GROOVE: if (prj.grooves[gr_num].t[gr_row] == F8_NONE) edit_value(0, 0); break;
+    case V_CHORDS: if (prj.chords[ch_num][ch_row] == F8_CHORD_OFF) edit_value(0, 0); break;
     case V_MIXER: if (mixer_field >= MIX_F_MAIN) go(V_LIMIT); break;   /* (MIX LIM DJF OTT: the LIMITER page) */
     case V_MIDI: {
         build_fields();
@@ -2801,7 +2801,7 @@ static void insert_value(void)
             build_fields();
             int *fc = field_cursor();
             if (*fc < nfields && fields[*fc].p == &prj.insts[cur_inst()].p[HP_CHORD]) {
-                ch_num = prj.insts[cur_inst()].p[HP_CHORD] % FM8_CHORDS;
+                ch_num = prj.insts[cur_inst()].p[HP_CHORD] % F8_CHORDS;
                 ch_back = V_INST;
                 go(V_CHORDS);
                 return;
@@ -2811,7 +2811,7 @@ static void insert_value(void)
             build_fields();
             int *fc = field_cursor();
             if (*fc < nfields && fields[*fc].p == &kit_go) { make_kit(); return; }
-            if (*fc < nfields && fields[*fc].kind == FK_NAME) { name_pos = (name_pos + 1) % (FM8_NAME - 1); dirty = 1; }
+            if (*fc < nfields && fields[*fc].kind == FK_NAME) { name_pos = (name_pos + 1) % (F8_NAME - 1); dirty = 1; }
         }
     }
 }
@@ -2821,10 +2821,10 @@ static void insert_value(void)
     switch (view) {
     case V_SONG: { int c = model_free_chain(); if (c < 0) { say("NO FREE CHAIN"); return; }
         prj.song[song_row][cur_track] = (uint8_t)c; last_chain = c; changed(); break; }
-    case V_CHAIN: { int c = cur_chain(); if (c == FM8_NONE) return;
+    case V_CHAIN: { int c = cur_chain(); if (c == F8_NONE) return;
         int p = model_free_phrase(); if (p < 0) { say("NO FREE PHRASE"); return; }
         prj.chains[c].phrase[chain_row] = (uint8_t)p; last_phrase = p; changed(); break; }
-    case V_PHRASE: { int p = cur_phrase(); if (p == FM8_NONE) return;
+    case V_PHRASE: { int p = cur_phrase(); if (p == F8_NONE) return;
         if (ph_col == 2) {
             int i = model_free_inst(); if (i < 0) { say("NO FREE INSTRUMENT"); return; }
             model_inst_default(&prj.insts[i], IT_WAVSYNTH);
@@ -2850,14 +2850,14 @@ static void sel_held_act(void)
     switch (view) {
     case V_CHAIN: {
         /* the M8's "selected phrase" is the row's, from any column of it (the old TSP-column dead-end is gone) */
-        int c = cur_chain(); if (c == FM8_NONE) { say("NO CHAIN TO CLONE"); return; }
-        int p = prj.chains[c].phrase[chain_row]; if (p == FM8_NONE) { say("NO PHRASE TO COPY"); return; }
+        int c = cur_chain(); if (c == F8_NONE) { say("NO CHAIN TO CLONE"); return; }
+        int p = prj.chains[c].phrase[chain_row]; if (p == F8_NONE) { say("NO PHRASE TO COPY"); return; }
         int q = model_clone_phrase(p); if (q < 0) { say("NO FREE PHRASE"); return; }
         prj.chains[c].phrase[chain_row] = (uint8_t)q; last_phrase = q; changed();
         strcpy(msg, "PHRASE "); strcat(msg, hx(p)); strcat(msg, " COPIED: "); strcat(msg, hx(q)); say(msg);
         return; }
     case V_SONG: {
-        int c = prj.song[song_row][cur_track]; if (c == FM8_NONE) { say("NO CHAIN TO COPY"); return; }
+        int c = prj.song[song_row][cur_track]; if (c == F8_NONE) { say("NO CHAIN TO COPY"); return; }
         int n = model_clone_chain(c); if (n < 0) { say("NOT ENOUGH FREE CHAINS/PHRASES"); return; }
         prj.song[song_row][cur_track] = (uint8_t)n; last_chain = n; changed();
         strcpy(msg, "CHAIN "); strcat(msg, hx(c)); strcat(msg, " COPIED: "); strcat(msg, hx(n)); say(msg);
@@ -2868,19 +2868,19 @@ static void sel_held_act(void)
 static void rec_held_act(void)
 {
     switch (view) {
-    case V_PHRASE: { int p = cur_phrase(); if (p == FM8_NONE) return; model_phrase_clear(p); changed(); say("PHRASE CLEARED"); return; }
+    case V_PHRASE: { int p = cur_phrase(); if (p == F8_NONE) return; model_phrase_clear(p); changed(); say("PHRASE CLEARED"); return; }
     case V_TABLE: model_table_clear(cur_table()); changed(); say("TABLE CLEARED"); return;
     case V_GROOVE: {                    /* back to straight: 06 06 */
-        fm8_groove_t *g = &prj.grooves[gr_num];
-        memset(g->t, FM8_NONE, sizeof g->t); g->t[0] = g->t[1] = 6;
+        f8_groove_t *g = &prj.grooves[gr_num];
+        memset(g->t, F8_NONE, sizeof g->t); g->t[0] = g->t[1] = 6;
         changed(); say("GROOVE: STRAIGHT 06 06"); return; }
     case V_CHORDS: model_chord_at(ch_num); changed(); say("CHORD: THE FACTORY'S"); return;
     case V_CHAIN: {
-        int c = cur_chain(); if (c == FM8_NONE || prj.chains[c].phrase[chain_row] == FM8_NONE) return;
+        int c = cur_chain(); if (c == F8_NONE || prj.chains[c].phrase[chain_row] == F8_NONE) return;
         say(model_delete_phrase_at(c, chain_row) ? "PHRASE DELETED: NUMBER FREE" : "OUT OF THE ROW (USED ELSEWHERE)");
         changed(); return; }
     case V_SONG:
-        if (prj.song[song_row][cur_track] == FM8_NONE) return;
+        if (prj.song[song_row][cur_track] == F8_NONE) return;
         say(model_delete_chain_at(song_row, cur_track) ? "CHAIN DELETED: NUMBERS FREE" : "OUT OF THE CELL (USED ELSEWHERE)");
         changed(); return;
     }
@@ -2892,13 +2892,13 @@ static uint8_t *grid_cell(int r, int c)     /* the byte at row r, column c of th
 {
     switch (view) {
     case V_SONG: return &prj.song[r][c];
-    case V_CHAIN: { int ch = cur_chain(); if (ch == FM8_NONE) return 0;
+    case V_CHAIN: { int ch = cur_chain(); if (ch == F8_NONE) return 0;
         return c == 0 ? &prj.chains[ch].phrase[r] : (uint8_t *)&prj.chains[ch].tsp[r]; }
-    case V_PHRASE: { int p = cur_phrase(); if (p == FM8_NONE) return 0;
-        fm8_step_t *s = &prj.phrases[p].s[r];
+    case V_PHRASE: { int p = cur_phrase(); if (p == F8_NONE) return 0;
+        f8_step_t *s = &prj.phrases[p].s[r];
         if (c < 3) return c == 0 ? &s->note : c == 1 ? &s->vel : &s->inst;
         return (c - 3) & 1 ? &s->fx[(c - 3) / 2].val : &s->fx[(c - 3) / 2].cmd; }
-    case V_TABLE: { fm8_tstep_t *s = &prj.tables[cur_table()].s[r];
+    case V_TABLE: { f8_tstep_t *s = &prj.tables[cur_table()].s[r];
         if (c < 2) return c == 0 ? &s->n : &s->vel;
         return (c - 2) & 1 ? &s->fx[(c - 2) / 2].val : &s->fx[(c - 2) / 2].cmd; }
     }
@@ -2917,10 +2917,10 @@ static void grid_clear(int r, int c)        /* a cell emptied, as the view's own
     uint8_t *b = grid_cell(r, c);
     if (!b) return;
     int k = grid_kind(c);
-    *b = view == V_CHAIN && c == 1 ? 0 : (k == 3 || k == 4 || (view == V_TABLE && c == 0)) ? 0 : FM8_NONE;
+    *b = view == V_CHAIN && c == 1 ? 0 : (k == 3 || k == 4 || (view == V_TABLE && c == 0)) ? 0 : F8_NONE;
     if (k == 3) { uint8_t *v = grid_cell(r, c + 1); if (v) *v = 0; }
 }
-static uint8_t clip[FM8_SONG_ROWS * 9];     /* the copy buffer: rows of up to 9 columns */
+static uint8_t clip[F8_SONG_ROWS * 9];     /* the copy buffer: rows of up to 9 columns */
 static int clip_rows, clip_cols, clip_c0, clip_view = -1;
 /* a command and its value are one FX cell to the M8: a selection or a cursor that ends on a command's column
  * takes the value's with it (else a paste put the command in over the destination's old value, and a cut kept
@@ -2935,7 +2935,7 @@ static void clip_take(int r0, int r1, int c0, int c1)
     for (int r = 0; r < clip_rows; r++)
         for (int c = 0; c < clip_cols; c++) {
             const uint8_t *b = grid_cell(r0 + r, c0 + c);
-            clip[r * 9 + c] = b ? *b : FM8_NONE;
+            clip[r * 9 + c] = b ? *b : F8_NONE;
         }
 }
 static void sel_say(const char *what, int rows)
@@ -3021,7 +3021,7 @@ static void grid_paste(void)
 static void sel_shift(int d)
 {
     int p = cur_phrase();
-    if (!sel_mode || view != V_PHRASE || p == FM8_NONE) return;
+    if (!sel_mode || view != V_PHRASE || p == F8_NONE) return;
     int r0, r1, c0, c1;
     sel_box(&r0, &r1, &c0, &c1);
     int t = sel_bt >= 0 ? sel_bt : r0, k = sel_bt >= 0 ? sel_bk : r1 - r0 + 1;
@@ -3056,18 +3056,18 @@ static void sel_shift(int d)
 static void move_row(int d)
 {
     switch (view) {
-    case V_SONG: song_row = clampi(song_row + d, 0, FM8_SONG_ROWS - 1);
+    case V_SONG: song_row = clampi(song_row + d, 0, F8_SONG_ROWS - 1);
         if (song_row < song_scroll) song_scroll = song_row;
         if (song_row >= song_scroll + 16) song_scroll = song_row - 15;
         break;
     case V_CHAIN: chain_row = clampi(chain_row + d, 0, 15); break;
     case V_PHRASE: ph_row = clampi(ph_row + d, 0, 15); break;
     case V_TABLE: tb_row = clampi(tb_row + d, 0, 15); break;
-    case V_GROOVE: gr_row = clampi(gr_row + d, 0, FM8_STEPS - 1); break;
-    case V_CHORDS: ch_row = clampi(ch_row + d, 0, FM8_CHORD_N - 1); break;
+    case V_GROOVE: gr_row = clampi(gr_row + d, 0, F8_STEPS - 1); break;
+    case V_CHORDS: ch_row = clampi(ch_row + d, 0, F8_CHORD_N - 1); break;
     case V_MAPS: maps_row = clampi(maps_row + d, 0, prj.n_maps ? prj.n_maps - 1 : 0); break;
     case V_MIXER: mixer_move(d, 0); break;
-    case V_INST_POOL: inst_num = clampi(inst_num + d, 0, FM8_INSTS - 1); break;   /* (the page follows: draw) */
+    case V_INST_POOL: inst_num = clampi(inst_num + d, 0, F8_INSTS - 1); break;   /* (the page follows: draw) */
     default: {
         build_fields();
         int *fc = field_cursor();
@@ -3081,19 +3081,19 @@ static void move_row(int d)
 static void move_col(int d)
 {
     switch (view) {
-    case V_SONG: cur_track = clampi(cur_track + d, 0, FM8_TRACKS - 1); break;
+    case V_SONG: cur_track = clampi(cur_track + d, 0, F8_TRACKS - 1); break;
     case V_CHAIN: chain_col = clampi(chain_col + d, 0, 1); break;
     case V_PHRASE: ph_col = clampi(ph_col + d, 0, 8); break;
     case V_TABLE: tb_col = clampi(tb_col + d, 0, 7); break;
     case V_MIXER: mixer_move(d, 1); break;
     case V_MAPS: maps_col = clampi(maps_col + d, 0, 2); break;   /* (CC, MIN, MAX) */
-    case V_INST_POOL: inst_num = clampi(inst_num + d * POOL_ROWS, 0, FM8_INSTS - 1); break;   /* (a page: a bank) */
+    case V_INST_POOL: inst_num = clampi(inst_num + d * POOL_ROWS, 0, F8_INSTS - 1); break;   /* (a page: a bank) */
     default: {
         build_fields();
         int *fc = field_cursor();
         if (!nfields) return;
         field_t *c = &fields[*fc];
-        if (c->kind == FK_NAME) { name_pos = clampi(name_pos + d, 0, FM8_NAME - 2); break; }
+        if (c->kind == FK_NAME) { name_pos = clampi(name_pos + d, 0, F8_NAME - 2); break; }
         int best = -1, bd = 1000;       /* the next field left or right on the same row (none: stay) */
         for (int i = 0; i < nfields; i++) {
             field_t *f = &fields[i];
@@ -3112,13 +3112,13 @@ static void move_item(int d)
     case V_SONG: cur_track = clampi(cur_track + d, 0, 7); break;
     case V_CHAIN: {                     /* the previous / next chain of the track in the song */
         int r = song_row;
-        do r += d; while (r >= 0 && r < FM8_SONG_ROWS && prj.song[r][cur_track] == FM8_NONE);
-        if (r >= 0 && r < FM8_SONG_ROWS) { song_row = r; if (song_row < song_scroll) song_scroll = song_row; if (song_row >= song_scroll + 16) song_scroll = song_row - 15; }
+        do r += d; while (r >= 0 && r < F8_SONG_ROWS && prj.song[r][cur_track] == F8_NONE);
+        if (r >= 0 && r < F8_SONG_ROWS) { song_row = r; if (song_row < song_scroll) song_scroll = song_row; if (song_row >= song_scroll + 16) song_scroll = song_row - 15; }
         break; }
     case V_PHRASE: chain_row = clampi(chain_row + d, 0, 15); break;
     case V_TABLE: tb_num = clampi((tb_num < 0 ? cur_inst() : tb_num) + d, 0, 255); break;
-    case V_GROOVE: gr_num = clampi(gr_num + d, 0, FM8_GROOVES - 1); break;
-    case V_CHORDS: ch_num = clampi(ch_num + d, 0, FM8_CHORDS - 1); break;
+    case V_GROOVE: gr_num = clampi(gr_num + d, 0, F8_GROOVES - 1); break;
+    case V_CHORDS: ch_num = clampi(ch_num + d, 0, F8_CHORDS - 1); break;
     /* (INST. and MODS: none. K3 stepped the instrument here once; it is the INST field's now -- a normal
      * parameter under K1-K4 -- and PRESETS is the track, re-deriving the one shown) */
     }
@@ -3134,7 +3134,7 @@ static void go(int v)
      * elsewhere the keys move about (the user's ask, 2026-12-01: ARP to CHAIN with the keys as notes kept them so) */
     if (from == V_PHRASE && v != V_GROOVE) keys_to_pad();
     /* (before the view changes: cur_table() and cur_inst() read it) */
-    int from_tb = from == V_TABLE && tb_num >= 0 && tb_num < FM8_INSTS ? tb_num : -1;
+    int from_tb = from == V_TABLE && tb_num >= 0 && tb_num < F8_INSTS ? tb_num : -1;
     view = v;
     nav_note(v);
     if (v == V_CHAIN || v == V_PHRASE) {   /* another chain or phrase than the last shown: from its top */
@@ -3151,14 +3151,14 @@ static void go(int v)
          * a type here), so it becomes the default. Only then: merely looking at an instrument the phrase already
          * names does not change what the next empty I cell gets (the M8: the last value edited). */
         int p = cur_phrase(), named = 0;
-        if (p != FM8_NONE) for (int r = 0; r < FM8_STEPS; r++) if (prj.phrases[p].s[r].inst != FM8_NONE) named = 1;
+        if (p != F8_NONE) for (int r = 0; r < F8_STEPS; r++) if (prj.phrases[p].s[r].inst != F8_NONE) named = 1;
         if (from_tb < 0 && !named && !inst_picked) last_inst = inst_num;   /* (a pick stands: it is what was shown) */
         if (inst_num != inst_shown) { inst_field = 0; mods_field = 0; inst_shown = inst_num; }   /* another one: from TYPE */
     }
     if (v == V_TABLE) tb_num = inst_page(from) ? inst_num : -1;   /* (from an instrument page: that one's table) */
     if (v == V_CHORDS) ch_row = 0;      /* (the chord shown stays: the last one looked at) */
     if (v == V_GROOVE) {                /* the groove the cursor's track plays (00 until a GRV names another) */
-        gr_num = pv.groove[cur_track] < FM8_GROOVES ? pv.groove[cur_track] : 0;
+        gr_num = pv.groove[cur_track] < F8_GROOVES ? pv.groove[cur_track] : 0;
         gr_row = 0;
     }
     /* The field cursor is the page type's (one each for the PROJECT, MIDI, FX, SETTINGS, INST., MODS and MIXER
@@ -3186,7 +3186,7 @@ static void inst_empty_say(int n)
 }
 static void inst_step(int d)
 {
-    int n = clampi(inst_num + d, 0, FM8_INSTS - 1);
+    int n = clampi(inst_num + d, 0, F8_INSTS - 1);
     if (n == inst_num) return;
     inst_num = inst_shown = n;
     if (prj.insts[n].type == IT_NONE) inst_empty_say(n);
@@ -3206,8 +3206,8 @@ static void presets_track(int steps)
         return;
     }
     for (int i = 0; i < (steps < 0 ? -steps : steps); i++) {
-        cur_track = clampi(cur_track + (steps > 0 ? 1 : -1), 0, FM8_TRACKS - 1);
-        if (view == V_GROOVE) gr_num = pv.groove[cur_track] < FM8_GROOVES ? pv.groove[cur_track] : 0;
+        cur_track = clampi(cur_track + (steps > 0 ? 1 : -1), 0, F8_TRACKS - 1);
+        if (view == V_GROOVE) gr_num = pv.groove[cur_track] < F8_GROOVES ? pv.groove[cur_track] : 0;
         if (inst_page(view)) inst_step(inst_at_cursor() - inst_num);
     }
     dirty = 1;
@@ -3235,10 +3235,10 @@ static void play_tap(int continue_song)
     }
     if (pv.mode != PM_STOP) { player_stop(); play_from = -1; return; }
     switch (view) {
-    case V_CHAIN: { int c = cur_chain(); if (c == FM8_NONE) { say("NO CHAIN"); return; } play_from = view; player_play_chain(cur_track, c); break; }
+    case V_CHAIN: { int c = cur_chain(); if (c == F8_NONE) { say("NO CHAIN"); return; } play_from = view; player_play_chain(cur_track, c); break; }
     /* the phrase's own pages: the phrase (the M8's: PLAY plays what the view is in) */
     case V_PHRASE: case V_TABLE: case V_INST: case V_MODS: case V_INST_POOL: case V_GROOVE: case V_CHORDS:
-        { int p = cur_phrase(); if (p == FM8_NONE) { say("NO PHRASE"); return; } play_from = view; player_play_phrase(cur_track, p); break; }
+        { int p = cur_phrase(); if (p == F8_NONE) { say("NO PHRASE"); return; } play_from = view; player_play_phrase(cur_track, p); break; }
     /* SONG, and every page under or beside it -- the mixer, the effects, EQ, LIMITER, PROJECT, MIDI, the settings:
      * the song, from the song's cursor row (PLAY in the mixer played a phrase: it hung under PHRASE then) */
     default: play_from = view; player_play_song(song_row);
@@ -3307,13 +3307,13 @@ static int key16(int n)
 }
 /* the phrase's I column: the sixteen keys are a bank's instruments (step 9), the bank the high digit of the
  * cursor's cell, or of the last instrument when the cell is empty */
-static int keys_inst(void) { return view == V_PHRASE && ph_col == 2 && cur_phrase() != FM8_NONE && !fx_help; }
+static int keys_inst(void) { return view == V_PHRASE && ph_col == 2 && cur_phrase() != F8_NONE && !fx_help; }
 /* the instrument the cursor's row plays: its own cell's, else the one it inherits (row_inst: from the rows above,
  * as the song plays it) -- what the I column's keys light, and whose bank they pick from */
 static int key_inst_of_row(void)
 {
     int p = cur_phrase(), c = prj.phrases[p].s[ph_row].inst;
-    return c != FM8_NONE ? c & 0x7F : row_inst(p, ph_row);
+    return c != F8_NONE ? c & 0x7F : row_inst(p, ph_row);
 }
 static int key_bank(void) { return key_inst_of_row() & 0x70; }
 int ui_key16(int n) { return key16(n); }
@@ -3340,7 +3340,7 @@ static void pool_use(void)
 static void edit_to_phrase(void)
 {
     if (view == V_SONG) {
-        if (prj.song[song_row][cur_track] == FM8_NONE) {
+        if (prj.song[song_row][cur_track] == F8_NONE) {
             int c = model_free_chain();
             if (c < 0) { say("NO FREE CHAIN"); return; }
             prj.song[song_row][cur_track] = (uint8_t)c; last_chain = c;
@@ -3349,7 +3349,7 @@ static void edit_to_phrase(void)
         chain_row = 0;
     }
     int c = cur_chain();
-    if (c != FM8_NONE && prj.chains[c].phrase[chain_row] == FM8_NONE) {
+    if (c != F8_NONE && prj.chains[c].phrase[chain_row] == F8_NONE) {
         int p = model_free_phrase();
         if (p < 0) { say("NO FREE PHRASE"); go(V_CHAIN); return; }
         prj.chains[c].phrase[chain_row] = (uint8_t)p; last_phrase = p;
@@ -3387,8 +3387,8 @@ static void pad_arrow(int a, int repeat)
     }
     if (pad_held[PK_OPTION] && view == V_INST_POOL) {   /* the M8's: +/- 8, and the first / the last */
         pad_option_used = 1;
-        if (a == PK_UP || a == PK_DOWN) inst_num = clampi(inst_num + (a == PK_UP ? -8 : 8), 0, FM8_INSTS - 1);
-        else if (!repeat) inst_num = a == PK_LEFT ? 0 : FM8_INSTS - 1;
+        if (a == PK_UP || a == PK_DOWN) inst_num = clampi(inst_num + (a == PK_UP ? -8 : 8), 0, F8_INSTS - 1);
+        else if (!repeat) inst_num = a == PK_LEFT ? 0 : F8_INSTS - 1;
         dirty = 1;
         return;
     }
@@ -3408,9 +3408,9 @@ static void pad_arrow(int a, int repeat)
             else if (view == V_CHAIN) go(V_SONG);
         }
         else if (a == PK_DOWN) {    /* and back down: the song's cell to its chain, a chain's row to its phrase */
-            if (view == V_SONG && cur_chain() != FM8_NONE) go(V_CHAIN);
-            else if (view == V_CHAIN && cur_chain() != FM8_NONE &&
-                     prj.chains[cur_chain()].phrase[chain_row] != FM8_NONE) go(V_PHRASE);
+            if (view == V_SONG && cur_chain() != F8_NONE) go(V_CHAIN);
+            else if (view == V_CHAIN && cur_chain() != F8_NONE &&
+                     prj.chains[cur_chain()].phrase[chain_row] != F8_NONE) go(V_PHRASE);
         }
         else if (fx_help_col_of(view) >= 0)  /* OPTION + L/R on a command: the FX help (the M8's gesture) */
             fx_help_open();
@@ -3424,7 +3424,7 @@ static void pad_arrow(int a, int repeat)
     if (pad_held[PK_EDIT]) {
         pad_edit_used = 1;
         if (sel_mode && view == V_PHRASE && (a == PK_UP || a == PK_DOWN)) { sel_shift(a == PK_UP ? -1 : 1); return; }
-        if (a == PK_DOWN && !repeat && view == V_PHRASE && ph_col == 2 && cur_phrase() != FM8_NONE &&
+        if (a == PK_DOWN && !repeat && view == V_PHRASE && ph_col == 2 && cur_phrase() != F8_NONE &&
             prj.phrases[cur_phrase()].s[ph_row].inst == 0) { go(V_INST_POOL); return; }   /* (the M8's: EDIT + DOWN
                                                                                           * on 00, the pool) */
         if (a == PK_LEFT || a == PK_RIGHT) edit_value(a == PK_RIGHT ? 1 : -1, 0);
@@ -3451,14 +3451,14 @@ static void fxl_build(int type)
 {
     fx_help_count = 0;
     for (int i = 0; i < FX_HELP_MAX; i++) {
-        int cmd = fm8_cmd_for(type, i);
+        int cmd = f8_cmd_for(type, i);
         if (cmd < 0) break;
         fx_help_list[fx_help_count++] = (uint8_t)cmd;
     }
     for (int s = 0; s < FXC_COUNT; s++) fxl_head_at[s] = 0xFF;   /* (a section with no commands is not drawn) */
     int row = FXL_ROW0, col = 0, sec = -1;
     for (int i = 0; i < fx_help_count; i++) {
-        int s = fm8_cmd_section(i);
+        int s = f8_cmd_section(i);
         if (s != sec) {
             if (sec >= 0) row++;                /* the last row a part-full one: the heading takes a new one */
             fxl_head_at[s] = (uint8_t)row;
@@ -3481,7 +3481,7 @@ static void fx_help_open(void)
     fx_help = 1; fx_help_view = view; fx_help_col = c;
     fxl_build(prj.insts[cmd_inst()].type);
     fx_help_idx = 0;
-    int cur_cmd = view == V_PHRASE && cur_phrase() != FM8_NONE ? prj.phrases[cur_phrase()].s[ph_row].fx[c].cmd :
+    int cur_cmd = view == V_PHRASE && cur_phrase() != F8_NONE ? prj.phrases[cur_phrase()].s[ph_row].fx[c].cmd :
                  view == V_TABLE ? prj.tables[cur_table()].s[tb_row].fx[c].cmd : 0;
     for (int i = 0; i < fx_help_count; i++) if (fx_help_list[i] == cur_cmd) { fx_help_idx = i; break; }
     dirty = 1;
@@ -3526,14 +3526,14 @@ static void fx_help_insert(void)
 {
     if (!fx_help) return;
     int cmd = fx_help_list[fx_help_idx];
-    if (fx_help_view == V_PHRASE && cur_phrase() != FM8_NONE) {
+    if (fx_help_view == V_PHRASE && cur_phrase() != F8_NONE) {
         prj.phrases[cur_phrase()].s[ph_row].fx[fx_help_col].cmd = (uint8_t)cmd;
         last_cmd = cmd; changed();
     } else if (fx_help_view == V_TABLE) {
         prj.tables[cur_table()].s[tb_row].fx[fx_help_col].cmd = (uint8_t)cmd;
         last_cmd = cmd; changed();
     }
-    say("FX: "); say(fm8_cmd_name(cmd));
+    say("FX: "); say(f8_cmd_name(cmd));
     fx_help = 0;
 }
 static void fx_help_draw(void)
@@ -3549,7 +3549,7 @@ static void fx_help_draw(void)
     {
         char buf[88];
         int k = 0;
-        for (const char *p = fm8_cmd_name_full(cmd); *p && k < 34; p++) buf[k++] = *p;
+        for (const char *p = f8_cmd_name_full(cmd); *p && k < 34; p++) buf[k++] = *p;
         buf[k++] = ':'; buf[k++] = ' ';
         for (const char *p = cmd_help(cmd); *p && k < (int)sizeof buf - 1; p++) buf[k++] = *p;
         buf[k] = 0;
@@ -3577,7 +3577,7 @@ static void fx_help_draw(void)
         if (fxl_head_at[s] < 20) put(0, fxl_head_at[s], FXC_NAMES[s], C_LGREEN);
     for (int i = 0; i < fx_help_count; i++) {
         int sel = i == fx_help_idx;
-        cell(FXL_X0 + fxl_col[i] * 4, fxl_row[i], fm8_cmd_name(fx_help_list[i]),
+        cell(FXL_X0 + fxl_col[i] * 4, fxl_row[i], f8_cmd_name(fx_help_list[i]),
              sel ? C_WHITE : C_LMAGENTA, sel);
     }
 }
@@ -3592,7 +3592,7 @@ static int8_t mom_track, mom_prev_solo; /* its track; the solo before it (-1: no
 static int opt_held(void) { return pad_held[PK_OPTION] || ((in.buttons >> B_OPTION) & 1); }
 static int chord_track(void)
 {
-    if (view == V_MIXER && mixer_field >= MIX_F_TRK && mixer_field < MIX_F_TRK + FM8_TRACKS) return mixer_field - MIX_F_TRK;
+    if (view == V_MIXER && mixer_field >= MIX_F_TRK && mixer_field < MIX_F_TRK + F8_TRACKS) return mixer_field - MIX_F_TRK;
     return cur_track;
 }
 static void say_track(const char *what, int t)
@@ -3612,7 +3612,7 @@ static void chord_mute(int held)
 static void chord_solo(int held)
 {
     int t = chord_track(), prev = -1;
-    for (int k = 0; k < FM8_TRACKS; k++) if (player_soloed(k)) prev = k;
+    for (int k = 0; k < F8_TRACKS; k++) if (player_soloed(k)) prev = k;
     player_solo(t);
     say_track(player_soloed(t) ? " SOLO" : " SOLO OFF", t);
     mom_kind = held ? MOM_SOLO : MOM_NONE; mom_track = (int8_t)t; mom_prev_solo = (int8_t)prev;
@@ -3628,7 +3628,7 @@ static void chord_key_up(int kind)      /* SHIFT (MOM_MUTE) or PLAY (MOM_SOLO) u
     if (kind == MOM_MUTE) { player_mute(t, !player_muted(t)); say_track(player_muted(t) ? " MUTED" : " ON", t); }
     else {                              /* the solo as it was */
         int now = -1;
-        for (int k = 0; k < FM8_TRACKS; k++) if (player_soloed(k)) now = k;
+        for (int k = 0; k < F8_TRACKS; k++) if (player_soloed(k)) now = k;
         if (mom_prev_solo >= 0) { if (now != mom_prev_solo) player_solo(mom_prev_solo); }
         else if (now >= 0) player_solo(now);
         say(mom_prev_solo >= 0 ? "SOLO BACK" : "SOLO OFF");
@@ -3738,7 +3738,7 @@ int ui_keys_mode(void) { return keys_mode; }
 static int keys_chord_ok(void)
 {
     int i = cur_inst();
-    int t = i >= 0 && i < FM8_INSTS ? prj.insts[i].type : IT_NONE;
+    int t = i >= 0 && i < F8_INSTS ? prj.insts[i].type : IT_NONE;
     return t == IT_MIDIOUT || t == IT_HYPERSYN;
 }
 static void rec_toggle(void)            /* PHRASE: the keys write (REC on) or only play (off) */
@@ -3781,7 +3781,7 @@ static int sv_n;
 static inst_slot_t il_list[INST_SLOTS];
 static uint8_t il_rows[INST_SLOTS];     /* LOAD: the rows' slots (those of the instrument's type) */
 static int il_n, il_inst;               /* their number; the instrument saved or loaded into */
-static fm8_inst_t il_prev;              /* LOAD: the highlighted one, for the keys to play */
+static f8_inst_t il_prev;              /* LOAD: the highlighted one, for the keys to play */
 static int il_prev_ok, aud_note = -1;   /* (aud_note: the key playing it) */
 static void il_peek(void) { il_prev_ok = il_n && inst_lib_peek(il_rows[sv_cur], &il_prev) == SAVE_OK; }
 static int sv_rows(void) { return !sv_inst ? sv_n : sv_load ? il_n : INST_SLOTS; }
@@ -3812,7 +3812,7 @@ static void draw_save(void)
     if (sv_inst) {
         put(0, 0, sv_load ? "LOAD INSTRUMENT INTO" : "SAVE INSTRUMENT", C_WHITE);
         put(sv_load ? 21 : 16, 0, hex2(il_inst), C_LCYAN);
-        if (prj.insts[il_inst].type != IT_NONE) put(sv_load ? 24 : 19, 0, fm8_inst_type_name(prj.insts[il_inst].type), C_LGREY);
+        if (prj.insts[il_inst].type != IT_NONE) put(sv_load ? 24 : 19, 0, f8_inst_type_name(prj.insts[il_inst].type), C_LGREY);
     } else put(0, 0, sv_load ? "LOAD PROJECT" : "SAVE PROJECT", C_WHITE);
     int sl = sv_rows() ? sv_slot() : 0;
     if (sv_busy) {
@@ -3839,7 +3839,7 @@ static void draw_save(void)
     if (sv_confirm) {
         put(2, 5, slot_name(sl), C_LCYAN); put(sv_inst ? 11 : 14, 5, "IS FILLED:", C_WHITE);
         put(2, 7, sv_name(sl), C_YELLOW);
-        if (sv_inst) put(15, 7, fm8_inst_type_name(il_list[sl].type), C_LGREY);
+        if (sv_inst) put(15, 7, f8_inst_type_name(il_list[sl].type), C_LGREY);
         put(2, 9, "SAVE OVER IT?", C_WHITE);
         put(0, 18, "SEL / SAVE: YES, SAVE OVER IT", C_LGREY);
         put(0, 19, "HOME: NO, BACK TO THE LIST", C_LGREY);
@@ -3847,7 +3847,7 @@ static void draw_save(void)
     }
     if (!sv_rows()) {
         put(2, 6, "NO SAVED", C_WHITE);
-        put(11, 6, fm8_inst_type_name(prj.insts[il_inst].type), C_LCYAN);
+        put(11, 6, f8_inst_type_name(prj.insts[il_inst].type), C_LCYAN);
         put(2, 7, "INSTRUMENTS YET", C_WHITE);
         put(0, 19, "HOME: BACK", C_LGREY);
         return;
@@ -3859,7 +3859,7 @@ static void draw_save(void)
         if (sv_inst) {
             const inst_slot_t *e = &il_list[s];
             cell(1, y, slot_name(s), e->used ? C_WHITE : C_LGREY, r == sv_cur);
-            if (e->used) { put(10, y, "*", C_LRED); put(12, y, e->name, C_YELLOW); put(24, y, fm8_inst_type_name(e->type), C_LGREY); }
+            if (e->used) { put(10, y, "*", C_LRED); put(12, y, e->name, C_YELLOW); put(24, y, f8_inst_type_name(e->type), C_LGREY); }
         } else {
             const save_slot_t *e = &sv_list[s];
             cell(1, y, slot_name(s), e->used ? C_WHITE : C_LGREY, r == sv_cur);
@@ -4044,10 +4044,10 @@ static void save_input(void)
  * The chord in force on the cursor's track: the row's own CHD / ADD (the phrase view; row the one the key
  * writes to), else the track's last (what it last played a chord from), else none. 1: the row's, 2: the
  * track's last, 0: none -- single notes. out is the commands, compacted. */
-static fm8_fx_t keys_last[3] = { { FX_CRD, 0 } };   /* the chord KEYS: CHORD falls back on (keys_chord_of) */
+static f8_fx_t keys_last[3] = { { FX_CRD, 0 } };   /* the chord KEYS: CHORD falls back on (keys_chord_of) */
 static uint8_t keys_last_set;           /* 1: keys_last is a row's (else MIDI OUT's CRD 00, HYPERSYN's CHORD) */
 static int keys_last_phrase = -1;       /* the phrase it was seen in (HYPERSYN takes it there only) */
-static int keys_chord_of(int row, fm8_fx_t *out)
+static int keys_chord_of(int row, f8_fx_t *out)
 {
     memset(out, 0, 3 * sizeof *out);
     if (view == V_CHORDS) {             /* the CHORDS page: the keys play the chord shown, in either notes mode --
@@ -4058,7 +4058,7 @@ static int keys_chord_of(int row, fm8_fx_t *out)
     }
     if (keys_mode != KM_CHORD || !keys_chord_ok()) return 0;
     int p = cur_phrase();
-    if (view == V_PHRASE && p != FM8_NONE && row >= 0 && chord_cmds(prj.phrases[p].s[row].fx, out) > 0) {
+    if (view == V_PHRASE && p != F8_NONE && row >= 0 && chord_cmds(prj.phrases[p].s[row].fx, out) > 0) {
         memcpy(keys_last, out, sizeof keys_last);   /* (the row's chord: the one the next empty row's key writes) */
         keys_last_set = 1; keys_last_phrase = p;
         return 1;
@@ -4068,20 +4068,20 @@ static int keys_chord_of(int row, fm8_fx_t *out)
      * first) -- on MIDI OUT, which has no chord of its own. (HYPERSYN plays its CHORD with no CRD: a key there
      * is that chord already, and nothing need be written.) It played the root alone, and wrote nothing */
     int i = cur_inst();
-    if (i >= 0 && i < FM8_INSTS && prj.insts[i].type == IT_MIDIOUT) { memcpy(out, keys_last, 3 * sizeof *out); return 2; }
+    if (i >= 0 && i < F8_INSTS && prj.insts[i].type == IT_MIDIOUT) { memcpy(out, keys_last, 3 * sizeof *out); return 2; }
     /* HYPERSYN: the chord it plays with none named -- its CHORD -- written as CRD (else the last one seen on this
      * phrase's rows: a new phrase starts from the instrument's CHORD), so the
      * row carries it, and the phrase plays the same chords on a MIDI OUT (it wrote nothing: on MIDI OUT, single
      * notes) */
-    if (i >= 0 && i < FM8_INSTS && prj.insts[i].type == IT_HYPERSYN) {
+    if (i >= 0 && i < F8_INSTS && prj.insts[i].type == IT_HYPERSYN) {
         int here = 0;                   /* (the last seen, if a row of this phrase still has it) */
-        if (keys_last_set && keys_last_phrase == p && p != FM8_NONE)
-            for (int r = 0; r < FM8_STEPS && !here; r++) {
-                fm8_fx_t c[3];
+        if (keys_last_set && keys_last_phrase == p && p != F8_NONE)
+            for (int r = 0; r < F8_STEPS && !here; r++) {
+                f8_fx_t c[3];
                 here = chord_cmds(prj.phrases[p].s[r].fx, c) > 0 && !memcmp(c, keys_last, sizeof c);
             }
         if (here) memcpy(out, keys_last, 3 * sizeof *out);
-        else { memset(out, 0, 3 * sizeof *out); out[0].cmd = FX_CRD; out[0].val = prj.insts[i].p[HP_CHORD] % FM8_CHORDS; }
+        else { memset(out, 0, 3 * sizeof *out); out[0].cmd = FX_CRD; out[0].val = prj.insts[i].p[HP_CHORD] % F8_CHORDS; }
         return 2;
     }
     return 0;
@@ -4090,13 +4090,13 @@ static int keys_chord_of(int row, fm8_fx_t *out)
  * again for the row a key is about to write */
 static void keys_chord_push(int row)
 {
-    fm8_fx_t fx[3];
+    f8_fx_t fx[3];
     player_keys_chord(cur_track, keys_chord_of(row, fx) ? fx : NULL);
 }
 /* A note written in KEYS: CHORD on a row with no chord of its own: the chord heard (the track's last) goes in
  * the free FX lanes, in order, so the step plays what was heard. All of it or none: with too few lanes free the
  * root alone is written, and it says so. */
-static void keys_chord_write(fm8_step_t *s, const fm8_fx_t *fx)
+static void keys_chord_write(f8_step_t *s, const f8_fx_t *fx)
 {
     int need = 0, avail = 0;
     for (int k = 0; k < 3; k++) { need += fx[k].cmd != FX_NONE; avail += s->fx[k].cmd == FX_NONE; }
@@ -4111,9 +4111,9 @@ static void keys_chord_write(fm8_step_t *s, const fm8_fx_t *fx)
  * a MIDI note and a preview each made a WAVSYNTH where the slot was empty -- instruments nobody asked for). */
 static int note_inst(void)
 {
-    if (last_inst >= 0 && last_inst < FM8_INSTS && prj.insts[last_inst].type != IT_NONE) return last_inst;
+    if (last_inst >= 0 && last_inst < F8_INSTS && prj.insts[last_inst].type != IT_NONE) return last_inst;
     int i = track_inst();
-    return i >= 0 && i < FM8_INSTS && prj.insts[i].type != IT_NONE ? i : -1;
+    return i >= 0 && i < F8_INSTS && prj.insts[i].type != IT_NONE ? i : -1;
 }
 static void key(int n, int down)
 {
@@ -4257,7 +4257,7 @@ static void key(int n, int down)
     int live = -1, ahead = 0;
     live = live_row(&ahead);           /* (the phrase shown playing: where it plays; stopped, -1: the cursor's) */
     int row = live >= 0 ? live : ph_row;
-    fm8_fx_t kc[3];
+    f8_fx_t kc[3];
     int kc_src = keys_chord_of(row, kc);   /* (before the row is written: a chord it has not got is the last's) */
     keys_chord_push(row);
     if (view == V_PHRASE && n == KEY_REST) {   /* a rest: the step cleared (both key modes, and REC
@@ -4265,9 +4265,9 @@ static void key(int n, int down)
                                                  * writing notes, not the delete key; then at the cursor's row, as
                                                  * LIVE REC writes nothing). No phrase yet: nothing to clear, and
                                                  * never a note */
-        if (p == FM8_NONE) return;
+        if (p == F8_NONE) return;
         if (!rec_on) row = ph_row;
-        prj.phrases[p].s[row].note = FM8_NONE;
+        prj.phrases[p].s[row].note = F8_NONE;
         ph_row = live >= 0 && rec_on ? row : (ph_row + 1) & 15;
         changed();
         return;
@@ -4275,17 +4275,17 @@ static void key(int n, int down)
     /* REC off (REC held in PHRASE switches it): the keys only sound, nothing written and the cursor left where it
      * is -- the I column's keys their instrument, a note key the row's instrument at its note (the rest key still
      * clears, above). LIVE REC writes nothing either. */
-    int demo = view == V_PHRASE && p != FM8_NONE && !rec_on;
+    int demo = view == V_PHRASE && p != F8_NONE && !rec_on;
     if (demo && !pad_here(n)) {
         if (n == KEY_REST) return;
-        fm8_step_t *s = &prj.phrases[p].s[row];
+        f8_step_t *s = &prj.phrases[p].s[row];
         int i = -1, nn = note;
-        if (ph_col == 2 && key16(n) >= 0 && prj.insts[(((s->inst != FM8_NONE ? s->inst : last_inst) & 0x70) + key16(n)) & 0x7F].type != IT_NONE) {
-            i = (((s->inst != FM8_NONE ? s->inst : last_inst) & 0x70) + key16(n)) & 0x7F;
-            nn = s->note < FM8_NOTE_OFF ? s->note : last_note;   /* (the pitch it would be written at) */
+        if (ph_col == 2 && key16(n) >= 0 && prj.insts[(((s->inst != F8_NONE ? s->inst : last_inst) & 0x70) + key16(n)) & 0x7F].type != IT_NONE) {
+            i = (((s->inst != F8_NONE ? s->inst : last_inst) & 0x70) + key16(n)) & 0x7F;
+            nn = s->note < F8_NOTE_OFF ? s->note : last_note;   /* (the pitch it would be written at) */
         } else if (ph_col == 2 && key16(n) < 0) return;
         else                            /* (the note column, or an empty slot's key: a note, the row's instrument) */
-            for (int r = row; r >= 0 && i < 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) i = prj.phrases[p].s[r].inst & 0x7F;
+            for (int r = row; r >= 0 && i < 0; r--) if (prj.phrases[p].s[r].inst != F8_NONE) i = prj.phrases[p].s[r].inst & 0x7F;
         if (i < 0) i = track_inst();
         if (prj.insts[i].type == IT_NONE) return;
         player_preview(i, nn, 1);
@@ -4297,15 +4297,15 @@ static void key(int n, int down)
      * instrument alone plays nothing; a note or an OFF already there stays). Heard, then the cursor down. */
     /* An empty slot's key is a note, the cursor's column notwithstanding: written in the note column, the row's
      * instrument left to inherit, nothing made (it wrote the empty slot's number into the row: a silent step) */
-    int slot_note = view == V_PHRASE && p != FM8_NONE && ph_col == 2 && key16(n) >= 0 &&
+    int slot_note = view == V_PHRASE && p != F8_NONE && ph_col == 2 && key16(n) >= 0 &&
                     prj.insts[(key_bank() + key16(n)) & 0x7F].type == IT_NONE;
-    if (view == V_PHRASE && p != FM8_NONE && ph_col == 2 && key16(n) >= 0 && !slot_note) {
-        fm8_step_t *s = &prj.phrases[p].s[row];
+    if (view == V_PHRASE && p != F8_NONE && ph_col == 2 && key16(n) >= 0 && !slot_note) {
+        f8_step_t *s = &prj.phrases[p].s[row];
         int i = (key_bank() + key16(n)) & 0x7F;   /* (the bank of the instrument the row plays) */
         s->inst = (uint8_t)i; last_inst = i; inst_picked = 1;
-        if (s->note == FM8_NONE) s->note = (uint8_t)last_note;
+        if (s->note == F8_NONE) s->note = (uint8_t)last_note;
         changed();
-        int nn = s->note < FM8_NOTE_OFF ? s->note : last_note;
+        int nn = s->note < F8_NOTE_OFF ? s->note : last_note;
         if (prj.insts[i].type == IT_NONE) {
             char t[20];
             strcpy(t, "INST "); strcat(t, hex2(i)); strcat(t, " - EMPTY");
@@ -4319,22 +4319,22 @@ static void key(int n, int down)
         ph_row = live >= 0 ? row : (ph_row + 1) & 15;
         return;
     }
-    if (view == V_PHRASE && p != FM8_NONE && ph_col == 2 && !pad_here(n) && !slot_note) return;   /* (the I column's other keys:
+    if (view == V_PHRASE && p != F8_NONE && ph_col == 2 && !pad_here(n) && !slot_note) return;   /* (the I column's other keys:
                                                                                    * the gaps and the dead keys
                                                                                    * among the pad's, or past x0-xF
                                                                                    * -- nothing written) */
-    if (view == V_PHRASE && p != FM8_NONE && pad_on() && ph_col >= 3 && !pad_here(n)) return;   /* (the pad on, the cursor
+    if (view == V_PHRASE && p != F8_NONE && pad_on() && ph_col >= 3 && !pad_here(n)) return;   /* (the pad on, the cursor
                                                  * in an FX column: a note key has no note to give the cell -- it
                                                  * wrote one into the row's note column, under the cursor's back) */
-    if (view == V_PHRASE && p != FM8_NONE && (!pad_here(n) || slot_note)) {   /* (the pad's own keys never write: they
+    if (view == V_PHRASE && p != F8_NONE && (!pad_here(n) || slot_note)) {   /* (the pad's own keys never write: they
                                                  * navigate -- but in the I column they are the bank's slots) */
-        fm8_step_t *s = &prj.phrases[p].s[row];
+        f8_step_t *s = &prj.phrases[p].s[row];
         int nn = note_entry(p, row, note, NULL);   /* (the scale the note will take, as it is written) */
         s->note = (uint8_t)nn;
         last_note = nn;
         if (kc_src == 2) keys_chord_write(s, kc);   /* (KEYS: CHORD: the step plays what was heard) */
         int inst = -1;
-        for (int r = row; r >= 0 && inst < 0; r--) if (prj.phrases[p].s[r].inst != FM8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
+        for (int r = row; r >= 0 && inst < 0; r--) if (prj.phrases[p].s[r].inst != F8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
         if (inst < 0 && slot_note) {    /* (an empty slot's note: none above it -- none made, the row has none) */
             changed();
             preview_note = -1;
@@ -4375,7 +4375,7 @@ static int live_row(int *ahead)
 {
     int p = cur_phrase();
     *ahead = 0;
-    if (!(view == V_PHRASE && p != FM8_NONE && pv.mode != PM_STOP && pv.playing[cur_track] &&
+    if (!(view == V_PHRASE && p != F8_NONE && pv.mode != PM_STOP && pv.playing[cur_track] &&
           pv.phrase[cur_track] == p)) return -1;
     int st = pv.step_ticks[cur_track] ? pv.step_ticks[cur_track] : 1;
     uint32_t tf = pv.tick_frames_q8 ? pv.tick_frames_q8 : 256;
@@ -4395,22 +4395,22 @@ static void midi_record_note(int chan, int note, int vel, int on)
     int ahead = 0, row;
     if (!prj.midi_rec_chan || prj.midi_rec_chan != chan) return;
     int p = cur_phrase();
-    if (p == FM8_NONE) return;
+    if (p == F8_NONE) return;
     if (on) {
         if (!rec_on) return;            /* (REC off: nothing writes, MIDI IN's notes no more than the keys') */
         row = live_row(&ahead);
         if (row < 0) return;
-        fm8_step_t *s = &prj.phrases[p].s[row];
-        fm8_fx_t kc[3];
+        f8_step_t *s = &prj.phrases[p].s[row];
+        f8_fx_t kc[3];
         int kc_src = keys_chord_of(row, kc);   /* (KEYS: CHORD: a note in is a root, as a key's) */
         s->note = (uint8_t)note_entry(p, row, note, NULL);   /* (the scale the note will take, as it is written) */
         if (kc_src == 2) keys_chord_write(s, kc);
         if (prj.midi_rec_vel) s->vel = (uint8_t)(vel & 0x7F);   /* (LIVE REC never writes velocity: a recorded
                                                                  * note would otherwise be accent-less) */
-        if (s->inst == FM8_NONE) {
+        if (s->inst == F8_NONE) {
             int inst = -1;
             for (int r = row; r >= 0 && inst < 0; r--)
-                if (prj.phrases[p].s[r].inst != FM8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
+                if (prj.phrases[p].s[r].inst != F8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
             if (inst < 0) inst = note_inst();   /* (none above: the most recent written; none at all: none made) */
             if (inst >= 0) s->inst = (uint8_t)inst;
         }
@@ -4428,7 +4428,7 @@ static void midi_record_note(int chan, int note, int vel, int on)
         int st = pv.step_ticks[cur_track] ? pv.step_ticks[cur_track] : 1;
         int step_ms = (int)(((uint64_t)(pv.tick_frames_q8 >> 8) * 1000u / PLAT_RATE) * (uint32_t)st);
         int held_ms = (int)plat_ms() - rec_ms;
-        fm8_step_t *s = &prj.phrases[p].s[rec_row];
+        f8_step_t *s = &prj.phrases[p].s[rec_row];
         if (step_ms > 0 && held_ms < step_ms / 2) {
             if (!s->fx[0].cmd) { s->fx[0].cmd = FX_KIL; s->fx[0].val = 0; }
         } else if (step_ms > 0 && (int)(tf >> 8) > 0) {
@@ -4455,14 +4455,14 @@ void ui_midi_cc(int chan, int cc, int val)
         const field_t *f = &fields[*fc];
         int i = map_find(off);
         if (i < 0) {
-            if (prj.n_maps >= FM8_MAPS) { say("MAPPINGS FULL (128)"); return; }
+            if (prj.n_maps >= F8_MAPS) { say("MAPPINGS FULL (128)"); return; }
             i = prj.n_maps++;
         }
-        fm8_map_t *m = &prj.maps[i];
+        f8_map_t *m = &prj.maps[i];
         int sg = f->kind == FK_SHEX;
         int lo = sg ? -128 : f->lo, hi = sg ? 127 : f->hi;
         if (f->kind == FK_DEC || f->kind == FK_HEX) { if (lo < 0) lo = 0; if (hi > 255) hi = 255; }
-        m->cc = (uint8_t)((cc & 0x7F) | (sg ? FM8_MAP_SIGNED : 0));
+        m->cc = (uint8_t)((cc & 0x7F) | (sg ? F8_MAP_SIGNED : 0));
         m->lo = m->flo = (uint8_t)lo; m->hi = m->fhi = (uint8_t)hi;
         m->off[0] = (uint8_t)off; m->off[1] = (uint8_t)(off >> 8); m->off[2] = (uint8_t)(off >> 16);
         unsaved++; dirty = 1;
@@ -4474,7 +4474,7 @@ void ui_midi_cc(int chan, int cc, int val)
     if (!prj.midi_map_chan || chan != prj.midi_map_chan) return;
     int hit = 0;
     for (int i = 0; i < prj.n_maps; i++) {
-        const fm8_map_t *m = &prj.maps[i];
+        const f8_map_t *m = &prj.maps[i];
         if ((m->cc & 0x7F) != cc) continue;
         uint32_t off = map_off(m);
         if (off >= (uint32_t)((const uint8_t *)prj.maps - (const uint8_t *)&prj)) continue;
@@ -4618,9 +4618,9 @@ static void tap(int b)
         int here = grid_view(view) ? (grid_row() << 8 | grid_col() << 4 | cur_track) : -1;
         if (now - sel_tap_t < 400 && sel_tap_view == view && sel_tap_at == here) {   /* (a double tap: on one cell --
                                              * SEL, a row down, SEL fills two rows, as 2026-12-01 asked) */
-            if (view == V_SONG && prj.song[song_row][cur_track] != FM8_NONE) {   /* SEL SEL: the last chain */
+            if (view == V_SONG && prj.song[song_row][cur_track] != F8_NONE) {   /* SEL SEL: the last chain */
                 prj.song[song_row][cur_track] = (uint8_t)prev_chain; last_chain = prev_chain; changed(); say("LAST CHAIN");
-            } else if (view == V_CHAIN && cur_chain() != FM8_NONE && chain_col == 0) {   /* ... the last phrase */
+            } else if (view == V_CHAIN && cur_chain() != F8_NONE && chain_col == 0) {   /* ... the last phrase */
                 prj.chains[cur_chain()].phrase[chain_row] = (uint8_t)prev_phrase; last_phrase = prev_phrase; changed();
                 say("LAST PHRASE");
             } else insert_new();
@@ -4662,11 +4662,11 @@ static void leds(void)
     int cur_flash = -1;
     uint8_t cur_lit[16] = { 0 };        /* (a bit a note: the cursor row's note, and its chord's) */
     const int sk = pv.sc_key[cur_track];
-    const fm8_scale_t *sc = &prj.scales[pv.sc_scale[cur_track] < 16 ? pv.sc_scale[cur_track] : 0];
-    if (view == V_PHRASE && !pad_on() && !fx_help && cur_phrase() != FM8_NONE) {
-        const fm8_step_t *st = &prj.phrases[cur_phrase()].s[ph_row];
+    const f8_scale_t *sc = &prj.scales[pv.sc_scale[cur_track] < 16 ? pv.sc_scale[cur_track] : 0];
+    if (view == V_PHRASE && !pad_on() && !fx_help && cur_phrase() != F8_NONE) {
+        const f8_step_t *st = &prj.phrases[cur_phrase()].s[ph_row];
         int c = st->note;
-        if (c < FM8_NOTE_OFF) {
+        if (c < F8_NOTE_OFF) {
             if (c < key_note(0)) cur_flash = 0;
             else if (c > key_note(KEY_MODE - 1)) cur_flash = KEY_MODE - 1;
             /* the row's chord (CHD / ADD / CRD), as the player sounds it: every tone on its key */
@@ -4683,7 +4683,7 @@ static void leds(void)
     if (!pad_on() && !keys_inst()) {
         int i = cur_inst(), en = 0;
         for (int j = 0; j < 12; j++) en += sc->en[j] != 0;
-        scale_on = i >= 0 && i < FM8_INSTS && prj.insts[i].type != IT_NONE && prj.insts[i].transp && en > 0 && en < 12;
+        scale_on = i >= 0 && i < F8_INSTS && prj.insts[i].type != IT_NONE && prj.insts[i].transp && en > 0 && en < 12;
     }
     const int flash_on = (plat_ms() / 250u) & 1u;   /* (2 Hz: a quarter second lit, a quarter dark) */
     /* Which tracks' notes light the keys: none with the pad on (the keys are buttons then: notes flashing across
@@ -4691,16 +4691,16 @@ static void leds(void)
      * the other tracks' notes are not this one's), elsewhere every track. A key held lights whatever the mode. */
     uint8_t mine = 0;
     if (!pad_on())
-        for (int t = 0; t < FM8_TRACKS; t++) {
-            if (view == V_CHAIN && (cur_chain() == FM8_NONE || pv.chain[t] != cur_chain())) continue;
-            if (view == V_PHRASE && (cur_phrase() == FM8_NONE || pv.phrase[t] != cur_phrase())) continue;
+        for (int t = 0; t < F8_TRACKS; t++) {
+            if (view == V_CHAIN && (cur_chain() == F8_NONE || pv.chain[t] != cur_chain())) continue;
+            if (view == V_PHRASE && (cur_phrase() == F8_NONE || pv.phrase[t] != cur_phrase())) continue;
             mine |= (uint8_t)(1u << t);
         }
     for (int n = 0; n < 27; n++) {
         int note = key_note(n);
         int lit = (in.notes >> n & 1) != 0;
         int chord = 0;
-        for (int t = 0; t < FM8_TRACKS; t++) if (mine >> t & 1 && pv.note[t] != FM8_NONE) { chord = 1; if (pv.note[t] == note) lit = 1; }
+        for (int t = 0; t < F8_TRACKS; t++) if (mine >> t & 1 && pv.note[t] != F8_NONE) { chord = 1; if (pv.note[t] == note) lit = 1; }
         if (!pad_on() && (chord || (view != V_CHAIN && view != V_PHRASE)) && pv.chord_lit[note >> 3] >> (note & 7) & 1)
             lit = 1;                    /* (a chord's added tones -- the keys' and the tracks'; in CHAIN and PHRASE
                                          * while a track of these sounds, as the lit set is not per track) */
@@ -4727,7 +4727,7 @@ static void leds(void)
                 i = key_bank() + d, rd = r & 15, w = key_window();
             int edge = !pad_on() ? -1 : rd < w ? w : rd > w + 9 ? w + 9 : -1;   /* (the row's off the window) */
             if (d >= 0 && d == edge) { plat_led(LED_NOTE(n), flash_on ? 160 : 0); continue; }
-            plat_led(LED_NOTE(n), d < 0 ? 0 : i == r ? (c != FM8_NONE ? 255 : 160) :
+            plat_led(LED_NOTE(n), d < 0 ? 0 : i == r ? (c != F8_NONE ? 255 : 160) :
                                   prj.insts[i].type != IT_NONE ? 128 : 24);
             continue;
         }
@@ -4759,25 +4759,25 @@ static void undo_watch_view(void)
     switch (view) {
     case V_SONG: {                      /* (the rows around the cursor: what an edit, a cut or a paste reaches from
                                          * there; the whole grid is 2 KB the device cannot spare) */
-        int r0 = song_row > 15 ? song_row - 15 : 0, r1 = song_row + 16 < FM8_SONG_ROWS ? song_row + 16 : FM8_SONG_ROWS;
-        undo_watch(prj.song[r0], (uint32_t)(r1 - r0) * FM8_TRACKS);
+        int r0 = song_row > 15 ? song_row - 15 : 0, r1 = song_row + 16 < F8_SONG_ROWS ? song_row + 16 : F8_SONG_ROWS;
+        undo_watch(prj.song[r0], (uint32_t)(r1 - r0) * F8_TRACKS);
         int c = prj.song[song_row][cur_track];
-        if (c != FM8_NONE && c < FM8_CHAINS) {
+        if (c != F8_NONE && c < F8_CHAINS) {
             undo_watch(&prj.chains[c], sizeof prj.chains[c]);
-            for (int r = 0; r < FM8_STEPS; r++) {
+            for (int r = 0; r < F8_STEPS; r++) {
                 int p = prj.chains[c].phrase[r];
-                if (p != FM8_NONE && p < FM8_PHRASES) undo_watch(&prj.phrases[p], sizeof prj.phrases[p]);
+                if (p != F8_NONE && p < F8_PHRASES) undo_watch(&prj.phrases[p], sizeof prj.phrases[p]);
             }
         }
         break; }
     case V_CHAIN: {
         int c = cur_chain();
-        if (c == FM8_NONE) break;
+        if (c == F8_NONE) break;
         undo_watch(&prj.chains[c], sizeof prj.chains[c]);
         int p = prj.chains[c].phrase[chain_row];
-        if (p != FM8_NONE && p < FM8_PHRASES) undo_watch(&prj.phrases[p], sizeof prj.phrases[p]);
+        if (p != F8_NONE && p < F8_PHRASES) undo_watch(&prj.phrases[p], sizeof prj.phrases[p]);
         break; }
-    case V_PHRASE: { int p = cur_phrase(); if (p != FM8_NONE) undo_watch(&prj.phrases[p], sizeof prj.phrases[p]); break; }
+    case V_PHRASE: { int p = cur_phrase(); if (p != F8_NONE) undo_watch(&prj.phrases[p], sizeof prj.phrases[p]); break; }
     case V_TABLE: undo_watch(&prj.tables[cur_table()], sizeof prj.tables[0]); break;
     case V_GROOVE: undo_watch(&prj.grooves[gr_num], sizeof prj.grooves[0]); break;
     case V_CHORDS: undo_watch(&prj.chords[ch_num], sizeof prj.chords[0]); break;
@@ -4811,7 +4811,7 @@ static void undo_do(int redo)
     int n = redo ? undo_redo(&lo, &hi) : undo_undo(&lo, &hi);
     if (!n) { say(redo ? "NOTHING TO REDO" : "NOTHING TO UNDO"); return; }
     const uint32_t i0 = (uint32_t)((const uint8_t *)prj.insts - (const uint8_t *)&prj);
-    for (int i = 0; i < FM8_INSTS; i++) {
+    for (int i = 0; i < F8_INSTS; i++) {
         uint32_t a = i0 + (uint32_t)i * sizeof prj.insts[0], b = a + sizeof prj.insts[0];
         if (a < hi && b > lo) player_inst_changed(i);
     }
@@ -4834,11 +4834,11 @@ void ui_poll(void)
     if (view == V_PHRASE && rec_on && !sel_mode && (pv.mode == PM_CHAIN || pv.mode == PM_SONG) &&
         pv.playing[cur_track] && (play_from == V_CHAIN || play_from == V_SONG)) {
         int sr = pv.song_row[cur_track];
-        if (pv.mode == PM_SONG && sr != song_row && sr < FM8_SONG_ROWS && prj.song[sr][cur_track] == pv.chain[cur_track]) {
+        if (pv.mode == PM_SONG && sr != song_row && sr < F8_SONG_ROWS && prj.song[sr][cur_track] == pv.chain[cur_track]) {
             song_row = sr; dirty = 1;
         }
         if (cur_chain() == pv.chain[cur_track] && pv.chain_pos[cur_track] != chain_row &&
-            prj.chains[cur_chain()].phrase[pv.chain_pos[cur_track]] != FM8_NONE) { chain_row = pv.chain_pos[cur_track]; dirty = 1; }
+            prj.chains[cur_chain()].phrase[pv.chain_pos[cur_track]] != F8_NONE) { chain_row = pv.chain_pos[cur_track]; dirty = 1; }
     }
     {   /* the selection's footer, its two lines in turn */
         static uint32_t sel_line;
