@@ -1371,6 +1371,12 @@ int main(void)
         key(1); run(300);
         player_view_t pk; player_view(&pk);
         WANT(pk.mix_peak > 0, "the keys' preview sounds at all (peak %d)", pk.mix_peak);
+        /* the rest key is never a note, on any page */
+        run(1500);
+        player_peak_clear();
+        key(26); run(300);
+        player_view(&pk);
+        WANT(pk.mix_peak == 0, "the rest key sounded (peak %d)", pk.mix_peak);
         /* the keys take the cursor's track's fader, as a note from that track does (they were 0 dB whatever the
          * mixer said, 2026-11-29): at 00 a key is silent */
         run(1500);                                      /* (its release left to die) */

@@ -4233,6 +4233,7 @@ static void key(int n, int down)
         if (down) { if (pad_on() && pad_held[PK_SHIFT]) chord_solo(0); else chord_mute(0); }
         return;
     }
+    if (n == KEY_REST && view != V_PHRASE) return;   /* (the rest key is never a note: where it has no job it is silent) */
     int note = key_note(n);
 
     /* The pool: a key plays the highlighted instrument (the M8's PLAY there), its release below. An empty slot is
@@ -4259,10 +4260,12 @@ static void key(int n, int down)
     fm8_fx_t kc[3];
     int kc_src = keys_chord_of(row, kc);   /* (before the row is written: a chord it has not got is the last's) */
     keys_chord_push(row);
-    if (view == V_PHRASE && p != FM8_NONE && n == KEY_REST) {   /* a rest: the step cleared (both key modes, and REC
+    if (view == V_PHRASE && n == KEY_REST) {   /* a rest: the step cleared (both key modes, and REC
                                                  * off too -- the user's ask, 2026-12-01: REC off stops the keys
                                                  * writing notes, not the delete key; then at the cursor's row, as
-                                                 * LIVE REC writes nothing) */
+                                                 * LIVE REC writes nothing). No phrase yet: nothing to clear, and
+                                                 * never a note */
+        if (p == FM8_NONE) return;
         if (!rec_on) row = ph_row;
         prj.phrases[p].s[row].note = FM8_NONE;
         ph_row = live >= 0 && rec_on ? row : (ph_row + 1) & 15;
