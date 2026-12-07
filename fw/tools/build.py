@@ -942,6 +942,11 @@ def version(release, t):
     if not number:
         raise SystemExit("build: no version number in fw/VERSION")
     if release:
+        given = [a for a in sys.argv[1:] if not a.startswith("--")]   # (the release workflow's: the tag's number, v0.2 -> 0.2)
+        if given:
+            if not re.fullmatch(r"\d+(\.\d+){0,3}", given[0]):
+                raise SystemExit(f"build: the version {given[0]!r} is not a number like 0.2 or 1.0.1")
+            return given[0]
         return number
     if DEBUG:                                       # its own time, so each debug build is told apart
         return number + " " + time.strftime("%m-%d %H:%M", time.localtime(t)) + " DEBUG"

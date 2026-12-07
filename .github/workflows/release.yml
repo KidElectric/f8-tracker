@@ -1,0 +1,19 @@
+name: release
+
+# A pushed tag (v0.2) builds the firmware package on GitHub with The Firmware Hub's shared build workflow, signs it,
+# and publishes the release the hub lists. The tag's number is the firmware's version (below 1.0: a beta).
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      build: JIELI_DOCKER=0 ./fw/build.sh --release "${GITHUB_REF_NAME#v}"
+      packages: dist/firmware/*.fwsc
+      # test: sh fw/tests/run_player.sh
