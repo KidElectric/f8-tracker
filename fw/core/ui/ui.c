@@ -2252,9 +2252,23 @@ static void draw_splash(void)
 {
     put_center(40, &FONT_X, "F8", C_WHITE);            /* 64 x 64 */
     put_center(108, &FONT_L, "TRACKER", C_LCYAN);      /* 112 x 32 */
-    g_rect(64, 148, 112, 2, C_DGREY);
-    put_center(176, &FONT_T, F8_VERSION, C_LGREY);
-    put_center(192, &FONT_T, "BUILD " F8_BUILD, C_DGREY);
+    /* the phrase's own row under the name: sixteen steps, the accent on the beat, and the playhead running
+     * them once across the splash -- the song waking up (LOOM-8's trick: the product's own motif under the
+     * name). The cells that have passed light cyan, the one under the playhead yellow; after the sixteenth
+     * the playhead is gone and the row stands played. */
+    static const uint8_t STEP_H[16] = { 3, 0, 1, 0, 3, 0, 1, 1, 3, 0, 1, 0, 3, 1, 1, 2 };   /* the tiers */
+    uint32_t el = plat_ms() - (splash_until - SPLASH_MS);
+    uint32_t ph = el / 85;                             /* (about a second and a third for all sixteen) */
+    if (ph > 16) ph = 17;                              /* (past the end: nothing sits on a cell) */
+    for (int i = 0; i < 16; i++) {
+        int h = STEP_H[i] ? 4 + STEP_H[i] * 4 : 2;     /* (the empty steps keep a low tick) */
+        uint8_t c = i < (int)ph ? (STEP_H[i] ? C_LCYAN : C_DGREY) : C_DGREY;
+        if (i == (int)ph) { h = 20; c = C_YELLOW; }    /* (the playhead: tall, and it moves) */
+        g_rect(17 + i * 13, 166 - h, 10, h, c);
+    }
+    g_rect(64, 176, 112, 2, C_DGREY);
+    put_center(182, &FONT_T, F8_VERSION, C_LGREY);
+    put_center(198, &FONT_T, "BUILD " F8_BUILD, C_DGREY);
 }
 
 /* ABOUT: what the firmware is, and where the settings live (the M8's, as the FM-1 can give them). EDIT and
