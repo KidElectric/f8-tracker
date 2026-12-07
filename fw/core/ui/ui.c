@@ -2250,25 +2250,31 @@ static void put_center(int y, const ui_font_t *f, const char *s, int c)
 }
 static void draw_splash(void)
 {
-    put_center(40, &FONT_X, "F8", C_WHITE);            /* 64 x 64 */
-    put_center(108, &FONT_L, "TRACKER", C_LCYAN);      /* 112 x 32 */
-    /* the phrase's own row under the name: sixteen steps, the accent on the beat, and the playhead running
-     * them once across the splash -- the song waking up (LOOM-8's trick: the product's own motif under the
-     * name). The cells that have passed light cyan, the one under the playhead yellow; after the sixteenth
-     * the playhead is gone and the row stands played. */
-    static const uint8_t STEP_H[16] = { 3, 0, 1, 0, 3, 0, 1, 1, 3, 0, 1, 0, 3, 1, 1, 2 };   /* the tiers */
+    /* The splash is a phrase being written in: the name set down in rows -- F8, TRACKER, the version, the
+     * build -- and the cursor stepping down to reveal them, its number lighting green as it arrives (the
+     * user's: "arranged ... like notes and rows of a phrase and cursor goes down to reveal them"). Four rows,
+     * one every 300 ms: the last is written with half the splash to spare and the cursor waits on it. */
     uint32_t el = plat_ms() - (splash_until - SPLASH_MS);
-    uint32_t ph = el / 85;                             /* (about a second and a third for all sixteen) */
-    if (ph > 16) ph = 17;                              /* (past the end: nothing sits on a cell) */
-    for (int i = 0; i < 16; i++) {
-        int h = STEP_H[i] ? 4 + STEP_H[i] * 4 : 2;     /* (the empty steps keep a low tick) */
-        uint8_t c = i < (int)ph ? (STEP_H[i] ? C_LCYAN : C_DGREY) : C_DGREY;
-        if (i == (int)ph) { h = 20; c = C_YELLOW; }    /* (the playhead: tall, and it moves) */
-        g_rect(17 + i * 13, 166 - h, 10, h, c);
+    int cur = (int)(el / 300);
+    if (cur > 3) cur = 3;
+    static const int RY[4] = { 44, 120, 164, 186 };       /* the rows' tops */
+    static const int RH[4] = { 64, 32, 12, 12 };          /* and the glyphs' heights */
+    const ui_font_t *RF[4] = { &FONT_X, &FONT_L, &FONT_T, &FONT_T };
+    const char *RS[4] = { "F8", "TRACKER", "V " F8_VERSION, "BUILD " F8_BUILD };
+    const int RC[4] = { C_WHITE, C_LCYAN, C_LGREY, C_DGREY };
+    for (int r = 0; r < 4; r++) {
+        g_text(2, RY[r] + RH[r] - 11, &FONT_T, hex1(r), r == cur ? C_LGREEN : C_DGREY);   /* (the row's number,
+                                                                                           * the phrase's own) */
+        if (r > cur) continue;                           /* (not written yet: the cursor has not come down) */
+        put_center(RY[r], RF[r], RS[r], RC[r]);
+        if (r == cur) {                                  /* (the cursor: the M8's corner brackets, yellow) */
+            int by = RY[r] - 6, bh = RH[r] + 12;
+            g_rect(18, by, 4, 1, C_YELLOW);              g_rect(18, by, 1, 4, C_YELLOW);
+            g_rect(218, by, 4, 1, C_YELLOW);             g_rect(221, by, 1, 4, C_YELLOW);
+            g_rect(18, by + bh - 1, 4, 1, C_YELLOW);    g_rect(18, by + bh - 4, 1, 4, C_YELLOW);
+            g_rect(218, by + bh - 1, 4, 1, C_YELLOW);   g_rect(221, by + bh - 4, 1, 4, C_YELLOW);
+        }
     }
-    g_rect(64, 176, 112, 2, C_DGREY);
-    put_center(182, &FONT_T, F8_VERSION, C_LGREY);
-    put_center(198, &FONT_T, "BUILD " F8_BUILD, C_DGREY);
 }
 
 /* ABOUT: what the firmware is, and where the settings live (the M8's, as the FM-1 can give them). EDIT and
