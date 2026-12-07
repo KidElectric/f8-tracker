@@ -84,8 +84,8 @@ APP_EXTRA = ["-fdata-sections"]
 # built -Oz as a whole
 OZ_FILES = ("core/play/live.c", "core/play/dj.c", "core/play/loops.c")
 HOT = ("core/eng/", "core/play/", "core/fx/", "core/snd/", "core/seq/", "core/third_party/")   # the sound's code
-                                                    # (FM-8's: snd/, the player in seq/, Braids): -O2
-# FM-8's C++ (MACROSYN: snd/macro.cc, Braids, stmlib): no exceptions, RTTI or guarded statics, the C library's
+                                                    # (F8 Tracker's: snd/, the player in seq/, Braids): -O2
+# F8 Tracker's C++ (MACROSYN: snd/macro.cc, Braids, stmlib): no exceptions, RTTI or guarded statics, the C library's
 # headers from third_party/compat (the toolchain has none); Braids wraps its 32-bit arithmetic, as on its ARM
 CXX = ["-std=c++11", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-Icore/third_party/compat",
        "-Icore/third_party"]
@@ -97,7 +97,7 @@ SMALL_NOT = ("gfx.c",)  # the screens', the controller's, the debug build's, the
                         # smallest (but the drawing's own); the device layer and the rest -Os
 POOL = '-DPLAT_POOL=__attribute__((section(".pool")))'
 SPARE_SEC = '-DPLAT_SPARE=__attribute__((section(".spare")))'   # the spare zone's own part: the data region's last
-SPARE_OWN = 0                                                   # object (F8 Tracker's spare.h: 24576; FM-8 has no
+SPARE_OWN = 0                                                   # object (F8 Tracker's spare.h: 24576; F8 Tracker has no
                                                                 # spare.c, F8 Tracker's edit memory, so none of its own)
 # core 2's room (core/plat.h, ../specs/second-core.md#ram): the code a block's job reaches and its constant tables,
 # linked into RAM (device/app.ld's C2RAM) and copied there from the image at power-on
@@ -147,7 +147,7 @@ SDK_SHA256 = {
 # firmwares check before staging it (its first bytes' mark, its load address, its size) and its USB identity.
 LOADER_SHA256 = "0e742802eed1d2910ec3094d87ea2bd0c9acd71b485bce27db95525906e7622e"   # (both FM-1 flash chips)
 
-PRODUCT = "FM-1_7108"               # the package identity: the installers need FM-1_<digits> (FM-8's own; F8 Tracker's
+PRODUCT = "FM-1_7108"               # the package identity: the installers need FM-1_<digits> (F8 Tracker's own; F8 Tracker's
 BUILD_PLACEHOLDER = "ZZZZZZZZ"      # (the code's stand-in while the app compiles; patched to the code after --
                                     # the code is the image's SHA-256's first 8, and the image carries the code)
                                     # is FM-1_7101)
@@ -409,7 +409,7 @@ def build_app(version, code, bringup):
     dflags = [*CFLAGS, *APP_EXTRA, "-Ihal", "-Idevice", "-Icore", "-I" + rel(GEN_DEV), f'-DFW_ID="{PRODUCT}"', *C2_SEC,
               f'-DFM8_VERSION="{version}"', f'-DFM8_BUILD="{code}"',   # (the crash screens')
               *(["-DFM8_BRINGUP"] if bringup else []), *debug]
-    rw = None                                      # (FM-8 keeps its texts as plain strings: no packed copies)
+    rw = None                                      # (F8 Tracker keeps its texts as plain strings: no packed copies)
     core_inc = rel(rw) if rw else "core"
     cflags = [*CFLAGS, *APP_EXTRA, "-I" + core_inc, "-Idevice/include", "-I" + rel(GEN), POOL, SPARE_SEC, *C2_SEC, COLD,
               f'-DFM8_VERSION="{version}"', f'-DFM8_BUILD="{code}"',   # (PROJECT names both)

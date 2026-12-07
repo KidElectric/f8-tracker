@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The transfer (xfer.h): the project slots to and from a page over SysEx. See xfer.h for the protocol. */
 #include <string.h>
 #include "xfer.h"

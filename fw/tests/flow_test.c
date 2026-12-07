@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* Two tracks built through the controls as a user does (SEQ, SEL, chain, phrase, keys, ENV): each gets its own
  * chain, phrase and instrument, and both play.   sh fw/tests/run_flow.sh */
 #include <stdio.h>

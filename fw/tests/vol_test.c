@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The mixer's track volumes: a song with only track 0 plays; lowering its volume must lower the output. Then the
  * master's own stage: the DJ filter away from 80 must change it, the limiter must hold a loud mix under its
  * level, and OTT must thicken it. */

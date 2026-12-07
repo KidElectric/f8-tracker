@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The main mix's 3-band EQ, measured. */
 #include <stdio.h>
 #include <stdlib.h>

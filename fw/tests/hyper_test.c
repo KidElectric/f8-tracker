@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* HYPERSYN (PLAN.md, step 1): its oscillators sound, in stereo by WIDTH; each of its four knobs changes the sound;
  * the lowest and highest notes run clean; a voice that played it plays MACROSYN as a fresh one would (the
  * engines' shared scratch); and, with "bench", the host's time of PROJECT's CPU TEST songs against HARMONICS X8

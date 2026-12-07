@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The three send effects: MOD FX (chorus / flanger / phaser), DELAY (ping-pong) and REVERB (a feedback delay
  * network). The M8's three, and its routing: an instrument sends a share of what it plays (post pan and post its
  * track's volume) into whichever of the three it says, each effect works on the sum of its sends, and its return

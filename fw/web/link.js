@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 FM-8 contributors
+// Copyright (C) 2026 F8 Tracker contributors
 // The pages' way to the FM-1 or the emulator, shared by the one page's SAMPLES and PROJECTS tabs (fw/web/xfer.js's
 // sessions over it). A classic script: window.F8_link.
 //

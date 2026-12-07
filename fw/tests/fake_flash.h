@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* A 1 MiB flash in RAM with the FM-1's rules (fw/device/main.c's FL_RANGE_OK and the update's staging refused):
  * writes only in the user areas 0x93000-0xE0000 and 0xE5000-0xFF000; erase 4 KB aligned (to FF); program 1-256 B
  * inside one 256-B page, NOR (bits only cleared). ff_fail_after: that many more erases/programs work, then all fail

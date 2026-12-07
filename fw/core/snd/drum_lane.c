@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The bridge between DRUMSYN and Felucca's drum voices (drum_lane.h).
  *
- * One voice, one lane: Felucca's engine is built for a kit of eight lanes struck together, but FM-8's DRUMSYN
- * is one drum to a voice (a note plays its type at its own pitch), so each FM-8 voice carries one lane and
+ * One voice, one lane: Felucca's engine is built for a kit of eight lanes struck together, but F8 Tracker's DRUMSYN
+ * is one drum to a voice (a note plays its type at its own pitch), so each F8 Tracker voice carries one lane and
  * renders it. The engine's own block is CTL (32) samples; SND_BLOCK is 64, so a render runs it twice. */
 
 #include <string.h>
@@ -43,9 +43,9 @@ static int pitch_in_range(uint32_t type, int note_q8)
     int lo = DV_DEF[type].lo, hi = DV_DEF[type].hi;
     return p16 < lo ? lo : p16 > hi ? hi : p16;
 }
-/* the knobs, FM-8's 0..255 to Felucca's 0..127 (128 the designed sound, Felucca's 64) */
+/* the knobs, F8 Tracker's 0..255 to Felucca's 0..127 (128 the designed sound, Felucca's 64) */
 static uint8_t knob(int x) { return (uint8_t)((x < 0 ? 0 : x > 255 ? 255 : x) >> 1); }
-/* LEVEL is not one of them: Felucca's designed level is 100 of its 127 (dv_default), so halving put FM-8's 80 at
+/* LEVEL is not one of them: Felucca's designed level is 100 of its 127 (dv_default), so halving put F8 Tracker's 80 at
  * 64, 4 dB under the design, and a drum sat 8-10 dB under the synths and the sampler's own KIT beside it
  * (2026-11-29: a DRUMSYN kick peaked at -13.7 dBFS on the keys, the KIT's at -5.3, a HYPERSYN chord's at -5).
  * So LEVEL goes over whole: 80 is 128, 6 dB up on what it was and 2 over the design; FF is 255, into dv_out's
@@ -114,7 +114,7 @@ void drum_lane_render(int v, int16_t *out, int n)
         for (int i = 0; i < k; i++) raw[off + i] = lbuf[i];
     }
     if (!L->v.live) L->live = 0;
-    /* the engine's output is Q15 at the voice's level (already under full scale by its own soft knee); FM-8's
+    /* the engine's output is Q15 at the voice's level (already under full scale by its own soft knee); F8 Tracker's
      * engines hand snd_render an int16-scale buffer, so the Q15 is the sample */
     for (int i = 0; i < n; i++) {
         int32_t x = raw[i];

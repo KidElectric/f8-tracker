@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 FM-8 contributors
+# Copyright (C) 2026 F8 Tracker contributors
 """F8 Tracker's one page (PLAN.md, F8 TRACKER, step 5): fw/web/page.html with the install page and the emulator's
 one-file page written in, each a tab of its own (INSTALL, EMULATOR), and the PROJECTS and SAMPLES pages
 (fw/web/projects.html, samples.html, with xfer.js, bank.js and link.js written in: they need no build). A page not built yet is a tab that says how to build it. The same inputs give the same page, byte for byte.

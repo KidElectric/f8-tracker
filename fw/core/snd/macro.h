@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* MACROSYN's oscillators: Mutable Instruments Braids (third_party/braids, MIT), one a voice, behind a C API.
  * Braids' tables are made for 44.1 kHz (fw/tools/gen_braids.py). */
 #ifndef FM8_MACRO_H

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The main mix's 3-band parametric EQ (the M8's EQ Editor; slice A: the mix only, no banks yet). Called from
  * the player's master stage -- before the DJ filter and the limiter, so the limiter is the last word on the
  * level -- and read by the editor's page. A band is an RBJ cookbook biquad: LOWCUT, LOWSHELF, BELL, BANDPASS,

@@ -127,8 +127,8 @@ static void midi_out_move(void)          /* TIMER5 */
 
 #include "plat.h"
 #include "app.h"
-/* (FM-8 has no store or seeding yet, as the bring-up app: an update never waits for either. F8 Tracker's were
- * store/store.h, store/seed.h, and store/crc.h for the debug build's debug part, which FM-8 does not build yet) */
+/* (F8 Tracker has no store or seeding yet, as the bring-up app: an update never waits for either. F8 Tracker's were
+ * store/store.h, store/seed.h, and store/crc.h for the debug build's debug part, which F8 Tracker does not build yet) */
 static int store_saving(void) { return 0; }
 static int seed_active(void) { return 0; }
 
@@ -287,7 +287,7 @@ long long __moddi3(long long n, long long d)
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, 0x000E0000u, 0x000E5000u) || FL_IN(off, n, FL_USER1_LO, FL_USER1_HI) || \
                              FL_IN(off, n, FL_USER2_LO, FL_USER2_HI))
 #include "fm1_flash.h"
-/* FM-8: the firmware never writes the flash's head (its first four blocks: the flash header, JLFS, the boot code)
+/* F8 Tracker: the firmware never writes the flash's head (its first four blocks: the flash header, JLFS, the boot code)
  * nor its own slot (the start check, the app): checked here, so an edit to the ranges above cannot let it */
 #define FL_NO_BLOCK(lo, hi) (!FL_RANGE_OK((lo), 0x1000u) && !FL_RANGE_OK((hi) - 0x1000u, 0x1000u) && \
                              !FL_RANGE_OK((lo), (hi) - (lo)))

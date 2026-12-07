@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The three send effects, measured. Each effect is fed on its own (fx_send filled, fx_run called over a silent
  * mix), so what comes out is that effect's doing and nothing else's; then one test goes through the whole path --
  * an instrument that sends into the reverb, and the tail heard after the voice is gone.

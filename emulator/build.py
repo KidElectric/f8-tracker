@@ -148,7 +148,7 @@ def main():
     if a.debug and a.release:
         sys.exit("emulator/build.py: --debug is a dev build (--out), never the release's")
     defines = ["-D" + d for d in a.define]
-    # FM-8's C++ (MACROSYN: snd/macro.cc, Braids, stmlib), compiled apart: C++11, no exceptions or RTTI, the C
+    # F8 Tracker's C++ (MACROSYN: snd/macro.cc, Braids, stmlib), compiled apart: C++11, no exceptions or RTTI, the C
     # library's headers from third_party/compat, Braids' 32-bit arithmetic wrapping (as on its ARM, and the FM-1's)
     cxx_objs = []
     cxx_dir = work / "cxx"

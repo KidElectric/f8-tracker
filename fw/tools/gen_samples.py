@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 FM-8 contributors
+# Copyright (C) 2026 F8 Tracker contributors
 """fw/core/snd/samples.h: SAMPLER's built-in samples (kept in the tree, as tables.h), synthesized here so they are
-FM-8's own: a drum kit and a one-bar break, 8-bit mu-law, read in place from the flash.
+F8 Tracker's own: a drum kit and a one-bar break, 8-bit mu-law, read in place from the flash.
 
     python3 -I fw/tools/gen_samples.py [OUT]      (from fm-8/; OUT defaults to fw/core/snd/samples.h)
 
@@ -205,7 +205,7 @@ def main():
     assert all(0 < k < 1 << 32 for k in kstep.values())
 
     L = ["/* SPDX-License-Identifier: GPL-3.0-only",
-         " * Copyright (C) 2026 FM-8 contributors */",
+         " * Copyright (C) 2026 F8 Tracker contributors */",
          "/* SAMPLER's built-in samples, made by fw/tools/gen_samples.py (do not edit): 8-bit mu-law (SMP_ULAW decodes),",
          " * read in place. A sample: its name, its first byte in SMP_DATA, its length, its rate (Hz at C-4), its slices'",
          " * first marker in SMP_SLICES and their number (markers: offsets into the sample). %d B of audio. */" % len(data),

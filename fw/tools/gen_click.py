@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 FM-8 contributors
-"""fw/core/snd/click.h: SETTINGS' PAD CLICK (kept in the tree, as samples.h), synthesized here so it is FM-8's
+# Copyright (C) 2026 F8 Tracker contributors
+"""fw/core/snd/click.h: SETTINGS' PAD CLICK (kept in the tree, as samples.h), synthesized here so it is F8 Tracker's
 own: a short high-passed noise tick with a damped 1.9 kHz body, 16-bit, read in place from the flash.
 
     python3 -I fw/tools/gen_click.py [OUT]      (from fm-8/; OUT defaults to fw/core/snd/click.h)
@@ -46,7 +46,7 @@ def main():
     x = np.clip(np.round(s), -32768, 32767).astype(np.int16)
     x[np.abs(x) < 16] = 0
     L = ["/* SPDX-License-Identifier: GPL-3.0-only",
-         " * Copyright (C) 2026 FM-8 contributors */",
+         " * Copyright (C) 2026 F8 Tracker contributors */",
          "/* SETTINGS' PAD CLICK: the pad key's click, made by fw/tools/gen_click.py (do not edit): 44.1 kHz,",
          " * 512 frames (~11.6 ms), int16, peak 16384 (half scale): a high-passed noise tick with a damped",
          " * 1.9 kHz body. The output stage (out.h) plays it after MASTER and LINE GAIN, through the soft",

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* Undo under the sanitizers (UBSan's alignment check above all): steps of odd lengths -- a phrase step is 9 B --
  * pack the stack's part headers at odd offsets, and the FM-1 faults on a misaligned read where a PC does not
  * (2026-11-25: a crash in drop_oldest after 21 minutes of editing, once the stack had filled). Fills the stack

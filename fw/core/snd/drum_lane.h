@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The bridge between DRUMSYN and Felucca's drum voices (drum_voice.c).
  *
  * DRUMSYN's MODEL picks one of Felucca's designed drum types (DVT_*: PUNCH ROUND SNARE CLAP HATC HATO TOM

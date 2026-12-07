@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The chord layer (the M8's CHD/ADD, and the keys' and Hypersynth's chords): a root plus offsets counted in
  * the steps of the active scale. No state: the caller gives the root, the offsets, the key and the scale,
  * and gets the tones back. CHD's two digits are upward nibbles; ADD's is a signed byte (00-7F up, 80-FF

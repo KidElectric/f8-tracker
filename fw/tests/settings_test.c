@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The system settings' record (fw/core/store/settings.c) on a fake flash with the FM-1's rules: a first
  * power-on is the defaults; a write and a boot keep the values; the record cycles its two blocks; a power cut
  * at any write leaves what was there; a corrupt record is a first power-on; an out-of-range record is clamped;

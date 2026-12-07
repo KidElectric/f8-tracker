@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The chord layer (chord.h): a root plus offsets counted in the steps of the active scale, the M8's CHD/ADD
  * counting (the manual's p. 28: scales quantize them; P. Ragde's tutorial for the shape). The offsets are
  * scale steps, not semitones -- under the chromatic scale they are semitones, under C major `CHD 24` on D is

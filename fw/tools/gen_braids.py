@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 FM-8 contributors
-"""Braids' tables for FM-8's sample rate: fw/core/third_party/braids/resources.cc, resources.h and fm8_rate.h.
+# Copyright (C) 2026 F8 Tracker contributors
+"""Braids' tables for F8 Tracker's sample rate: fw/core/third_party/braids/resources.cc, resources.h and fm8_rate.h.
 
     python3 -I fw/tools/gen_braids.py [RATE]      (from fm-8/; RATE defaults to 44100)
     python3 -I fw/tools/gen_braids.py --check     the generator at 96000 gives upstream's files byte for byte
@@ -97,7 +97,7 @@ def rate_h(sample_rate):
     k = BRAIDS_RATE / sample_rate
     decay = lambda d: int(round(4096 * (d / 4096.0) ** k))
     L = ["// SPDX-License-Identifier: MIT",
-         "// FM-8: Braids' time constants counted in samples, for %d Hz (made by fw/tools/gen_braids.py)." % sample_rate,
+         "// F8 Tracker: Braids' time constants counted in samples, for %d Hz (made by fw/tools/gen_braids.py)." % sample_rate,
          "#ifndef BRAIDS_FM8_RATE_H_", "#define BRAIDS_FM8_RATE_H_", "",
          "#define BRAIDS_SAMPLE_RATE %d" % sample_rate]
     for d in DECAYS:
@@ -127,7 +127,7 @@ def main():
         return 0 if ok else 1
     rate = int(sys.argv[1]) if len(sys.argv) > 1 else 44100
     cc, h = patch(up_cc, up_h, rate)
-    note = "// FM-8: the rate-dependent tables made for %d Hz by fw/tools/gen_braids.py (upstream: 96000).\n" % rate
+    note = "// F8 Tracker: the rate-dependent tables made for %d Hz by fw/tools/gen_braids.py (upstream: 96000).\n" % rate
     open(os.path.join(OUT, "resources.cc"), "w").write(note + cc)
     open(os.path.join(OUT, "resources.h"), "w").write(note + h)
     open(os.path.join(OUT, "fm8_rate.h"), "w").write(rate_h(rate))

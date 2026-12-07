@@ -29,7 +29,7 @@ import re
 # them, after inlining) that call through it. A function calling through several hooks takes all their targets. A
 # name stands for every function of that name (static ones may repeat); a target the image lacks is reported, not
 # counted (a hook set by nothing in this build). A name with * or ? is an fnmatch pattern over the image's functions
-# (C++'s mangled names), and one starting with ! takes the functions it matches out again (FM-8).
+# (C++'s mangled names), and one starting with ! takes the functions it matches out again (F8 Tracker).
 BRAIDS = "_ZN6braids%d%s"                   # (Braids' classes' functions, mangled: braids::<Class>::...)
 HOOKS = (
     ("Braids: MacroOscillator::Render through its member-function table (MACROSYN, snd/macro.cc)",

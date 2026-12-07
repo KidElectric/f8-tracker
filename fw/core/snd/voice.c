@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The voices (voice.h): WAVSYNTH, FMSYNTH, SAMPLER, MACROSYN, HYPERSYN, DRUMSYN and MIDI OUT, the modulation slots, the filter, the mix. Integer only. */
 #include <string.h>
 #include "voice.h"

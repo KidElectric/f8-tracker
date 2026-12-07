@@ -1,6 +1,6 @@
-# M8 Features Comparison with FM-8
+# M8 Features Comparison with F8 Tracker
 
-This document lists features from the M8 operation manual and indicates whether they're implemented in FM-8.
+This document lists features from the M8 operation manual and indicates whether they're implemented in F8 Tracker.
 
 **Reconciled against HEAD (`4f89c14`, 2026-11-23): every mark below was looked for in the code, and a partial
 line says on its own line which part is missing.** Three states:
@@ -13,7 +13,7 @@ line says on its own line which part is missing.** Three states:
 
 What changed in that pass, so the history is on the record: the **MIDI Mapping View**, **Song Snapshots**,
 **Bundles**, **Sample Editor**, **File Browser**, **Song Template** and **USB Drive Mode** were ticked and
-exist nowhere in `fw/core`; **Live Mode** was ticked and FM-8 has only its first piece; the **EQ Editor** now
+exist nowhere in `fw/core`; **Live Mode** was ticked and F8 Tracker has only its first piece; the **EQ Editor** now
 has a right to its tick (`V_EQ`, `fw/core/snd/eq.c`), which it did not have when this file carried the warning
 it used to. The M8 semantics this file once mislabelled (RET, TBX, TIC; SNI and TBC, which are not M8 commands
 at all) are corrected under *FX Commands*.
@@ -28,7 +28,7 @@ blocked-on-hardware items spelled out.
 
 ## Views
 
-FM-8's whole view set is `V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER,
+F8 Tracker's whole view set is `V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER,
 V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE` (`fw/core/ui/ui.c:45`) — fourteen, and the mini-map is generated from
 the same graph the SHIFT+arrows walk (`ui_minimap_ok` asserts the two agree).
 
@@ -54,7 +54,7 @@ the same graph the SHIFT+arrows walk (`ui_minimap_ok` asserts the two agree).
 
 ### Missing ✗
 - [x] MIDI Mapping View - CC assignments (2026-11-25): OPTION + a CC learns onto the cursor's setting, CONTROL MAP CH, the MIDI MAPS page (CC / MIN / MAX / the setting by name; REC deletes), 128 a song, saved with it (`ui.c` `ui_midi_cc`; `ui_test`, `save_test`). No touchscreen axis: the FM-1 has none
-- [ ] Live Mode - independent track control. FM-8 has the first piece only: LIVE REC, mute/solo, and SEL + PLAY queueing the song, a chain or a phrase to take over in time (LIVE QUANTIZE says where). Per-track start/stop, and cueing several tracks against each other, are not there
+- [ ] Live Mode - independent track control. F8 Tracker has the first piece only: LIVE REC, mute/solo, and SEL + PLAY queueing the song, a chain or a phrase to take over in time (LIVE QUANTIZE says where). Per-track start/stop, and cueing several tracks against each other, are not there
 
 ## FX Commands
 
@@ -67,7 +67,7 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 ### Sequencer FX
 - [x] ARP - Arpeggio (3 notes: base, +X, +Y)
 - [x] ARC - Arpeggio config (X: direction and octaves, Y: ticks a note). X's digit table is not
-      published by Dirtywave; FM-8 reads it as direction = X mod 3 (up / down / up-down) plus X div 3
+      published by Dirtywave; F8 Tracker reads it as direction = X mod 3 (up / down / up-down) plus X div 3
       whole octaves
 - [x] CHA - Chance (probability)
 - [x] DEL - Delay step
@@ -79,7 +79,7 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 - [x] RNL - Randomize left: the FX column to its left (or, in the first column, the note and instrument)
 - [x] RET - Retrigger with a volume ramp
 - [x] REP - Repeat the last FX, incrementing by XX a step
-- [x] RMX - Remix: turn the tracks to the left to row Y. X (which tracks) is not published; FM-8 reads
+- [x] RMX - Remix: turn the tracks to the left to row Y. X (which tracks) is not published; F8 Tracker reads
       00 as every track to the left and 01-07 as that many of the nearest
 - [x] RTO - Repeat to: the value an active REP stops at (it does not stop the REP)
 - [x] NTH - Nth trigger
@@ -98,26 +98,26 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 - [x] TSP - Transpose
 - [x] OFF - Note off
 
-### Not in FM-8
+### Not in F8 Tracker
 - [x] SCA - Track scale (key signature + scale number): step 2: `FX_SCA` per track, runtime (0xFF clears to the song's SCG, then the project's); step 3b: V_SCALE page
 - [x] SCG - Global scale (the same for the song): step 2: `FX_SCG` song-wide (0xFF clears to the project's); step 3b: V_SCALE page
 - [x] CHD - Chord: two offsets in the scale's steps, both upward (`CHD 24` the triad): step 2, MIDI OUT. See
-      *Chords* in Notes for what FM-8 does differently.
+      *Chords* in Notes for what F8 Tracker does differently.
 - [x] ADD - One more note, its one byte signed (`00`-`7F` up, `80`-`FF` down, `FF` one step down): step 2,
       MIDI OUT
-- [x] CRD - Hypersynth's chord pick (`CRD 0X`): step 4, on MIDI OUT (Hypersynth is step 5). FM-8's bank is the
+- [x] CRD - Hypersynth's chord pick (`CRD 0X`): step 4, on MIDI OUT (Hypersynth is step 5). F8 Tracker's bank is the
       **song's** (`prj.chords`, sixteen of six offsets, the CHORDS page), not the instrument's as the M8's is: an
-      FM-8 instrument has 32 B of parameters. Sticky until the next CRD or the track's start; `FF` (any value past
-      `0F`) stops it. On MIDI OUT it is FM-8's own: the M8 offers CRD on Hypersynth only.
+      F8 Tracker instrument has 32 B of parameters. Sticky until the next CRD or the track's start; `FF` (any value past
+      `0F`) stops it. On MIDI OUT it is F8 Tracker's own: the M8 offers CRD on Hypersynth only.
 - [ ] The commands that set the three send effects, the main mix's EQ and the DJ filter from a step: the
       `X**` block (ModFX / delay / reverb parameters), `EQM`/`EQI`, and `DJC`/`DJR`/`DJT`. None of them are in
-      FM-8's enum, so the effects, the EQ and the filter can be set from their pages but not from a row.
+      F8 Tracker's enum, so the effects, the EQ and the filter can be set from their pages but not from a row.
       **These spellings are a lead, not a verified list** — the manual's text was not in this checkout to
       check them against, and Dirtywave does not publish the set in one place (GAPS.md §8 records the same
       reading). The M8's own device list is the thing to check them against.
 - [ ] The input-mixer commands (the line/USB input's sends). Not a gap to close: the FM-1 has no audio input
       at all, so there is no signal to mix in — see *Two hardware limits* in GAPS.md
-- (Naming, not a gap: FM-8 calls the ModFX's return volume `VCH` where the M8 uses `VMX`.)
+- (Naming, not a gap: F8 Tracker calls the ModFX's return volume `VCH` where the M8 uses `VMX`.)
 - (SNI and TBC were once listed here as "snip" and "aux table commands". Neither is an M8 command -- no
       entry in the manual, the changelog, the M8's on-device FX list or any community reference -- so
       both were removed from the enum on 2026-11-16. TBX is the aux-table command.)
@@ -176,7 +176,7 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 - [x] DEG - Degrade (the same command as the SAMPLER's)
 
 ### DRUMSYN FX
-*(FM-8's own engine, so these are FM-8's own names; `MDL DEC TON EXT LEV`, added 2026-11-20.)*
+*(F8 Tracker's own engine, so these are F8 Tracker's own names; `MDL DEC TON EXT LEV`, added 2026-11-20.)*
 - [x] MDL - Model (the twelve drum types)
 - [x] DEC - Decay
 - [x] TON - Tone
@@ -199,7 +199,7 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 - [x] System settings kept apart from the song - two 4 KB blocks at 0xFD000, written out of place and read back before the old one is erased, so a power cut or a firmware update cannot lose them (`fw/core/store/settings.c`, `run_settings.sh`)
 - [x] Copy / cut / paste / clone - selection mode (`[SHIFT]+[OPTION]` in, EDIT for a clone, `[OPTION]+[EDIT]` cut, `[SHIFT]+[EDIT]` paste/delete) over the phrase, table, chain, song and groove grids
 - [x] Undo / redo - `[OPTION]+[REC]` / `[OPTION]+[SEL]` (`fw/core/ui/undo.c`): each input's changes to what its view shows, kept as byte ranges; a run of knob turns on one cell is one step; a load or a new song clears the history
-- [x] MIDI IN - clock-locked sync, transport, song position, per-track note input (FM-8 as a sound module), and note recording with DEL/KIL
+- [x] MIDI IN - clock-locked sync, transport, song position, per-track note input (F8 Tracker as a sound module), and note recording with DEL/KIL
 - [x] MIDI OUT - the instrument type, its CC slots and program changes, and CLOCK OUT
 
 ### Missing ✗
@@ -208,7 +208,7 @@ enum. Treat this file as a checklist, not as a semantics source.)*
       song is 92 KB against about 28 KB of spare RAM, so a snapshot would have to live in the flash
 - [ ] Bundles - no filesystem, and no card slot to put one on (GAPS.md §2)
 - [ ] Song Template - no code. `[SHIFT]+[OPTION]` is selection mode, `[OPTION]+[SHIFT]` is the mute
-- [ ] File Browser - FM-8 has a **slot list**, not a browser: 22 fixed project slots and a 120-slot instrument
+- [ ] File Browser - F8 Tracker has a **slot list**, not a browser: 22 fixed project slots and a 120-slot instrument
       library in the flash, opened as a flat list. No paths, no directories, no files
 - [ ] Sample Editor - nothing of it exists. The fifteen samples are compiled into the flash; `DEG` is a
       playback parameter, not an editor, and there is no input to record from
@@ -240,9 +240,9 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 
 ### Notes
 - **Chords, step 2 -- CHD and ADD on MIDI OUT** (`fw/core/seq/chord.c` for the tones, `fw/core/seq/player.c` for
-  the sounding ones, `fw/tests/player_test.c`'s `chords()` for the behaviour). Where FM-8 differs from the M8, and
+  the sounding ones, `fw/tests/player_test.c`'s `chords()` for the behaviour). Where F8 Tracker differs from the M8, and
   what was measured rather than assumed:
-  - **Only MIDI OUT sounds more than one note.** Every FM-8 engine is one voice a track, so on WAVSYNTH,
+  - **Only MIDI OUT sounds more than one note.** Every F8 Tracker engine is one voice a track, so on WAVSYNTH,
     FMSYNTH, SAMPLER, MACROSYN and DRUMSYN CHD and ADD do nothing -- `run_cmds` prints that reason instead of
     counting them dead. Hypersynth (step 5) is the second path the layer serves. The tones themselves come from
     `chord_tones`, which knows nothing about instruments, so an engine that grows polyphonic needs no new chord
@@ -260,7 +260,7 @@ enum. Treat this file as a checklist, not as a semantics source.)*
     instrument's channel changing mid-chord (the voices keep the channel they went out on), and a `CHD` row with no
     note, which starts no chord and ends nothing -- the notes still ringing keep ringing. The M8's changelog needed
     a "hanging note issue with CHD command for MIDIOUT" fix; one pair of helpers (`track_note_off`,
-    `track_note_kill`) is what keeps FM-8 out of it, and `chords()` counts each channel's note-ons against its
+    `track_note_kill`) is what keeps F8 Tracker out of it, and `chords()` counts each channel's note-ons against its
     note-offs after every one of those endings.
   - **The MIDI backlog went from 128 messages to 256** (voice.c's `MBL`, 512 B of RAM). Measured: the heaviest step
     a song can write -- eight tracks of MIDI OUT, seven tones each, the old chord ending as the new one starts --

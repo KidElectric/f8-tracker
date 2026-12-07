@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The player (player.h): the clock in ticks, the tracks, the commands, the tables, the mix. */
 #include <string.h>
 #include "player.h"
@@ -403,7 +403,7 @@ static int step_ticks_of(track_t *s)
 }
 
 /* the arpeggio's offset for the note it is on. ARC picks the shape: its low digit the direction (0 up,
- * 1 down, 2 up and down) and its high one whole octaves on top. FM-8's reading of ARC's X -- the M8 does not
+ * 1 down, 2 up and down) and its high one whole octaves on top. F8 Tracker's reading of ARC's X -- the M8 does not
  * publish the table -- and a note a tick until ARC says otherwise. */
 static int32_t arp_offset(const track_t *s)
 {

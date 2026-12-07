@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* Every FX command the help offers an instrument type must do something: a song is played through the player
  * and the whole mix rendered, once with nothing in the phrase's FX column and once with the command in it, and
  * the two must differ for some value of the command. The whole table is printed before the verdict, so one run

@@ -28,7 +28,7 @@ which on purpose; and an instrument pool that lists them and hands one to the ph
   with it as the default. EDIT on an empty slot loads; copy/paste; EDIT+UP/DOWN on the name reorders; EDIT+OPTION
   on the name clears; PLAY previews while stopped.
 
-## What FM-8 already has (keep)
+## What F8 Tracker already has (keep)
 
 - Model: `FM8_INSTS` 128 (`fw/core/seq/model.h:21`), `fm8_step_t.inst` per step (`model.h:32`).
 - Player: a row's I sets the track's instrument and it stays (`fw/core/seq/player.c:464`), so per-step switching
@@ -60,9 +60,9 @@ which on purpose; and an instrument pool that lists them and hands one to the ph
 - **PRESETS on INST., MODS and the pool steps the instrument** (the M8's OPTION+LEFT/RIGHT), never the track, and
   the footer says so (decided 2026-11-17). Elsewhere PRESETS stays the track.
 - **K3/K4 never change the instrument or the tempo on INST./MODS.** An unmapped knob does nothing.
-- **The pool stays where FM-8 has it** (ENV from INST.), plus a way in from PROJECT; it does not move above MODS
+- **The pool stays where F8 Tracker has it** (ENV from INST.), plus a way in from PROJECT; it does not move above MODS
   on the mini-map (that would reshape the map and `ui_minimap_ok`).
-- **`track_inst()` stays as a safety net, behind `last_inst`.** It is an FM-8 addition (`ui.c:225`), not the
+- **`track_inst()` stays as a safety net, behind `last_inst`.** It is an F8 Tracker addition (`ui.c:225`), not the
   M8's: a note on a phrase with no I uses `last_inst` first; only if that instrument is playing on another track
   does it fall back to the track's own or a free one, so a new track never retypes another track's sound.
 - **A drum kit is a bank of instruments, not one instrument** (decided 2026-11-17). One DRUMSYN instrument per
@@ -87,7 +87,7 @@ which on purpose; and an instrument pool that lists them and hands one to the ph
 
 **Progress (2026-11-17): steps 1-3 committed (`861d38b`); steps 5 and 6 built after it** (`run_flow.sh`,
 `run_ui.sh` and `fw/build.sh` pass). Step 4 dropped: the M8 changes instrument on its instrument view only with
-OPTION + LEFT/RIGHT (manual p. 17), which FM-8 now has beside PRESETS; an editable INST. field above TYPE would be
+OPTION + LEFT/RIGHT (manual p. 17), which F8 Tracker now has beside PRESETS; an editable INST. field above TYPE would be
 one more place the cursor lands where K1 changes the instrument — the confusion steps 1-3 removed.
 
 Steps 5-6 as built:
@@ -99,13 +99,13 @@ Steps 5-6 as built:
 - INST. and MODS: OPTION + LEFT/RIGHT step the instrument as PRESETS does, OPTION + UP/DOWN 16; the footer says
   `PRESETS/OPT+L/R: INST`.
 - A default chosen on purpose (an I cell edited, SEL SEL's new instrument, the pool's pick: `inst_picked`) is what
-  new notes on a phrase naming none take, whichever track plays it — the M8's "last edited". Without one, FM-8's
+  new notes on a phrase naming none take, whichever track plays it — the M8's "last edited". Without one, F8 Tracker's
   track logic stands (the track's own; else the last, if no other track plays it; else a free one).
 - The phrase: on the I column the footer names the cell's instrument (`INST 05 WAVSYNTH  NAME`; `--`: "the
   instrument playing goes on"); EDIT held + DOWN on an I of `00` opens the pool there.
 - Not done from step 5: the pool's clone / clear / mixer columns / reorder (listed there as later).
 - Also: K1 / K2 / EDIT + L/R in the pool set the highlighted instrument's TYPE (`inst_retype`, shared with
-  INST.'s TYPE field); PROJECT names the firmware (`FM-8 0.1 DEV`, `BUILD <code>`).
+  INST.'s TYPE field); PROJECT names the firmware (`F8 Tracker 0.1 DEV`, `BUILD <code>`).
 
 Steps 8-10 as built (2026-11-17, after `cca87bd`):
 - `key16(n)` counts the keys neither the pad nor KEY_MODE / KEY_REST own, so the map follows the pad's. With the
@@ -178,7 +178,7 @@ Tests: the block "Which instrument INST. edits" in `fw/tests/flow_test.c`; `ui_i
   PRESETS +/-1.
 - Leaving:
   - SEL, EDIT or ENV: INST. with `inst_num` (step 1 keeps it).
-  - "Use in phrase" (the M8's SHIFT+LEFT; on FM-8 SHIFT+LEFT pad, or EDIT held + LEFT if that is taken):
+  - "Use in phrase" (the M8's SHIFT+LEFT; on F8 Tracker SHIFT+LEFT pad, or EDIT held + LEFT if that is taken):
     `last_inst = inst_num`, go to PHRASE.
 - Keyboard notes preview the cursor's instrument (no longer "C-3 = instrument 0").
 - Later, not in this step: SEL held clone to a free slot, REC held clear, per-instrument mixer columns, reorder

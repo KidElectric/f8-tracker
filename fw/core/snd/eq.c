@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The main mix's 3-band EQ (eq.h). All integer: the device has no FPU and links no float library, and the build
  * refuses a 64-bit divide in the sound's code, so the settings' math is fixed point too -- Q30 in an int64
  * (1.0 = 2^30), multiplies and shifts, a 32-bit divide where one is needed and Newton's for 1 / a0. */

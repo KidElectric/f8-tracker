@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The scale model (fw/core/seq/model.c) on the host: the sixteen factory scales, the chromatic's no-op,
  * the nearest-enabled interval (a halfway tie goes up, octaves wrap around the root, an all-off scale passes
  * its notes through), and the detune's range.   sh fw/tests/run_scale.sh */
@@ -177,7 +177,7 @@ int main(void)
     scale_note(61, 0, &b_only, &o, &d); CHECK(o == 59, "B-only: C#4 -> B3 (got %d)", o);
     scale_note(60, 0, &a_only, &o, &d); CHECK(o == 58, "A-only: C4 -> A3, the short way (got %d)", o);
 
-    /* a scale with no interval enabled: the notes pass through (the M8 does not say; FM-8's choice) */
+    /* a scale with no interval enabled: the notes pass through (the M8 does not say; F8 Tracker's choice) */
     fm8_scale_t off_scale = prj.scales[1];
     memset(off_scale.en, 0, sizeof off_scale.en);
     CHECK(scale_nearest(0, &off_scale) == -1, "an all-off scale has no nearest");

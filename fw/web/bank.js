@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 FM-8 contributors
+// Copyright (C) 2026 F8 Tracker contributors
 // The sample bank as a file (fw/core/store/bank.h has the format), made and read in the page: IMA ADPCM encoded and
 // decoded as the FM-1 decodes it (snd/voice.c's ima_frame), the header and its CRCs, the slots. No DOM: a classic
 // script (window.F8_bank) or module.exports, tested in node (fw/tests/bank_web_test.mjs).

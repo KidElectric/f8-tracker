@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The player on the host: what a step's commands do and when.   sh fw/tests/run_player.sh */
 #include <stdio.h>
 #include <stdlib.h>
@@ -1842,7 +1842,7 @@ int main(void)
         prj.song[4][0] = FM8_NONE;
     }
 
-    /* ---- MIDI IN: FM-8 as a sound module (per-track note input) ---- */
+    /* ---- MIDI IN: F8 Tracker as a sound module (per-track note input) ---- */
     {
         for (int t = 0; t < FM8_TRACKS; t++) {
             prj.midi_ch[t] = 0; prj.midi_tpg[t] = 0; prj.midi_tinst[t] = FM8_NONE; prj.midi_tmode[t] = MM_MONO;

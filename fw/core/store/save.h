@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* Projects in the flash: SAVE_SLOTS of them, PROJECT_001 to PROJECT_008, and a library of INST_SLOTS instruments
  * (save.c says how). Main loop only (the
  * flash's erase and program borrow the screen's buffer and hold the audio off while they run: a save makes a gap

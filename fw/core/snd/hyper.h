@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* HYPERSYN's oscillators (the M8's Hypersynth, PLAN.md): a chord of up to HYPER_TONES tones, each two band-limited
  * saws (polyBLEP, integer: Braids' fixed-point step), detuned by SWARM and spread left / right by WIDTH, and a
  * square sub-oscillator under the root. Stereo. Its state lives in MACROSYN's per-voice scratch (macro.h:

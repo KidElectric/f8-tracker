@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The chord layer (fw/core/seq/chord.c) on the host: the root as written, the offsets counted in the active
  * scale's enabled intervals (upward and downward), the detune that comes with each tone, and the clamps.
  * Exhaustive: every factory scale x every key x every offset, chromatic == semitones exactly.

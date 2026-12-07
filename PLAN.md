@@ -1,4 +1,4 @@
-# FM-8 plan
+# F8 Tracker plan
 
 State at 2026-11-12. `main` is at `1032dc4` (the FM-1 build passes `fw/build.sh`'s checks). The work below under
 "Uncommitted" is in the working tree, built and host-tested, not committed.
@@ -85,7 +85,7 @@ keys write at the cursor, as stopped.
   no hanging notes, no audio); UI screenshot `inst-midi` in `ui_test.c`. Not yet heard from the emulator's MIDI out
   or the FM-1.
 - `fw/core/snd/tables.h`: the FM-1 *does* have a single-precision FPU (`-mcpu=r3 -mfprev1`, as Mutable Dreams
-  builds); FM-8 does not enable it.
+  builds); F8 Tracker does not enable it.
 
 ## MIDI OUT (2026-11-13: fixed, tested on the host; not yet heard from real gear)
 
@@ -96,7 +96,7 @@ each play); messages go at their block's frame (`plat_midi_tx_at`) instead of th
 field gives that slot's default; CLOCK OUT (PROJECT): F8 a tick (24 PPQ), FA at play, FC at stop.
 Still open:
 1. Note numbering: screen C-4 sends MIDI 48 (most gear calls it C3). Decide whether to keep.
-2. No song position pointer; no clock or transport in (FM-8 cannot follow other gear).
+2. No song position pointer; no clock or transport in (F8 Tracker cannot follow other gear).
 3. Try it: emulator page with a MIDI output picked; then on the FM-1 with a synth or a DAW's MIDI monitor.
 
 ## Before more instruments
@@ -143,7 +143,7 @@ Source: `pichenettes/eurorack` `braids/` (commit f4cfa76) + `pichenettes/stmlib`
 in GPL-3). The M8's MACROSYN is Braids. Measured by compiling `macro_oscillator`, `analog_oscillator`,
 `digital_oscillator`, `resources` with the JieLi clang (-O2, C++11, no exceptions/RTTI):
 
-- **Flash ~83 KB** (code 24.4 KB, tables 57.9 KB, data 0.9 KB). FM-8 has ~373 KB free.
+- **Flash ~83 KB** (code 24.4 KB, tables 57.9 KB, data 0.9 KB). F8 Tracker has ~373 KB free.
 - **RAM 17 KB a voice** (`MacroOscillator`; the 8192-sample comb buffer dominates). 9 voices = 153 KB of ~265 KB
   spare; halving `kCombDelayLength` at 44.1 kHz (same time span as at 96 kHz) gives ~9 KB a voice.
 - **No C++ runtime needed:** no constructors in Braids' own objects, no RTTI/exceptions, no floats, no 64-bit
@@ -159,16 +159,16 @@ Port work:
    lowest and highest notes and check for wraparound/silence (phase increments grow 2.2x).
 3. **Build support for `.cc`** in `fw/tools/build.py` (flags as Mutable Dreams: `-std=c++11 -fno-exceptions
    -fno-rtti -fno-threadsafe-statics`), `emulator/build.py` (`clang -x c++`), and the host test scripts (g++).
-   FM-8's crt0 does not run `.init_array`: hold the voices so no constructor runs (Init() on zeroed storage, as
+   F8 Tracker's crt0 does not run `.init_array`: hold the voices so no constructor runs (Init() on zeroed storage, as
    Mutable Dreams' `dreams.cpp` does with Plaits) and have the build fail on `.init_array` / `__cxa_atexit`.
-4. A C wrapper (`extern "C"`: init, shape, pitch, timbre/color, strike, render 24-sample blocks into FM-8's 64).
+4. A C wrapper (`extern "C"`: init, shape, pitch, timbre/color, strike, render 24-sample blocks into F8 Tracker's 64).
 5. MACROSYN instrument: SHAPE, TIMBRE, COLOR, DEGRADE, REDUX (the last two are in `braids.cc`'s app layer, not
    `MacroOscillator`: reimplement), mod destinations TIMBRE/COLOR/DEGRADE/REDUX, FX commands, UI page, tests.
 6. Check what `-DTEST` switches in braids/stmlib (the measurement used it) so the size matches what ships.
 
 **The gate is CPU:** measure on the FM-1 first (heaviest models x 8 tracks). Rough bound: Braids fits one voice
 at 96 kHz on a 72 MHz Cortex-M3 (< ~750 cycles a sample); the FM-1 has ~8,160 cycles a sample per core at 360 MHz
-and 44.1 kHz, so 8 heavy voices could take most of a core. Core 2 is idle in FM-8 and can take voices.
+and 44.1 kHz, so 8 heavy voices could take most of a core. Core 2 is idle in F8 Tracker and can take voices.
 
 Host ranking (x86, ns a sample at 96 kHz, relative to CSAW 4.9 ns): HARMONICS 3.4x, TRIPLE_SQUARE 3.0x,
 SINE_TRIANGLE 2.7x, CYMBAL 2.5x, WAVE_PARAPHONIC and PLUCKED 2.4x; most models 1.5-2.1x; CLOCKED_NOISE 0.4x. No
@@ -177,7 +177,7 @@ outlier: the whole spread is ~8x. Estimate for 8 voices of the heaviest at 44.1 
 
 ## DRUMSYN (not on the M8): planned
 
-Samples are FM-8's tightest limit (1 MiB flash; the kit is 127 KB), so a drum synthesizer is the best use of the
+Samples are F8 Tracker's tightest limit (1 MiB flash; the kit is 127 KB), so a drum synthesizer is the best use of the
 free flash. Plan:
 - **Engines: Mutable Instruments Plaits' drums** (MIT, the same family as Braids): analog bass drum, synthetic bass
   drum, analog snare, synthetic snare, hi-hat. Already running on the FM-1 in `../mutable-dreams`
@@ -187,7 +187,7 @@ free flash. Plan:
   velocity is the accent; mods reach the fields. A **KIT** mode as SAMPLER's: a model a key from F-4, one instrument
   a kit (32 parameter bytes: 8 drums x 4 settings).
 - **The catch: Plaits uses float.** The FM-1 has a single-precision FPU (`-mcpu=r3 -mfprev1`, as Mutable Dreams
-  builds); FM-8 does not enable it. Enable it for those units only and keep floats out of every context but the
+  builds); F8 Tracker does not enable it. Enable it for those units only and keep floats out of every context but the
   audio's (no FPU state to save across interrupts); check Mutable Dreams' build for how it does both, and add a
   check that no soft-float or soft-double helper is linked.
 - Order: after (or with) the CPU measurement; the drums are light.
@@ -198,10 +198,10 @@ What the M8's is (operation manual v20260421, read from the PDF this time, not f
 
 - **p. 28** — "Scales allow defining and quantizing note related events": **project transpose, chain
   transpose, note entry, the ARP command, the PIT FX command, the PIT modulation modifier in FMSynth**, and
-  MIDIOUT's CHD/ADD (the last two are not in FM-8's MIDIOUT: N/A). Up to **16 user scales per project**; scale
+  MIDIOUT's CHD/ADD (the last two are not in F8 Tracker's MIDIOUT: N/A). Up to **16 user scales per project**; scale
   "00" is the default for all 8 tracks; each track can use a different one; **SCA** assigns a scale + key
   signature to a track, **SCG** globally; **the instrument's TRANSP option enables/disables the scale**
-  (FM-8's `inst.transp`, which today only gates transposition). **The Key is a global setting** (the root of
+  (F8 Tracker's `inst.transp`, which today only gates transposition). **The Key is a global setting** (the root of
   the default scale), overridable per track by SCA. Each of the **12 intervals** of a scale is enabled ("EN")
   with an optional **detune of -24.00 to +24.00 semitones**. Scales can be named and loaded/saved per project
   (SD card: out of reach here), and on power-up the M8 preloads 92 factory scales from `/Scales/Factory`.
@@ -438,13 +438,13 @@ the rest is from P. Ragde's M8 tutorial, sections 6.5 and 8.4):
 - The track's chord: the step's CHD/ADD tones (that row's note only) plus the CRD chord (sticky until the next
   CRD or the track's start). Built after the transposes, from `track_pitch`'s note, under `sc_active` and the
   TRANSP gate as every scale use -- so a chain TSP moves a progression *diatonically*.
-- **Chord banks**: the M8's are per instrument; FM-8's `inst.p` is 32 B, so they are the **song's**
+- **Chord banks**: the M8's are per instrument; F8 Tracker's `inst.p` is 32 B, so they are the **song's**
   (`prj.chords[16][6]`, offsets in scale steps, `FM8_NONE` unused, 96 B, sixteen defaults: triad, 7th, sus2/4,
   add9, 6th, 9th, power, octaves, ...). A deviation, written in M8_FEATURES. In the part before song, wherever
   it reads best; **no load path for saves without it** -- before a release a layout change retires old saves
   (FORMAT 9 dropped the format-7 conversion; see save.c). RAM: 96 B of the spare.
 - **Commands** at the enum's tail (after SCA/SCG, room to 255): `CHD XY`, `ADD XX`, `CRD 0X`. CHD/ADD on
-  MIDI OUT (and later any polyphonic path); CRD on Hypersynth and on MIDI OUT (an FM-8 extension: a bank chord
+  MIDI OUT (and later any polyphonic path); CRD on Hypersynth and on MIDI OUT (an F8 Tracker extension: a bank chord
   sent out). On a mono internal engine they do nothing, and the help says so.
 
 **MIDI OUT chords:**
@@ -478,7 +478,7 @@ burst measured as above).
 - Key up ends the chord's notes; a second key while one is held ends the first chord (legato, no overlap). The
   keys' LEDs light the chord's tones.
 - **MIDI IN** on the record channel is the same as a key: a note in is a root, so an outside keyboard plays the
-  scale's chords through FM-8 out of MIDI OUT.
+  scale's chords through F8 Tracker out of MIDI OUT.
 - Later, not the M8's: an inversion / spread (CHD's two digits are both offsets, so it needs a field or a
   command of its own); a chord held on the keys written as a bank (the Hypersynth plan's "chord entry").
 
@@ -539,7 +539,7 @@ DSP and are checked by ear on any synth or a MIDI monitor.
 An M8 track is one note at a time; Hypersynth is how one track plays a chord: one note in, up to seven out (the
 root and six offsets: the chord layer's `CHORD_MAX`). It fits
 the per-step instrument model as it is (the row's instrument a Hypersynth, its note the root), so it needs no
-sequencer change. (FM-8 already has a chord source of a sort: MACROSYN's WAVE_PARAPHONIC, four voices whose chord
+sequencer change. (F8 Tracker already has a chord source of a sort: MACROSYN's WAVE_PARAPHONIC, four voices whose chord
 COLOR picks from a set, as the M8's Macrosynth has.)
 
 **What the M8's is** (operation manual v20260421, p. 60): "a 6 note saw wave chord synthesizer". 16 chord banks of
@@ -720,7 +720,7 @@ the keys to NOTES (`keys_chord_ok`).
 bank, scale steps; it opens on `ch_num`); the page's fields as the other engines' (`ui.c`'s instrument fields,
 the per-type branch beside `IT_MACROSYN`'s), K1-K4 on SHIFT SWARM WIDTH SUBOSC; mod destinations the same four
 (`model.c`'s `fm8_mod_dest_name`, a table as MACROSYN's `X[]`); FX commands one a knob in the engines' block after DRUMSYN's (`model.h` + the three name tables in
-`model.c` + `SEQ_CMDS`' engine list + `snd_param`), FM-8's own (the M8 documents none). CHD / ADD / CRD stop being
+`model.c` + `SEQ_CMDS`' engine list + `snd_param`), F8 Tracker's own (the M8 documents none). CHD / ADD / CRD stop being
 "silent by design" on this engine: `cmds_test` must hear them change the render on IT_HYPERSYN.
 
 **Tests** (as MACROSYN's): the root at A-4 is 440 Hz; each tone's pitch is the chord layer's (`chord_tones` +
@@ -737,7 +737,7 @@ scale steps: the keyboard's polyphony used without making a track polyphonic.
 The user's ask: one HTML that is both the install page (`fw/web/install.html`, built by
 `fw/tools/make_installer.py`) and the emulator (`emulator/index.html` + `main.js`, its one-file form built by
 `emulator/build.py --page`), that can also **replace the SAMPLER's samples**; and the project stops calling
-itself PT/FM -- it is **F8 Tracker** (first planned as Dirtyvave FM-8).
+itself PT/FM -- it is **F8 Tracker** (first planned as Dirtyvave F8 Tracker).
 
 **Revised 2026-11-23 after looking at the other FM-1 firmwares** (`../Felucca`, `../sloop-fm1`, `../fm1-loom`,
 ferluht's fm1-lofi): every one keeps its factory samples in the image and puts **user samples in a bank of
@@ -747,9 +747,9 @@ of IMA ADPCM (`fm1-loom/app/dsp/sample.h`), SLOOP four ~7.4 s slots, fm1-lofi a 
 room comes from project storage. The first draft's idea (re-packing the firmware with the samples in it) is
 dropped: heavy, and a reinstall for every sample change.
 
-**Found while checking: FM-8 has no transfer at all yet.** `app_sysex` is a stub ("project transfer over SysEx:
+**Found while checking: F8 Tracker has no transfer at all yet.** `app_sysex` is a stub ("project transfer over SysEx:
 later", `fw/core/app.c`) and `seed_active()` returns 0: the install page's UPLOAD/DOWNLOAD DISK and `seed.js`'s
-backup speak PT/FM's record protocol and PT/FM's disk (songs, patterns, cartridges), which FM-8's firmware does
+backup speak PT/FM's record protocol and PT/FM's disk (songs, patterns, cartridges), which F8 Tracker's firmware does
 not answer. So the first thing to build is the transfer; with it, projects live on the computer too, and the
 FM-1 needs **fewer save slots** (the user's condition: "if we have a way to also save out projects through this
 html then we can have fewer save slots").
@@ -784,7 +784,7 @@ html then we can have fewer save slots").
    `0x93000-0xCB000` (old saves appear, loadable, in a list of "old slots" that can be loaded and saved into one of
    the 8, or downloaded by the page). The page's first sample upload lists what is still there and offers to
    download it, then erases the region.
-2b. **How the SAMPLER sees them -- no filesystem.** The M8 browses files on its card; FM-8 has no card and needs
+2b. **How the SAMPLER sees them -- no filesystem.** The M8 browses files on its card; F8 Tracker has no card and needs
    none: the bank is a flat table (up to 16 entries) at a fixed flash address, and the *page* is the file
    browser (the WAVs live on the computer; the bank is what was written). What changes, by where it is:
    - **One index space** (LOOM-8's): `SP_SAMPLE` 0-14 the built-in fifteen exactly as now (old songs unchanged),
@@ -848,13 +848,13 @@ html then we can have fewer save slots").
    MIDI). One USB/MIDI connection serves DEVICE and the emulator's MIDI controller; the emulator's flash stays in
    IndexedDB. The debug page (`debug.html`) stays a separate dev tool. Tests: `run_web.sh` and the installer's
    tests on the new page; the page works from `file://`.
-6. **The name** -- **done 2026-11-30, as F8 Tracker** (the plan below said Dirtyvave FM-8; what was done: the
+6. **The name** -- **done 2026-11-30, as F8 Tracker** (the plan below said Dirtyvave F8 Tracker; what was done: the
    screens -- a splash, ABOUT, the crash screen --, the pages' titles and logos, the USB strings "F8 Tracker" /
    "FM-1 F8 Tracker" (the serial kept), `f8tracker.*` builds, `.f8dsk` disks (`.ptfmdsk` still opens), `FM8_*`
    macros, `F8*` JS globals, `tools/f8_records.py`; the emulator's IndexedDB and the pages' keys read their old
    names when the new are empty. Kept: every magic and the SysEx id's bytes; the update loader's screen, pinned by
    its hash, still says PT/FM until the loader is changed on purpose). The original plan: everything user-visible says **Dirtyvave
-   FM-8** / FM-8: titles, headings, the start screen's letters, the README/BUILD/QUICKSTART. Code names follow:
+   F8 Tracker** / F8 Tracker: titles, headings, the start screen's letters, the README/BUILD/QUICKSTART. Code names follow:
    `PTFM_*` macros -> `FM8_*` (`PTFM_DEBUG`, `PTFM_VERSION`, `PTFM_BUILD`, ...), `ptfm.wasm.js`/`ptfm.bin`/
    `ptfm.fwsc`/`ptfm.map` -> `fm8.*`, the JS globals (`PTFM`, `PTFM_seed`, ...) -> `FM8*`, `ptfm_records.py`.
    **Compatibility kept:** a disk is written `.fm8dsk` but `.ptfmdsk` still opens; magic bytes already in flash
@@ -922,7 +922,7 @@ command, a new recording replaces)
 The goal: what the performer does live -- effects held and released -- is recorded and plays back with the
 song, saved with the project, and editable like any other part of it.
 
-**The shape the machine already has: commands.** Everything else live in FM-8 is a command -- sends
+**The shape the machine already has: commands.** Everything else live in F8 Tracker is a command -- sends
 (FX_CHO/DEL_SEND/REV), track volumes (FX_VT1-8), scales (FX_SCA/SCG), rotation (FX_ROT). A recorded
 performance is the same grammar: the keys' presses and releases become commands in the phrase's FX lanes,
 on the rows the performer played over (playing: the live row of the phrase the track is on; stopped: the

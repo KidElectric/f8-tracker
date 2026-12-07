@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* DRUMSYN (drum.h): the thin face over Felucca's drum voices (drum_lane.c). */
 
 #include <string.h>

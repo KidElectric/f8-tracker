@@ -1,17 +1,17 @@
-# FM-8 against the M8: the remaining gaps, ranked
+# F8 Tracker against the M8: the remaining gaps, ranked
 
-A survey of what the M8 does that FM-8 does not, made 2026-11-16 against the M8 operation manual
+A survey of what the M8 does that F8 Tracker does not, made 2026-11-16 against the M8 operation manual
 (v20260421), Dirtywave's `changelog.txt` (1350 lines back to V1.0.3; the M8 is at 6.6.4) and the tree.
 It exists to answer one question: what is worth building next, and what is it blocked on.
 
-Every FM-8 claim below was re-checked against HEAD (`0c4a175`) on 2026-11-16, with the citations re-pointed
+Every F8 Tracker claim below was re-checked against HEAD (`0c4a175`) on 2026-11-16, with the citations re-pointed
 after the MIDI IN and mixer work moved the lines; the eight host test runners pass there. What used to be a
 gap and no longer is lives in **Closed since the survey started**; the **Scoreboard** is the one-screen
 answer.
 
 ## How to read this
 
-The **FM-8 side** is checked against the code and cited `file:line`. The **M8 side** is a reading of the
+The **F8 Tracker side** is checked against the code and cited `file:line`. The **M8 side** is a reading of the
 manual and the changelog; the inventories are confident but were not re-checked line by line, so treat a
 specific parameter range or FX command list as a lead rather than as gospel.
 
@@ -143,11 +143,11 @@ file, which stays on the developer's disk and is not committed, so it may not be
 
 > **Settled 2026-11-16: the FM-1 has no card slot.** So this whole tier is not "unbuilt", it is
 > **out of reach on this hardware**, and it is deferred rather than pending. The one path worth
-> revisiting later — after FM-8 is solid without much sampling — is whether a USB-C drive (the device
+> revisiting later — after F8 Tracker is solid without much sampling — is whether a USB-C drive (the device
 > is a USB peripheral today; MSC would make it a mass-storage *device*) could serve some of it in some
 > contexts. That is a large effort and a question of its own.
 
-FM-8 stores songs and instruments in **fixed flash slots** — 22 project slots and a 120-slot instrument
+F8 Tracker stores songs and instruments in **fixed flash slots** — 22 project slots and a 120-slot instrument
 library (`fw/core/store/save.c`), opened as a flat list from the SAVE button. The M8's storage model is a
 microSD card, and everything downstream of it is absent here: songs and samples **as files**, the **file
 browser**, **bundles**, **song templates**, **USB drive (MSC) mode**, **render/export to WAV**, and the
@@ -157,7 +157,7 @@ Two consequences worth stating plainly, since they remove work from the list rat
 
 - **Sample loading, recording and the sample editor are not gaps to close.** Without a card there is
   nowhere for user samples to live, and the FM-1 has no audio input either (see the hardware limits
-  below), so recording is doubly out. FM-8's fifteen built-in samples in flash are the sample story
+  below), so recording is doubly out. F8 Tracker's fifteen built-in samples in flash are the sample story
   here, and the SAMPLER's play modes are already complete.
 - **Render/export to a file** has nowhere to write. It would become reachable only alongside the USB-C
   question above.
@@ -167,8 +167,8 @@ begin here.
 
 ### 3. MIDI IN — **done 2026-11-16** (sync, sound module, note recording)
 
-`plat_midi_rx` existed, implemented on both ports, and nothing in `fw/core` called it: FM-8 was MIDI-**out**
-only. It is wired up now — clock/transport/song-position in, per-track MIDI note input (FM-8 as a sound
+`plat_midi_rx` existed, implemented on both ports, and nothing in `fw/core` called it: F8 Tracker was MIDI-**out**
+only. It is wired up now — clock/transport/song-position in, per-track MIDI note input (F8 Tracker as a sound
 module), and MIDI note recording into a phrase. A MIDI settings page on PROJECT (SHIFT+UP) holds it, all of
 it starting off. `MEMD.md` (local, not committed) holds the mechanisms; the clock is *locked* to the incoming clock
 rather than following its tempo, which is what keeps the rows on the beat over minutes.
@@ -195,7 +195,7 @@ The M8 has a Scale View (manual pp.28–29): up to 16 project scales plus factor
 per-interval enable and detune, and per-track override; scales quantise transpose, note entry, ARP and
 more, and drive the `SCA`/`SCG` FX commands.
 
-FM-8 now has **all of it** (steps 1-3b, `fe78107` → `458a8b3`): 16 scales in `fm8_project_t.scales[16]`, `prj.key` and
+F8 Tracker now has **all of it** (steps 1-3b, `fe78107` → `458a8b3`): 16 scales in `fm8_project_t.scales[16]`, `prj.key` and
 `prj.scale` before song (FORMAT 8), the factory sixteen compiled in, V_SCALE (fifteenth view, no mini-map place;
 the page is fields — the scale, the KEY, the twelve intervals' EN and DET in centi-semitones, drawn +SS.CC / -SS.CC),
 PROJECT's SCALE field (SEL on it opens the page), SCA/SCG at the enum tail (126/127), `track_pitch` for playback
@@ -213,7 +213,7 @@ field is named SCALE+TRP (f9e159e): the M8's option gates the scale and the tran
 
 ### 5. Engines that are absent or reduced
 
-| engine | M8 | FM-8 |
+| engine | M8 | F8 Tracker |
 |---|---|---|
 | **Hypersynth** | 6-note saw chord synth: 16 chord banks, SWARM/WIDTH/SHIFT, SUBOSC, a SCALE and a 12-value Shape | **done 2026-11-25** (`IT_HYPERSYN`, `fw/core/snd/hyper.c`): seven tones of two band-limited saws, stereo WIDTH, SWARM, SHIFT, SUBOSC, CHORD from the song's sixteen banks, SCALE; mods and FX `SHF SWM WID SUB`; voices 5-8 on core 2. Not checked against an M8: the "12-value Shape" this table once listed (none built) and SUBOSC's levels |
 | **WAVSYNTH** | 9 shapes **plus 61 wave tables**, each 64 waveforms morphed by **SCAN** | the pre-6.x engine: the old `MIRROR`/`OVERFLOW` set, **no wave tables and no SCAN** (`wave_build`, `fw/core/snd/voice.c`) |
@@ -251,8 +251,8 @@ floor (above).
 The M8 renders a song (or stems) to a `.wav` in `/Renders`, with row range, per-track and per-effect
 selection, and 16- or 32-bit output; plus "selection to sample" which can render offline.
 
-FM-8 has no render, no WAV writer, no offline bounce. **Blocked** on a file/export layer (gap 2).
-Note this is also the gate on "selection to sample", since FM-8 has no selection mode either.
+F8 Tracker has no render, no WAV writer, no offline bounce. **Blocked** on a file/export layer (gap 2).
+Note this is also the gate on "selection to sample", since F8 Tracker has no selection mode either.
 
 ### 8. Tier two — smaller, still audible
 
@@ -266,7 +266,7 @@ Each of these is contained; none is blocked.
   `EQM` / `EQI` (need EQ banks). **Done later the same day:** OTT TIME and COLOR (two bands), the filter types
   LP>HP / ZDF LP / ZDF HP, LIM POST:W1-W3, FMSYNTH SW6 and NOISE, the LFO's T shapes, Tracking's VEL TAKEOVER.
 - ~~**DJ filter**: one type and fixed resonance.~~ The M8 has three mixed types (LP/HP, LP/BS, BS/HP),
-  adjustable resonance, and the `DJC`/`DJR`/`DJT` commands. FM-8's is a single state-variable filter —
+  adjustable resonance, and the `DJC`/`DJR`/`DJT` commands. F8 Tracker's is a single state-variable filter —
   low-pass below 80, high-pass above — with `q` hard-wired per side (`0x5000` / `0x6800`,
   `master_stage`, `fw/core/seq/player.c:71-91`) and no commands at all.
 - **Limiter**: fixed attack/release, no SOFT CLIP parameter (the M8 has ATK 0–100 ms, REL 4–1000 ms with
@@ -278,7 +278,7 @@ Each of these is contained; none is blocked.
 - **LFO**: the ten base shapes, but not the ten "T" tick-rate variants; Tracking has no VELOCITY TAKEOVER.
 - **Effect and mixer FX commands**: the `XMT`/`XMM`/`XMF`/`XMW`/`XMR` (ModFX), `XDT`/`XDF`/`XDW`/`XDR`
   (delay), `XRS`/`XRD`/`XRM`/`XRF`/`XRW`/`XRZ` (reverb), `EQM`/`EQI`, and the input-mixer block have no
-  counterpart in FM-8's enum. The effect ones depend on gap 1. Naming nit: FM-8 calls the ModFX volume
+  counterpart in F8 Tracker's enum. The effect ones depend on gap 1. Naming nit: F8 Tracker calls the ModFX volume
   `VCH` where the M8 uses `VMX`.
 - **System settings — the rest of the M8's page.** The view exists now (the **System Settings View**,
   closed 2026-11-18): the theme (all sixteen palettes, one step at a time, the page's palette at once),
@@ -322,10 +322,10 @@ re-lit from scratch:
 
 | closed | what | evidence |
 |---|---|---|
-| 2026-11-16 | **MIDI IN** — clock-locked sync, transport, song position, per-track note input (FM-8 as a sound module), MIDI note recording with DEL/KIL | `player_test.c` (37 checks + 1138 scripted MIDI messages): a 250 BPM clock driven into a 120 BPM song for 2 s must give more than 24 steps where the song's own tempo gives about 16, so the test cannot pass by ignoring the clock; START/STOP/CONTINUE with the position surviving the pause; SPP 64 lands track 1 on song row 4 |
+| 2026-11-16 | **MIDI IN** — clock-locked sync, transport, song position, per-track note input (F8 Tracker as a sound module), MIDI note recording with DEL/KIL | `player_test.c` (37 checks + 1138 scripted MIDI messages): a 250 BPM clock driven into a 120 BPM song for 2 s must give more than 24 steps where the song's own tempo gives about 16, so the test cannot pass by ignoring the clock; START/STOP/CONTINUE with the position surviving the pause; SPP 64 lands track 1 on song row 4 |
 | 2026-11-16 | **The FX command set** — RND, RNL, ARC, RTO, RMX, TBX were `break`-only stubs and all six run now; SNI and TBC were deleted as not-M8 commands | `M8_FEATURES.md` records the set; `flow_test` sweeps every id through name/description tables |
 | 2026-11-16 | **Three shipping command-table bugs** — `FX_COUNT` parked mid-enum (`fm8_cmd_name` said `---` for 93 of the 123 real ids and a wrong name for six more), `B_OPTION` declared past `B_COUNT` (the OPTION button did nothing at all), `FX_HOP`'s dead row | `flow_test` sweeps every id; `ui_test` (the help popup's tallest page is 19 rows against its 20-row budget) |
-| 2026-11-16 | **DRUMSYN** — Felucca's twelve designed drum voices, replacing FM-8's own eight models (which hard-clipped 25% of every tonal hit) | all twelve render and ring out (`drum_models_test` covers eight; measured by hand 2026-11-16 across twelve: peaks 9,826–20,592 of 32,767, so none clips today); `drum_test`, `drum_key_test` |
+| 2026-11-16 | **DRUMSYN** — Felucca's twelve designed drum voices, replacing F8 Tracker's own eight models (which hard-clipped 25% of every tonal hit) | all twelve render and ring out (`drum_models_test` covers eight; measured by hand 2026-11-16 across twelve: peaks 9,826–20,592 of 32,767, so none clips today); `drum_test`, `drum_key_test` |
 | 2026-11-15 | **The master stage is real DSP** — DJF, LIM and OTT in the render path, plus MIX | `player.c:60-120` `master_stage`; `vol_test` (limiter peak 17226, OTT's floor moves 25692 → 22732) |
 | 2026-11-15 | **Stereo metering and the fader taper** — per-channel held-and-falling meters, and the M8's −0.24 dB/click taper in place of a linear gain that spent 58% of the travel inaudibly | `vol_test` pins every step between −0.40 and −0.10 dB and no silent value |
 | 2026-11-15 | **The mixer page** — the M8's layout with the scope, bars, sends and master block, and a cursor that actually moves (its old `mixer_move` was not invertible: 21 of 45 moves did not return) | `ui_test`; all 15 cells × 4 directions verified |
@@ -376,13 +376,13 @@ Checked 2026-11-16, all three verified by grep:
 These are thirty lines of prose, and they are what makes the closed gaps above visible to anyone who has
 not read this document.
 
-## Where FM-8 is not behind
+## Where F8 Tracker is not behind
 
 Worth recording so the list is not read as one-sided:
 
-- **DRUMSYN is an FM-8 addition.** The M8 has no DrumSynth engine — its instrument types are Wavsynth,
-  Macrosynth, Sampler, FM Synth, Hypersynth, MIDI Out and External Instrument. FM-8's DRUMSYN (Felucca's
-  twelve voices) is *beyond* the M8, so "kit mode" is not a gap. If anything FM-8 is ahead here.
+- **DRUMSYN is an F8 Tracker addition.** The M8 has no DrumSynth engine — its instrument types are Wavsynth,
+  Macrosynth, Sampler, FM Synth, Hypersynth, MIDI Out and External Instrument. F8 Tracker's DRUMSYN (Felucca's
+  twelve voices) is *beyond* the M8, so "kit mode" is not a gap. If anything F8 Tracker is ahead here.
 - **MACROSYN is complete** — all 47 Braids models, with TIMBRE / COLOR / REDUX / DEGRADE, a superset of the
   44 the manual lists.
 - **The modulation slot types match** (AHD, ADSR, Drum, LFO, Trig, Tracking).
@@ -407,7 +407,7 @@ Worth recording so the list is not read as one-sided:
 It has been corrected for the FX command set, and it now points here, but its *Menu Navigation* and
 *System Features* halves still tick boxes for things that do not exist: the **EQ Editor**, the **File
 Browser**, **Song Template**, **Bundles**, **USB Drive Mode**, the **Sample Editor**, **Song Snapshots**,
-the **MIDI Mapping View** and **Live Mode** (FM-8 has LIVE REC and mute/solo, which are not it). Its PROJECT line also claims SCALE,
+the **MIDI Mapping View** and **Live Mode** (F8 Tracker has LIVE REC and mute/solo, which are not it). Its PROJECT line also claims SCALE,
 which belongs to gap 4. It mislabels some M8 semantics (RET, TBX, TIC) and once called DRUMSYN an M8
 feature. Treat its checkmarks as "a byte or a label exists", not as "the behaviour exists". `PLAN.md` is the more
 accurate record of the repo, and the commit messages carry what each change found (`MEMD.md`, when a developer has

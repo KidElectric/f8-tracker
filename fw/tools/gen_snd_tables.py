@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 FM-8 contributors
+# Copyright (C) 2026 F8 Tracker contributors
 """fw/core/snd/tables.h: the sound's tables (kept in the tree). See the inline generator in the project's history;
 this file documents the formulas:
   SIN_Q15[1024]     sin, Q15

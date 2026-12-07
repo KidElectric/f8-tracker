@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors; after PT/FM's txt.c, Copyright (C) 2026 Vasily Kazantsev */
-/* FM-8 keeps its texts as plain strings (no packed table): txt.h's API over them. */
+ * Copyright (C) 2026 F8 Tracker contributors; after PT/FM's txt.c, Copyright (C) 2026 Vasily Kazantsev */
+/* F8 Tracker keeps its texts as plain strings (no packed table): txt.h's API over them. */
 #include <string.h>
 #include "txt.h"
 

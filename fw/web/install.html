@@ -311,8 +311,8 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
     notfound: "No FM-1 found. Is it connected by USB and switched on? Close what else uses its MIDI port, then try again.",
     model: "This is not an FM-1: ", stopped: "The FM-1 stopped answering, so nothing was written. Press INSTALL FIRMWARE again.",
     lost: "The FM-1 was disconnected. Connect it again and press INSTALL FIRMWARE.",
-    noloader: "The FM-8 restarted into update mode but its MIDI port is not there now. In update mode macOS calls it "
-      + "\"Felucca Update\" (Windows: the same name, or a generic \"USB MIDI Device\"). Leave the FM-8 as it is and press "
+    noloader: "The FM-1 restarted into update mode but its MIDI port is not there now. In update mode macOS calls it "
+      + "\"Felucca Update\" (Windows: the same name, or a generic \"USB MIDI Device\"). Leave the FM-1 as it is and press "
       + "INSTALL FIRMWARE again: this page finds a waiting loader and resumes the write where it stopped.",
     noreturn: "The FM-1 did not start again by itself: switch it off and on.",
     mismatch: "Written, but the FM-1 now reports another firmware: ",
@@ -343,8 +343,8 @@ footer { margin-top: 18px; color: var(--dgrey); font: 12px/1.5 var(--mono); over
       bar.value = 100;
       installedAs = a || meta.product;
       if (after === "convert") status("Written. Waiting for the FM-1 to start F8 Tracker…");
-      else if (!sent) status(`Done (${installedAs}) - but nothing was written: the FM-8 already holds these bytes.`, "done");
-      else status(`Done: the FM-8 runs ${installedAs} - ${Math.round(sent / 1024)} KB written, ${checked} blocks checked against its flash.`, "done");
+      else if (!sent) status(`Done (${installedAs}) - but nothing was written: the FM-1 already holds these bytes.`, "done");
+      else status(`Done: the FM-1 runs ${installedAs} - ${Math.round(sent / 1024)} KB written, ${checked} blocks checked against its flash.`, "done");
     }
   }
   window.addEventListener("beforeunload", (e) => { if (busy) { e.preventDefault(); e.returnValue = ""; } });

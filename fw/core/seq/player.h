@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The player: the transport, the 24-PPQ clock, the eight tracks walking song, chain and phrase, the FX commands,
  * the tables, the mix. The main loop asks (requests, applied at the next audio block); the audio context acts. */
 #ifndef FM8_PLAYER_H

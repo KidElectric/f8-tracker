@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The three send effects. See fx.h for the routing; this file is the DSP.
  *
  * Scale: the mix is int32 at the 16-bit scale (a full-scale sample is 32767). A send is clamped to that scale on

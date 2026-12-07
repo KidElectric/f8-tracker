@@ -1,21 +1,21 @@
-# FM-8: WAV from a USB drive (planned 2026-11-23)
+# F8 Tracker: WAV from a USB drive (planned 2026-11-23)
 
 The ask: put a `.wav` on a USB flash drive, plug it into the FM-1's USB-C (through a **powered** dongle), and
-have FM-8 stream it -- and first, **a test of reading speed / streaming**, to know whether it can work at all.
+have F8 Tracker stream it -- and first, **a test of reading speed / streaming**, to know whether it can work at all.
 
-This is separate from the sample bank (`PLAN.md`, DIRTYVAVE FM-8): the bank is samples written into the
+This is separate from the sample bank (`PLAN.md`, DIRTYVAVE F8 Tracker): the bank is samples written into the
 FM-1's flash over SysEx from the page; this is the FM-1 reading a drive *itself*, with no computer.
 
 ## What has to be true (none of it is known yet)
 
-FM-8 today is only ever a USB **device** (`fw/hal/fm1_usb.h`: "USB0 full-speed device controller"). To read a
+F8 Tracker today is only ever a USB **device** (`fw/hal/fm1_usb.h`: "USB0 full-speed device controller"). To read a
 drive the FM-1 must be the **host**. Four questions, each a possible stop:
 
 1. **Can the controller be a host?** The SIE is MUSB-style (`fm1_usb.h`: "SIE (MUSB byte map)"); MUSB cores
    have a host mode (DEVCTL's session bit, host-side CSRs). The JieLi AC79 SDK (`AC79_SDK`, which the build
    already reads for its packaging) is the place to look: the chip family ships in "story" players
    (`fm1pkg_make.py`'s PID `AC791N_STORY`) that play from U-disks, so a host driver is likely there to read --
-   registers and sequence only, nothing linked in (FM-8 is bare metal on its own HAL).
+   registers and sequence only, nothing linked in (F8 Tracker is bare metal on its own HAL).
 2. **Is the board wired for it?** The FM-1's USB-C is a sink (it is powered by the port). A host must give the
    drive power: hence the **powered dongle** (a powered USB hub, or a C-to-A adapter plus a self-powered
    drive). Whether the dongle passes data with the FM-1 not presenting the CC pull-up a host normally does is
@@ -64,7 +64,7 @@ Only if Phase 1 says OK (or MONO ONLY) does the rest happen.
 
 - **FAT32 only** (drives up to 32 GB formatted FAT32; exFAT is larger and patent-encumbered, NTFS out): read
   only, one open file, the root folder (and one level of folders), long names shown truncated. A small reader
-  of FM-8's own, no library.
+  of F8 Tracker's own, no library.
 - **WAV**: PCM 16-bit (and 8-bit, 24-bit truncated), mono or stereo, any rate (played at its rate through the
   sampler's own resampling); `data` found past other chunks; cue markers read as slices.
 - A **DRIVE** page (or the SAMPLER's SAMPLE field going past the bank to the drive's files): the list, its

@@ -1,6 +1,6 @@
 # F8 Tracker
 
-An M8-style tracker for the M-VAVE FM-1 (developed as FM-8; the code's names still say so): songs, chains,
+An M8-style tracker for the M-VAVE FM-1 -- F8 TRACKER on the screen and the installer: songs, chains,
 phrases, tables and instruments as on the Dirtywave M8, on the FM-1's keys, knobs and 240 x 240 screen — with
 scales, chords, a mixer with real metering, MIDI in and out, and a performance mode with momentary effect keys
 and a one-press snapshot.
@@ -69,5 +69,5 @@ GPL-3.0-only. The platform layers, the emulator, the drawing code and the build 
 [PT/FM](https://github.com/hitosu/ptfm) by Vasily Kazantsev (GPL-3.0-only), which builds on Felucca / SLOOP by
 Leo Kuroshita and the second-core work of Charles Vestal, Kerem Kilic and zednaked; those files keep their
 copyright lines. DRUMSYN's drum voices (`fw/core/snd/drum_voice.c`) are Felucca's, by the same author; MACROSYN
-is Mutable Instruments' Braids (MIT). The M8 and its manual are Dirtywave's; FM-8 is not affiliated with
+is Mutable Instruments' Braids (MIT). The M8 and its manual are Dirtywave's; F8 Tracker is not affiliated with
 Dirtywave or M-VAVE.

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The transfer: the project slots to and from a page (F8 Tracker's one page, the emulator's page) over SysEx, while
  * the FM-1 runs -- PLAN.md, F8 TRACKER, step 1. A slot's file is its copy in the flash, the header page and the
  * stream (save.h: save_file_*), so a downloaded project is a save as written, and any save loads from it.

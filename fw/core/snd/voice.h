@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The sound: one voice a track (and one for the keys), each playing a copy of its instrument with the four
  * modulation slots, rendered in blocks of SND_BLOCK frames into a stereo int32 mix at the 16-bit scale.
  * Integer only. The player (seq/player.c) drives it from the audio context. */

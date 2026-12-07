@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "note": "Dictionary of every FM-8 shortcut, checked against ui.c's handlers on 2026-12-03. Each entry: view (or \"all\"), trigger, action (the device's note, as shortcuts.c has it) and, where the note needs it, detail. shortcuts.c transcribes it entry for entry. (pad) marks the M8 pad's keys on the keybed; SEL is the button, SELECT the knob.",
+  "note": "Dictionary of every F8 Tracker shortcut, checked against ui.c's handlers on 2026-12-03. Each entry: view (or \"all\"), trigger, action (the device's note, as shortcuts.c has it) and, where the note needs it, detail. shortcuts.c transcribes it entry for entry. (pad) marks the M8 pad's keys on the keybed; SEL is the button, SELECT the knob.",
   "global": [
     {
       "view": "all",

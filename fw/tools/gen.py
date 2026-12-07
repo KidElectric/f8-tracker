@@ -19,10 +19,10 @@ def main():
     gen = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, "build", "fw", "gen")
     steps = [
         # (tool, its arguments): run from the repository's root with -I
-        # (FM-8: no built-in instrument pack yet)
+        # (F8 Tracker: no built-in instrument pack yet)
         ("tools/gen_fonts.py", ["--fw", gen]),      # the fonts T, S, B, L (fonts.c, fonts.h)
         ("fw/tools/gen_tables.py", [gen]),          # the engines' and effects' tables
-        # (FM-8: texts stay plain strings; no packed table)
+        # (F8 Tracker: texts stay plain strings; no packed table)
     ]
     os.makedirs(gen, exist_ok=True)
     for tool, args in steps:

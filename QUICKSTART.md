@@ -1,6 +1,6 @@
-# FM-8 quick start
+# F8 Tracker quick start
 
-FM-8 is an M8-style tracker. Notes live only in **phrases**. A **chain** is a list of phrases, and the **song** is a
+F8 Tracker is an M8-style tracker. Notes live only in **phrases**. A **chain** is a list of phrases, and the **song** is a
 grid of chains, one column per track. Write a phrase once and reuse it anywhere.
 
 ```
@@ -49,7 +49,7 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | SAVE / SAVE held | the project list: save / load (see below) |
 | SEL + SAVE / held | in INST. or MODS: the instrument library: save / load |
 | OCT- / OCT+ | the keys' octave |
-| the last black key (F#6), or OCT- + OCT+ together | the keys of this kind, in turn: the **M8 pad**, notes, or **chords** (KEYS: CHORD -- each key a root playing the chord in force on the track: the cursor row's CHD/ADD, else the track's last; the footer shows it). One switch for the whole FM-8, not one per view: what you set is what every view uses. That key is always lit and never plays |
+| the last black key (F#6), or OCT- + OCT+ together | the keys of this kind, in turn: the **M8 pad**, notes, or **chords** (KEYS: CHORD -- each key a root playing the chord in force on the track: the cursor row's CHD/ADD, else the track's last; the footer shows it). One switch for the whole F8 Tracker, not one per view: what you set is what every view uses. That key is always lit and never plays |
 | the last white key (G-6) | in the phrase view: a rest (the step cleared and skipped); on the song and chain pages: **mutes the cursor's track** (again brings it back), and with the pad's SHIFT held **solos** it; lit **in both key modes**; on every other page it does nothing (it never plays a note). It and the switch key click on press (SETTINGS' PAD CLICK) while the song is stopped |
 
 **The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them). The four arrows are
@@ -153,7 +153,7 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   is the channel they listen on; OFF, the first knob learned sets it). MAPPINGS on the MIDI page (SEL) lists them:
   CC, MIN and MAX (the range the knob sweeps, backwards too) and the setting; K1 changes, REC deletes. Up to 128,
   saved with the song.
-- **CLOCK OUT** (PROJECT, ON at first): MIDI clock (24 a quarter), START and STOP over USB-MIDI while FM-8 plays, so
+- **CLOCK OUT** (PROJECT, ON at first): MIDI clock (24 a quarter), START and STOP over USB-MIDI while F8 Tracker plays, so
   other gear can follow its tempo.
 - **LFO** opens its four modulation slots. Put the cursor on a slot's ATK and K1-K4 are ATK DEC SUS REL (an
   ADSR), or on SHAPE and they are the synth's four on INST. -- the same rule everywhere: K1 the cursor's setting,

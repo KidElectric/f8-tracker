@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
-/* FM-8's project: the data an M8-style tracker edits and plays, whole in RAM.
+ * Copyright (C) 2026 F8 Tracker contributors */
+/* F8 Tracker's project: the data an M8-style tracker edits and plays, whole in RAM.
  *
  *   song      256 rows x 8 tracks of chain numbers (FM8_NONE: empty)
  *   chain     16 rows of phrase number + transpose
@@ -84,7 +84,7 @@ typedef struct {
 
 /* an instrument: the common part, then 32 bytes the engine lays out (the WP_, FP_, SP_ and MP_ layouts over p) */
 enum { LIM_CLIP, LIM_SIN, LIM_FOLD, LIM_WRAP, LIM_POST, LIM_POSTAD,
-       LIM_POSTW1, LIM_POSTW2, LIM_POSTW3,     /* (after the filter: a fold, a sine fold, a double fold -- FM-8's own
+       LIM_POSTW1, LIM_POSTW2, LIM_POSTW3,     /* (after the filter: a fold, a sine fold, a double fold -- F8 Tracker's own
                                                 * curves for the M8's POST:W1-W3, which its manual does not draw) */
        LIM_COUNT };
 enum { FLT_OFF, FLT_LP, FLT_HP, FLT_BP, FLT_BS,
@@ -203,7 +203,7 @@ typedef struct {
     /* the master's own stage (the M8's mixer: after the tracks, before MIX): LIM's amount (00 off), the DJ
      * filter's cutoff (80 off: below it a low-pass, above a high-pass), OTT's amount (above 80, MIX fades out) */
     uint8_t lim, djf, ott;
-    /* ... and the rest of the M8's Limiter & Mix Scope view (FM-8's LIMITER page): SOFT CLIP (1: a gentle
+    /* ... and the rest of the M8's Limiter & Mix Scope view (F8 Tracker's LIMITER page): SOFT CLIP (1: a gentle
      * saturation after MIX, in place of the plain ceiling), the limiter's ATK (00-FF: 0-100 ms) and REL (00 AUTO,
      * 100-900 ms by how hard it presses; else 4-1000 ms), the DJ filter's RES and TYPE (DJT_*) */
     uint8_t soft_clip, lim_atk, lim_rel, dj_res, dj_type;
@@ -241,7 +241,7 @@ typedef struct {
     uint8_t key, scale;
     fm8_scale_t scales[16];
     /* the chord banks (PLAN's CHORDS, step 4): sixteen chords, the song's -- the M8's Hypersynth keeps its own per
-     * instrument, but an FM-8 instrument has 32 B of parameters -- each six offsets in the active scale's steps
+     * instrument, but an F8 Tracker instrument has 32 B of parameters -- each six offsets in the active scale's steps
      * (signed; FM8_CHORD_OFF unused), added to a root as CHD's and ADD's are. CRD picks one per track (player.c);
      * the CHORDS page edits them; model_chords fills the factory set. */
     int8_t chords[FM8_CHORDS][FM8_CHORD_N];
@@ -300,9 +300,9 @@ enum {
     FX_MSH, FX_TIM, FX_COL, FX_RDX,
     /* DRUMSYN: its MODEL DECAY TONE EXTRA LEVEL */
     FX_DMD, FX_DDC, FX_DTN, FX_DEX, FX_DLV,
-    /* HYPERSYN: its SHIFT SWARM WIDTH SUBOSC (FM-8's own: the M8 documents none) */
+    /* HYPERSYN: its SHIFT SWARM WIDTH SUBOSC (F8 Tracker's own: the M8 documents none) */
     FX_HSF, FX_HSW, FX_HWD, FX_HSB,
-    /* FM-8's own: the track's live rotation (the tail: old saves keep their numbers) */
+    /* F8 Tracker's own: the track's live rotation (the tail: old saves keep their numbers) */
     FX_ROT,
     /* the recorded performance (2026-12-04): what performance mode's keys write into the row while REC is on.
      * The sends need none of these -- FX_CHO / FX_DEL_SEND / FX_REV already set them. */

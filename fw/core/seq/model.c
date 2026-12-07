@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The project in RAM, its defaults and the names the screens show (model.h). */
 #include <string.h>
 #include "model.h"

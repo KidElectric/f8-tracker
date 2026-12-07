@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* A host render: a small song is written into the project, played, and its audio written as a WAV, with figures.
  *   sh fw/tests/run_render.sh [out.wav] */
 #include <stdio.h>

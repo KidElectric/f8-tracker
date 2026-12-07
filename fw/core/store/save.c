@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* Projects in the flash (save.h).
  *
  * Where: 16 KB areas ("copies"), 17 in the user area 0x93000-0xD7000 and 6 in 0xE5000-0xFD000: the flash the

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The app (app.h): the project, the sound, the player and the screens, tied to the platform (plat.h). */
 #include <string.h>
 #include "app.h"
@@ -107,7 +107,7 @@ void midi_poll(void)
             if (prj.midi_sync_in & MS_SPP) {
                 uint32_t spp = ((uint32_t)e.m[1] << 7) | e.m[2];
                 /* one song row is a 16-step phrase, i.e. one bar at 4/4, so 16 sixteenths. (The M8 does not
-                 * publish its own mapping; this is FM-8's convention, and this division is the one line to
+                 * publish its own mapping; this is F8 Tracker's convention, and this division is the one line to
                  * change if it should be another.) */
                 uint32_t row = spp / 16u;
                 if (row >= FM8_SONG_ROWS) row = FM8_SONG_ROWS - 1;

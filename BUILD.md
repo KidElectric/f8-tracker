@@ -1,8 +1,8 @@
-# FM-8 Firmware Build Guide
+# F8 Tracker Firmware Build Guide
 
 ## Quick Start
 
-The FM-8 firmware requires the JieLi toolchain and SDK to build for the FM-1 hardware.
+The F8 Tracker firmware requires the JieLi toolchain and SDK to build for the FM-1 hardware.
 
 ### Prerequisites
 

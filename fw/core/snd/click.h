@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* SETTINGS' PAD CLICK: the pad key's click, made by fw/tools/gen_click.py (do not edit): 44.1 kHz,
  * 512 frames (~11.6 ms), int16, peak 16384 (half scale): a high-passed noise tick with a damped
  * 1.9 kHz body. The output stage (out.h) plays it after MASTER and LINE GAIN, through the soft

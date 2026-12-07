@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The transfer (fw/core/store/xfer.h), driven as a page drives it: messages packed and sent to xfer_sysex, the
  * answers caught at plat_sysex_send and unpacked. A project read out as a file is its copy byte for byte; written
  * into another slot it loads as the same project; a write refused, short of a page, with a bad header or cut by the

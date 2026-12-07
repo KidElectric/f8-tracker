@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 FM-8 contributors
+// Copyright (C) 2026 F8 Tracker contributors
 // MACROSYN's oscillators (macro.h): Braids' MacroOscillator, one a voice. They live in the pool, made with
 // placement new at macro_init: no C++ constructor or destructor runs at start-up or exit (the FM-1's start-up
 // code runs none, and the build refuses .init_array).

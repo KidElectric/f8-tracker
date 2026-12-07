@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 FM-8 contributors
+// Copyright (C) 2026 F8 Tracker contributors
 // The transfer's page side (fw/core/store/xfer.h has the protocol): the FM-1's project slots listed, read out as
 // files, written back and erased, over any transport that carries SysEx -- Web MIDI to the FM-1, or the emulator's
 // web_sysex_push / web_sysex_out. A classic script (pages open from file://): window.F8_xfer, or module.exports.

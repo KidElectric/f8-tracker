@@ -180,7 +180,7 @@ static const uint8_t STR2[] = {30, 3, 'F', 0, 'e', 0, 'l', 0, 'u', 0, 'c', 0, 'c
 static const uint8_t STR1[] = {22, 3, 'F', 0, '8', 0, ' ', 0, 'T', 0, 'r', 0, 'a', 0, 'c', 0, 'k', 0, 'e', 0, 'r', 0};
 static const uint8_t STR2[] = {32, 3, 'F', 0, 'M', 0, '-', 0, '1', 0, ' ', 0, 'F', 0, '8', 0, ' ', 0, 'T', 0, 'r', 0, 'a', 0, 'c', 0, 'k', 0, 'e', 0, 'r', 0};
                                 /* (the installers find "FM-1" in it) */
-static const uint8_t STR3[] = {8, 3, 'F', 0, 'M', 0, '8', 0};   /* the serial number (USB_ISERIAL): FM-8's own (kept through the name
+static const uint8_t STR3[] = {8, 3, 'F', 0, 'M', 0, '8', 0};   /* the serial number (USB_ISERIAL): F8 Tracker's own (kept through the name
                                                                   * F8 Tracker: a new one is a new device to Windows), so a
                                                                   * computer does not take it for PT/FM, upstream */
 #endif

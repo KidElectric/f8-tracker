@@ -2,7 +2,7 @@
 
 ## Goal
 
-1. **A machine-readable dictionary of every shortcut** in FM-8, one source of truth.
+1. **A machine-readable dictionary of every shortcut** in F8 Tracker, one source of truth.
 2. **A popup screen** brought up on the device that lists all shortcuts relevant to the *current view/page*, so the user never has to memorize them or leave the instrument.
 
 ## Existing popup infrastructure to reuse

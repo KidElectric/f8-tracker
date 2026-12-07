@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* A scripted session on the host: the controls driven, the screen written as PPM images after each step.
  *   sh fw/tests/run_ui.sh DIR */
 #include <stdio.h>

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* Every modulation destination the MODS page offers, on every instrument type that makes sound, must change
  * that sound. A note is played twice -- unmodulated, and with an envelope at full depth on the destination --
  * and the two renders must differ. The whole matrix is printed before the verdict, so one run shows every

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* A scripted session: the shortcuts popup. Its triggers (HOME held exactly half a second, SHIFT + HOME,
  * SEL + HOME, REC held where no own act holds), its one-entry scrolling, its closing, and a sweep of the
  * dictionary. Screenshots as PPM into DIR.

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The system settings (the SETTINGS view, ui.c): the theme, the keys' preview, the octave at power-on.
  * They are not part of a project (the M8 keeps its system settings out of the song): a change applies
  * at once, and the record the flash holds goes one moment later (settings_flush, the main loop) or with

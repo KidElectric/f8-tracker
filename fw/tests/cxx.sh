@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
-# FM-8's C++ for the host tests (MACROSYN: snd/macro.cc, Braids, stmlib), compiled into DIR; prints the objects.
+# F8 Tracker's C++ for the host tests (MACROSYN: snd/macro.cc, Braids, stmlib), compiled into DIR; prints the objects.
 #   O=$(sh fw/tests/cxx.sh DIR [extra flags ...])      (from fm-8/)
 set -e
 D=$1; shift

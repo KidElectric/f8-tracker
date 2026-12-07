@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
-/* DRUMSYN: Felucca's drum voices (drum_lane.c, drum_voice.c), the same family FM-8 already uses for MACROSYN's
+ * Copyright (C) 2026 F8 Tracker contributors */
+/* DRUMSYN: Felucca's drum voices (drum_lane.c, drum_voice.c), the same family F8 Tracker already uses for MACROSYN's
  * Braids: fixed point, integer throughout, no FPU. Twelve designed drum types, where the old engine had eight
  * hand-rolled models that clipped.
  *

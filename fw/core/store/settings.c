@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The system settings' record (settings.h). Main loop only (the flash's erase and program hold the
  * audio off while they run: a write makes a moment of silence).
  *

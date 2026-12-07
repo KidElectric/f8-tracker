@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The shortcuts popup: a modal overlay listing every shortcut relevant to the
  * current view, drawn from the dictionary in shortcuts.c. Opened by a held
  * chord (see SHORTCUTS_PLAN.md). */

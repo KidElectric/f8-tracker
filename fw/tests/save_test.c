@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* Projects in the flash (fw/core/store/save.c) on a fake flash with the FM-1's rules: a save loads back byte for
  * byte; a save cut off at any write leaves the slot's last save; the copies cycle; garbage is free room; a project
  * too big is refused with nothing written; the last project opened reopens at boot (the settings' record); the

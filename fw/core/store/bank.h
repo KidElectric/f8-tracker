@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The sample bank: the user's own samples for the SAMPLER, in the flash at 0x93000-0xCB000 (224 KB), uploaded from
  * the page while the FM-1 runs (PLAN.md, F8 TRACKER step 2). The region was the projects' (save.c's copies 0-13):
  * it becomes the bank's when CLAIMED -- bank_claim moves a project saved in a slot there to a copy outside it, then

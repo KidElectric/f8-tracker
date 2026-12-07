@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The shortcuts popup: lists every shortcut relevant to the current view.
  * The dictionary is transcribed from fw/core/ui/shortcuts.json (the source of
  * truth). A test sweeps it to assert every listed trigger has a handler. */

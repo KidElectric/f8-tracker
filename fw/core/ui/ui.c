@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The screens (ui.h).
  *
  * The FM-1's controls on the M8's grammar:
@@ -1524,7 +1524,7 @@ static void draw_mixer(void)
         g_text(x, MIX_MAST_Y + 14, &FONT_T, MAST_N[k], sel ? C_WHITE : C_LGREY);
         if (sel) mixer_brackets(x - 3, MIX_MAST_Y - 2, 18, 13);
     }
-    /* the inputs' sends, as the M8 has them beside USB: FM-8 mixes no line or USB input, so these are 00, dim */
+    /* the inputs' sends, as the M8 has them beside USB: F8 Tracker mixes no line or USB input, so these are 00, dim */
     g_text(MIX_USB_X, MIX_USB_Y, &FONT_T, "USB", C_DGREY);
     for (int k = 0; k < 3; k++) {
         g_text(MIX_USB_X, MIX_USB_Y + 15 + k * 11, &FONT_T, SEND_N[k], C_DGREY);
@@ -2297,7 +2297,7 @@ static void draw_erase(void)
 
 static void erase_run(void)
 {
-    /* The M8's FACTORY RESET, as FM-8's storage: every project slot and every library block erased (a power
+    /* The M8's FACTORY RESET, as F8 Tracker's storage: every project slot and every library block erased (a power
      * cut midway leaves the blocks not yet erased, which read as free at the next start), the settings back to
      * factory, the project new. The record that was there is gone with the rest; the new one is written as the
      * settings settle. */
@@ -3667,7 +3667,7 @@ static int pad_act(int a, int n, int down)
              * EDIT over the help did nothing at all. */
             if (fx_help) { fx_help_insert(); pad_edit_used = 1; }
             /* the M8's: SHIFT + OPTION then EDIT a clone (a copy with a new number), OPTION + EDIT a cut, SHIFT +
-             * EDIT a paste (they were copy and delete, FM-8's own, before it had selection mode).
+             * EDIT a paste (they were copy and delete, F8 Tracker's own, before it had selection mode).
              * V_SCALE: EDIT+OPTION resets the slot to factory. */
             else if (view == V_SCALE && pad_held[PK_OPTION]) {
                 model_scale_at(prj.scale); say("SCALE RESET"); dirty = 1; changed(); pad_edit_used = 1; pad_option_used = 1;
@@ -4419,7 +4419,7 @@ static void midi_record_note(int chan, int note, int vel, int on)
         changed();
         return;
     }
-    /* the note let go: RECORD DELAY/KILL, from how long it was held. FM-8's reading of DEL and KIL -- a note
+    /* the note let go: RECORD DELAY/KILL, from how long it was held. F8 Tracker's reading of DEL and KIL -- a note
      * shorter than half its step is a KIL on its row, one held past the step's end a DEL of the ticks it
      * lasted. (The M8 documents the two commands, not the rule it records them by.) */
     if (!rec_note || rec_row < 0 || note != rec_note) return;

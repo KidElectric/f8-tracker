@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* SAMPLER on the host: each play mode, slices, the commands, then random settings for out-of-bounds reads (built
  * with the sanitizers).   sh fw/tests/run_sampler.sh */
 #include <stdio.h>

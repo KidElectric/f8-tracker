@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* SAMPLER's built-in samples, made by fw/tools/gen_samples.py (do not edit): 8-bit mu-law (SMP_ULAW decodes),
  * read in place. A sample: its name, its first byte in SMP_DATA, its length, its rate (Hz at C-4), its slices'
  * first marker in SMP_SLICES and their number (markers: offsets into the sample). 129680 B of audio. */

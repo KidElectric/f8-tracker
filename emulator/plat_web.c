@@ -19,7 +19,7 @@
 #include <string.h>
 #include "plat.h"
 #include "app.h"
-uint32_t app_unsaved(void);           /* (FM-8: unsaved changes) */
+uint32_t app_unsaved(void);           /* (F8 Tracker: unsaved changes) */
 #include "../fw/device/out.h"
 
 #ifdef WEB_NATIVE
@@ -612,7 +612,7 @@ WEB_EXPORT("web_rec_take") void web_rec_take(void) { web_rec_n = 0; }
 #define WEB_DISK_MAX 1024
 static uint32_t web_disk_buf[WEB_DISK_MAX * 3];
 WEB_EXPORT("web_disk_at") uint32_t *web_disk_at(void) { return web_disk_buf; }
-WEB_EXPORT("web_disk") int32_t web_disk(void) { return 0; }    /* (FM-8: its own project export comes later) */
+WEB_EXPORT("web_disk") int32_t web_disk(void) { return 0; }    /* (F8 Tracker: its own project export comes later) */
 WEB_EXPORT("web_unsaved") uint32_t web_unsaved(void) { return app_unsaved() ? 1u : 0u; }
 
 /* a SysEx the page staged in web_sysex_stage (n bytes, F0 ... F7): queued for the main loop; 0 when

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* The screens (ui.c): the views SONG, CHAIN, PHRASE, TABLE, INSTRUMENT, MODS and PROJECT on a 40 x 20 grid of
  * 6 x 12 characters, the FM-1's controls mapped onto the M8's grammar. */
 #ifndef FM8_UI_H

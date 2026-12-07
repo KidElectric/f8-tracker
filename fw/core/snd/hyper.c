@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 FM-8 contributors */
+ * Copyright (C) 2026 F8 Tracker contributors */
 /* HYPERSYN's oscillators (hyper.h). Integer only, no 64-bit divide: the saws are Braids' (analog_oscillator.cc's
  * RenderSaw: a ramp with a two-sample polynomial step at the wrap), the sub its RenderSquare's two steps. */
 #include <string.h>

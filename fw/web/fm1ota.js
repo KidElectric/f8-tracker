@@ -197,7 +197,7 @@ export class Updater {
   // the FM-1 (or its update loader) among the MIDI ports: the ports with the names an FM-1 shows first, so the
   // usual case does not touch other gear at all. Then the rest too, each taken only if it answers the FM-1
   // handshake (other gear gives no identity): Windows often names a device generically ("USB MIDI Device") or
-  // keeps an earlier firmware's name for it, macOS takes the MIDI interface's own string ("FM-8"), and either
+  // keeps an earlier firmware's name for it, macOS takes the MIDI interface's own string ("F8 Tracker"), and either
   // leaves a name that says nothing -- a name is a preference here, never a gate, because one read-only query
   // is what decides
   async find(filter, deep = true) {
