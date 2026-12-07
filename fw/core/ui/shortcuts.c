@@ -68,6 +68,8 @@ const shortcut_t shortcut_dict[] = {
 { V_SONG, "REC", "Clear", "Clears the song cell under the cursor." },
 { V_SONG, "REST (last key)", "Mute track", "Mutes the cursor's track, or brings it back; a muted track keeps running silently, so it returns in time. In notes mode this is the only way to mute from the keys." },
 { V_SONG, "SHIFT + REST (pad)", "Solo track", "Solos the cursor's track (the others go silent), or ends the solo. The pad's SHIFT is held with the rest key." },
+{ V_CHAIN, "REST (last key)", "Mute track", "Mutes the cursor's track, or brings it back; a muted track keeps running silently, so it returns in time. In notes mode this is the only way to mute from the keys." },
+{ V_CHAIN, "SHIFT + REST (pad)", "Solo track", "Solos the cursor's track (the others go silent), or ends the solo. The pad's SHIFT is held with the rest key." },
 { V_SONG, "REC held", "Delete chain", "The cell's chain deleted with the phrases no other chain plays (only taken out of the cell if another cell plays it)" },
 { V_SONG, "K1 / K2", "Value / big step", "K1 changes the value under the cursor by one, K2 by a big step." },
 { V_SONG, "K3", "Track", "The cursor's track" },

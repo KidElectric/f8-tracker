@@ -4225,10 +4225,11 @@ static void key(int n, int down)
         }
         return;
     }
-    /* SONG: the rest key is a track's mute (the cursor's track: it goes, comes back on the next press), and with the
-     * pad's SHIFT held its solo -- the pad's chords for them (OPTION, then SHIFT; OPTION + PLAY) without the chord,
-     * under the hand that plays the keys. (A rest is the keys' delete in PHRASE; here nothing is written.) */
-    if (view == V_SONG && n == KEY_REST) {
+    /* SONG and CHAIN: the rest key is a track's mute (the cursor's track -- the chain page's is its own: mute is the
+     * track's, not the phrase's -- it goes, comes back on the next press), and with the pad's SHIFT held its solo:
+     * the pad's chords for them (OPTION, then SHIFT; OPTION + PLAY) without the chord, under the hand that plays
+     * the keys. (A rest is the keys' delete in PHRASE; here nothing is written.) */
+    if ((view == V_SONG || view == V_CHAIN) && n == KEY_REST) {
         if (down) { if (pad_on() && pad_held[PK_SHIFT]) chord_solo(0); else chord_mute(0); }
         return;
     }

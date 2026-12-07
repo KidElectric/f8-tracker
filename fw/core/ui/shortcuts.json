@@ -227,6 +227,18 @@
       "detail": "Solos the cursor's track (the others go silent), or ends the solo. The pad's SHIFT is held with the rest key."
     },
     {
+      "view": "chain",
+      "trigger": "REST (last key)",
+      "action": "Mute track",
+      "detail": "Mutes the cursor's track, or brings it back; a muted track keeps running silently, so it returns in time. In notes mode this is the only way to mute from the keys."
+    },
+    {
+      "view": "chain",
+      "trigger": "SHIFT + REST (pad)",
+      "action": "Solo track",
+      "detail": "Solos the cursor's track (the others go silent), or ends the solo. The pad's SHIFT is held with the rest key."
+    },
+    {
       "view": "song",
       "trigger": "REC held",
       "action": "Delete chain",
