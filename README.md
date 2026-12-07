@@ -1,44 +1,73 @@
 # F8 Tracker
 
-An M8-style tracker firmware for the M-VAVE FM-1 (developed as FM-8; the code's names still say so): song, chains, phrases, tables and instruments as on the
-Dirtywave M8, on the FM-1's keys, knobs and 240 x 240 screen.
+An M8-style tracker for the M-VAVE FM-1 (developed as FM-8; the code's names still say so): songs, chains,
+phrases, tables and instruments as on the Dirtywave M8, on the FM-1's keys, knobs and 240 x 240 screen — with
+scales, chords, a mixer with real metering, MIDI in and out, and a performance mode with momentary effect keys
+and a one-press snapshot.
 
-**Status: early.** The tracker core runs in the browser emulator (and renders on the host); the FM-1 build is next.
+**It runs on the hardware.** Flash it from the browser (the installer page speaks the FM-1's OTA protocol over
+WebUSB and writes only the blocks that differ); the same core runs in a browser emulator.
+
+## What's in it
+
+- **The M8's model**: the song is a grid of chains (one column per track, eight tracks), chains are lists of
+  phrases, phrases are 16 steps of note / velocity / instrument / three FX commands, and each instrument carries
+  a 16-row table that runs under every note. Grooves set the step lengths; a phrase can be rotated to loop from
+  any row.
+- **Six engines**: WAVSYNTH, FMSYNTH, SAMPLER (the built-in drum kit and break, `fw/core/snd/samples.h`),
+  MIDI OUT over USB-MIDI, MACROSYN (Mutable Instruments' Braids, MIT — 47 models), DRUMSYN (twelve synthesised
+  drum voices). Four modulation slots an instrument, LFOs and envelopes; a three-band master EQ, limiter,
+  bit crusher and OTT on the master; delay, reverb and chorus as sends with a mixer per track and per send.
+- **Scales and chords**: sixteen editable scales (intervals, detune in cents, per-track SCA and song-wide SCG),
+  note entry quantized at the write, and chord commands (CHD / ADD / CRD) that sound on MIDI OUT, with a bank of
+  sixteen chords and a keys mode that plays each key as a chord root.
+- **Performance mode**: a mode, not a page — held effect keys (sends to max, octave shifts, a gliding pitch
+  bend, master filter sweeps, reverse, gate, freeze, rate-windowed retrigs, a scale jump, SYNC), a RAM snapshot
+  that one key recalls (including the rows a performance recording wrote), and **PERF REC**, which records the
+  keys' presses and releases into the phrase as FX commands that play back through the same mechanism.
+- **MIDI**: in and out — clock, transport and song position in; note recording; tracks as sound modules; knob
+  mappings that bind any MIDI controller to any setting.
+- **The M8's pad**: the lit keys' cluster (arrows, SHIFT, EDIT, OPTION, PLAY) with the M8's gestures —
+  selection mode, copy / cut / paste / clone, the command help, mute and solo — plus a one-page shortcuts list.
+- **Saves**: twenty-two projects and a 120-slot instrument library on the FM-1's flash, through firmware
+  updates; boot reopens the last project opened.
+
+## The controls, quickly
+
+[QUICKSTART.md](QUICKSTART.md) is the guide — the full tables, the pad's map, performance mode, scales, chords,
+saving. The shape of it: **SEQ / ARP / EDIT** open the song, chain and phrase views; **FX / ENV / LFO / GLO**
+open the table, instrument, modulation slots and project; the cursor is **SELECT / ALGORITHM**, the values are
+**K1-K4** (K1 the field at the cursor, the next three down); **SEL** inserts (twice: a new chain, phrase or
+instrument), **REC** clears; **PLAY** plays what the view shows, **SEL + PLAY** queues it. The keys' switch (the
+last black key) turns them into the M8's pad, plain notes, or chords — and with the pad's SHIFT held it turns
+performance mode on.
+
+## Building
+
+- Device firmware and the installer: see [BUILD.md](BUILD.md) (JieLi toolchain + SDK; Docker on macOS).
+  `python3 fw/tools/build.py` writes `build/fw/f8tracker.fwsc` and the one-file installer page; the build code
+  shown on the page and in SETTINGS is the firmware's own name — the first 8 of the image's SHA-256, so an
+  identical firmware always carries an identical code.
+- Emulator: `python3 -I emulator/build.py --debug`, then open `emulator/index.html?dev` in Chrome.
+- Releases: push a `v*` tag — the workflow builds and publishes `dist/firmware/*.fwsc`.
+- `fw/tests/` holds the host test runners (`sh fw/tests/run_player.sh` and friends; 21 of them, the core
+  compiled natively under the sanitizers where it matters). `fw/tools/` generates the sampler's sounds,
+  Braids' tables and the pad click.
+
+## Repository map
 
 - `fw/core/` the app: `seq/` the project model and the player (the 24-PPQ clock, the eight tracks, the FX
-  commands, the tables), `snd/` the voices (WAVSYNTH, FMSYNTH, SAMPLER, MIDI OUT, MACROSYN, DRUMSYN, four modulation slots, the filter), `ui/` the views.
-  SAMPLER's built-in drum kit and break (`snd/samples.h`, about 127 KB of 8-bit mu-law in the flash) are made by
-  `fw/tools/gen_samples.py`. MACROSYN is Mutable Instruments' Braids (MIT, `fw/core/third_party/`, see its
-  README), its tables made for 44.1 kHz by `fw/tools/gen_braids.py`.
-- `fw/device/`, `fw/hal/`, `fw/stub/`, `fw/loader/`, `emulator/`, `panel/`: the FM-1's platform layers and the
-  browser emulator, taken from PT/FM (below).
-- [QUICKSTART.md](QUICKSTART.md) is the one-page guide.
-- `fw/tests/run_render.sh` builds the core natively and plays a small song; `fw/tests/run_sampler.sh` checks
-  SAMPLER's play modes under the sanitizers; `python3 -I emulator/build.py` builds
-  the emulator (clang with the wasm32 target), then open `emulator/index.html?dev` in Chrome.
-
-## The controls
-
-| Control | Does |
-|---|---|
-| SELECT / ALGORITHM | the cursor: rows / columns |
-| K1-K4 | on the pages of settings (INST., MODS, PROJECT, MIDI, FX, EQ, SETTINGS, the mixer): K1 the setting at the cursor, K2-K4 the next three down; SEL held: bigger steps. The footer names them |
-| K1 / K2 | in SONG, CHAIN, PHRASE, TABLE, GROOVE: the value at the cursor, small / big steps |
-| K3 / K4 | there: the previous / next item (phrase in the chain, chain in the song, table, groove) / the tempo |
-| PRESETS | the track, 1-8 |
-| SEQ ARP EDIT FX ENV LFO GLO | SONG, CHAIN, PHRASE, TABLE, INSTRUMENT, MODS, PROJECT |
-| HOME | to the song, from any page (from the song: PROJECT; SHIFT + arrows step a level at a time) |
-| SEL | insert the last value (the M8's EDIT); twice: a new unused chain, phrase or instrument |
-| REC | clear the value (an empty note becomes OFF) |
-| PLAY | play / stop what the view shows; SEL + PLAY: queue what the view shows (SONG: the song from the row; CHAIN: the chain; else the phrase), taking over when the playing phrase ends |
-| SEL + REC / SEL + HOME | mute / solo the track |
-| OCT- / OCT+, the keys | the octave; the keys write notes in PHRASE and play the instrument |
+  commands, the tables, scales, chords), `snd/` the voices, `ui/` the views, `store/` the saves and settings,
+  `device/`+`hal/` the FM-1's board, `stub/`+`loader/` the OTA path.
+- `emulator/`, `panel/`, `fw/web/`: the browser emulator, the panel code and the installer page, taken from
+  PT/FM (below).
+- `fw/core/third_party/`: Braids (MIT) and the drum voices' provenance — see its README.
 
 ## Licence and credits
 
 GPL-3.0-only. The platform layers, the emulator, the drawing code and the build tools come from
 [PT/FM](https://github.com/hitosu/ptfm) by Vasily Kazantsev (GPL-3.0-only), which builds on Felucca / SLOOP by
 Leo Kuroshita and the second-core work of Charles Vestal, Kerem Kilic and zednaked; those files keep their
-copyright lines. DRUMSYN's drum voices (`fw/core/snd/drum_voice.c`) are Felucca's, by the same author; see
-`fw/core/third_party/README.md`. The M8 and its manual are Dirtywave's; FM-8 is not affiliated with Dirtywave
-or M-VAVE.
+copyright lines. DRUMSYN's drum voices (`fw/core/snd/drum_voice.c`) are Felucca's, by the same author; MACROSYN
+is Mutable Instruments' Braids (MIT). The M8 and its manual are Dirtywave's; FM-8 is not affiliated with
+Dirtywave or M-VAVE.
