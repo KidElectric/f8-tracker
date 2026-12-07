@@ -50,7 +50,7 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | SEL + SAVE / held | in INST. or MODS: the instrument library: save / load |
 | OCT- / OCT+ | the keys' octave |
 | the last black key (F#6), or OCT- + OCT+ together | the keys of this kind, in turn: the **M8 pad**, notes, or **chords** (KEYS: CHORD -- each key a root playing the chord in force on the track: the cursor row's CHD/ADD, else the track's last; the footer shows it). One switch for the whole FM-8, not one per view: what you set is what every view uses. That key is always lit and never plays |
-| the last white key (G-6) | in the phrase view: a rest (the step cleared and skipped), lit **in both key modes**. It and the switch key click on press (SETTINGS' PAD CLICK) while the song is stopped |
+| the last white key (G-6) | in the phrase view: a rest (the step cleared and skipped); on the song page: **mutes the cursor's track** (again brings it back), and with the pad's SHIFT held **solos** it; lit **in both key modes**. It and the switch key click on press (SETTINGS' PAD CLICK) while the song is stopped |
 
 **The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them). The four arrows are
 a row of four keys: **C left, D down, the black key up, E right** -- one down, not the M8's two; the key past it (F) is a note again:

@@ -418,6 +418,20 @@ int main(void)
         WANT(!player_muted(1) && !player_soloed(1), "a stray mute or solo survived (track 1: %d, %d)",
              player_muted(1), player_soloed(1));
     }
+    /* The rest key on the song page: the cursor's track's mute, and with the pad's SHIFT its solo */
+    {
+        tap(B_SEQ);
+        WANT(ui_view() == 0, "not the song page (view %d)", ui_view());
+        key(26);
+        WANT(player_muted(0), "the rest key did not mute track 0");
+        key(26);
+        WANT(!player_muted(0), "the rest key again did not bring track 0 back");
+        khold(P_SHIFT); key(26); krel(P_SHIFT);
+        WANT(player_soloed(0) && !player_muted(0), "SHIFT + the rest key did not solo track 0 (solo %d, mute %d)",
+             player_soloed(0), player_muted(0));
+        khold(P_SHIFT); key(26); krel(P_SHIFT);
+        WANT(!player_soloed(0), "SHIFT + the rest key again did not end the solo");
+    }
     /* The M8's clone: [SHIFT]+[OPTION, then EDIT] -- on the chain page the row's phrase (the M8's "selected
      * phrase" is the row's, from any column of it), on the song page the cell's chain */
     {
