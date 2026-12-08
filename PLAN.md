@@ -71,6 +71,55 @@ page. A play from the phrase page leaves the page on the phrase entered: while t
 that phrase, live recording into it still works (the live-row is a separate gate); once the song moves on,
 keys write at the cursor, as stopped.
 
+## The theme page, PAD LAYOUT, PREVIEW and the resource budget (done 2026-12-07 / 08)
+
+**Theme page** (`V_THEME`, SEL on SETTINGS' THEME; the M8's Theme View as the FM-1 can give it). The sixteen presets,
+a live 4x4 swatch of the sixteen colour roles in the palette as it is now, ROLE and its RED / GREEN / BLUE (K1 the
+field at the cursor, K2/K3 the next two). Editing a colour while a preset shows copies that preset into **CUSTOM**
+(preset 16, `G_THEME_CUSTOM`) and switches to it; choosing a preset again leaves CUSTOM alone. No hue shift. CUSTOM is
+in the settings record (`custom_set`, `custom[16][3]`; SET_FORMAT 4, then 5 with `pad_layout`). The record
+goes to the flash a moment after a change, so editing during playback can dip the audio.
+**Transfer**: slot `0x82` (`xfer.h`), a 60-byte file ("F8TH", 1, 16, two zero bytes, 16 x RGB, CRC-32), READ from the settings, BEGIN / CHUNK /
+END to load it, LISTED ends with a theme block (an older firmware has none: the page says "update it"). It touches
+no flash, so unlike a project it is **not refused while the player runs**; a good file is the CUSTOM theme at once
+(`settings_theme_loaded`, the screen picks it up). Page: `readTheme` / `writeTheme` / `checkTheme` in `xfer.js`, a
+DOWNLOAD / UPLOAD row on the Projects page, and a THEME section (type 5) in the `.f8bak` backup, restored when it
+differs. Tests: `xfer_test`, `xfer_web_test.mjs`, flow/settings tests.
+**Off-map pages** (THEME, LIMITER, MIDI MAPS, CHORDS): SHIFT + LEFT goes back out, as HOME does (`nav_view`).
+
+**PAD LAYOUT** (SETTINGS, `settings.pad_layout`, `pad_role` / `pad_of` in `ui.c`). Keys are numbered 0-26 from F-4; the
+FM-1's black keys are labelled 1/3/5 OP1-OP3, 8/10 OP4-OP5, 13/15/17 OP6, PIT, GLO, 20/22 MONO, POLY. **DEFAULT**: LEFT 7,
+DOWN 9, UP 10, RIGHT 11, OPTION 13 (OP6), SHIFT 14, EDIT 15 (PIT), PLAY 16 (OPTION and EDIT moved one black key left of
+PIT / GLO). **WIDE** (small hands): LEFT 2, DOWN 4, UP 5 (OP3), RIGHT 6; OPTION 20 (MONO), SHIFT 21, EDIT 22 (POLY), PLAY 23.
+The instrument column's sixteen keys in WIDE are every key the pad leaves (0, 1, 3, 7-19), no OCT window; the SAVE
+list's places follow the layout. A pad key is **let go as what it was pressed as** (`down_as`): changing the layout
+under a held EDIT no longer leaves it held. The SETTINGS page rows moved (PAD LAYOUT row 7, TOOLS 8, the CPU stage split
+to row 14) after the first version drew over the CPU readout: **look at a screenshot** (`flow_test`'s `shot`) when a row is added.
+
+**PREVIEW in the LOAD list** (PLAY or the pad's PLAY). Loads and plays the highlighted project (`< HEARD`) while the open song waits:
+with unsaved edits in a **held song** -- the flash's free copy under header slot `SAVE_SLOTS_ALL` (never listed, never
+sent to the page, never booted as a slot, counted as used by the free-copy search) -- else in its own slot (or as a new
+song). HOME restores it byte for byte (`save_hold_restore`, `save_load`), SEL loads the one heard (`save_hold_drop`). A power cut under
+a preview: `save_boot` finds the hold and gives it back as unsaved (`save_recovered`, "RECOVERED YOUR UNSAVED SONG"). Needs the
+spare copy (with the bank claimed, 9 copies for 8 slots: only the one free); with none, PLAY says to save first. A bank claim
+that erases a hold sitting in its region loses it (only when the bank is unclaimed and the other copies are full): left as is.
+Tests: `save_test` (hold, preview, restore, recovery), `flow_test` (the whole flow, the no-edits case, SEL, an empty slot).
+
+**Resource budget (build E76A4B07, 2026-12-08).** Code image 444,980 B of 577,724: **132,744 B left**. RAM 424,740 of
+449,536 B (the pool 365,670, variables 59,070): 24,796 B left, **16,288 B** of it past the 8 KB the spare zone must keep. Core 2's
+room 23,384 B (code and tables of the second core only). Stacks: interrupts 2,924 of 12,032 B, core 2's jobs 1,800 of 5,888 B,
+the main loop's 16,128 B. The big RAM users: the project 93,878 B, the oscillators 79,308, the delay lines 114,688, the reverb
+27,176, the mixer strips 28,800. So screens, pages and settings are cheap (the theme, PAD LAYOUT and PREVIEW together cost
+about 1.5 KB of image); a second project in RAM (94 KB), or another per-project table, is not -- which is why PREVIEW uses the flash. A feature
+needing over ~10 KB of RAM means trimming the delay lines first. Flash for saves: 23 copies of 16 KB; the sample bank's region
+(copies 0-13) leaves 9 for projects once claimed. Re-measure with `fw/build.sh` (the "RAM by object" and "image ... left" lines).
+
+**Also done 2026-12-07** (earlier in the day): REST on SONG writes a chain of blank phrases (as many as the neighbouring
+chains on the row, 4 if none; one rest chain reused) and on CHAIN clears the phrase and steps down; an empty chain plays a phrase of
+silence then the next row; clone is the M8's (SHIFT + OPTION then EDIT = chain only, a double tap = deep clone), and every held
+button acts when its time passes, not on release; PERFORMANCE: no SYNC key, the bottom-left key saves a snapshot when held, help
+under the keys' mode shows what a key does without doing it; the splash is the cursor writing F8 TRACKER down a phrase.
+
 ## Uncommitted (commit next)
 
 - **PAD CLICK** (SETTINGS): the pad keys' click -- and the keyboard's switch key and the rest key's -- 0-8,

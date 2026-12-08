@@ -47,7 +47,7 @@ the same graph the SHIFT+arrows walk (`ui_minimap_ok` asserts the two agree).
 - [~] Limiter & Mix Scope View - not a view of its own here: the mix's scope, the meters and LIM/DJF/OTT live on the mixer page. And the scope is the waveform, not the M8's histogram, while the limiter has no attack/release or soft-clip stage
 - [x] Effect Settings View - ModFX, Delay, Reverb settings (`V_FX`, one send a screen, only the parameters that send reads)
 - [x] System Settings View - theme, keys note preview (on/off, volume, octave), ERASE DATA, ABOUT; reached with two GLOs (the second from PROJECT). No backlight control: its line is the keys' enable (on always)
-- [x] Theme View - the sixteen palettes, stepped in the settings' THEME
+- [x] Theme View - a page of its own (`V_THEME`, SEL on the settings' THEME): the sixteen presets, a live swatch for each of the sixteen colour roles, per-role RED / GREEN / BLUE editing (an edit copies the preset into the CUSTOM slot), and CUSTOM downloaded as a `.f8theme` file, uploaded, and kept in `.f8bak` backups from the Projects page. No hue shift, no brightness/font (the M8's other Theme View fields)
 - [x] Track Mute/Solo - `[OPTION]+[SHIFT]` mutes, `[OPTION]+[PLAY]` solos, all three held clears both; in every view
 - [x] FX Helper/Chooser - the M8's full-screen help: OPTION on an FX column (or SHIFT/EDIT with UP/DOWN), the command's name spelled out, what it does, and every command the instrument offers under SEQUENCER / MIXER/FX / CURRENT INST
 - [x] MIDI page - `V_MIDI`, UP from PROJECT: SYNC IN (clock / transport / song position), the record channel, REC VELOCITY, REC DEL/KIL, CLOCK OUT, and per track the channel, the instrument it answers, PG and MODE
