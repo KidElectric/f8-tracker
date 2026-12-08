@@ -12,6 +12,7 @@
 #include "snd/voice.h"
 #include "ui/ui.h"
 #include "ui/undo.h"
+#include "ui/shortcuts.h"
 
 static uint32_t now_ms;
 static uint16_t fb[240 * 240];
@@ -933,6 +934,32 @@ int main(int argc, char **argv)
         prj.tempo = 140;
         key(1);
         WANT(prj.tempo == 90, "the OCT pair's save did not come back: %d, not 90", prj.tempo);
+        /* the bottom left key saves, held half a second -- not on a press that lets go sooner */
+        prj.tempo = 111;
+        key(0);
+        prj.tempo = 140;
+        key(1);
+        WANT(prj.tempo == 90, "a momentary press of the snapshot key saved (%d, not 90)", prj.tempo);
+        prj.tempo = 111;
+        next_in.notes |= 1u << 0; run(600);
+        prj.tempo = 140;                              /* (still held: it saved when the half second was up) */
+        next_in.notes &= ~(1u << 0); run(60);
+        key(1);
+        WANT(prj.tempo == 111, "the held snapshot key did not save (%d, not 111)", prj.tempo);
+        prj.tempo = 90;
+        next_in.notes |= 1u << 0; run(600); next_in.notes &= ~(1u << 0); run(60);   /* (90 saved again, as the rest expects) */
+        /* the help from performance mode with the pad off (the keys' notes): the keys' switch works under it, so
+         * the pad can come back to scroll it */
+        key(25);                                      /* (KEY_MODE: pad -> notes) */
+        WANT(ui_keys_mode() == 1, "the keys' switch did not reach the notes mode (%d)", ui_keys_mode());
+        press(B_HOME); run(600);
+        WANT(shortcuts_is_open(), "HOME held did not open the help in performance mode");
+        int km_help = ui_keys_mode();
+        key(25);
+        WANT(ui_keys_mode() != km_help, "the keys' switch did nothing under the help (%d)", ui_keys_mode());
+        release(B_HOME); run(60);
+        if (shortcuts_is_open()) tap(B_HOME);
+        while (ui_keys_mode() != 0) key(25);          /* (the pad again, as the rest expects) */
         prj.insts[0].del = 0x10;                      /* (the sends: G-3 holds the DELAY send at max while it
                                                       * is held, and the release puts it back) */
         next_in.notes |= 1u << 2; run(60);

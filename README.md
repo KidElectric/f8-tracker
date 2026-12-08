@@ -22,7 +22,7 @@ WebUSB and writes only the blocks that differ); the same core runs in a browser 
   note entry quantized at the write, and chord commands (CHD / ADD / CRD) that sound on MIDI OUT, with a bank of
   sixteen chords and a keys mode that plays each key as a chord root.
 - **Performance mode**: a mode, not a page — held effect keys (sends to max, octave shifts, a gliding pitch
-  bend, master filter sweeps, reverse, gate, freeze, rate-windowed retrigs, a scale jump, SYNC), a RAM snapshot
+  bend, master filter sweeps, reverse, gate, freeze, rate-windowed retrigs, a scale jump), a RAM snapshot
   that one key recalls (including the rows a performance recording wrote), and **PERF REC**, which records the
   keys' presses and releases into the phrase as FX commands that play back through the same mechanism.
 - **MIDI**: in and out — clock, transport and song position in; note recording; tracks as sound modules; knob

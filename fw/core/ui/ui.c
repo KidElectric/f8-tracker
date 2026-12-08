@@ -97,15 +97,16 @@ static uint8_t perf_on;                 /* PERFORMANCE mode (the pad's SHIFT + t
                                         * the keys are the performance controls, wherever the cursor is */
 static uint8_t perf_key_tr[32];         /* the track each held effect's key was pressed on (its release lets
                                         * go of that track's, wherever the cursor has moved since) */
+static uint32_t perf_save_t;            /* when the snapshot key (key 0) went down, and whether it is still to save */
+static uint8_t perf_save_armed;
 static uint32_t perf_held;              /* a bit a key: held now (the footer names the effects, the keys light) */
 static uint8_t perf_rec;                /* PERF REC (REC held in the mode): the keys' presses and releases write
                                         * their commands into the row being played -- the recorded performance */
 /* the performance keys and the effect each holds: the footer's name line reads them, and the LED pass lights
  * every one while the mode is on -- full while its key is held, dim when it is free */
 static const struct { uint8_t k; const char *nm; } PERF_KEYS[] = {
-    { 1, "RECALL" },
+    { 0, "SAVE" }, { 1, "RECALL" },
     { 2, "DELAY" }, { 3, "REVERB" }, { 4, "CHORUS" }, { 5, "OCT DN" }, { 6, "OCT UP" },
-    { 10, "SYNC" },
     { 8, "REVERSE" }, { 12, "GATE" }, { 13, "MUTE" },
     { 14, "BEND +" }, { 15, "BEND -" }, { 16, "LPF" }, { 17, "HPF" }, { 18, "SCALE" },
     { 19, "RT 1/32" }, { 20, "RT 1/16" }, { 21, "RT 1/8" }, { 22, "RT 1/8T" }, { 23, "RT 1/4" }, { 24, "RT 1/4T" },
@@ -4192,6 +4193,7 @@ static void key(int n, int down)
          * switch itself keeps cycling pad / notes / chord) */
         else if (down && pad_held[PK_SHIFT]) {
             perf_on = !perf_on;
+            perf_save_armed = 0;
             perf_held = 0;                              /* (a key held as it turned off: nothing lit, nothing
                                                          * stranded -- player_perf_off cleared the player's) */
             perf_rec = 0;
@@ -4218,6 +4220,11 @@ static void key(int n, int down)
             uint16_t b = 0;
             uint8_t rt = 0;
             switch (n) {
+            case 0:                                    /* the bottom left key: the snapshot SAVED, held half a
+                                                       * second (ui_poll) -- a press that lets go first saves
+                                                       * nothing, so it cannot be done by accident */
+                perf_save_t = plat_ms(); perf_save_armed = 1; perf_held |= 1u;
+                break;
             case 1:                                    /* OP1, the left black key: the snapshot back (the mode's
                                                        * own entry saved it, and OCT- + OCT+ saves over it) */
                 if (player_snap_has()) { player_snap_load(); changed(); say("SNAPSHOT RECALLED"); }   /* (it rewrites the song) */
@@ -4228,9 +4235,7 @@ static void key(int n, int down)
             case 4: b = PERF_CHO; break;
             case 5: b = PERF_OCTDN; break;
             case 6: b = PERF_OCTUP; break;
-            /* reverse, gate, mute: C#-4, F-4 and F#-4. SYNC is D#-4, the key beside reverse on the other
-             * side -- in the keys' notes mode, where the pad is off and the whole keybed is the effects':
-             * there the pad's up arrow is an ordinary key like any other */
+            /* reverse, gate, mute: C#-4, F-4 and F#-4 */
             case 8: b = PERF_REVR; break;
             case 12: b = PERF_GATE; break;
             case 13: b = PERF_MUTE; break;
@@ -4242,13 +4247,6 @@ static void key(int n, int down)
             case 16: b = PERF_LPF; break;
             case 17: b = PERF_HPF; break;
             case 18: b = PERF_SCALE; break;
-            case 10:                          /* SYNC: the phrase back to its start, so the chain's next cell
-                                               * comes round in time and the track rejoins the song row. A
-                                               * transport act, not an effect: no held bit, nothing PERF REC
-                                               * records. (Pad mode: the key is the pad's up arrow) */
-                if (pv.mode != PM_STOP) { player_sync(cur_track); say("SYNC"); }
-                else say("SYNC: NOTHING PLAYING");
-                break;
             /* the retrigs, the row above the pad's, fastest first */
             case 19: rt = PERF_RT32; break;
             case 20: rt = PERF_RT16; break;
@@ -4261,6 +4259,7 @@ static void key(int n, int down)
             else if (rt) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, rt, 1); perf_held |= 1u << n; }
             perf_rec_key(n, 1);                             /* (PERF REC: the press into the row) */
         } else {
+            if (n == 0) perf_save_armed = 0;            /* (let go before the half second: nothing saved) */
             switch (n) {
             case 2: player_perf(perf_key_tr[n & 31], PERF_DEL, 0); break;
             case 3: player_perf(perf_key_tr[n & 31], PERF_REV, 0); break;
@@ -4989,6 +4988,9 @@ void ui_poll(void)
             shortcuts_pad_held(held);
             if (held != held_was) { held_was = held; dirty = 1; }
         }
+        /* the keys' switch works here too: with the pad off (notes mode, as in performance mode) the list has no
+         * arrows, and this brings the pad back to scroll it */
+        if ((in.notes & ~last.notes) >> KEY_MODE & 1) { plat_pad_click(pv.mode == PM_STOP ? settings.click : 0); pad_switch(); dirty = 1; }
         uint32_t pressed = in.buttons & ~last.buttons;
         for (int b = 0; b < B_COUNT; b++) {
             if (!(pressed & (1u << b))) continue;
@@ -5119,6 +5121,10 @@ void ui_poll(void)
      * EDIT + arrows, has taken it: pad_edit_used) */
     if (pad_held[PK_EDIT] && !pad_edit_used && !sel_mode && now - pad_sel_t >= 500) {
         pad_edit_used = 1; dirty = 1; undo_begin(); undo_watch_view(); sel_held_act();
+    }
+    /* PERFORMANCE's snapshot key held half a second: saved, while still held */
+    if (perf_on && perf_save_armed && now - perf_save_t >= 500) {
+        perf_save_armed = 0; player_snap_save(); say("SNAPSHOT SAVED"); dirty = 1;
     }
     /* SAVE held half a second: the LOAD list (its release then no tap) */
     if ((in.buttons >> B_SAVE) & 1 && !btn_used[B_SAVE] && now - btn_t[B_SAVE] >= 500) { btn_used[B_SAVE] = 1; save_tap(1); }
