@@ -22,7 +22,7 @@ static uint8_t bh[256];                    /* the last block's header, as the fl
 static int block_hdr(uint32_t a)           /* 1: a record there (its header in bh), 0: none (free, or a stranger's) */
 {
     if (plat_flash_read(a, bh, 256u)) return 0;
-    if (memcmp(bh, "FM8S", 4) || bh[4] != 4) return 0;
+    if (memcmp(bh, "FM8S", 4) || bh[4] != 5) return 0;
     return 1;
 }
 static uint32_t SEQ(void) { return bh[8] | bh[9] << 8 | bh[10] << 16 | bh[11] << 24; }   /* its seq (little-endian) */

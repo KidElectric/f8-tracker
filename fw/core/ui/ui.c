@@ -1053,6 +1053,7 @@ static uint8_t erase_go, about_go;                  /* (triggers: nothing reads 
 static const char *theme_name(int v) { return g_theme_name(v); }
 static const char *erase_name(int v) { (void)v; return "SEL: ERASE"; }
 static const char *about_name(int v) { (void)v; return "SEL: OPEN"; }
+static const char *layout_name(int v) { return v ? "WIDE" : "DEFAULT"; }
 static const char *click_name(int v) { return v ? "" : "OFF"; }   /* (0: the hex 00 reads OFF; 1-8: the level) */
 static void settings_fields(void)
 {
@@ -1062,6 +1063,7 @@ static void settings_fields(void)
     field("KEYS VEL", 4, 0, FK_HEX, &settings.keys_vol, 0x01, 0x7F, 0, 0x60);
     field("KEYS OCT", 5, 0, FK_DEC, &settings.keys_oct, 0, 7, 0, 3);
     field("PAD CLICK", 6, 0, FK_HEX, &settings.click, 0, 8, click_name, 2);
+    field("PAD LAYOUT", 7, 0, FK_ENUM, &settings.pad_layout, 0, SET_PAD_LAYOUTS - 1, layout_name, 0);
     field("ERASE DATA", 8, 0, FK_ONOFF, &erase_go, 0, 1, erase_name, 0);
     field("ABOUT", 9, 0, FK_ONOFF, &about_go, 0, 1, about_name, 0);
     field("VERSION", 10, 0, FK_ONOFF, &ver_go, 0, 0, version_name, 0);
@@ -2453,6 +2455,7 @@ static int meters_falling(void)
 
 static int pad_on(void);                /* (the keys' mode, and the I column's keys: below, with the pad) */
 static int key_window(void);
+static int wide(void);
 static int key_bank(void);
 static int key_inst_of_row(void);
 static void draw_footer(void)
@@ -2487,7 +2490,7 @@ static void draw_footer(void)
                                                                        * what the cell names */
         static char ib[44];
         int i = prj.phrases[p].s[ph_row].inst, b = key_bank();
-        int lo = b + key_window(), hi = pad_on() ? lo + 9 : b + 15;   /* (the pad: ten keys, OCT moves them) */
+        int lo = b + key_window(), hi = pad_on() && !wide() ? lo + 9 : b + 15;   /* (the pad: ten keys, OCT moves them) */
         strcpy(ib, "KEYS "); strcat(ib, hex2(lo)); strcat(ib, "-"); strcat(ib, hex2(hi)); strcat(ib, "  ");
         if (i == F8_NONE) { strcat(ib, "-- PLAYS "); strcat(ib, hex2(key_inst_of_row())); }
         else {
@@ -3426,21 +3429,34 @@ enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_OPTION,
  * -- notes too, but each key a root that plays the chord in force on the cursor's track (keys_chord_of). */
 static uint8_t keys_mode = KM_PAD;      /* every view */
 static int pad_on(void) { return keys_mode == KM_PAD; }
-static int pad_of(int n)
+static int pad_role(int n)              /* the pad key n is in the layout, the pad on or not (the SAVE list's places) */
 {
-    if (!pad_on()) return PK_NONE;
+    if (settings.pad_layout == 1) {     /* WIDE: the arrows left (UP on OP3), the four held keys on MONO / POLY */
+        switch (n) {
+        case 5: return PK_UP;           /* (OP3, between DOWN and RIGHT) */
+        case 4: return PK_DOWN;
+        case 6: return PK_RIGHT;
+        case 2: return PK_LEFT;
+        case 20: return PK_OPTION;      /* (MONO, over SHIFT) */
+        case 21: return PK_SHIFT;
+        case 22: return PK_EDIT;        /* (POLY, over PLAY) */
+        case 23: return PK_PLAY;
+        }
+        return PK_NONE;
+    }
     switch (n) {
     case 10: return PK_UP;              /* (D#-5: the black key, raised between the row's whites) */
     case 9: return PK_DOWN;             /* (D-5: the one down) */
     case 11: return PK_RIGHT;           /* (E-5) */
     case 7: return PK_LEFT;             /* (C-5) */
-    case 15: return PK_OPTION;          /* (G-5: above SHIFT, as the M8's OPTION over its SHIFT) */
-    case 17: return PK_EDIT;
-    case 16: return PK_SHIFT;
-    case 18: return PK_PLAY;            /* (A-5: under EDIT, as the M8's PLAY) */
+    case 13: return PK_OPTION;          /* (OP6, over SHIFT, as the M8's OPTION over its SHIFT) */
+    case 15: return PK_EDIT;            /* (PIT) */
+    case 14: return PK_SHIFT;
+    case 16: return PK_PLAY;            /* (under EDIT, as the M8's PLAY) */
     }
     return PK_NONE;
 }
+static int pad_of(int n) { return pad_on() ? pad_role(n) : PK_NONE; }
 static int pad_here(int n) { return pad_of(n) != PK_NONE; }    /* a key the pad owns right now */
 /* ---- the I column's keys: a bank's instruments ----
  * Keyboard mode: keys 0-15 are x0-xF, side by side. Pad mode: the drums stay clear of the pad, a dead key each
@@ -3449,10 +3465,16 @@ static int pad_here(int n) { return pad_of(n) != PK_NONE; }    /* a key the pad 
  * x0-x9 at OCT 3 and under, x6-xF above. The pitch is not OCT's here: a row keeps its note, an empty one takes the
  * last. -1: not an instrument key now. */
 static const int8_t PAD_ABOVE[4] = { 20, 21, 22, 23 };   /* (the four above: one table, if they are a key off) */
-static int key_window(void) { return pad_on() && octave > 3 ? 6 : 0; }
+static int wide(void) { return settings.pad_layout == 1; }
+static int key_window(void) { return pad_on() && !wide() && octave > 3 ? 6 : 0; }
 static int key16(int n)
 {
     if (!pad_on()) return n >= 0 && n < 16 ? n : -1;
+    if (wide()) {                       /* WIDE: all sixteen on the keys the pad leaves: 0, 1, 3, then 7-19 */
+        if (n == 0 || n == 1) return n;
+        if (n == 3) return 2;
+        return n >= 7 && n <= 19 ? n - 4 : -1;
+    }
     if (n >= 0 && n < 6) return n + key_window();
     for (int k = 0; k < 4; k++) if (n == PAD_ABOVE[k]) return 6 + k + key_window();
     return -1;
@@ -4170,15 +4192,15 @@ static void save_input(void)
         if (!(kdown & (1u << n))) continue;
         plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);   /* (a key there is a button or an audition: it clicks) */
         if (n == KEY_MODE) { pad_switch(); continue; }
-        int place = n == 8 || n == 9 || n == 10 || n == 15 || n == 17;
+        int pr = pad_role(n), place = pr == PK_UP || pr == PK_DOWN || pr == PK_EDIT || pr == PK_OPTION || (!wide() && n == 8);
         if (sv_inst && sv_load && !(nav && place)) {
             if (il_prev_ok) { player_audition(&il_prev, key_note(n), 1); aud_note = key_note(n); }
             continue;
         }
-        if (n == 8 || n == 10) save_move(-1);
-        else if (n == 9) save_move(1);
-        else if (n == 17) save_go();
-        else if (n == 15) save_back();
+        if (pr == PK_UP || (!wide() && n == 8)) save_move(-1);
+        else if (pr == PK_DOWN) save_move(1);
+        else if (pr == PK_EDIT) save_go();
+        else if (pr == PK_OPTION) save_back();
         if (!sv_open) return;
     }
     uint32_t pdown = in.pad & ~last.pad;   /* (the input's own pad: always the places) */
@@ -4912,7 +4934,7 @@ static void leds(void)
                                            a note off the keys does. Any other note key dark, as it is idle */
             int d = key16(n), c = prj.phrases[cur_phrase()].s[ph_row].inst, r = key_inst_of_row(),
                 i = key_bank() + d, rd = r & 15, w = key_window();
-            int edge = !pad_on() ? -1 : rd < w ? w : rd > w + 9 ? w + 9 : -1;   /* (the row's off the window) */
+            int edge = !pad_on() || wide() ? -1 : rd < w ? w : rd > w + 9 ? w + 9 : -1;   /* (the row's off the window) */
             if (d >= 0 && d == edge) { plat_led(LED_NOTE(n), flash_on ? 160 : 0); continue; }
             plat_led(LED_NOTE(n), d < 0 ? 0 : i == r ? (c != F8_NONE ? 255 : 160) :
                                   prj.insts[i].type != IT_NONE ? 128 : 24);

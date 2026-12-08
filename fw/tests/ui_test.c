@@ -100,7 +100,7 @@ int main(int argc, char **argv)
     tap(B_SEL);                         /* a phrase */
     shot("chain");
     tap(B_EDIT);                        /* the phrase view */
-    key(0); key(4); key(13); key(14);   /* four notes written, the instrument made -- keys the pad does not own */
+    key(0); key(4); key(17); key(18);   /* four notes written, the instrument made -- keys the pad does not own */
     turn(K_SELECT, -4);                 /* back up */
     turn(K_ALG, 3);                     /* to FX1's command */
     turn(K_K1, 1);                      /* ARP */
@@ -108,7 +108,7 @@ int main(int argc, char **argv)
     turn(K_K1, 0x37 - 0);               /* its value: 37 */
     shot("phrase");
     /* selection mode (the pad's SHIFT + OPTION), widened two rows down and one column left; HOME leaves it */
-    next_in.notes |= 1u << 16; run(30); key(15); next_in.notes &= ~(1u << 16); run(30);
+    next_in.notes |= 1u << 14; run(30); key(13); next_in.notes &= ~(1u << 14); run(30);
     turn(K_SELECT, 2); turn(K_ALG, -3);
     shot("phrase-select");
     tap(B_HOME);
@@ -135,10 +135,10 @@ int main(int argc, char **argv)
     shot("project");
     /* the MIDI page is reached from PROJECT with SHIFT+UP (the pool's route from INST): every note and the
      * paging the song answers to. */
-    next_in.notes |= 1u << 16;          /* (SHIFT is pad key 16, UP is 10) */
+    next_in.notes |= 1u << 14;          /* (SHIFT is pad key 14, UP is 10) */
     run(30);                            /* (its edge first: the scan walks the notes low to high, and 10 < 16) */
     key(10);
-    next_in.notes &= ~(1u << 16);
+    next_in.notes &= ~(1u << 14);
     run(30);
     shot("midi");
     WANT(ui_fields_dropped() == 0, "%d field(s) fell off a page: the fields[] table is full", ui_fields_dropped());
@@ -422,9 +422,9 @@ int main(int argc, char **argv)
         for (int via = 0; via < 2; via++) {
             const uint8_t cell = prj.song[0][0];
             tap(B_EDIT); tap(B_PLAY); run(200); tap(B_HOME);
-            next_in.notes |= 1u << 17; run(60);          /* (the pad's EDIT: key 17) */
-            if (via == 0) key(18); else tap(B_PLAY);     /* (the pad's PLAY: key 18) */
-            next_in.notes &= ~(1u << 17); run(60);
+            next_in.notes |= 1u << 15; run(60);          /* (the pad's EDIT: key 15) */
+            if (via == 0) key(16); else tap(B_PLAY);     /* (the pad's PLAY: key 16) */
+            next_in.notes &= ~(1u << 15); run(60);
             player_view(&qv);
             WANT(qv.mode == PM_PHRASE && qv.song_q == 0, "EDIT + PLAY (%s) did not queue the song (mode %d, queued %d)",
                  via ? "the button" : "the pad's", qv.mode, qv.song_q);
@@ -442,7 +442,7 @@ int main(int argc, char **argv)
     {
 #define PAD_DN(k) do { next_in.notes |= 1u << (k); run(60); } while (0)
 #define PAD_UP(k) do { next_in.notes &= ~(1u << (k)); run(60); } while (0)
-        enum { PO = 15, PS = 16, PP = 18 };      /* (the pad's OPTION, SHIFT, PLAY) */
+        enum { PO = 13, PS = 14, PP = 16 };      /* (the pad's OPTION, SHIFT, PLAY) */
         player_stop(); run(50); player_all_on();
         tap(B_HOME); tap(B_EDIT); tap(B_FX); tap(B_FX);
         WANT(ui_view() == 8, "not on the mixer (view %d)", ui_view());
@@ -535,9 +535,9 @@ int main(int argc, char **argv)
         turn(K_SELECT, -200); turn(K_ALG, -20);
         tap(B_EDIT);
         turn(K_ALG, -20);                        /* (the note column: SHIFT + UP on an FX column is the FX help) */
-        next_in.notes |= 1u << 16; run(60); key(10); next_in.notes &= ~(1u << 16); run(60);   /* SHIFT + UP */
+        next_in.notes |= 1u << 14; run(60); key(10); next_in.notes &= ~(1u << 14); run(60);   /* SHIFT + UP */
         WANT(ui_view() == 13, "SHIFT + UP from PHRASE: view %d, not GROOVE", ui_view());
-        next_in.notes |= 1u << 16; run(60); key(9); next_in.notes &= ~(1u << 16); run(60);    /* SHIFT + DOWN */
+        next_in.notes |= 1u << 14; run(60); key(9); next_in.notes &= ~(1u << 14); run(60);    /* SHIFT + DOWN */
         WANT(ui_view() == 2, "SHIFT + DOWN from GROOVE: view %d, not PHRASE", ui_view());
         tap(B_EDIT);
         WANT(ui_view() == 13, "EDIT in PHRASE: view %d, not GROOVE", ui_view());
@@ -727,11 +727,11 @@ int main(int argc, char **argv)
         WANT(r2 >= 0 && prj.phrases[0].s[r2].note == 61, "TRANSP off: C#-4 written as %d, not 61 (as written)",
              r2 >= 0 ? prj.phrases[0].s[r2].note : -1);
         prj.insts[0].transp = 1;
-        next_in.notes |= 1u << 13; run(400);      /* (key 13: F#-4, off major: written as the G-4) */
-        next_in.notes &= ~(1u << 13); run(60);
+        next_in.notes |= 1u << 20; run(400);      /* (key 20: C#-5, off major: written as the D-5) */
+        next_in.notes &= ~(1u << 20); run(60);
         int r3 = -1;
         for (int r = 0; r < 16; r++) if (prj.phrases[0].s[r].note != F8_NONE && r != r1 && r != r2) { r3 = r; break; }
-        WANT(r3 >= 0 && prj.phrases[0].s[r3].note == 67, "F#-4 written as %d, not 67 (quantized to the G)",
+        WANT(r3 >= 0 && prj.phrases[0].s[r3].note == 74, "C#-5 written as %d, not 74 (quantized to the D)",
              r3 >= 0 ? prj.phrases[0].s[r3].note : -1);
         prj.key = 0; prj.scale = 0; prj.transpose = 0;
         player_stop(); run(50);
@@ -919,9 +919,9 @@ int main(int argc, char **argv)
         player_stop(); run(50);
         model_new();
         tap(B_GLO); if (ui_view() != 7) tap(B_GLO);   /* (PROJECT: not PHRASE, where the pair is REC's) */
-        next_in.notes |= 1u << 16; run(60);           /* (the pad's SHIFT, held) */
+        next_in.notes |= 1u << 14; run(60);           /* (the pad's SHIFT, held) */
         next_in.notes |= 1u << 25; run(60); next_in.notes &= ~(1u << 25); run(60);   /* (KEY_MODE: on) */
-        next_in.notes &= ~(1u << 16); run(60);
+        next_in.notes &= ~(1u << 14); run(60);
         WANT(player_snap_has(), "entering performance mode did not save the state");
         prj.tempo = 100;
         key(1);                                       /* (OP1, the left black key: recall -- back to the state
@@ -1016,9 +1016,9 @@ int main(int argc, char **argv)
         key(25);
         WANT(ui_keys_mode() == km0, "KEY_MODE's cycle did not come back (%d)", ui_keys_mode());
         shot("perf");
-        next_in.notes |= 1u << 16; run(60);           /* (and the pair again: off) */
+        next_in.notes |= 1u << 14; run(60);           /* (and the pair again: off) */
         next_in.notes |= 1u << 25; run(60); next_in.notes &= ~(1u << 25); run(60);
-        next_in.notes &= ~(1u << 16); run(60);
+        next_in.notes &= ~(1u << 14); run(60);
     }
     /* The scale page (V_SCALE): SEL on PROJECT's SCALE opens it and HOME comes back; SCALE and NEW both
      * reachable by SELECT; K1 at an EN row toggles once per detent, K2 the DET below; DET +1/-1 cent; the DET's
@@ -1102,7 +1102,7 @@ int main(int argc, char **argv)
         prj.scale = 0;                      /* (the pad's walk below starts at the first, as the old PRESETS block
                                              * left it: PRESETS no longer touches the scale) */
         /* the pad's OPTION + arrows (p. 29): previous / next, wrapping; first / last */
-        next_in.notes |= 1u << 15; run(30);           /* (the pad's OPTION, key 15) */
+        next_in.notes |= 1u << 13; run(30);           /* (the pad's OPTION, key 13) */
         key(7);
         WANT(prj.scale == 15, "OPTION + left at 0: %d, not 15 (wrapping)", prj.scale);
         key(11);
@@ -1111,13 +1111,13 @@ int main(int argc, char **argv)
         WANT(prj.scale == 0, "OPTION + up: %d, not the first (0)", prj.scale);
         key(9);
         WANT(prj.scale == 15, "OPTION + down: %d, not the last (15)", prj.scale);
-        next_in.notes &= ~(1u << 15); run(30);
+        next_in.notes &= ~(1u << 13); run(30);
         /* EDIT + OPTION: the slot back to its factory scale */
         prj.scale = 2;                               /* (MINOR) */
         prj.scales[2].det[3] = 123; prj.scales[2].en[4] = 1;
-        next_in.notes |= 1u << 15; run(30);          /* (OPTION held, then the pad's EDIT, key 17) */
-        key(17);
-        next_in.notes &= ~(1u << 15); run(30);
+        next_in.notes |= 1u << 13; run(30);          /* (OPTION held, then the pad's EDIT, key 15) */
+        key(15);
+        next_in.notes &= ~(1u << 13); run(30);
         WANT(prj.scales[2].det[3] == 0 && prj.scales[2].en[4] == 0,
              "EDIT + OPTION did not reset the slot (det[3] %d en[4] %d)", prj.scales[2].det[3], prj.scales[2].en[4]);
         /* an EN edit, undone and redone */
@@ -1185,7 +1185,7 @@ int main(int argc, char **argv)
         /* the page: MIDI, its MAPPINGS row, SEL */
         tap(B_HOME); tap(B_HOME);                       /* (LIMITER -> mixer -> SONG) */
         tap(B_GLO);
-        next_in.notes |= 1u << 16; run(30); key(10); next_in.notes &= ~(1u << 16); run(30);   /* SHIFT + UP */
+        next_in.notes |= 1u << 14; run(30); key(10); next_in.notes &= ~(1u << 14); run(30);   /* SHIFT + UP */
         WANT(ui_view() == 9, "mappings: not on the MIDI page (view %d)", ui_view());
         WANT(ui_fields_dropped() == 0, "the MIDI page lost %d field(s)", ui_fields_dropped());
         turn(K_SELECT, 60); run(400); tap(B_SEL);
@@ -1254,10 +1254,10 @@ int main(int argc, char **argv)
         prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0;
         tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
         turn(K_SELECT, -200); turn(K_ALG, -20);
-        key(0); key(13);                                 /* (SONG: the keys preview) */
+        key(0); key(17);                                 /* (SONG: the keys preview) */
         tap(B_EDIT);
         turn(K_SELECT, -20); turn(K_ALG, -20);
-        key(0); key(13); key(14);                        /* the note column */
+        key(0); key(17); key(18);                        /* the note column */
         turn(K_ALG, 2); key(0); key(4);                  /* the I column */
         key(25);                                         /* (notes) */
         key(2); key(3);
@@ -1287,9 +1287,9 @@ int main(int argc, char **argv)
         turn(K_SELECT, -200); turn(K_ALG, -20);
         tap(B_ARP); tap(B_EDIT);
         turn(K_SELECT, -20); turn(K_ALG, -20); turn(K_SELECT, 2);   /* (row 2, the note column) */
-        next_in.notes |= 1u << 16; run(30); key(15); next_in.notes &= ~(1u << 16); run(900);   /* SHIFT + OPTION */
+        next_in.notes |= 1u << 14; run(30); key(13); next_in.notes &= ~(1u << 14); run(900);   /* SHIFT + OPTION */
         turn(K_SELECT, 2);                                /* (rows 2-4) */
-        next_in.notes |= 1u << 17; run(30); key(9); next_in.notes &= ~(1u << 17); run(60);    /* EDIT + DOWN */
+        next_in.notes |= 1u << 15; run(30); key(9); next_in.notes &= ~(1u << 15); run(60);    /* EDIT + DOWN */
         WANT(N(2) == 45 && N(3) == 42 && N(4) == 43 && N(5) == 44 && N(6) == 46 && prj.phrases[0].s[3].vel == 13,
              "EDIT + DOWN on rows 2-4: %d %d %d %d %d (vel %d)", N(2), N(3), N(4), N(5), N(6), prj.phrases[0].s[3].vel);
         turn(K_K1, -2);                                   /* (K1: two rows up -- the selection followed: rows 3-5) */
@@ -1299,24 +1299,24 @@ int main(int argc, char **argv)
         /* across the edge: rows 14-15 down twice -- row 15 to 0, then both at the top; plain again, OPTION copies */
         RESET();
         turn(K_SELECT, 20); turn(K_SELECT, -1);           /* (row 14) */
-        next_in.notes |= 1u << 16; run(30); key(15); next_in.notes &= ~(1u << 16); run(900);
+        next_in.notes |= 1u << 14; run(30); key(13); next_in.notes &= ~(1u << 14); run(900);
         turn(K_SELECT, 1);
-        next_in.notes |= 1u << 17; run(30); key(9); key(9); next_in.notes &= ~(1u << 17); run(60);
+        next_in.notes |= 1u << 15; run(30); key(9); key(9); next_in.notes &= ~(1u << 15); run(60);
         WANT(N(0) == 54 && N(1) == 55 && N(14) == 40 && N(15) == 41 && N(2) == 42,
              "rows 14-15 down twice: rows 0 1 %d %d, 14 15 %d %d", N(0), N(1), N(14), N(15));
         tap(B_OPTION); run(60);                           /* (copy: the block at rows 0-1 now, not wrapped) */
-        turn(K_SELECT, 5); next_in.notes |= 1u << 16; run(30); key(17); next_in.notes &= ~(1u << 16); run(60);   /* SHIFT + EDIT: paste */
+        turn(K_SELECT, 5); next_in.notes |= 1u << 14; run(30); key(15); next_in.notes &= ~(1u << 14); run(60);   /* SHIFT + EDIT: paste */
         WANT(N(5) == 54 && N(6) == 55, "the shifted rows copied and pasted at row 5: %d %d", N(5), N(6));
         /* whole columns (SHIFT + OPTION twice): the turn records the phrase's rotation -- a parameter the
          * player starts the loop from; the steps stay where they are */
         RESET(); prj.phrases[0].s[7].note = F8_NONE;
         turn(K_SELECT, -20);
-        next_in.notes |= 1u << 16; run(30); key(15); run(30); key(15); next_in.notes &= ~(1u << 16); run(900);
-        next_in.notes |= 1u << 17; run(30); key(10); next_in.notes &= ~(1u << 17); run(60);    /* EDIT + UP */
+        next_in.notes |= 1u << 14; run(30); key(13); run(30); key(13); next_in.notes &= ~(1u << 14); run(900);
+        next_in.notes |= 1u << 15; run(30); key(10); next_in.notes &= ~(1u << 15); run(60);    /* EDIT + UP */
         WANT(prj.phrases[0].rot == 1 && N(0) == 40 && N(6) == 46 && N(7) == F8_NONE && N(15) == 55,
              "EDIT + UP on every row: rot %d, the steps stay (%d .. row 7 %d .. %d)",
              prj.phrases[0].rot, N(0), N(7), N(15));
-        next_in.notes |= 1u << 17; run(30); key(9); next_in.notes &= ~(1u << 17); run(60);    /* EDIT + DOWN: back */
+        next_in.notes |= 1u << 15; run(30); key(9); next_in.notes &= ~(1u << 15); run(60);    /* EDIT + DOWN: back */
         WANT(prj.phrases[0].rot == 0 && N(0) == 40, "EDIT + DOWN back to no rotation: rot %d", prj.phrases[0].rot);
         tap(B_HOME);
         #undef RESET

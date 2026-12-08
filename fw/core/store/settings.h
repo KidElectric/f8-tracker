@@ -8,6 +8,7 @@
 #define F8_SETTINGS_H
 #include <stdint.h>
 
+#define SET_PAD_LAYOUTS 2             /* the pad layouts (ui.c pad_of): 0 DEFAULT, 1 WIDE */
 #define SET_THEMES 17                 /* a theme's number: gfx.h's G_THEMES presets, then CUSTOM (G_THEME_CUSTOM) */
 
 typedef struct {
@@ -20,6 +21,7 @@ typedef struct {
                                        * reopened at boot; 0xFF: none (a first power-on) */
     uint8_t custom_set;               /* 1: the custom theme was made (edited or loaded); 0: it reads as DEFAULT's */
     uint8_t custom[16][3];            /* the custom theme: sixteen roles, R G B each (THEME's page) */
+    uint8_t pad_layout;               /* 0-SET_PAD_LAYOUTS-1: where the M8 pad sits on the keybed (SETTINGS' PAD LAYOUT) */
 } f8_settings_t;
 _Static_assert(sizeof(f8_settings_t) <= 256, "the settings fit the record's data page");
 

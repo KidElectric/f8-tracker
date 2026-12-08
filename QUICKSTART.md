@@ -53,16 +53,23 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | the last white key (G-6) | in the phrase view: a rest (the step cleared and skipped); on the song page: a **rest chain** (a grey chain of blank phrases in the cell, and down a row: as many phrases as the longest chain beside it on that row, 4 if none, so the track stays in step; the same chain is reused every time, and the chain page edits its length); on the chain page: the row's phrase taken out of the chain and down a row; with the pad's SHIFT held, on both: **solos** the cursor's track; lit **in both key modes**; on every other page it does nothing (it never plays a note). It and the switch key click on press (SETTINGS' PAD CLICK) while the song is stopped |
 
 **The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them). The four arrows are
-a row of four keys: **C left, D down, the black key up, E right** -- one down, not the M8's two; the key past it (F) is a note again:
+a row of four keys: **C left, D down, the black key up, E right** -- one down, not the M8's two; the key past it (F) is a note again.
+OPTION and EDIT are the black keys **OP6** and **PIT**, SHIFT and PLAY the whites under them:
 
 ```
- black:   C#5 D#5         PIT   GLO
+ black:   C#5 D#5         OP6   PIT
            ·    ^          OPT   EDIT
  white: B-4 C-5 D-5 E-5 F-5  G-5   A-5
            ·   <   v   >   ·   SHF  PLAY
 ```
 
-(`·`: still a note — the pad takes eight keys, not the keyboard; F-5 is a note again.)
+(`·`: still a note -- the pad takes eight keys, not the keyboard; F-5 is a note again.)
+
+**PAD LAYOUT** (SETTINGS): **DEFAULT** is the above. **WIDE** is for a smaller hand, the pad split to the two ends of the
+keybed: the arrows on the left (**UP on OP3**, with LEFT, DOWN and RIGHT on the whites G-4, A-4 and B-4 around it) and
+OPTION, SHIFT, EDIT and PLAY on **MONO** (OPTION), the white right of it (SHIFT), **POLY** (EDIT) and the white right of that
+(PLAY). The instrument column's sixteen keys then are every key the pad leaves on the left (F-4, F#-4, G#-4) and the
+middle (C-5 to C-6), with no OCT window.
 
 | Pad | Does |
 |---|---|

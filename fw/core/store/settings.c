@@ -23,7 +23,7 @@
 _Static_assert(SET_AT + SET_BLOCKS * 4096u <= 0xFF000u, "the settings' blocks end in the user area");
 _Static_assert(0xE5000u + 6u * 0x4000u == SET_AT, "the settings sit where the projects' copies end");
 
-#define SET_FORMAT 4                  /* 4: the custom theme (a colour a role); 3: theme, keys' preview, volume, octave, the pad click, the last project
+#define SET_FORMAT 5                  /* 4: the custom theme (a colour a role); 3: theme, keys' preview, volume, octave, the pad click, the last project
                                        * opened (it reopens at boot, even with a newer save elsewhere) */
 
 typedef struct {
@@ -49,6 +49,7 @@ void settings_default(void)
     settings.keys_oct = 3;            /* the keybed's own */
     settings.click = 2;               /* the pad click's level (0-8; 0: none) */
     settings.last_slot = 0xFF;        /* no project yet: the boot takes the newest save, if any */
+    settings.pad_layout = 0;          /* DEFAULT */
     settings.custom_set = 0;          /* the custom theme unmade: the page seeds it from DEFAULT's colours */
     memset(settings.custom, 0, sizeof settings.custom);
 }
@@ -91,6 +92,7 @@ int settings_boot(void)
     memcpy(&settings, pg, sizeof settings);
     if (settings.theme >= SET_THEMES) settings.theme = 0;           /* (a record of another build's) */
     if (settings.custom_set > 1) settings.custom_set = 0;
+    if (settings.pad_layout >= SET_PAD_LAYOUTS) settings.pad_layout = 0;
     if (!settings.keys_vol) settings.keys_vol = 0x60;
     if (settings.keys_oct > 7) settings.keys_oct = 3;
     if (settings.click > 8) settings.click = 8;                    /* (a record of another build's) */

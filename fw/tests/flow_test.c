@@ -68,7 +68,7 @@ static void tap(int b) { press(b); release(b); run(120); }
 static void turn(int k, int n) { next_in.knob[k] = (int16_t)n; run(30); }
 static void khold(int n) { next_in.notes |= 1u << n; run(60); }
 static void krel(int n) { next_in.notes &= ~(1u << n); run(60); }
-enum { P_LEFT = 7, P_UP = 10, P_DOWN = 9, P_RIGHT = 11, P_OPTION = 15, P_SHIFT = 16, P_EDIT = 17, P_PLAY = 18 };   /* (F-5, 12: a note) */
+enum { P_LEFT = 7, P_UP = 10, P_DOWN = 9, P_RIGHT = 11, P_OPTION = 13, P_SHIFT = 14, P_EDIT = 15, P_PLAY = 16 };   /* (F-5, 12: a note) */
 static int key_note_of_test(int n) { return 53 + n; }   /* (OCT 3) */
 static void key(int n) { next_in.notes |= 1u << n; run(60); next_in.notes &= ~(1u << n); run(60); }
 
@@ -132,8 +132,8 @@ int main(void)
     for (int t = 2; t < F8_TRACKS; t++) {
         run(500);                       /* (no double taps between tracks) */
         tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);
-        static const int nk[8][2] = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 8 }, { 13, 14 }, { 19, 20 }, { 21, 22 },
-                                      { 23, 24 } };   /* key pairs the pad does not own: 7, 9 to 11, 15 to 18 are
+        static const int nk[8][2] = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 8 }, { 17, 18 }, { 19, 20 }, { 21, 22 },
+                                      { 23, 24 } };   /* key pairs the pad does not own: 7, 9 to 11, 13 to 16 are
                                                          its arrows and its cluster (12: a note) */
         key(nk[t][0]); key(nk[t][1]);
         tap(B_SEQ);
@@ -277,6 +277,24 @@ int main(void)
         key(P_LEFT); key(P_UP); key(P_DOWN); key(P_RIGHT);            /* the four arrows: none writes */
         for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < F8_NOTE_OFF) now++;
         WANT(now == had, "a pad key wrote a note in the phrase view (%d notes, was %d)", now, had);
+        {   /* WIDE: the arrows left (LEFT 2, DOWN 4, UP 5, RIGHT 6), OPTION 20, SHIFT 21, EDIT 22, PLAY 23: none writes, and the
+             * default's pad keys are notes again; the drums' sixteen keys avoid it */
+            settings.pad_layout = 1;
+            int w0 = 0, w1 = 0;
+            for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < F8_NOTE_OFF) w0++;
+            key(4); key(5); key(6); key(2);   /* (the arrows, each pair back where it was; the cluster on 20-23 taps SEL, PLAY: left out) */
+            for (int r = 0; r < 16; r++) if (prj.phrases[pp].s[r].note < F8_NOTE_OFF) w1++;
+            WANT(w1 == w0, "WIDE: a pad key wrote a note (%d notes, was %d)", w1, w0);
+            int seen[16] = { 0 }, ok = 1;
+            for (int n = 0; n < 27; n++) {
+                int d = ui_key16(n);
+                if (d >= 0 && d < 16) seen[d]++;
+                if (d >= 0 && (n == 2 || n == 4 || n == 5 || n == 6 || (n >= 20 && n <= 23))) ok = 0;
+            }
+            for (int d = 0; d < 16; d++) if (seen[d] != 1) ok = 0;
+            WANT(ok, "WIDE: the instrument keys are not sixteen free keys (pad mode)");
+            settings.pad_layout = 0;
+        }
         uint8_t fwas = prj.phrases[pp].s[3].note;                    /* the cursor's row after the arrows' up, down */
         key(12);                                                     /* F-5: freed -- a plain key again, it writes */
         WANT(prj.phrases[pp].s[3].note < F8_NOTE_OFF && prj.phrases[pp].s[3].note != fwas,
@@ -940,11 +958,11 @@ int main(void)
         #define PADR(k) do { next_in.notes &= ~(1u << (k)); run(30); } while (0)
         tap(B_ENV);                      /* INST.: the cursor's instrument */
         int base = ui_inst();
-        PADK(15); key(11); PADR(15);     /* OPTION + RIGHT */
+        PADK(P_OPTION); key(11); PADR(P_OPTION);     /* OPTION + RIGHT */
         WANT(ui_inst() == base + 1, "OPTION + RIGHT on INST.: %02X, want %02X", ui_inst(), base + 1);
-        PADK(15); key(9); PADR(15);      /* OPTION + DOWN: 16 on */
+        PADK(P_OPTION); key(9); PADR(P_OPTION);      /* OPTION + DOWN: 16 on */
         WANT(ui_inst() == base + 17, "OPTION + DOWN on INST.: %02X, want %02X", ui_inst(), base + 17);
-        PADK(15); key(10); key(7); PADR(15);   /* OPTION + UP, OPTION + LEFT: back */
+        PADK(P_OPTION); key(10); key(7); PADR(P_OPTION);   /* OPTION + UP, OPTION + LEFT: back */
         WANT(ui_inst() == base, "OPTION + UP, LEFT on INST.: %02X, want %02X", ui_inst(), base);
         tap(B_ENV);                      /* the pool, on the same one */
         WANT(ui_view() == 6 && ui_inst() == base, "ENV twice: view %d on %02X, want the pool on %02X", ui_view(),
@@ -954,9 +972,9 @@ int main(void)
         WANT(ui_inst() == base + 4, "the pool's cursor (SELECT 3, DOWN): %02X, want %02X", ui_inst(), base + 4);
         turn(K_ALG, 1);                  /* a page */
         WANT(ui_inst() == base + 20, "ALG in the pool: %02X, want %02X (a page of 16)", ui_inst(), base + 20);
-        PADK(15); key(11); PADR(15);     /* OPTION + RIGHT: the last */
+        PADK(P_OPTION); key(11); PADR(P_OPTION);     /* OPTION + RIGHT: the last */
         WANT(ui_inst() == F8_INSTS - 1, "OPTION + RIGHT in the pool: %02X, want 7F", ui_inst());
-        PADK(15); key(7); key(9); PADR(15);   /* OPTION + LEFT: the first; OPTION + DOWN: 8 on */
+        PADK(P_OPTION); key(7); key(9); PADR(P_OPTION);   /* OPTION + LEFT: the first; OPTION + DOWN: 8 on */
         WANT(ui_inst() == 8, "OPTION + LEFT, DOWN in the pool: %02X, want 08", ui_inst());
         {   /* K1: the highlighted one's TYPE, as INST.'s TYPE field (an empty slot made one); the name kept */
             f8_inst_t was8 = prj.insts[8];
@@ -976,7 +994,7 @@ int main(void)
         if (prj.insts[pick].type == IT_NONE) model_inst_default(&prj.insts[pick], IT_WAVSYNTH);   /* (an instrument
                                                           * there: a note takes it, none is made for it) */
         turn(K_SELECT, pick - 8);
-        PADK(16); key(11); PADR(16);     /* SHIFT + RIGHT: INST. */
+        PADK(P_SHIFT); key(11); PADR(P_SHIFT);     /* SHIFT + RIGHT: INST. */
         WANT(ui_view() == 4 && ui_inst() == pick, "SHIFT + RIGHT in the pool: view %d on %02X", ui_view(), ui_inst());
         tap(B_ENV);
         tap(B_EDIT);                     /* the EDIT button: the phrase, the pick the default */
@@ -990,10 +1008,10 @@ int main(void)
              prj.phrases[p].s[0].inst, pick);
         turn(K_SELECT, -20); turn(K_ALG, 2);   /* row 0's I, now the pick */
         prj.phrases[p].s[0].inst = 0;
-        PADK(17); key(9); PADR(17);      /* EDIT + DOWN on 00: the pool, on 00 */
+        PADK(P_EDIT); key(9); PADR(P_EDIT);      /* EDIT + DOWN on 00: the pool, on 00 */
         WANT(ui_view() == 6 && ui_inst() == 0, "EDIT + DOWN on I 00: view %d on %02X, want the pool on 00",
              ui_view(), ui_inst());
-        PADK(16); key(7); PADR(16);      /* SHIFT + LEFT: back to the phrase with 00 as the pick */
+        PADK(P_SHIFT); key(7); PADR(P_SHIFT);      /* SHIFT + LEFT: back to the phrase with 00 as the pick */
         WANT(ui_view() == 2, "SHIFT + LEFT in the pool: view %d, want the phrase", ui_view());
         prj.phrases[p] = keep;
         #undef PADK
@@ -1113,10 +1131,10 @@ int main(void)
             press(B_SEL); key(25); release(B_SEL); run(200);
             key(0);
             WANT(s[6].note != F8_NONE && s[6].note < F8_NOTE_OFF, "SEL + the mode switch again: REC not on (row 6 %02X)", s[6].note);
-            if (ui_keys_mode() != 0) { key(25); if (ui_keys_mode() != 0) key(25); }   /* (the pad: its SHIFT is key 16) */
+            if (ui_keys_mode() != 0) { key(25); if (ui_keys_mode() != 0) key(25); }   /* (the pad: its SHIFT is key 14) */
             turn(K_SELECT, -1);
             f8_step_t r6b = s[6];
-            next_in.notes |= 1u << 16; run(60); key(25); next_in.notes &= ~(1u << 16); run(60);
+            next_in.notes |= 1u << P_SHIFT; run(60); key(25); next_in.notes &= ~(1u << P_SHIFT); run(60);
             WANT(ui_keys_mode() == 0, "SHIFT + the mode switch changed the keys' mode (%d)", ui_keys_mode());
             key(0);
             WANT(!memcmp(&r6b, &s[6], sizeof r6b), "SHIFT + the mode switch: REC not off");
@@ -1517,7 +1535,7 @@ int main(void)
         /* ABOUT: SEL on its row opens the whole screen; HOME comes back */
         tap(B_GLO); tap(B_GLO);                         /* (the page again, the cursor at the top) */
         turn(K_SELECT, -20);
-        turn(K_SELECT, 6);                              /* THEME KEYS VEL OCT CLICK ERASE ABOUT */
+        turn(K_SELECT, 7);                              /* THEME KEYS VEL OCT CLICK LAYOUT ERASE ABOUT */
         tap(B_SEL);
         run(300);
         shot("settings-about");
@@ -1527,7 +1545,7 @@ int main(void)
         WANT(settings.theme == 0, "and back on the page (theme %d)", settings.theme);
 
         /* ERASE DATA: SEL asks, SEL erases, a power-on is factory */
-        turn(K_SELECT, 5);                              /* ERASE DATA */
+        turn(K_SELECT, 6);                              /* ERASE DATA */
         tap(B_SEL);                                     /* the question */
         run(300);
         shot("settings-erase");
