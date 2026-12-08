@@ -2876,14 +2876,22 @@ static void insert_value(void)
 }
 
 /* ---- held: SEL clones, REC clears or deletes (both at their release, so SEL's and REC's combinations stay) ----
- *   SEL held   CHAIN: the row's phrase copied to a new number; SONG: the cell's chain copied, its phrases too
+ *   SEL held   CHAIN: the row's phrase copied to a new number; SONG: the cell's chain copied (the M8's clone: the
+ *              same phrases; again within 600 ms, the deep clone: its phrases copied too)
  *   REC held   PHRASE / TABLE: emptied; CHAIN: the row's phrase deleted (emptied and out: its number free again;
  *              only out of the row if another plays it); SONG: the cell's chain deleted, with its phrases no other
  *              chain plays (only out of the cell if another cell plays it). The pad's SHIFT + SEL: as REC held. */
 static const char *hx(int v) { return hex2(v); }
+static int clone_new = -1, clone_orig, clone_cell;   /* the last chain clone: its number, the chain it copied, the cell */
+static uint32_t clone_t;                             /* and when (a second within 600 ms is the deep clone) */
+static int clone_again(void)             /* SONG: the cell holds the clone just made, within 600 ms */
+{
+    return view == V_SONG && clone_new >= 0 && prj.song[song_row][cur_track] == clone_new &&
+           (song_row << 4 | cur_track) == clone_cell && plat_ms() - clone_t <= 600;
+}
 static void sel_held_act(void)
 {
-    char msg[24];
+    char msg[32];
     switch (view) {
     case V_CHAIN: {
         /* the M8's "selected phrase" is the row's, from any column of it (the old TSP-column dead-end is gone) */
@@ -2895,8 +2903,26 @@ static void sel_held_act(void)
         return; }
     case V_SONG: {
         int c = prj.song[song_row][cur_track]; if (c == F8_NONE) { say("NO CHAIN TO COPY"); return; }
-        int n = model_clone_chain(c); if (n < 0) { say("NOT ENOUGH FREE CHAINS/PHRASES"); return; }
+        uint32_t now = plat_ms();
+        int cell = song_row << 4 | cur_track;
+        if (c == clone_new && cell == clone_cell && now - clone_t <= 600) {
+            /* the M8's double tap: the clone just made becomes the deep clone -- the first one taken back, the
+             * chain it copied copied again with its phrases */
+            int o = clone_orig;
+            prj.song[song_row][cur_track] = (uint8_t)o; model_chain_clear(c);
+            int n = model_clone_chain_deep(o);
+            if (n < 0) {
+                n = model_clone_chain(o);                         /* (not enough phrases free: the plain one stays) */
+                prj.song[song_row][cur_track] = (uint8_t)n; clone_new = n; changed();
+                say("NOT ENOUGH FREE PHRASES: CHAIN ONLY"); return;
+            }
+            prj.song[song_row][cur_track] = (uint8_t)n; last_chain = n; clone_new = -1; changed();
+            strcpy(msg, "CHAIN "); strcat(msg, hx(o)); strcat(msg, " DEEP COPIED: "); strcat(msg, hx(n)); say(msg);
+            return;
+        }
+        int n = model_clone_chain(c); if (n < 0) { say("NO FREE CHAIN"); return; }
         prj.song[song_row][cur_track] = (uint8_t)n; last_chain = n; changed();
+        clone_new = n; clone_orig = c; clone_cell = cell; clone_t = now;
         strcpy(msg, "CHAIN "); strcat(msg, hx(c)); strcat(msg, " COPIED: "); strcat(msg, hx(n)); say(msg);
         return; }
     }
@@ -3718,8 +3744,8 @@ static int pad_act(int a, int n, int down)
              * mouthful on the keybed. On its release, not its press: an EDIT that goes on to be the cut's does
              * not end a tap. */
             if (sel_mode && plat_ms() - sel_chord_t <= 800) { sel_mode = 0; sel_held_act(); pad_edit_used = 1; }
-            else if (plat_ms() - pad_sel_t >= 500) sel_held_act();
-            else tap(B_SEL);            /* (a tap: as SEL, which takes the command when the help is up) */
+            else if (clone_again()) { sel_held_act(); pad_edit_used = 1; }   /* (the double tap: the deep clone) */
+            else if (plat_ms() - pad_sel_t < 500) tap(B_SEL);            /* (a tap: as SEL, which takes the command when the help is up) */
         }
         break;
     case PK_SHIFT:
@@ -5052,26 +5078,33 @@ void ui_poll(void)
         if (released & (1u << b)) {
             if (b == B_PLAY) chord_key_up(MOM_SOLO);           /* (OPTION still held: only while held) */
             if (b == B_OPTION && !opt_held()) mom_kind = MOM_NONE;   /* (OPTION up first: it holds) */
-            if (!btn_used[b] && b != B_PLAY) {   /* (SEL, REC held half a second: their held action) */
-                if ((b == B_SEL || b == B_REC) && now - btn_t[b] >= 500) {
-                    if (b == B_SEL) sel_held_act();
-                    else if (perf_on) {                  /* REC held in the mode: PERF REC -- in PHRASE too: the
-                                                    * mode's recording comes first, wherever the cursor is (the
-                                                    * phrase's own REC toggle is outside the mode; the user's
-                                                    * held REC on a phrase did nothing before this) */
-                        perf_rec = !perf_rec;
-                        say(perf_rec ? "PERF REC: EFFECTS WRITE TO THE ROW" : "PERF REC OFF");
-                    }
-                    else if (view == V_PHRASE) rec_toggle();   /* REC held in PHRASE: recording on / off (emptying
-                                                    * the phrase stays the pad's SHIFT + EDIT) */
-                    else rec_held_act();
-                }
-                else tap(b);
+            if (!btn_used[b] && b != B_PLAY) {
+                /* (SEL, REC held half a second have acted already, while held: this is a tap) */
+                tap(b);
                 dirty = 1;
             }
             btn_used[b] = 0;
         }
     }
+    /* SEL and REC held half a second: their held action, while still held (not on release: the hand would sit
+     * there waiting for something to happen) */
+    for (int i = 0; i < 2; i++) {
+        int b = i ? B_REC : B_SEL;
+        if (!((in.buttons >> b) & 1) || btn_used[b] || now - btn_t[b] < 500) continue;
+        btn_used[b] = 1; dirty = 1;
+        if (b == B_SEL) sel_held_act();
+        else if (perf_on) {                      /* REC held in the mode: PERF REC -- in PHRASE too: the mode's
+                                                  * recording comes first, wherever the cursor is */
+            perf_rec = !perf_rec;
+            say(perf_rec ? "PERF REC: EFFECTS WRITE TO THE ROW" : "PERF REC OFF");
+        }
+        else if (view == V_PHRASE) rec_toggle();   /* REC held in PHRASE: recording on / off (emptying the phrase
+                                                  * stays the pad's SHIFT + EDIT) */
+        else rec_held_act();
+    }
+    /* the pad's EDIT held half a second: as SEL held, while still held (a chord it is part of, or selection mode's
+     * EDIT + arrows, has taken it: pad_edit_used) */
+    if (pad_held[PK_EDIT] && !pad_edit_used && !sel_mode && now - pad_sel_t >= 500) { pad_edit_used = 1; sel_held_act(); dirty = 1; }
     /* SAVE held half a second: the LOAD list (its release then no tap) */
     if ((in.buttons >> B_SAVE) & 1 && !btn_used[B_SAVE] && now - btn_t[B_SAVE] >= 500) { btn_used[B_SAVE] = 1; save_tap(1); }
     /* HOME held half a second: shortcuts popup, while still held (not on release) */

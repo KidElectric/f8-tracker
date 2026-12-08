@@ -204,12 +204,6 @@
     },
     {
       "view": "song",
-      "trigger": "SEL held",
-      "action": "Clone chain",
-      "detail": "The cell's chain copied to a new number, its phrases too"
-    },
-    {
-      "view": "song",
       "trigger": "REC",
       "action": "Clear",
       "detail": "Clears the song cell under the cursor."
@@ -296,7 +290,19 @@
       "view": "song",
       "trigger": "OPT+SHIFT, EDIT (pad)",
       "action": "Clone chain",
-      "detail": "Clone: OPTION + SHIFT held, then EDIT (or release them and tap EDIT within 0.8 s)"
+      "detail": "The M8's clone: the cell's chain copied to a new number, playing the same phrases. OPTION + SHIFT held, then EDIT (or release them and tap EDIT within 0.8 s)"
+    },
+    {
+      "view": "song",
+      "trigger": "OPT+SHIFT, EDIT EDIT (pad)",
+      "action": "Deep clone chain",
+      "detail": "The M8's deep clone: a double tap of EDIT after OPTION + SHIFT (or the quick pair): the chain copied with its phrases, each a new number"
+    },
+    {
+      "view": "song",
+      "trigger": "SEL held",
+      "action": "Clone chain",
+      "detail": "As the pad's clone, from the button: held half a second, it copies the cell's chain (same phrases); held again at once, the deep clone"
     }
   ],
   "chain": [
@@ -323,12 +329,6 @@
       "trigger": "SEL SEL",
       "action": "Last phrase instead",
       "detail": "A double tap on the same row: the last phrase used instead of a new one"
-    },
-    {
-      "view": "chain",
-      "trigger": "SEL held",
-      "action": "Clone phrase",
-      "detail": "The row's phrase copied to a new number"
     },
     {
       "view": "chain",
@@ -395,6 +395,12 @@
       "trigger": "OPT+SHIFT, EDIT (pad)",
       "action": "Clone phrase",
       "detail": "Clone the row's phrase (as SEL held)"
+    },
+    {
+      "view": "chain",
+      "trigger": "SEL held",
+      "action": "Clone phrase",
+      "detail": "The row's phrase copied to a new number (held half a second)"
     }
   ],
   "phrase": [

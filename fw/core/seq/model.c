@@ -856,6 +856,13 @@ int model_clone_chain(int c)
 {
     int n = model_free_chain();
     if (n < 0 || c == F8_NONE) return -1;
+    prj.chains[n] = prj.chains[c];      /* (the M8's clone: the chain alone, its phrases the same ones) */
+    return n;
+}
+int model_clone_chain_deep(int c)
+{
+    int n = model_free_chain();
+    if (n < 0 || c == F8_NONE) return -1;
     /* enough free phrases for each one the chain plays (counted first: a clone half made is none) */
     int distinct = 0, free_n = 0;
     for (int k = 0; k < F8_STEPS; k++) {

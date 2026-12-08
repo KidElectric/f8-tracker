@@ -655,9 +655,18 @@ int main(void)
         /* SONG: the chain copied with its phrases: rows A q B A -> A' q' B' A' (each a new number; A copied once) */
         prj.chains[c].phrase[3] = (uint8_t)ph[0];        /* rows: A q B A (A twice) */
         tap(B_SEQ);
-        press(B_SEL); run(600); release(B_SEL);
+        press(B_SEL); run(600);
+        WANT(prj.song[5][7] != c, "SEL held: nothing happened while it was still held");
+        release(B_SEL);
         int n = prj.song[5][7];
         WANT(n != c && n != F8_NONE, "SEL held in SONG: the cell %02X, not a new chain", n);
+        WANT(n != c && !memcmp(prj.chains[n].phrase, prj.chains[c].phrase, F8_STEPS),
+             "SEL held in SONG: the clone's phrases are not the chain's own (the M8's clone shares them)");
+        /* the double tap, SHIFT + OPTION then EDIT EDIT: the deep clone, the plain one taken back */
+        prj.song[5][7] = (uint8_t)c; model_chain_clear(n);   /* (the plain one put away) */
+        run(700);
+        khold(P_SHIFT); khold(P_OPTION); key(P_EDIT); key(P_EDIT); krel(P_OPTION); krel(P_SHIFT);
+        n = prj.song[5][7];
         if (n != F8_NONE && n != c) {
             const uint8_t *r = prj.chains[n].phrase, *o = prj.chains[c].phrase;
             int ok = r[0] == r[3] && r[0] != r[1] && r[1] != r[2] && r[0] != r[2];

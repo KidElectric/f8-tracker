@@ -382,7 +382,9 @@ int model_delete_phrase_at(int c, int row);   /* row's phrase out of chain c, an
 int model_delete_chain_at(int row, int t);   /* the song cell's chain out, and, when no other cell plays it,
                                          * emptied with its phrases no other chain plays: 1 emptied, 0 only taken out */
 int model_clone_phrase(int p);          /* a copy in the first free phrase: its number, or -1 (none free) */
-int model_clone_chain(int c);           /* a copy in the first free chain, its phrases copied too (one copy each,
+int model_clone_chain(int c);           /* a copy in the first free chain, playing the same phrases (the M8's clone):
+                                         * its number, or -1 (none free) */
+int model_clone_chain_deep(int c);      /* the same, its phrases copied too (the M8's deep clone; one copy each,
                                          * however often the chain plays it): its number, or -1 (not enough free) */
 int model_track_inst(int track);        /* the first instrument the track's phrases name, or -1 */
 int model_inst_on_other_track(int inst, int track);   /* 1: another track's phrases name it */
