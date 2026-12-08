@@ -88,7 +88,10 @@ int main(int argc, char **argv)
     app_init();
     run(50);
     shot("splash");
-    run(SPLASH_MS);                     /* (the splash closes by itself) */
+    run(750); shot("splash-rows");      /* (the cursor part-way down the name) */
+    run(900); shot("splash-pivot");     /* (the letters leaving the column) */
+    run(750); shot("splash-gleam");
+    run(SPLASH_MS);                    /* (the splash closes by itself) */
     shot("song-empty");
     tap(B_SEL);                         /* a chain in the song */
     shot("song-chain");

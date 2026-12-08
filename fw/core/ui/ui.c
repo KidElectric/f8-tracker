@@ -2250,29 +2250,46 @@ static void put_center(int y, const ui_font_t *f, const char *s, int c)
 }
 static void draw_splash(void)
 {
-    /* The splash is a phrase being written in: the name set down in rows -- F8, TRACKER, the version, the
-     * build -- and the cursor stepping down to reveal them, its number lighting green as it arrives (the
-     * user's: "arranged ... like notes and rows of a phrase and cursor goes down to reveal them"). Four rows,
-     * one every 300 ms: the last is written with half the splash to spare and the cursor waits on it. */
-    uint32_t el = plat_ms() - (splash_until - SPLASH_MS);
-    int cur = (int)(el / 300);
-    if (cur > 3) cur = 3;
-    static const int RY[4] = { 44, 120, 164, 186 };       /* the rows' tops */
-    static const int RH[4] = { 64, 32, 12, 12 };          /* and the glyphs' heights */
-    const ui_font_t *RF[4] = { &FONT_X, &FONT_L, &FONT_T, &FONT_T };
-    const char *RS[4] = { "F8", "TRACKER", "V " F8_VERSION, "BUILD " F8_BUILD };
-    const int RC[4] = { C_WHITE, C_LCYAN, C_LGREY, C_DGREY };
-    for (int r = 0; r < 4; r++) {
-        g_text(2, RY[r] + RH[r] - 11, &FONT_T, hex1(r), r == cur ? C_LGREEN : C_DGREY);   /* (the row's number,
-                                                                                           * the phrase's own) */
-        if (r > cur) continue;                           /* (not written yet: the cursor has not come down) */
-        put_center(RY[r], RF[r], RS[r], RC[r]);
-        if (r == cur) {                                  /* (the cursor: the M8's corner brackets, yellow) */
-            int by = RY[r] - 6, bh = RH[r] + 12;
-            g_rect(18, by, 4, 1, C_YELLOW);              g_rect(18, by, 1, 4, C_YELLOW);
-            g_rect(218, by, 4, 1, C_YELLOW);             g_rect(221, by, 1, 4, C_YELLOW);
-            g_rect(18, by + bh - 1, 4, 1, C_YELLOW);    g_rect(18, by + bh - 4, 1, 4, C_YELLOW);
-            g_rect(218, by + bh - 1, 4, 1, C_YELLOW);   g_rect(221, by + bh - 4, 1, 4, C_YELLOW);
+    /* The splash is a phrase being written in, then struck: the name set down a row at a time, F8 then
+     * T-R-A-C-K-E-R, the M8's cursor stepping down the phrase's rows to reveal each (the row's number lighting
+     * green as it arrives); the cursor lets go, the letters pivot out of the column onto one horizontal line,
+     * and a gleam runs across them, the version and build coming in beneath (the user's: "cursor going down a
+     * phrase row reveals F8 T-R-A-C-K-E-R, and then they pivot horizontal / gleam"). All the one font, so the
+     * pivot is only motion. Times from the splash's start, ms (SPLASH_MS in ui.h is their end). */
+    enum { STEP = 170, ROWS = 8, HOLD = STEP * ROWS + 200, PIVOT = 500, GLEAM_AT = HOLD + PIVOT, GLEAM = 700,
+           LY = 104, COL_X = 112, ROW_Y0 = 4, ROW_DY = 28 };
+    static const char LET[9] ={ 'F', '8', 'T', 'R', 'A', 'C', 'K', 'E', 'R' };
+    static const uint8_t ROW[9] = { 0, 0, 1, 2, 3, 4, 5, 6, 7 };
+    static const int TX[9] = { 40, 56, 88, 104, 120, 136, 152, 168, 184 };    /* "F8 TRACKER", centred */
+    int el = (int)(plat_ms() - (splash_until - SPLASH_MS));
+    int cur = el / STEP;
+    if (cur > ROWS - 1) cur = ROWS - 1;
+    int t = el < HOLD ? 0 : el >= HOLD + PIVOT ? 1000 : (el - HOLD) * 1000 / PIVOT;
+    int e = t * t * (3000 - 2 * t) / 1000000;                   /* smoothstep, 0 .. 1000 */
+    int gx = el < GLEAM_AT ? -1000 : -30 + (el - GLEAM_AT) * 300 / GLEAM;   /* the gleam's x */
+    for (int i = 0; i < 9; i++) {
+        if (el < HOLD && ROW[i] > cur) continue;                /* (not written yet: the cursor has not come) */
+        int sx = (i == 0 ? COL_X - 8 : i == 1 ? COL_X + 8 : COL_X);
+        int sy = ROW_Y0 + ROW[i] * ROW_DY;
+        int x = sx + (TX[i] - sx) * e / 1000, y = sy + (LY - sy) * e / 1000;
+        int d = gx - (x + 8); if (d < 0) d = -d;
+        char s[2] = { LET[i], 0 };
+        g_text(x, y, &FONT_L, s, d < 9 ? C_WHITE : d < 24 ? C_YELLOW : i < 2 ? C_WHITE : C_LCYAN);
+    }
+    if (el < HOLD) {
+        for (int r = 0; r < ROWS; r++)                          /* (the phrase's own row numbers) */
+            g_text(2, ROW_Y0 + r * ROW_DY + 10, &FONT_T, hex1(r), r == cur ? C_LGREEN : C_DGREY);
+        int by = ROW_Y0 + cur * ROW_DY - 2, bh = ROW_DY + 4;    /* (the cursor: the M8's corner brackets, yellow) */
+        g_rect(18, by, 4, 1, C_YELLOW);              g_rect(18, by, 1, 4, C_YELLOW);
+        g_rect(218, by, 4, 1, C_YELLOW);             g_rect(221, by, 1, 4, C_YELLOW);
+        g_rect(18, by + bh - 1, 4, 1, C_YELLOW);    g_rect(18, by + bh - 4, 1, 4, C_YELLOW);
+        g_rect(218, by + bh - 1, 4, 1, C_YELLOW);   g_rect(221, by + bh - 4, 1, 4, C_YELLOW);
+    } else {
+        int w = 160 * e / 1000;                                 /* a rule drawn out from the middle, under */
+        g_hline(120 - w / 2, LY + 44, w, C_DGREY);
+        if (e > 600) {
+            put_center(LY + 54, &FONT_T, "V " F8_VERSION, C_LGREY);
+            put_center(LY + 70, &FONT_T, "BUILD " F8_BUILD, C_DGREY);
         }
     }
 }
@@ -5102,7 +5119,8 @@ poll_tail:
     if (fx_now != fx_mark) { fx_mark = fx_now; if (view == V_FX) dirty = 1; }   /* a tail ending has no other reason
                                                                                     * to redraw, and its mark has to
                                                                                     * go with it */
-    if (dirty || (pv.mode != PM_STOP && now - last_draw >= 40) || (view == V_MIXER && meters_falling() && now - last_draw >= 40) ||
+    if (dirty || (splash_open && now - last_draw >= 40) ||   /* (the splash moves with the time) */
+        (pv.mode != PM_STOP && now - last_draw >= 40) || (view == V_MIXER && meters_falling() && now - last_draw >= 40) ||
         ((pv.mix_l || pv.mix_r || hm_l || hm_r) && now - last_draw >= 40) ||   /* (the title row's meter, falling) */
         (toast[0] && now - toast_t < 2100 && now - last_draw >= 200)) {
         if (plat_screen_lost()) g_invalidate();

@@ -8,7 +8,7 @@
 
 enum { V_SONG, V_CHAIN, V_PHRASE, V_TABLE, V_INST, V_MODS, V_INST_POOL, V_PROJECT, V_MIXER, V_MIDI, V_FX, V_EQ, V_SETTINGS, V_GROOVE, V_SCALE, V_CHORDS, V_LIMIT, V_MAPS, V_COUNT };
 
-#define SPLASH_MS 1500                  /* the splash at power-on, unless something is pressed first */
+#define SPLASH_MS 2900                 /* the splash at power-on, unless something is pressed first */
 void ui_init(void);
 void ui_poll(void);                     /* a pass of the main loop: input, the screen, the LEDs */
 uint32_t ui_unsaved(void);              /* changes since the last save */
