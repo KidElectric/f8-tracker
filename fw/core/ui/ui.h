@@ -16,6 +16,7 @@ int ui_minimap_ok(void);                /* (the tests) the mini-map's places aga
 int ui_view(void);                      /* (the tests) the view shown: 0 SONG, 1 CHAIN, 2 PHRASE, ... */
 const char *ui_view_name(int v);          /* (the tests) the view's name: SONG, CHAIN, PHRASE, ... */
 int ui_theme(void);                     /* (the tests) the theme in force (g_theme's: the settings' THEME) */
+int ui_perf_on(void);                  /* PERFORMANCE mode is on (the shortcuts list leads with its keys) */
 int ui_keys_mode(void);                 /* (the tests) the keys' mode: 0 the M8 pad, 1 notes, 2 KEYS: CHORD */
 int ui_octave(void);                     /* (the tests) the octave the keys play at (the settings' KEYS OCT) */
 int ui_fx_help_rows(int type);          /* (the tests) the rows the FX command help needs for an instrument */

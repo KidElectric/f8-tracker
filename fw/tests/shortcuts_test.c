@@ -101,10 +101,11 @@ int main(int argc, char **argv)
             WANT(alen <= 40 - x, "the note needs a line break: \"%s\" + \"%s\"", s->trigger, s->action);
             if (tlen > worst) worst = tlen;
         }
-        int worst_list = 0;
+        int worst_list = 0, perf_n = 0;
+        for (int i = 0; i < shortcut_dict_count; i++) perf_n += shortcut_dict[i].view == S_Perf;
         for (int v = 0; v < V_COUNT; v++) {
             int n = static_list(v);
-            WANT(n <= 64, "view %d's list holds %d entries, the table takes 64", v, n);
+            WANT(n + perf_n <= 96, "view %d's list holds %d entries (and %d performance ones), the table takes 96", v, n, perf_n);
             if (n > worst_list) worst_list = n;
         }
         printf("dict: %d entries, trigger at most %d columns, list at most %d entries\n",

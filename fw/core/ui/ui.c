@@ -2258,7 +2258,7 @@ static void draw_splash(void)
      * phrase row reveals F8 T-R-A-C-K-E-R, and then they pivot horizontal / gleam"). All the one font, so the
      * pivot is only motion. Times from the splash's start, ms (SPLASH_MS in ui.h is their end). */
     enum { STEP = 170, ROWS = 8, HOLD = STEP * ROWS + 200, PIVOT = 500, GLEAM_AT = HOLD + PIVOT, GLEAM = 700,
-           LY = 104, COL_X = 112, ROW_Y0 = 4, ROW_DY = 28 };
+           LY = 104, COL_X = 32, ROW_Y0 = 4, ROW_DY = 28 };
     static const char LET[9] ={ 'F', '8', 'T', 'R', 'A', 'C', 'K', 'E', 'R' };
     static const uint8_t ROW[9] = { 0, 0, 1, 2, 3, 4, 5, 6, 7 };
     static const int TX[9] = { 40, 56, 88, 104, 120, 136, 152, 168, 184 };    /* "F8 TRACKER", centred */
@@ -2270,7 +2270,7 @@ static void draw_splash(void)
     int gx = el < GLEAM_AT ? -1000 : -30 + (el - GLEAM_AT) * 300 / GLEAM;   /* the gleam's x */
     for (int i = 0; i < 9; i++) {
         if (el < HOLD && ROW[i] > cur) continue;                /* (not written yet: the cursor has not come) */
-        int sx = (i == 0 ? COL_X - 8 : i == 1 ? COL_X + 8 : COL_X);
+        int sx = (i == 1 ? COL_X + 16 : COL_X);
         int sy = ROW_Y0 + ROW[i] * ROW_DY;
         int x = sx + (TX[i] - sx) * e / 1000, y = sy + (LY - sy) * e / 1000;
         int d = gx - (x + 8); if (d < 0) d = -d;
@@ -3799,6 +3799,7 @@ static int pad_act(int a, int n, int down)
 /* KEYS: CHORD only where a chord can sound: the instrument in hand MIDI OUT (its notes, sent) or HYPERSYN (its
  * voice plays them); on any other the keys are notes (one voice a track: a chord's tones would not be heard) */
 int ui_keys_mode(void) { return keys_mode; }
+int ui_perf_on(void) { return perf_on; }
 static int keys_chord_ok(void)
 {
     int i = cur_inst();
@@ -4991,6 +4992,13 @@ void ui_poll(void)
         /* the keys' switch works here too: with the pad off (notes mode, as in performance mode) the list has no
          * arrows, and this brings the pad back to scroll it */
         if ((in.notes & ~last.notes) >> KEY_MODE & 1) { plat_pad_click(pv.mode == PM_STOP ? settings.click : 0); pad_switch(); dirty = 1; }
+        /* performance mode: a performance key pressed shows the help for that key, and does nothing else (the
+         * modal swallows the key: no effect, no snapshot) */
+        if (perf_on) {
+            uint32_t kd = in.notes & ~last.notes;
+            for (int n = 0; n < 27; n++)
+                if ((kd >> n & 1) && !pad_here(n) && perf_key(n) && shortcuts_pick_key(n)) { dirty = 1; break; }
+        }
         uint32_t pressed = in.buttons & ~last.buttons;
         for (int b = 0; b < B_COUNT; b++) {
             if (!(pressed & (1u << b))) continue;

@@ -954,6 +954,19 @@ int main(int argc, char **argv)
         WANT(ui_keys_mode() == 1, "the keys' switch did not reach the notes mode (%d)", ui_keys_mode());
         press(B_HOME); run(600);
         WANT(shortcuts_is_open(), "HOME held did not open the help in performance mode");
+        {   /* a performance key shows its help, and does nothing else */
+            const uint8_t del0 = prj.insts[0].del;
+            next_in.notes |= 1u << 2; run(60); next_in.notes &= ~(1u << 2); run(60);   /* (G-3: the DELAY send) */
+            const shortcut_t *e = shortcuts_entry(shortcuts_cursor());
+            WANT(e && e->view == S_Perf && !strncmp(e->trigger, "G-3", 3), "a performance key under the help did not select its entry (%s)",
+                 e ? e->trigger : "none");
+            WANT(prj.insts[0].del == del0, "a performance key under the help acted (DEL %02X, was %02X)", prj.insts[0].del, del0);
+            next_in.notes |= 1u << 0; run(700); next_in.notes &= ~(1u << 0); run(60);   /* (the snapshot key, held under the help) */
+            e = shortcuts_entry(shortcuts_cursor());
+            WANT(e && !strncmp(e->trigger, "F-3", 3), "the snapshot key under the help did not select its entry");
+            next_in.notes |= 1u << 14; run(60); next_in.notes &= ~(1u << 14); run(60);
+            shot("perf-help");
+        }
         int km_help = ui_keys_mode();
         key(25);
         WANT(ui_keys_mode() != km_help, "the keys' switch did nothing under the help (%d)", ui_keys_mode());

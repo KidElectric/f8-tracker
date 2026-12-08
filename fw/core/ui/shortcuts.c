@@ -26,6 +26,31 @@ const shortcut_t shortcut_dict[] = {
  * line breaks (the test holds each entry to one line). The full description lives in shortcuts.json.
  * Checked against ui.c's handlers 2026-12-03: tap(), knob(), ui_poll()'s chords, pad_act(), pad_arrow(), key(). */
 
+/* --- performance mode (listed first while it is on; key names are the keys at OCT 3) --- */
+{ S_Perf, "F-3 (held)", "Save snapshot", "Held half a second, it saves the snapshot (while still held); a shorter press saves nothing. OCT- + OCT+ saves too." },
+{ S_Perf, "F#-3", "Recall snapshot", "Puts the saved snapshot back (the state as performance mode was entered, unless saved over)." },
+{ S_Perf, "G-3 (held)", "Delay send max", "The instrument's send to DELAY at max while held, back on release." },
+{ S_Perf, "G#-3 (held)", "Reverb send max", "The instrument's send to REVERB at max while held, back on release." },
+{ S_Perf, "A-3 (held)", "Chorus send max", "The instrument's send to CHORUS at max while held, back on release." },
+{ S_Perf, "A#-3 (held)", "Octave down x2", "Two octaves down while held." },
+{ S_Perf, "B-3 (held)", "Octave up x2", "Two octaves up while held." },
+{ S_Perf, "C#-4 (held)", "Reverse", "The notes walk back through the phrase while held; the playhead runs on, silent, so the release lands in time." },
+{ S_Perf, "F-4 (held)", "Gate", "Gates the track while held." },
+{ S_Perf, "F#-4 (held)", "Mute track", "A momentary mute: the track is silent while held, its cursor runs on." },
+{ S_Perf, "G-4 (held)", "Bend up", "Glides the pitch up while held; it springs back on release." },
+{ S_Perf, "G#-4 (held)", "Bend down", "Glides the pitch down while held; it springs back on release." },
+{ S_Perf, "A-4 (held)", "Filter low", "Holds the master filter low over the mix while held." },
+{ S_Perf, "A#-4 (held)", "Filter high", "Holds the master high-pass up over the mix while held." },
+{ S_Perf, "B-4 (held)", "Scale above", "Holds the track on the scale above the one active." },
+{ S_Perf, "C-5 (held)", "Retrig 1/32", "Re-hits the row at 1/32 under a time window, while held." },
+{ S_Perf, "C#-5 (held)", "Retrig 1/16", "Re-hits the row at 1/16 under a time window, while held." },
+{ S_Perf, "D-5 (held)", "Retrig 1/8", "Re-hits the row at 1/8 under a time window, while held." },
+{ S_Perf, "D#-5 (held)", "Retrig 1/8T", "Re-hits the row at 1/8 triplets under a time window, while held." },
+{ S_Perf, "E-5 (held)", "Retrig 1/4", "Re-hits the row at 1/4 under a time window, while held." },
+{ S_Perf, "F-5 (held)", "Retrig 1/4T", "Re-hits the row at 1/4 triplets under a time window, while held." },
+{ S_Perf, "REC held", "Perf REC on / off", "The keys' presses and releases write their commands into the row being played." },
+{ S_Perf, "OCT- + OCT+", "Save snapshot", "Both octave buttons together save the snapshot (outside performance mode they switch the keys)." },
+
 /* --- global (every view) --- */
 { S_All, "PLAY", "Play / stop", "Starts the song, or stops it. On the chain and phrase pages it plays that chain or phrase on the cursor's track instead." },
 { S_All, "SEL + PLAY", "Song from cursor row", "The song from the song cursor's row; while playing, queued to take over when the playing phrase ends" },
@@ -250,7 +275,7 @@ const int shortcut_dict_count = SHORTCUT_DICT_COUNT;
 /* ---- the popup state ---- */
 static uint8_t sc_open;                 /* 1 while the popup covers the screen */
 static int sc_view;                     /* the view the popup was opened for */
-static int sc_list[64];                 /* indices into shortcut_dict, filtered for this view */
+static int sc_list[96];                 /* indices into shortcut_dict, filtered for this view */
 static int sc_count;                    /* how many entries in the list */
 static int sc_cursor;                   /* cursor within the list (entry index) */
 static int sc_scroll;                   /* index of first entry to show */
@@ -324,17 +349,20 @@ static int sc_is_lead(const shortcut_t *s)
 static void sc_rebuild(int view)
 {
     int n = 0;
+    if (ui_perf_on())
+        for (int i = 0; i < SHORTCUT_DICT_COUNT && n < 96; i++)
+            if (shortcut_dict[i].view == S_Perf) sc_list[n++] = i;
     for (int k = 0; k < 3; k++)
-        for (int i = 0; i < SHORTCUT_DICT_COUNT && n < 64; i++) {
+        for (int i = 0; i < SHORTCUT_DICT_COUNT && n < 96; i++) {
             const shortcut_t *s = &shortcut_dict[i];
             if (s->view == S_All && !strcmp(s->trigger, SC_LEAD[k])) sc_list[n++] = i;
         }
     for (int k = 0; k < 4; k++)
-        for (int i = 0; i < SHORTCUT_DICT_COUNT && n < 64; i++) {
+        for (int i = 0; i < SHORTCUT_DICT_COUNT && n < 96; i++) {
             const shortcut_t *s = &shortcut_dict[i];
             if (s->view == view && sc_clip_rank(s) == k && !sc_is_lead(s)) sc_list[n++] = i;
         }
-    for (int i = 0; i < SHORTCUT_DICT_COUNT && n < 64; i++) {
+    for (int i = 0; i < SHORTCUT_DICT_COUNT && n < 96; i++) {
         const shortcut_t *s = &shortcut_dict[i];
         if ((s->view == S_All || s->view == view) && sc_clip_rank(s) < 0 && !sc_is_lead(s))
             sc_list[n++] = i;
@@ -404,6 +432,23 @@ void shortcuts_open(void)
     sc_view = ui_view();
     sc_rebuild(sc_view);
     sc_clamp();
+}
+
+/* the keys' names (key 0 at OCT 3: F-3), as the performance entries' triggers start */
+static const char *const SC_KEYN[25] = { "F-3", "F#-3", "G-3", "G#-3", "A-3", "A#-3", "B-3", "C-4", "C#-4", "D-4",
+    "D#-4", "E-4", "F-4", "F#-4", "G-4", "G#-4", "A-4", "A#-4", "B-4", "C-5", "C#-5", "D-5", "D#-5", "E-5", "F-5" };
+int shortcuts_pick_key(int n)
+{
+    if (!sc_open || !ui_perf_on() || n < 0 || n >= 25) return 0;
+    size_t l = strlen(SC_KEYN[n]);
+    for (int i = 0; i < sc_count; i++) {
+        const shortcut_t *s = &shortcut_dict[sc_list[i]];
+        if (s->view == S_Perf && !strncmp(s->trigger, SC_KEYN[n], l) && (s->trigger[l] == ' ' || !s->trigger[l])) {
+            sc_cursor = i; sc_expl = 1; sc_clamp();
+            return 1;
+        }
+    }
+    return 0;
 }
 
 void shortcuts_close(void) { sc_open = 0; sc_expl = 0; }

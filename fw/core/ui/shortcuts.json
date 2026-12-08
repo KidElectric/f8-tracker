@@ -177,6 +177,146 @@
       "detail": "In this list: closes it; nothing else happens"
     }
   ],
+  "performance": [
+    {
+      "view": "performance",
+      "trigger": "F-3 (held)",
+      "action": "Save snapshot",
+      "detail": "Held half a second, it saves the snapshot (while still held); a shorter press saves nothing. OCT- + OCT+ saves too."
+    },
+    {
+      "view": "performance",
+      "trigger": "F#-3",
+      "action": "Recall snapshot",
+      "detail": "Puts the saved snapshot back (the state as performance mode was entered, unless saved over)."
+    },
+    {
+      "view": "performance",
+      "trigger": "G-3 (held)",
+      "action": "Delay send max",
+      "detail": "The instrument's send to DELAY at max while held, back on release."
+    },
+    {
+      "view": "performance",
+      "trigger": "G#-3 (held)",
+      "action": "Reverb send max",
+      "detail": "The instrument's send to REVERB at max while held, back on release."
+    },
+    {
+      "view": "performance",
+      "trigger": "A-3 (held)",
+      "action": "Chorus send max",
+      "detail": "The instrument's send to CHORUS at max while held, back on release."
+    },
+    {
+      "view": "performance",
+      "trigger": "A#-3 (held)",
+      "action": "Octave down x2",
+      "detail": "Two octaves down while held."
+    },
+    {
+      "view": "performance",
+      "trigger": "B-3 (held)",
+      "action": "Octave up x2",
+      "detail": "Two octaves up while held."
+    },
+    {
+      "view": "performance",
+      "trigger": "C#-4 (held)",
+      "action": "Reverse",
+      "detail": "The notes walk back through the phrase while held; the playhead runs on, silent, so the release lands in time."
+    },
+    {
+      "view": "performance",
+      "trigger": "F-4 (held)",
+      "action": "Gate",
+      "detail": "Gates the track while held."
+    },
+    {
+      "view": "performance",
+      "trigger": "F#-4 (held)",
+      "action": "Mute track",
+      "detail": "A momentary mute: the track is silent while held, its cursor runs on."
+    },
+    {
+      "view": "performance",
+      "trigger": "G-4 (held)",
+      "action": "Bend up",
+      "detail": "Glides the pitch up while held; it springs back on release."
+    },
+    {
+      "view": "performance",
+      "trigger": "G#-4 (held)",
+      "action": "Bend down",
+      "detail": "Glides the pitch down while held; it springs back on release."
+    },
+    {
+      "view": "performance",
+      "trigger": "A-4 (held)",
+      "action": "Filter low",
+      "detail": "Holds the master filter low over the mix while held."
+    },
+    {
+      "view": "performance",
+      "trigger": "A#-4 (held)",
+      "action": "Filter high",
+      "detail": "Holds the master high-pass up over the mix while held."
+    },
+    {
+      "view": "performance",
+      "trigger": "B-4 (held)",
+      "action": "Scale above",
+      "detail": "Holds the track on the scale above the one active."
+    },
+    {
+      "view": "performance",
+      "trigger": "C-5 (held)",
+      "action": "Retrig 1/32",
+      "detail": "Re-hits the row at 1/32 under a time window, while held."
+    },
+    {
+      "view": "performance",
+      "trigger": "C#-5 (held)",
+      "action": "Retrig 1/16",
+      "detail": "Re-hits the row at 1/16 under a time window, while held."
+    },
+    {
+      "view": "performance",
+      "trigger": "D-5 (held)",
+      "action": "Retrig 1/8",
+      "detail": "Re-hits the row at 1/8 under a time window, while held."
+    },
+    {
+      "view": "performance",
+      "trigger": "D#-5 (held)",
+      "action": "Retrig 1/8T",
+      "detail": "Re-hits the row at 1/8 triplets under a time window, while held."
+    },
+    {
+      "view": "performance",
+      "trigger": "E-5 (held)",
+      "action": "Retrig 1/4",
+      "detail": "Re-hits the row at 1/4 under a time window, while held."
+    },
+    {
+      "view": "performance",
+      "trigger": "F-5 (held)",
+      "action": "Retrig 1/4T",
+      "detail": "Re-hits the row at 1/4 triplets under a time window, while held."
+    },
+    {
+      "view": "performance",
+      "trigger": "REC held",
+      "action": "Perf REC on / off",
+      "detail": "The keys' presses and releases write their commands into the row being played."
+    },
+    {
+      "view": "performance",
+      "trigger": "OCT- + OCT+",
+      "action": "Save snapshot",
+      "detail": "Both octave buttons together save the snapshot (outside performance mode they switch the keys)."
+    }
+  ],
   "song": [
     {
       "view": "song",

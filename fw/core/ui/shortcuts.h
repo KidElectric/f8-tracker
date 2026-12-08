@@ -33,5 +33,8 @@ const shortcut_t *shortcuts_entry(int i);   /* the open list's entry i (0: past 
 
 /* the sentinel outside the V_* range: S_All (every view) */
 #define S_All -1
+#define S_Perf -2                       /* PERFORMANCE mode's keys: listed first while the mode is on */
+int shortcuts_pick_key(int n);          /* the popup open in performance mode: key n's entry selected and explained
+                                         * (1), or the key is none of the mode's (0). Nothing else happens. */
 
 #endif
