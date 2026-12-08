@@ -352,7 +352,7 @@
       "view": "song",
       "trigger": "REST (last key)",
       "action": "Rest chain",
-      "detail": "Puts an empty (grey) chain in the cell and moves down a row: a rest, the track silent for that row, then on to the next."
+      "detail": "Puts a rest chain in the cell and moves down a row: blank phrases, as many as the longest chain beside it on the row (4 if none), the same chain every time. Grey; CHAIN edits its length."
     },
     {
       "view": "song",

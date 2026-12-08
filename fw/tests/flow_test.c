@@ -432,8 +432,27 @@ int main(void)
             for (int r = 0; r < F8_SONG_ROWS; r++)
                 if (prj.song[r][0] != F8_NONE && model_chain_silent(prj.song[r][0])) after++;
             WANT(after == rests + 1 && !player_muted(0), "the rest key did not insert a silent chain (%d -> %d)", rests, after);
-            memcpy(prj.song, saved, sizeof saved);          /* (the song as it was, the cursor back up a row) */
-            key(P_UP);
+            /* the rest chain's length: blank phrases, 4 with nothing beside it; as the longest beside it otherwise;
+             * and the same chain every time */
+            memset(prj.song, F8_NONE, sizeof prj.song);
+            turn(K_SELECT, -300); turn(K_ALG, -20);
+            key(26);
+            int r1 = prj.song[0][0];
+            WANT(r1 != F8_NONE && model_chain_len(r1) == 4 && model_chain_silent(r1) &&
+                 model_phrase_empty(prj.chains[r1].phrase[0]),
+                 "the lone rest chain: %02X, %d phrases (want 4 blank)", r1, r1 == F8_NONE ? 0 : model_chain_len(r1));
+            key(26);
+            WANT(prj.song[1][0] == r1, "the second rest was a new chain (%02X, not %02X)", prj.song[1][0], r1);
+            turn(K_SELECT, -300); turn(K_ALG, -20); turn(K_ALG, 1);    /* track 1, row 0: beside a 6-phrase chain */
+            { int cc = model_free_chain(), pp = model_free_phrase();
+              for (int i = 0; i < 6; i++) prj.chains[cc].phrase[i] = (uint8_t)pp;
+              prj.song[2][0] = (uint8_t)cc; prj.song[2][1] = F8_NONE; }
+            turn(K_SELECT, 2); turn(K_ALG, -20); turn(K_ALG, 1);
+            key(26);
+            WANT(prj.song[2][1] != F8_NONE && model_chain_len(prj.song[2][1]) == 6,
+                 "the rest beside a 6-phrase chain is %d phrases", prj.song[2][1] == F8_NONE ? 0 : model_chain_len(prj.song[2][1]));
+            memcpy(prj.song, saved, sizeof saved);          /* (the song as it was, the cursor back at its top left) */
+            turn(K_SELECT, -300); turn(K_ALG, -20);
         }
         khold(P_SHIFT); key(26); krel(P_SHIFT);
         WANT(player_soloed(0) && !player_muted(0), "SHIFT + the rest key did not solo track 0 (solo %d, mute %d)",

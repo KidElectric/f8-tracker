@@ -888,6 +888,23 @@ int model_clone_chain_deep(int c)
     }
     return n;
 }
+/* a rest chain of len rows: a chain of one blank phrase len times -- the one already made if there is one (every
+ * rest the same chain, as the M8's 00 or FE), else a new chain and phrase. -1: none free */
+int model_rest_chain(int len)
+{
+    if (len < 1) len = 1;
+    if (len > F8_STEPS) len = F8_STEPS;
+    for (int c = 0; c < F8_CHAINS; c++) {
+        if (model_chain_len(c) != len) continue;
+        int p = prj.chains[c].phrase[0], same = 1;
+        for (int i = 1; i < len; i++) same &= prj.chains[c].phrase[i] == p;
+        if (same && model_phrase_empty(p)) return c;
+    }
+    int c = model_free_chain(), p = model_free_phrase();
+    if (c < 0 || p < 0) return -1;
+    for (int i = 0; i < len; i++) prj.chains[c].phrase[i] = (uint8_t)p;
+    return c;
+}
 int model_free_inst(void)
 {
     for (int i = 0; i < F8_INSTS; i++) if (prj.insts[i].type == IT_NONE) return i;

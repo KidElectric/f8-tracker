@@ -4293,12 +4293,23 @@ static void key(int n, int down)
      * the pad's chords for them (OPTION, then SHIFT; OPTION + PLAY) without the chord, under the hand that plays
      * the keys. (A rest is the keys' delete in PHRASE; here nothing is written.) */
     if (view == V_SONG && n == KEY_REST && !(pad_on() && pad_held[PK_SHIFT])) {
-        /* SONG: a rest -- an empty chain in the cell (grey, as the M8's: the track stops there), then down a row, as
+        /* SONG: a rest -- a chain of blank phrases in the cell (grey, as the M8's), then down a row, as
          * PHRASE's rest clears a step and moves on (the user's ask, 2026-12-07: "REST inserts an empty chain on
          * song so that stopping a track feels like a rest insert"). The track's mute is the pad's chord now. */
         if (down) {
-            int c = model_free_chain();
-            if (c < 0) { say("NO FREE CHAIN"); return; }
+            /* The M8's way to keep a silent track in step: a chain of empty phrases, as many as the chains beside
+             * it on the row play (the longest), or 4 where nothing is beside it. One blank phrase serves every row
+             * of it, and every rest of that length is the same chain; CHAIN edits it. */
+            int len = 0;
+            for (int t = 0; t < F8_TRACKS; t++) {
+                int o = prj.song[song_row][t];
+                if (t == cur_track || o == F8_NONE) continue;
+                int l = model_chain_len(o);
+                if (l > len) len = l;
+            }
+            if (!len) len = 4;
+            int c = model_rest_chain(len);              /* (the rest chain of that length already made, if any) */
+            if (c < 0) { say("NO FREE CHAIN OR PHRASE"); return; }
             prj.song[song_row][cur_track] = (uint8_t)c; last_chain = c;
             move_row(1);
             changed();
