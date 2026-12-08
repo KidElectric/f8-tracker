@@ -1099,13 +1099,15 @@ static uint8_t theme_role, theme_rgb[3];            /* the role at the cursor, a
 static const char *const ROLE_N[16] = { "GROUND", "BLUE", "GREEN", "CYAN", "RED", "MAGENTA", "BROWN", "LGREY",
                                         "DGREY", "LBLUE", "LGREEN", "LCYAN", "LRED", "LMAGENTA", "YELLOW", "WHITE" };
 static const char *theme_role_name(int v) { return ROLE_N[v & 15]; }
-static void custom_push(void)           /* the settings' custom colours into the palette's slot (unmade: DEFAULT's) */
+static void custom_push(void)           /* the settings' custom colours into the palette's slot (unmade: DEFAULT's, put
+                                         * in the settings too, so the transfer reads real colours) */
 {
     for (int k = 0; k < 16; k++) {
-        uint32_t v = settings.custom_set
-            ? (uint32_t)settings.custom[k][0] << 16 | (uint32_t)settings.custom[k][1] << 8 | settings.custom[k][2]
-            : g_theme_color(0, k);
-        g_custom_set(k, v);
+        if (!settings.custom_set) {
+            uint32_t d = g_theme_color(0, k);
+            settings.custom[k][0] = (uint8_t)(d >> 16); settings.custom[k][1] = (uint8_t)(d >> 8); settings.custom[k][2] = (uint8_t)d;
+        }
+        g_custom_set(k, (uint32_t)settings.custom[k][0] << 16 | (uint32_t)settings.custom[k][1] << 8 | settings.custom[k][2]);
     }
 }
 static void custom_begin(void)          /* before a colour is edited: the theme shown becomes the custom one */
@@ -5039,6 +5041,14 @@ void ui_poll(void)
     player_view(&pv);
     if (erase_busy) erase_run();         /* (the ERASING page was out; the wipe runs here, and the page behind) */
     settings_flush();                   /* (the settings' record, if a change is due: one write a moment) */
+    {   /* a custom theme the transfer put in (xfer.c): its colours into the palette, the theme shown, the screen */
+        static uint32_t seen_loaded;
+        if (settings_loaded != seen_loaded) {
+            seen_loaded = settings_loaded;
+            custom_push(); g_theme(settings.theme);
+            say("THEME LOADED");
+        }
+    }
     {   /* an input this pass: what it may change, watched for the undo (undo_end at poll_tail) */
         int any = in.buttons != last.buttons || in.notes != last.notes || in.pad != last.pad || arrow_key >= 0;
         for (int k = 0; k < K_COUNT; k++) any |= in.knob[k] != 0;

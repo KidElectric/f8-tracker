@@ -38,6 +38,8 @@ static uint8_t set_dirty;
 static uint32_t set_flush_at;
 
 f8_settings_t settings;
+volatile uint32_t settings_loaded;
+void settings_theme_loaded(void) { settings_loaded++; settings_dirty(); }
 
 void settings_default(void)
 {

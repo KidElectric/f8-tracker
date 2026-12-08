@@ -139,6 +139,27 @@ try {
   want(lb.entries === 3 && lb.crc === X.libCrc(lib), "after writeLib: " + JSON.stringify(lb));
   const lr = await s.readLib();
   want(X.libCrc(lr) === X.libCrc(lib) && lr[4] === 12 && lr[3 * 4096 + 5] === 3, "readLib: not the library written");
+  // the custom theme (slot 82): read as a file the page's own check accepts, one colour changed and written back (the
+  // file made as the page would), read again; a damaged file refused before anything is sent
+  {
+    const tl = (await s.list()).theme;
+    want(tl && tl.bytes === 60, "a new FM-1's theme in LIST: " + JSON.stringify(tl));
+    const tf = await s.readTheme();
+    const tc = X.checkTheme(tf);
+    want(tc.ok && tc.colours.length === 16 && tc.colours[1].join() === "76,92,208", "readTheme: " + (tc.why || JSON.stringify(tc.colours[1])));   // (DEFAULT's role 1, 4C5CD0)
+    const mine = tf.slice();
+    mine.set([0x12, 0x34, 0x56], 8 + 5 * 3);
+    new DataView(mine.buffer).setUint32(56, X.crc32(mine, 0, 56), true);
+    await s.writeTheme(mine);
+    const back = await s.readTheme();
+    want(X.checkTheme(back).ok && back[8 + 5 * 3] === 0x12 && back[8 + 5 * 3 + 2] === 0x56, "readTheme after writeTheme: not what was written");
+    want((await s.list()).theme.crc === new DataView(mine.buffer).getUint32(56, true), "LIST's theme CRC after the write");
+    const dam = mine.slice(); dam[10] ^= 1;
+    let tthrew = null; const sent0 = sent;
+    try { await s.writeTheme(dam); } catch (e) { tthrew = e; }
+    want(tthrew && tthrew.code === "badfile" && sent === sent0, "a damaged theme file: " + (tthrew && tthrew.code) + ", sent " + (sent - sent0));
+    want(!X.checkTheme(tf.slice(0, 59)).ok && !X.checkTheme(new Uint8Array(60)).ok, "checkTheme takes a short or empty file");
+  }
   // a backup: slots 0 and 2, the bank, the library; then the FM-1 changed (slot 0 erased, 2 another project, 5 a
   // new one, the bank and library erased) and the backup restored: as it was, slot 5 emptied
   await s.write(0, file); await s.write(2, back); await s.writeBank(pf);

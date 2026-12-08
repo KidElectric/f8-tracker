@@ -196,6 +196,15 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 
 ## Good to know
 
+- **Themes** (SETTINGS, the THEME row: K1 / K2 pick one of the sixteen presets or **CUSTOM**; **SEL** on the row opens
+  the **theme page**, as the M8's Theme View). The page shows a live swatch for each of the sixteen colour roles
+  (the palette as it is now), **PRESET** (the same pick), **ROLE** (the colour under edit, outlined) and its **RED /
+  GREEN / BLUE** -- K1 the field at the cursor, K2 and K3 the next two (SEL held, bigger steps). Editing a colour
+  while a preset is shown **copies that preset into CUSTOM and switches to it**; picking a preset again leaves CUSTOM
+  as it was. The theme is the system's, not the song's: it is kept in the settings and never lights the SAVE star.
+  The page's **Projects** tab (the FM-1 connected) lists **the custom theme** beside the library: **DOWNLOAD** a
+  `.f8theme` file, or **UPLOAD** one -- it becomes CUSTOM and the FM-1 shows it at once, even while playing. (Each
+  colour change is written to the flash a moment later, so a song may dip for an instant as you edit.)
 - **The pad click** (SETTINGS): a pad key's press plays a short click into the speaker and the jack, at
   PAD CLICK 0-8 (0: none, 8 the loudest; default 2) -- after MASTER and LINE GAIN, so neither scales it, and
   only while the song is stopped (a click in the music would be a metronome; a pause counts as stopped). The

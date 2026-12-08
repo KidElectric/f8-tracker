@@ -31,6 +31,12 @@
  * after it) and ERASE (an empty bank); UNCLAIMED until a CLAIM. Slot 81 is the instruments' library (save.h: its file
  * the 8 groups' blocks, 32 KB) in READ, BEGIN, the CHUNKs from offset 0 (each group written as it completes: a
  * group's header page first), END (its payload unread: OK once every group is in) and ERASE (the library emptied).
+ * Slot 82 is the custom theme (settings.h; theme page): a 60-byte file -- "F8TH", u8 1 (format), u8 16 (roles), 2 zero
+ * bytes, 16 x RGB (R, G, B), u32 the CRC-32 of the 56 bytes before it -- in READ, BEGIN (total 60), a CHUNK at offset
+ * 0, and END (its payload unread: the file is checked whole, then it is the custom theme, shown at once and
+ * kept with the settings). Unlike the slots it is not refused while the player runs: it touches no flash here (the
+ * settings' record goes a moment later, as for any change on the settings page). LISTED ends with its block: u8 1,
+ * u32 the CRC-32 of the file now. A LISTED without it: no theme slot.
  *   5F ABORT the write under way dropped (the slot keeps its last save)               -> ACK
  *   5E ACK   u8 the command answered, u8 result (XR_), u32 extra
  * BEGIN, CHUNK, END and ERASE are refused (BUSY) while the player runs, and a refused one drops the write under
@@ -47,6 +53,8 @@ enum { XF_LIST = 0x50, XF_LISTED, XF_READ, XF_DATA, XF_BEGIN, XF_CHUNK, XF_END, 
 enum { XR_OK, XR_BAD_MSG, XR_NONE, XR_BUSY, XR_BIG, XR_BAD_FILE, XR_NOT_BEGUN, XR_FLASH, XR_FULL, XR_UNCLAIMED };
 #define XFER_BANK 0x80                  /* the slot that is the bank */
 #define XFER_LIB 0x81                   /* the slot that is the instruments' library */
+#define XFER_THEME 0x82                 /* the slot that is the custom theme (a 60-byte file, below) */
+#define XFER_THEME_BYTES 60u
 #define XFER_PLAYING 1u                 /* flags: the player runs */
 #define XFER_UNSAVED 2u                 /* flags: edits not saved */
 

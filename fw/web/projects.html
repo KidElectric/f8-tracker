@@ -131,6 +131,7 @@ details b { color: var(--white); font-weight: 400; }
       <button class="btn" id="restore" disabled>RESTORE A BACKUP…</button>
       <input type="file" id="bakfile" accept=".f8bak" hidden>
       <input type="file" id="prjfile" accept=".f8prj" hidden>
+      <input type="file" id="themefile" accept=".f8theme" hidden>
     </div>
     <p class="hint">One <b>.f8bak</b> file with every project (the old slots too), the sample bank and the instrument library.</p>
   </section>
@@ -141,7 +142,7 @@ details b { color: var(--white); font-weight: 400; }
   <details>
     <summary>How it works</summary>
     <ul>
-      <li>Stop playback first: the FM-1 writes nothing while it plays.</li>
+      <li>Stop playback first: the FM-1 writes nothing while it plays (but the custom theme can be loaded while it plays).</li>
       <li>A downloaded project is the save as the FM-1 wrote it: <b>UPLOAD</b> puts it into any slot, on this FM-1 or another.</li>
       <li>Uploading into the slot the FM-1 has open does not change the song it is playing: LOAD the slot to hear the upload,
         and do not SAVE the old song over it.</li>
@@ -285,7 +286,14 @@ function draw() {
       <span class="acts"><button class="btn small" data-do="bank" ${b.claimed && b.count && !busy ? "" : "disabled"}>DOWNLOAD</button></span></div>
     <div class="row"><span class="u">I</span>
       <span class="n${lb && lb.entries ? "" : " empty"}">${!lb ? "the instrument library: this firmware cannot send it (update it)" : lb.entries ? `the instrument library: ${lb.entries} instrument${lb.entries === 1 ? "" : "s"}` : "the instrument library: empty"}</span>
-      <span class="m"></span><span class="acts"></span></div>`;
+      <span class="m"></span><span class="acts"></span></div>
+    <div class="row"><span class="u">C</span>
+      <span class="n${l.theme ? "" : " empty"}">${l.theme ? "the custom theme (the theme page's CUSTOM: sixteen colours)" : "the custom theme: this firmware cannot send it (update it)"}</span>
+      <span class="m">${l.theme ? "60 B" : ""}</span>
+      <span class="acts">
+        <button class="btn small" data-do="theme-down" ${l.theme && !busy ? "" : "disabled"}>DOWNLOAD</button>
+        <button class="btn small" data-do="theme-up" ${l.theme && !busy ? "" : "disabled"}>UPLOAD…</button>
+      </span></div>`;
 }
 document.addEventListener("click", (ev) => {
   const btn = ev.target.closest("button[data-do]");
@@ -296,6 +304,8 @@ document.addEventListener("click", (ev) => {
   else if (btn.dataset.do === "erase") run(() => eraseSlot(slot));
   else if (btn.dataset.do === "rename") run(() => renameSlot(slot));
   else if (btn.dataset.do === "bank") run(downloadBank);
+  else if (btn.dataset.do === "theme-down") run(downloadTheme);
+  else if (btn.dataset.do === "theme-up") $("themefile").click();
 });
 
 /* ---- a slot: download, upload, erase ---- */
@@ -347,6 +357,33 @@ async function renameSlot(slot) {
   await sess.write(slot, X.renamed(f, v), (d, t) => progress(t + d, 2 * t));
   await refresh();
   status(`Slot ${slot + 1} is now ${X.showName(last.slots[slot].name)}.`, "done");
+}
+
+/* the custom theme: a .f8theme file out, and in (it becomes the FM-1's CUSTOM theme and is shown at once; the player
+ * may be running) */
+async function downloadTheme() {
+  status("Reading the custom theme…");
+  const f = await sess.readTheme((d, t) => progress(d, t));
+  download(f, "custom.f8theme");
+  status("Downloaded the custom theme: custom.f8theme.", "done");
+}
+$("themefile").addEventListener("change", (ev) => {
+  const f = ev.target.files[0];
+  ev.target.value = "";
+  if (f) run(() => uploadTheme(f));
+});
+async function uploadTheme(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const c = X.checkTheme(bytes);
+  if (!c.ok) throw new Error(`${file.name}: ${c.why}.`);
+  const go = await ask(`<h2>Load ${esc(file.name)} as the custom theme?</h2>
+    <p>It replaces the FM-1's custom theme and the FM-1 switches to it now. DOWNLOAD the current one first to keep it.</p>`,
+    [{ label: "CANCEL", value: false }, { label: "LOAD", value: true, kind: "go" }]);
+  if (!go) { status("Nothing loaded.", ""); return; }
+  status(`Loading ${file.name}…`);
+  await sess.writeTheme(bytes, (d, t) => progress(d, t));
+  await refresh();
+  status(`Loaded ${file.name}: the FM-1 is showing its custom theme.`, "done");
 }
 
 let pendingSlot = null;

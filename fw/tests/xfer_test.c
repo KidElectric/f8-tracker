@@ -13,6 +13,7 @@
 #include "store/save.h"
 #include "store/xfer.h"
 #include "store/bank.h"
+#include "store/settings.h"
 #include "fake_flash.h"
 
 uint32_t plat_ms(void) { return 0; }    /* (the settings' write-behind clock: save.c's last-slot note links it in) */
@@ -58,13 +59,14 @@ typedef struct { int state, in_region; uint32_t total, crc; char name[F8_NAME + 
 static slot_t L[SAVE_SLOTS_ALL];
 static struct { int claimed, usable, count; uint32_t total, crc, room; } B;
 static struct { int has, entries; uint32_t crc; } LB;   /* the library, as LIST has it */
+static struct { int has; uint32_t crc; } TH;            /* the theme, as LIST has it */
 static int list(void)
 {
     msg(XF_LIST, 0, 0);
     if (rx_cmd != XF_LISTED || rx_n < 19 || rx[0] != XFER_VERSION || rx[4] != SAVE_SLOTS) return 0;
     int n = rx[3];
-    if (rx_n != 19u + (uint32_t)n * 21u + 6u) return 0;
-    { const uint8_t *e = rx + 19 + n * 21; LB.has = e[0]; LB.entries = e[1]; LB.crc = r32(e + 2); }
+    if (rx_n != 19u + (uint32_t)n * 21u + 6u + 5u) return 0;
+    { const uint8_t *e = rx + 19 + n * 21; LB.has = e[0]; LB.entries = e[1]; LB.crc = r32(e + 2); TH.has = e[6]; TH.crc = r32(e + 7); }
     B.claimed = rx[5] & 1; B.usable = (rx[5] >> 1) & 1; B.count = rx[6];
     B.total = r32(rx + 7); B.crc = r32(rx + 11); B.room = r32(rx + 15);
     for (int s = 0; s < n && s < SAVE_SLOTS_ALL; s++) {
@@ -486,6 +488,64 @@ static void watch_write(uint32_t a, uint32_t n, int erase)
     if (live && (a < BANK_AT + BANK_DATA || live->count)) live_bad++;
 }
 
+/* the custom theme (slot 82): a 60-byte file out and in; refused when not whole; taken while the player runs */
+static uint32_t crc32_of(const uint8_t *p, uint32_t n)
+{
+    uint32_t c = ~0u;
+    while (n--) { c ^= *p++; for (int k = 0; k < 8; k++) c = c & 1u ? (c >> 1) ^ 0xEDB88320u : c >> 1; }
+    return ~c;
+}
+static int theme_in(const uint8_t *f, uint32_t total, uint32_t chunk_len)   /* BEGIN, one CHUNK, END: END's result (or -1) */
+{
+    uint8_t q[5 + 256];
+    q[0] = XFER_THEME; w32(q + 1, total);
+    msg(XF_BEGIN, q, 5);
+    if (acked(XF_BEGIN) != XR_OK) return -1;
+    w32(q, 0); memcpy(q + 4, f, chunk_len);
+    msg(XF_CHUNK, q, 4 + chunk_len);
+    if (acked(XF_CHUNK) != XR_OK) return -1;
+    msg(XF_END, 0, 0);
+    return acked(XF_END);
+}
+static void theme_tests(void)
+{
+    settings_default();
+    for (int k = 0; k < 16; k++) { settings.custom[k][0] = (uint8_t)k; settings.custom[k][1] = (uint8_t)(0x80 + k); settings.custom[k][2] = (uint8_t)(0xF0 - k); }
+    WANT(list() && TH.has == 1, "LIST has no theme block (%d)", TH.has);
+    uint8_t q[7] = { XFER_THEME, 0, 0, 0, 0, 0, 1 };
+    msg(XF_READ, q, 7);
+    WANT(rx_cmd == XF_DATA && rx_n == 5 + XFER_THEME_BYTES && rx[0] == XFER_THEME, "READ of the theme: cmd %02X, %u bytes", rx_cmd, rx_n);
+    uint8_t f[XFER_THEME_BYTES];
+    memcpy(f, rx + 5, sizeof f);
+    WANT(!memcmp(f, "F8TH", 4) && f[4] == 1 && f[5] == 16 && f[8 + 3 * 3 + 1] == 0x83, "the theme file's shape: %.4s %u %u, role 3 green %02X", f, f[4], f[5], f[8 + 3 * 3 + 1]);
+    WANT(r32(f + 56) == crc32_of(f, 56) && TH.crc == r32(f + 56), "the theme's CRC: file %08X, LIST %08X", r32(f + 56), TH.crc);
+    /* written back changed (the player running: not refused), it is the custom theme and counts as loaded */
+    uint32_t loaded0 = settings_loaded;
+    f[8 + 5 * 3] = 0x12; f[8 + 5 * 3 + 1] = 0x34; f[8 + 5 * 3 + 2] = 0x56;
+    w32(f + 56, crc32_of(f, 56));
+    flags_now = XFER_PLAYING;
+    WANT(theme_in(f, XFER_THEME_BYTES, XFER_THEME_BYTES) == XR_OK, "the theme written while playing: refused");
+    flags_now = 0;
+    WANT(settings.custom[5][0] == 0x12 && settings.custom[5][1] == 0x34 && settings.custom[5][2] == 0x56 && settings.custom_set == 1 &&
+         settings.theme == SET_THEMES - 1 && settings_loaded == loaded0 + 1,
+         "the theme taken: role 5 %02X%02X%02X, made %d, theme %d, loaded %u", settings.custom[5][0], settings.custom[5][1],
+         settings.custom[5][2], settings.custom_set, settings.theme, settings_loaded - loaded0);
+    /* refused when not whole: a bad CRC, a bad magic, short, wrong total -- and nothing changes */
+    uint8_t keep[16][3];
+    memcpy(keep, settings.custom, sizeof keep);
+    uint8_t bad[XFER_THEME_BYTES];
+    memcpy(bad, f, sizeof bad); bad[8] ^= 0x55;
+    WANT(theme_in(bad, XFER_THEME_BYTES, XFER_THEME_BYTES) == XR_BAD_FILE, "a theme with a wrong CRC was taken");
+    memcpy(bad, f, sizeof bad); bad[0] = 'X'; w32(bad + 56, crc32_of(bad, 56));
+    WANT(theme_in(bad, XFER_THEME_BYTES, XFER_THEME_BYTES) == XR_BAD_FILE, "a theme with a wrong magic was taken");
+    WANT(theme_in(f, XFER_THEME_BYTES, XFER_THEME_BYTES - 7) == XR_BAD_FILE, "a short theme was taken");
+    q[0] = XFER_THEME; w32(q + 1, 61);
+    msg(XF_BEGIN, q, 5);
+    WANT(acked(XF_BEGIN) == XR_BAD_FILE, "BEGIN of a theme of another size: %d", acked(XF_BEGIN));
+    WANT(!memcmp(keep, settings.custom, sizeof keep) && settings_loaded == loaded0 + 1, "a refused theme changed the custom colours");
+    msg(XF_ABORT, 0, 0);
+}
+
 int main(int argc, char **argv)
 {
     ff_reset(0xFF);
@@ -655,6 +715,7 @@ int main(int argc, char **argv)
 
     bank_tests();
     lib_tests();
+    theme_tests();
     /* a project renamed by the page (xfer.js renamed(), run_xfer.sh makes it): written, loaded, its NAME the new one */
     if (argc > 1) {
         FILE *fp = fopen(argv[1], "rb");

@@ -21,6 +21,9 @@
 //   await s.readBank(p?), s.writeBank(file, p?), s.eraseBank()   the sample bank as a file (fw/core/store/bank.h)
 //   await s.readLib(p?), s.writeLib(file, p?), s.eraseLib()      the instruments' library as a file (save.h: 32 KB,
 //                              its 8 groups' blocks); list().library null when the firmware has no library slot
+//   await s.readTheme(p?), s.writeTheme(file, p?)    the custom theme as a file (60 bytes: "F8TH", 1, 16, 0, 0, sixteen
+//                              RGBs, a CRC-32); list().theme null when the firmware has no theme slot. Not refused
+//                              while the FM-1 plays. F8_xfer.checkTheme(file) -> { ok, colours: [[r, g, b] x 16], why }
 //   await F8_xfer.backup(s, p?)        -> Uint8Array, a .f8bak: every slot with a file (the old ones too), the bank
 //                                         (claimed), the library (when it has one)
 //   F8_xfer.unpackBackup(bytes)        -> { ok, why, info, projects: [{ slot, file, name }], bank, library }
@@ -45,6 +48,7 @@ const CMD = { LIST: 0x50, LISTED: 0x51, READ: 0x52, DATA: 0x53, BEGIN: 0x54, CHU
 const CODE = ["ok", "badmsg", "none", "busy", "big", "badfile", "notbegun", "flash", "full", "unclaimed"];
 const BANK = 0x80, BANK_DATA = 0x1000, BANK_BYTES = 0x38000, BANK_HDR = 16 + 16 * 32 + 4;
 const LIB = 0x81, LIB_BYTES = 8 * 4096;
+const THEME = 0x82, THEME_BYTES = 60;
 // the library's check, as LIST gives it: its entry pages (each 4 KB group's 15 after its header page: the headers'
 // sequence numbers are the device's own, new at every write)
 function libCrc(f) { let c = 0xFFFFFFFF; for (let g = 0; g < 8; g++) for (let i = g * 4096 + PAGE; i < (g + 1) * 4096; i++) c = CRC_T[(c ^ f[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
@@ -59,6 +63,7 @@ const TEXT = {
     unclaimed: "the FM-1 has no sample bank yet: claim its room first",
     unconfirmed: "old projects are in the room the samples need: download them (or say they can go) first",
     nolib: "this FM-1's firmware cannot send its instrument library: update it",
+    notheme: "this FM-1's firmware has no custom theme to send: update it",
     badmsg: "the FM-1 did not understand a message (an older firmware?)",
     notbegun: "the write was not under way any more (the FM-1 restarted?)",
 };
@@ -199,7 +204,8 @@ function session(transport, opts = {}) {
         }
         const lo = 19 + n * 21;             // (the library: firmware of 2026-12-01 on)
         const library = b.length >= lo + 6 && b[lo] === 1 ? { entries: b[lo + 1], crc: r32(b, lo + 2), bytes: LIB_BYTES } : null;
-        return { version: b[0], playing: !!(b[1] & 1), unsaved: !!(b[1] & 2), current: b[2] === 0xFF ? -1 : b[2], writable, bank, library, slots };
+        const theme = b.length >= lo + 11 && b[lo + 6] === 1 ? { crc: r32(b, lo + 7), bytes: THEME_BYTES } : null;   // (the custom theme: firmware of 2026-12-07 on)
+        return { version: b[0], playing: !!(b[1] & 1), unsaved: !!(b[1] & 2), current: b[2] === 0xFF ? -1 : b[2], writable, bank, library, theme, slots };
     }
     // a file read out page by page: its bytes and the CRC of its part from `from` on
     async function readOut(slot, bytes, crc, from, progress, sum) {
@@ -272,6 +278,19 @@ function session(transport, opts = {}) {
         const lb = (await list()).library;
         if (!lb || lb.crc !== libCrc(f)) throw fail("badfile", "the library is not as sent after the write");
     }
+    async function readTheme(progress) {
+        const t = (await list()).theme;
+        if (!t) throw fail("notheme");
+        return readOut(THEME, THEME_BYTES, t.crc, 0, progress, (f) => crc32(f, 0, 56));
+    }
+    async function writeTheme(f, progress) {
+        const c = checkTheme(f);
+        if (!c.ok) throw Object.assign(new Error(c.why), { code: "badfile" });
+        if (!(await list()).theme) throw fail("notheme");
+        await writeIn(THEME, f, 0, 0, progress);
+        const t = (await list()).theme;
+        if (!t || t.crc !== r32(f, 56)) throw fail("badfile", "the theme is not as sent after the write");
+    }
     async function eraseLib() { unwrap(await ask(CMD.ERASE, [LIB], guard(acked(CMD.ERASE)))); }
     async function erase(slot) { unwrap(await ask(CMD.ERASE, [slot], guard(acked(CMD.ERASE)))); }
     async function eraseBank() { unwrap(await ask(CMD.ERASE, [BANK], guard(acked(CMD.ERASE)))); }
@@ -280,7 +299,7 @@ function session(transport, opts = {}) {
         if (lost.length) throw fail("unconfirmed", "slots " + lost.map((e) => e.slot + 1).join(", "));
         unwrap(await ask(CMD.CLAIM, [], guard(acked(CMD.CLAIM)), true, LONG));   // (again: OK)
     }
-    return { list, read, write, erase, claim, readBank, writeBank, eraseBank, readLib, writeLib, eraseLib, close: unlisten };
+    return { list, read, write, erase, claim, readBank, writeBank, eraseBank, readLib, writeLib, eraseLib, readTheme, writeTheme, close: unlisten };
 }
 
 // ---- the backup (.f8bak): one file of a device's projects, bank and library ----
@@ -382,7 +401,18 @@ async function restore(s, b, opt = {}) {
     return plan;
 }
 
-const api = { session, check, checkBank, crc32, pack7, unpack7, CMD, BANK_DATA, BANK_BYTES, LIB_BYTES,
+// a theme file as the device will judge it: "F8TH", format 1, 16 roles, the CRC-32 of the 56 bytes before the CRC
+function checkTheme(f) {
+    const bad = (why) => ({ ok: false, why });
+    if (!f || f.length !== THEME_BYTES) return bad("not a theme file (60 bytes)");
+    if (f[0] !== 0x46 || f[1] !== 0x38 || f[2] !== 0x54 || f[3] !== 0x48) return bad("not an F8 Tracker theme file");
+    if (f[4] !== 1 || f[5] !== 16) return bad("a theme of another version");
+    if (crc32(f, 0, 56) !== r32(f, 56)) return bad("damaged: its contents do not match its check");
+    const colours = [];
+    for (let k = 0; k < 16; k++) colours.push([f[8 + k * 3], f[9 + k * 3], f[10 + k * 3]]);
+    return { ok: true, colours };
+}
+const api = { session, check, checkBank, checkTheme, THEME_BYTES, crc32, pack7, unpack7, CMD, BANK_DATA, BANK_BYTES, LIB_BYTES,
     packBackup, unpackBackup, backup, restorePlan, restore, libCrc, renamed, cleanName, showName };
 if (typeof module === "object" && module.exports) module.exports = api;
 else root.F8_xfer = api;

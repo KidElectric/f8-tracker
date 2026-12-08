@@ -5,6 +5,7 @@
 #include "xfer.h"
 #include "save.h"
 #include "bank.h"
+#include "settings.h"
 #include "plat.h"
 
 static const uint8_t PFX[4] = { 0xF0, 0x7D, 0x50, 0x54 };
@@ -41,7 +42,7 @@ static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v
 /* The buffers are on the main loop's stack, not static: RAM is the FM-1's scarcest thing, and a message is handled
  * whole in one call. BODY_MAX: the largest payload either way -- LISTED's, 19 + 21 a slot, or the bank's header in its END -- and a reply on the wire,
  * the device's frame (640) at most */
-#define LIST_MAX (19u + SAVE_SLOTS_ALL * (9u + F8_NAME) + 6u)
+#define LIST_MAX (19u + SAVE_SLOTS_ALL * (9u + F8_NAME) + 6u + 5u)
 #define BODY_MAX (LIST_MAX > sizeof(bank_hdr_t) ? LIST_MAX : sizeof(bank_hdr_t))   /* (END of the bank: its header) */
 typedef char body_fits[BODY_MAX >= 5u + XFER_DATA && 6u + (BODY_MAX + 6u) / 7u * 8u <= 640u ? 1 : -1];
 
@@ -81,8 +82,32 @@ static uint8_t bank_result(int rc)
     default: return XR_FLASH;
     }
 }
-static uint8_t writing;                 /* what BEGIN began: 0 a project slot's file, 1 the bank's, 2 the library's */
-static void abort_all(void) { save_file_abort(); bank_file_abort(); inst_lib_file_abort(); }
+static uint8_t writing;                 /* what BEGIN began: 0 a project slot's file, 1 the bank's, 2 the library's, 3 the theme's */
+static uint8_t theme_buf[XFER_THEME_BYTES];   /* the theme file as it comes in (CHUNK), checked whole at END */
+static uint32_t theme_got;                    /* its bytes so far */
+static void abort_all(void) { save_file_abort(); bank_file_abort(); inst_lib_file_abort(); theme_got = 0; }
+
+static uint32_t crc32(const uint8_t *p, uint32_t n)     /* zlib's */
+{
+    uint32_t c = ~0u;
+    while (n--) {
+        c ^= *p++;
+        for (int k = 0; k < 8; k++) c = c & 1u ? (c >> 1) ^ 0xEDB88320u : c >> 1;
+    }
+    return ~c;
+}
+/* the custom theme as a file: "F8TH", 1, 16, 0, 0, the sixteen RGBs, the CRC-32 of those 56 bytes */
+static void theme_file(uint8_t f[XFER_THEME_BYTES])
+{
+    memcpy(f, "F8TH", 4);
+    f[4] = 1; f[5] = 16; f[6] = f[7] = 0;
+    for (int k = 0; k < 16; k++) memcpy(f + 8 + k * 3, settings.custom[k], 3);
+    wr32(f + 56, crc32(f, 56));
+}
+static int theme_whole(const uint8_t *f, uint32_t n)    /* 1: a theme file this firmware takes */
+{
+    return n == XFER_THEME_BYTES && !memcmp(f, "F8TH", 4) && f[4] == 1 && f[5] == 16 && rd32(f + 56) == crc32(f, 56);
+}
 
 static void list(uint32_t flags, int cur)
 {
@@ -121,6 +146,12 @@ static void list(uint32_t flags, int cur)
         b[n++] = (uint8_t)e;
         wr32(b + n, crc); n += 4;
     }
+    {   /* the theme: there, its file's CRC */
+        uint8_t f[XFER_THEME_BYTES];
+        theme_file(f);
+        b[n++] = 1;
+        wr32(b + n, rd32(f + 56)); n += 4;
+    }
     send(XF_LISTED, b, n);
 }
 
@@ -153,6 +184,17 @@ void xfer_sysex(const uint8_t *m, uint32_t n, uint32_t flags, int cur)
             send(XF_DATA, r, 5u + len);
             return;
         }
+        if (slot == XFER_THEME) {
+            uint8_t f[XFER_THEME_BYTES];
+            theme_file(f);
+            if (off > XFER_THEME_BYTES) { ack(cmd, XR_BAD_MSG, off); return; }
+            if (len > XFER_THEME_BYTES - off) len = XFER_THEME_BYTES - off;
+            uint8_t r[5 + XFER_THEME_BYTES];
+            r[0] = (uint8_t)slot; wr32(r + 1, off);
+            memcpy(r + 5, f + off, len);
+            send(XF_DATA, r, 5u + len);
+            return;
+        }
         if (slot == XFER_LIB) {
             if (off > INST_LIB_FILE) { ack(cmd, XR_BAD_MSG, off); return; }
             if (len > INST_LIB_FILE - off) len = INST_LIB_FILE - off;
@@ -176,6 +218,12 @@ void xfer_sysex(const uint8_t *m, uint32_t n, uint32_t flags, int cur)
         return; }
     case XF_BEGIN:                      /* u8 slot, u32 total */
         if (k < 5u) { ack(cmd, XR_BAD_MSG, 0); return; }
+        if (body[0] == XFER_THEME) {    /* (no flash here: not refused while the player runs) */
+            abort_all();
+            writing = 3;
+            ack(cmd, rd32(body + 1) == XFER_THEME_BYTES ? XR_OK : XR_BAD_FILE, 0);
+            return;
+        }
         if (busy) { abort_all(); ack(cmd, XR_BUSY, 0); return; }
         abort_all();
         writing = body[0] == XFER_BANK ? 1 : body[0] == XFER_LIB ? 2 : 0;
@@ -186,12 +234,30 @@ void xfer_sysex(const uint8_t *m, uint32_t n, uint32_t flags, int cur)
     case XF_CHUNK: {                    /* u32 offset, the bytes */
         if (k < 5u) { ack(cmd, XR_BAD_MSG, 0); return; }
         uint32_t off = rd32(body);
+        if (writing == 3) {             /* the theme's file: it fits one chunk, at offset 0 */
+            if (off + (k - 4u) > XFER_THEME_BYTES) { ack(cmd, XR_BIG, off); return; }
+            memcpy(theme_buf + off, body + 4, k - 4u);
+            if (off + (k - 4u) > theme_got) theme_got = off + (k - 4u);
+            ack(cmd, XR_OK, off);
+            return;
+        }
         if (busy) { abort_all(); ack(cmd, XR_BUSY, off); return; }
         if (writing == 1) { ack(cmd, bank_result(bank_file_page(off, body + 4, k - 4u)), off); return; }
         int rc = writing == 2 ? inst_lib_file_page(off, body + 4, k - 4u) : save_file_page(off, body + 4, k - 4u);
         ack(cmd, rc == SAVE_E_NONE ? XR_NOT_BEGUN : result_of(rc), off);
         return; }
     case XF_END: {                      /* the file's header (its first bytes: hdr_t, 40 at least) */
+        if (writing == 3) {             /* the theme: checked whole, then the custom theme, shown at once */
+            writing = 0;
+            if (!theme_whole(theme_buf, theme_got)) { theme_got = 0; ack(cmd, XR_BAD_FILE, 0); return; }
+            for (int c = 0; c < 16; c++) memcpy(settings.custom[c], theme_buf + 8 + c * 3, 3);
+            settings.custom_set = 1;
+            settings.theme = SET_THEMES - 1;
+            theme_got = 0;
+            settings_theme_loaded();
+            ack(cmd, XR_OK, 0);
+            return;
+        }
         if (busy) { abort_all(); ack(cmd, XR_BUSY, 0); return; }
         if (writing == 1) { ack(cmd, bank_result(bank_file_end(body, k)), 0); return; }
         int rc = writing == 2 ? inst_lib_file_end() : save_file_end(body, k);
