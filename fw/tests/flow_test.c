@@ -1499,6 +1499,11 @@ int main(void)
         tap(B_HOME);
         WANT(ui_view() == 12, "HOME from the theme page: view %d, want SETTINGS", ui_view());
         turn(K_SELECT, -20);
+        tap(B_SEL);
+        WANT(ui_view() == V_THEME, "SEL on THEME again: view %d", ui_view());
+        khold(P_SHIFT); key(P_LEFT); krel(P_SHIFT);     /* the pad's SHIFT + LEFT: back, as HOME */
+        WANT(ui_view() == 12, "SHIFT + LEFT from the theme page: view %d, want SETTINGS", ui_view());
+        turn(K_SELECT, -20);
         turn(K_K1, -20);                                /* a preset again */
         WANT(settings.theme == 0 && settings.custom[1][0] == 0x51, "a preset picked again: theme %d, custom red %02X (kept: 51)",
              settings.theme, settings.custom[1][0]);

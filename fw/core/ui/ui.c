@@ -251,6 +251,7 @@ static int nav_view(int v, int dir)
     case V_EQ:     return dir == NAV_L ? V_FX : dir == NAV_U ? V_MIXER : -1;
     case V_MIDI:   return dir == NAV_D ? V_PROJECT : -1;
     case V_SETTINGS: return dir == NAV_L ? V_PROJECT : -1;
+    case V_THEME:  return dir == NAV_L ? V_SETTINGS : -1;     /* (the page under the settings: back out, as HOME) */
     }
     return -1;
 }
