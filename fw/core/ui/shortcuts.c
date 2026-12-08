@@ -235,6 +235,7 @@ const shortcut_t shortcut_dict[] = {
 { V_SETTINGS, "GLO / HOME", "Project", "Back to the project page." },
 { V_SETTINGS, "K1-K4", "Field + next 3", "The four knobs edit the cursor's field and the three after it." },
 { V_SETTINGS, "REC", "Field to default", "Sets the field under the cursor back to its default." },
+{ V_SETTINGS, "SEL on THEME", "Theme page", "Opens the theme page: the presets, a live swatch a colour, and the custom theme." },
 { V_SETTINGS, "SEL on ERASE", "Erase page", "Opens the erase page. SEL or REC there erases; HOME backs out." },
 { V_SETTINGS, "SEL on ABOUT", "About page", "Opens the about page." },
 
@@ -262,6 +263,12 @@ const shortcut_t shortcut_dict[] = {
 { V_CHORDS, "REC held", "Factory chord", "The chord back to the factory's" },
 { V_CHORDS, "keys", "Play the chord", "Play the chord shown" },
 { V_CHORDS, "HOME", "Back", "Back to the page you came from." },
+
+/* --- theme --- */
+{ V_THEME, "K1-K3", "Value", "K1 is the field at the cursor, K2 and K3 the next two: on RED, K1 red, K2 green, K3 blue. SEL held takes bigger steps." },
+{ V_THEME, "PRESET", "Pick a theme", "The sixteen presets and CUSTOM. Picking one leaves the custom colours as they were." },
+{ V_THEME, "ROLE", "Colour to edit", "The colour role under edit: its swatch is outlined. Editing a colour while a preset is shown copies that preset to CUSTOM first." },
+{ V_THEME, "HOME", "Settings", "Back to the settings page." },
 
 /* --- maps --- */
 { V_MAPS, "K1 / K2", "Value / big step", "K1 changes the value under the cursor by one, K2 by a big step." },

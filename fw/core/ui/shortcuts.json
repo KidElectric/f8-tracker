@@ -1075,7 +1075,39 @@
       "detail": "Back to the mixer page."
     }
   ],
+  "theme": [
+    {
+      "view": "theme",
+      "trigger": "K1-K3",
+      "action": "Value",
+      "detail": "K1 is the field at the cursor, K2 and K3 the next two: on RED, K1 red, K2 green, K3 blue. SEL held takes bigger steps."
+    },
+    {
+      "view": "theme",
+      "trigger": "PRESET",
+      "action": "Pick a theme",
+      "detail": "The sixteen presets and CUSTOM. Picking one leaves the custom colours as they were."
+    },
+    {
+      "view": "theme",
+      "trigger": "ROLE",
+      "action": "Colour to edit",
+      "detail": "The colour role under edit: its swatch is outlined. Editing a colour while a preset is shown copies that preset to CUSTOM first."
+    },
+    {
+      "view": "theme",
+      "trigger": "HOME",
+      "action": "Settings",
+      "detail": "Back to the settings page."
+    }
+  ],
   "settings": [
+    {
+      "view": "settings",
+      "trigger": "SEL on THEME",
+      "action": "Theme page",
+      "detail": "Opens the theme page: the presets, a live swatch a colour, and the custom theme."
+    },
     {
       "view": "settings",
       "trigger": "GLO / HOME",

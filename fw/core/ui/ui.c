@@ -55,7 +55,7 @@ static void go(int v);                     /* the view move (insert_value's way 
 #define F8_BUILD "--------"
 #endif
 
-static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS", "GROOVE", "SCALE", "CHORDS", "LIMITER", "MIDI MAPS" };
+static const char *VIEW_NAMES[V_COUNT] = { "SONG", "CHAIN", "PHRASE", "TABLE", "INST.", "INST.MODS", "INST.POOL", "PROJECT", "MIXER", "MIDI", "FX", "EQ", "SETTINGS", "GROOVE", "SCALE", "CHORDS", "LIMITER", "MIDI MAPS", "THEME" };
 
 /* the mixer's cursor cells, in the page's order: the eight tracks' volumes, the three send returns, and the
  * master's block (MIX, LIM, DJF, OTT) */
@@ -76,7 +76,7 @@ static int inst_num;                    /* the instrument INST., MODS and the po
                                          * then changed only on purpose (the INST field, the pool's arrows, the
                                          * pad's OPTION + arrows, PRESETS re-deriving it on a track change) */
 static int inst_shown = -1;             /* the one their field cursors were last on (another: from TYPE) */
-static int inst_field, mods_field, proj_field, mixer_field, midi_field, fx_field, settings_field, scale_field, limit_field, name_pos;
+static int inst_field, mods_field, proj_field, mixer_field, midi_field, fx_field, settings_field, scale_field, limit_field, theme_field, name_pos;
 static uint8_t fx_sel;                      /* which send the FX page shows (the page's own state, not the song's) */
 static uint8_t eq_band;                       /* which band the EQ page shows (the page's own state) */
 static int fx_time_row[2];                  /* where TIME L and TIME R landed, for the milliseconds beside them */
@@ -968,7 +968,7 @@ static void proj_fields(void)
                                                                   * the footer's) */
 }
 
-static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : v == V_MIDI ? &midi_field : v == V_FX ? &fx_field : v == V_SETTINGS ? &settings_field : v == V_SCALE ? &scale_field : v == V_LIMIT ? &limit_field : &proj_field; }
+static int *field_cursor_of(int v) { return v == V_INST ? &inst_field : v == V_MODS ? &mods_field : v == V_MIXER ? &mixer_field : v == V_MIDI ? &midi_field : v == V_FX ? &fx_field : v == V_SETTINGS ? &settings_field : v == V_SCALE ? &scale_field : v == V_LIMIT ? &limit_field : v == V_THEME ? &theme_field : &proj_field; }
 static int maps_row, maps_col, maps_top; /* the MIDI MAPS page's cursor: the mapping, CC / MIN / MAX, the first shown */
 static uint8_t maps_go;                 /* (the MIDI page's MAPPINGS row: a way in, as PROJECT's CHORDS) */
 static const char *maps_go_name(int v);
@@ -1057,7 +1057,7 @@ static const char *click_name(int v) { return v ? "" : "OFF"; }   /* (0: the hex
 static void settings_fields(void)
 {
     nfields = 0;
-    field("THEME", 2, 0, FK_ENUM, &settings.theme, 0, G_THEMES - 1, theme_name, 0);
+    field("THEME", 2, 0, FK_ENUM, &settings.theme, 0, G_THEME_CUSTOM, theme_name, 0);
     field("KEYS", 3, 0, FK_ONOFF, &settings.keys_on, 0, 1, onoff_name, 1);
     field("KEYS VEL", 4, 0, FK_HEX, &settings.keys_vol, 0x01, 0x7F, 0, 0x60);
     field("KEYS OCT", 5, 0, FK_DEC, &settings.keys_oct, 0, 7, 0, 3);
@@ -1091,6 +1091,69 @@ static void settings_edit(field_t *f, int d)
     settings_apply(f);
 }
 
+/* ---- the theme page (V_THEME; the M8's Theme View as the FM-1 can give it): the presets and a live swatch a
+ * role, and the CUSTOM theme's colours edited a role at a time (R, G, B). Editing a colour while a preset is
+ * shown first copies that preset into the custom slot and switches to it; picking a preset again leaves the
+ * custom one as it was. The custom colours are the settings' (settings.custom), never the song's. ---- */
+static uint8_t theme_role, theme_rgb[3];            /* the role at the cursor, and its colour as shown */
+static const char *const ROLE_N[16] = { "GROUND", "BLUE", "GREEN", "CYAN", "RED", "MAGENTA", "BROWN", "LGREY",
+                                        "DGREY", "LBLUE", "LGREEN", "LCYAN", "LRED", "LMAGENTA", "YELLOW", "WHITE" };
+static const char *theme_role_name(int v) { return ROLE_N[v & 15]; }
+static void custom_push(void)           /* the settings' custom colours into the palette's slot (unmade: DEFAULT's) */
+{
+    for (int k = 0; k < 16; k++) {
+        uint32_t v = settings.custom_set
+            ? (uint32_t)settings.custom[k][0] << 16 | (uint32_t)settings.custom[k][1] << 8 | settings.custom[k][2]
+            : g_theme_color(0, k);
+        g_custom_set(k, v);
+    }
+}
+static void custom_begin(void)          /* before a colour is edited: the theme shown becomes the custom one */
+{
+    if (settings.theme == G_THEME_CUSTOM && settings.custom_set) return;
+    for (int k = 0; k < 16; k++) {
+        uint32_t v = g_theme_color(settings.theme, k);
+        settings.custom[k][0] = (uint8_t)(v >> 16); settings.custom[k][1] = (uint8_t)(v >> 8); settings.custom[k][2] = (uint8_t)v;
+    }
+    settings.custom_set = 1;
+    settings.theme = G_THEME_CUSTOM;
+    custom_push();
+}
+static void theme_fields(void)
+{
+    nfields = 0;
+    if (theme_role > 15) theme_role = 0;
+    uint32_t c = g_theme_color(settings.theme, theme_role);
+    theme_rgb[0] = (uint8_t)(c >> 16); theme_rgb[1] = (uint8_t)(c >> 8); theme_rgb[2] = (uint8_t)c;
+    field("PRESET", 2, 0, FK_ENUM, &settings.theme, 0, G_THEME_CUSTOM, theme_name, 0);
+    field("ROLE", 4, 0, FK_HEX, &theme_role, 0, 15, theme_role_name, 0);
+    field("RED", 5, 0, FK_HEX, &theme_rgb[0], 0, 255, 0, 0);
+    field("GREEN", 6, 0, FK_HEX, &theme_rgb[1], 0, 255, 0, 0);
+    field("BLUE", 7, 0, FK_HEX, &theme_rgb[2], 0, 255, 0, 0);
+}
+static void theme_edit(field_t *f, int d)
+{
+    if (f->p == &settings.theme) { settings_edit(f, d); return; }
+    if (f->p == &theme_role) {
+        int v = theme_role + d;
+        theme_role = (uint8_t)(v < 0 ? 0 : v > 15 ? 15 : v);
+        dirty = 1;
+        return;
+    }
+    int i = (int)((uint8_t *)f->p - theme_rgb);
+    if (i < 0 || i > 2) return;
+    int v = theme_rgb[i] + d;
+    v = v < 0 ? 0 : v > 255 ? 255 : v;
+    if (v == theme_rgb[i]) return;
+    custom_begin();
+    theme_rgb[i] = (uint8_t)v;
+    settings.custom[theme_role][i] = (uint8_t)v;
+    custom_push();
+    g_theme(G_THEME_CUSTOM);            /* (the palette at once; the screen is redrawn) */
+    settings_dirty();
+    dirty = 1;
+}
+
 static void mixer_fields(void);
 static void mixer_move(int d, int across);   /* (the mixer's own cursor: the page's map) */
 static int clampi(int v, int a, int b);
@@ -1104,6 +1167,7 @@ static void build_fields(void)
     else if (view == V_EQ) eq_fields();
     else if (view == V_SCALE) scale_fields();
     else if (view == V_LIMIT) limit_fields();
+    else if (view == V_THEME) theme_fields();
     else if (view == V_SETTINGS) settings_fields();
     else if (view == V_MIXER) mixer_fields();
     else nfields = 0;
@@ -1813,7 +1877,7 @@ static int field_step(int from, int d)
 static int knob_page(int v)
 {
     return v == V_INST || v == V_MODS || v == V_PROJECT || v == V_MIDI || v == V_FX || v == V_EQ ||
-           v == V_SETTINGS || v == V_MIXER || v == V_SCALE || v == V_LIMIT;
+           v == V_SETTINGS || v == V_MIXER || v == V_SCALE || v == V_LIMIT || v == V_THEME;
 }
 /* The field knob ki (0-3) turns, or -1 (build_fields first). One rule on every page of fields: K1 the cursor's
  * field, K2-K4 the next three SELECT would reach going down -- so SELECT one row, and all four move one on. The
@@ -2239,6 +2303,19 @@ static void draw_eqpage(void)
     draw_fields();
 }
 
+static void draw_theme(void)
+{
+    draw_fields();
+    /* the swatches: a role each, in its own colour as the palette now has it (live), the role's number on it; the
+     * one at the cursor outlined bright. The custom colours are made by editing one. */
+    for (int r = 0; r < 16; r++) {
+        int x = 10 + (r & 3) * 56, y = 112 + (r >> 2) * 21;
+        g_rect(x, y, 52, 18, r);
+        g_box(x - 1, y - 1, 54, 20, r == theme_role ? C_WHITE : C_DGREY);
+        g_text(x + 3, y + 3, &FONT_T, hex1(r), g_ink(r));
+    }
+    put(0, 16, "EDITING COPIES PRESET TO CUSTOM", C_DGREY);
+}
 static void draw_settings(void)
 {
     draw_fields();
@@ -2346,6 +2423,7 @@ static void erase_run(void)
     model_new();
     snd_bank_bench(0);
     undo_clear();
+    custom_push();
     g_theme(settings.theme);
     player_preview_vol(settings.keys_vol);
     octave = settings.keys_oct;
@@ -2457,7 +2535,7 @@ static void draw_footer(void)
         }
     }
     else if (view == V_PROJECT) h = "K4: TEMPO  SAVE: SAVE THE PROJECT";
-    else if (view == V_SETTINGS) h = "K1/K2: CHANGE  SEL: TOOLS  GLO: BACK";
+    else if (view == V_SETTINGS) h = "K1/K2: CHANGE  SEL: THEME PAGE/TOOLS";
     else if (view == V_EQ) h = "ALG: BAND  SEL/U-D: ROW  K1/K2: VALUE";
     else if (view == V_FX) h = "ALG: SEND  SEL/U-D: ROW  K1/K2: VALUE";
     else if (view == V_MIXER) {     /* 40 columns: the mini-map sits at rows 15-17, columns 35-39, so the footer's
@@ -2466,6 +2544,7 @@ static void draw_footer(void)
         h = mixer_field >= MIX_F_MAIN ? "SEL: LIMITER PAGE  FX: EFFECTS' SETUP"
                                       : "SEL+REC: MUTE  SEL+HOME: SOLO  FX: SETUP"; }
     else if (view == V_LIMIT) h = "SEL/U-D: ROW  K1/K2: VALUE  HOME: BACK";
+    else if (view == V_THEME) h = "SEL/U-D: ROW  K1-K3: VALUE  HOME: BACK";
     else if (view == V_MAPS) h = "K1/K2: VALUE  REC: DELETE  HOME: BACK";
     if (h) put(0, 18, h, C_DGREY);
     if (plat_ms() - toast_t < 2000 && toast[0]) put(0, 19, toast, C_YELLOW);
@@ -2528,6 +2607,7 @@ static void draw(void)
         case V_SCALE: draw_scale(); break;
         case V_CHORDS: draw_chords(); break;
         case V_LIMIT: draw_fields(); break;
+        case V_THEME: draw_theme(); break;
         case V_MAPS: draw_maps(); break;
         case V_MIDI: draw_fields(); break;
         case V_FX: draw_fxpage(); break;
@@ -2703,6 +2783,11 @@ static void edit_value(int delta, int coarse)
             settings_edit(f, d);
         }
         break; }
+    case V_THEME: {
+        build_fields();
+        int *fc = field_cursor();
+        if (*fc < nfields) theme_edit(&fields[*fc], coarse && fields[*fc].kind == FK_HEX ? delta * 16 : delta);
+        break; }
     default: {
         build_fields();
         int *fc = field_cursor();
@@ -2817,6 +2902,7 @@ static void insert_value(void)
         build_fields();
         int *fc = field_cursor();
         if (*fc >= nfields) return;
+        if (fields[*fc].p == &settings.theme) { go(V_THEME); return; }   /* (the THEME row: its page) */
         if (fields[*fc].p == &erase_go) { erase_open = 1; about_open = 0; dirty = 1; return; }
         if (fields[*fc].p == &about_go) { about_open = 1; erase_open = 0; dirty = 1; return; }
         if (fields[*fc].p == &cpu_test) {          /* (PROJECT's SEL, moved with the field) */
@@ -3266,7 +3352,7 @@ static void inst_step(int d)
 static void presets_track(int steps)
 {
     switch (view) {
-    case V_PROJECT: case V_MIDI: case V_FX: case V_EQ: case V_SETTINGS: case V_LIMIT: case V_MAPS: case V_CHORDS:
+    case V_PROJECT: case V_MIDI: case V_FX: case V_EQ: case V_SETTINGS: case V_LIMIT: case V_MAPS: case V_CHORDS: case V_THEME:
         return;
     }
     for (int i = 0; i < (steps < 0 ? -steps : steps); i++) {
@@ -4618,7 +4704,7 @@ static void knob(int k, int steps, int coarse)
             int d = steps;              /* SEL held: the bigger step, by the field's kind */
             if (coarse) d *= fl->kind == FK_HEX || fl->kind == FK_SHEX ? 16 : fl->kind == FK_U16 || fl->kind == FK_CDB ? 10
                            : fl->kind == FK_HZ ? 8 : fl->kind == FK_CENTS ? 100 : 1;
-            if (view == V_SETTINGS) settings_edit(fl, d); else field_edit(fl, d);
+            if (view == V_SETTINGS) settings_edit(fl, d); else if (view == V_THEME) theme_edit(fl, d); else field_edit(fl, d);
         }
         dirty = 1;
         return;
@@ -4704,7 +4790,7 @@ static void tap(int b)
     case B_HOME:
         /* home is the song: every page goes there (a level at a time is SHIFT + arrows', the M8's map); SONG
          * and SETTINGS go on to PROJECT; V_SCALE goes to PROJECT too (its only exit) */
-        go(view == V_CHORDS ? ch_back : view == V_LIMIT ? V_MIXER : view == V_MAPS ? V_MIDI : view == V_SONG || view == V_SETTINGS || view == V_SCALE ? V_PROJECT : V_SONG);
+        go(view == V_CHORDS ? ch_back : view == V_THEME ? V_SETTINGS : view == V_LIMIT ? V_MIXER : view == V_MAPS ? V_MIDI : view == V_SONG || view == V_SETTINGS || view == V_SCALE ? V_PROJECT : V_SONG);
         break;
 
     case B_OPTION:   /* M8: FX helper/chooser */
@@ -4839,6 +4925,7 @@ static void leds(void)
 
 void ui_init(void)
 {
+    custom_push();                        /* (the custom colours first: the theme may be them) */
     g_theme(settings.theme);              /* the theme the flash holds (a first power-on: DEFAULT) */
     player_preview_vol(settings.keys_vol);
     octave = settings.keys_oct;
@@ -4886,7 +4973,7 @@ static void undo_watch_view(void)
         undo_watch(&prj.insts[i], sizeof prj.insts[i]);
         undo_watch(&prj.tables[i], sizeof prj.tables[i]);
         break; }
-    case V_SETTINGS: break;             /* (the system's settings, not the song's) */
+    case V_SETTINGS: case V_THEME: break;   /* (the system's settings, not the song's) */
     case V_SCALE:                      /* (the scale shown: 48 B, plus key and scale: 2 B, not the 770 B block) */
         undo_watch(&prj.scales[prj.scale], sizeof prj.scales[0]);
         undo_watch(&prj.key, sizeof prj.key);

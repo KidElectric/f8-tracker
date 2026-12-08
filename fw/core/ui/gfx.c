@@ -48,6 +48,16 @@ static const txt_t THEME_NAMES[G_THEMES] = {
     TX("DAYLIGHT"), TX("PAPER"), TX("MANUAL"), TX("SILVER"), TX("LCD"), TX("COMMANDER")
 };
 
+/* the CUSTOM theme (the settings' own: THEME's page edits it, a file from the page loads it): theme G_THEME_CUSTOM */
+static uint32_t custom[16];
+static const uint32_t *theme_cols(int i) { return i == G_THEME_CUSTOM ? custom : THEMES[i]; }
+uint32_t g_theme_color(int theme, int role)
+{
+    if (theme < 0 || theme > G_THEME_CUSTOM || role < 0 || role > 15) return 0;
+    return theme_cols(theme)[role];
+}
+void g_custom_set(int role, uint32_t rgb) { if (role >= 0 && role < 16) custom[role] = rgb & 0xFFFFFF; }
+
 static uint16_t pal[32];
 static int theme_now;
 
@@ -55,12 +65,13 @@ static uint16_t to565(int r, int g, int b) { return (uint16_t)(((r >> 3) << 11) 
 
 void g_theme(int i)
 {
-    if (i < 0 || i >= G_THEMES) i = 0;
+    if (i < 0 || i > G_THEME_CUSTOM) i = 0;
     theme_now = i;
-    uint32_t g0 = THEMES[i][0];
+    const uint32_t *th = theme_cols(i);
+    uint32_t g0 = th[0];
     int r0 = (int)(g0 >> 16), gg0 = (int)(g0 >> 8 & 255), b0 = (int)(g0 & 255);
     for (int k = 0; k < 16; k++) {
-        uint32_t v = THEMES[i][k];
+        uint32_t v = th[k];
         int r = (int)(v >> 16), g = (int)(v >> 8 & 255), b = (int)(v & 255);
         pal[k] = to565(r, g, b);
         /* the deep shade: 30 % of the way from the ground (on black, each part at 30 %, rounded down) */
@@ -69,12 +80,13 @@ void g_theme(int i)
     g_invalidate();
 }
 int g_theme_now(void) { return theme_now; }
-const char *g_theme_name(int i) { return i >= 0 && i < G_THEMES ? T(THEME_NAMES[i]) : "?"; }
+const char *g_theme_name(int i) { return i >= 0 && i < G_THEMES ? T(THEME_NAMES[i]) : i == G_THEME_CUSTOM ? "CUSTOM" : "?"; }
 uint16_t g_rgb565(int c) { return pal[c & 31]; }
 static int32_t luma(uint32_t v) { return 2126 * (int32_t)(v >> 16) + 7152 * (int32_t)(v >> 8 & 255) + 722 * (int32_t)(v & 255); }
 int g_ink(int c)
 {
-    int32_t y = luma(THEMES[theme_now][c & 15]), w = luma(THEMES[theme_now][15]), b = luma(THEMES[theme_now][0]);
+    const uint32_t *th = theme_cols(theme_now);
+    int32_t y = luma(th[c & 15]), w = luma(th[15]), b = luma(th[0]);
     return (y > w ? y - w : w - y) >= (y > b ? y - b : b - y) ? C_WHITE : C_BLACK;
 }
 

@@ -8,17 +8,20 @@
 #define F8_SETTINGS_H
 #include <stdint.h>
 
-#define SET_THEMES 16                 /* a theme's number (gfx.h's G_THEMES): one is the palette of sixteen roles */
+#define SET_THEMES 17                 /* a theme's number: gfx.h's G_THEMES presets, then CUSTOM (G_THEME_CUSTOM) */
 
 typedef struct {
-    uint8_t theme;                    /* 0-SET_THEMES-1: g_theme() */
+    uint8_t theme;                    /* 0-SET_THEMES-1: g_theme() (16: the custom one) */
     uint8_t keys_on;                  /* 1: a key's note makes sound (the preview voice); the M8's note preview */
     uint8_t keys_vol;                 /* 01-7F: a preview note's velocity (ptfm's KEYS VOLUME); 0: the default */
     uint8_t keys_oct;                 /* 0-7: the octave at power-on */
     uint8_t click;                    /* 0-8: the pad key's click (SETTINGS' PAD CLICK); 0: none */
     uint8_t last_slot;                /* 0-save.h's SAVE_SLOTS_ALL-1: the last project opened (save.c says it):
                                        * reopened at boot; 0xFF: none (a first power-on) */
+    uint8_t custom_set;               /* 1: the custom theme was made (edited or loaded); 0: it reads as DEFAULT's */
+    uint8_t custom[16][3];            /* the custom theme: sixteen roles, R G B each (THEME's page) */
 } f8_settings_t;
+_Static_assert(sizeof(f8_settings_t) <= 256, "the settings fit the record's data page");
 
 extern f8_settings_t settings;
 

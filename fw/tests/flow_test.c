@@ -1453,6 +1453,31 @@ int main(void)
         WANT(settings.theme == 0, "held at the floor: %d, want 0", settings.theme);
         shot("settings-theme");
 
+        /* the theme page: SEL on THEME opens it; a colour edited copies the preset into CUSTOM and shows it;
+         * HOME comes back, and a preset picked again leaves the custom colours be */
+        tap(B_SEL);
+        WANT(ui_view() == V_THEME, "SEL on THEME: view %d, want the theme page %d", ui_view(), V_THEME);
+        shot("theme-page");
+        turn(K_SELECT, 1);                              /* ROLE */
+        turn(K_K1, 1);                                  /* role 01 (BLUE) */
+        turn(K_SELECT, 1);                              /* RED: K1 red, K2 green, K3 blue */
+        turn(K_K1, 5);
+        WANT(settings.theme == SET_THEMES - 1 && settings.custom_set == 1 && ui_theme() == SET_THEMES - 1,
+             "a colour edit: theme %d, custom made %d, palette %d (want CUSTOM)", settings.theme, settings.custom_set, ui_theme());
+        WANT(settings.custom[1][0] == 0x4C + 5 && settings.custom[1][1] == 0x5C && settings.custom[1][2] == 0xD0,
+             "the edited colour: %02X%02X%02X, want 515CD0 (DEFAULT's blue, red up 5)", settings.custom[1][0], settings.custom[1][1], settings.custom[1][2]);
+        WANT(settings.custom[2][1] == 0xAA && settings.custom[15][0] == 0xF4,
+             "the rest of the custom theme is DEFAULT's: %02X %02X", settings.custom[2][1], settings.custom[15][0]);
+        turn(K_K2, -0x10);                              /* green down 16 on the same role */
+        WANT(settings.custom[1][1] == 0x4C, "K2 on the page: green %02X, want 4C", settings.custom[1][1]);
+        shot("theme-page-custom");
+        tap(B_HOME);
+        WANT(ui_view() == 12, "HOME from the theme page: view %d, want SETTINGS", ui_view());
+        turn(K_SELECT, -20);
+        turn(K_K1, -20);                                /* a preset again */
+        WANT(settings.theme == 0 && settings.custom[1][0] == 0x51, "a preset picked again: theme %d, custom red %02X (kept: 51)",
+             settings.theme, settings.custom[1][0]);
+
         /* the keys' preview: ON makes a key sound, OFF makes it make none (the line's, as the M8 says) */
         turn(K_SELECT, 1);                              /* KEYS */
         settings.keys_on = 1; settings_dirty();

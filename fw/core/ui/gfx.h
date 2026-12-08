@@ -24,7 +24,10 @@ enum {
 
 /* the themes (SETTINGS' THEME): DEFAULT, EGA, PASTEL, NEON, SUNSET, ICE, CLEAR, GREEN, AMBER, WHITE; the light ones
  * DAYLIGHT, PAPER, MANUAL, SILVER, LCD, and COMMANDER (on blue) */
-#define G_THEMES 16
+#define G_THEMES 16                     /* the presets */
+#define G_THEME_CUSTOM 16               /* the theme after them: the settings' CUSTOM, its 16 colours the user's */
+uint32_t g_theme_color(int theme, int role);   /* a theme's role as RGB888 (a preset's, or CUSTOM's now) */
+void g_custom_set(int role, uint32_t rgb);     /* CUSTOM's role colour; g_theme(G_THEME_CUSTOM) rebuilds the palette */
 void g_theme(int i);
 int g_theme_now(void);
 const char *g_theme_name(int i);       /* (a text: use it at once) */
