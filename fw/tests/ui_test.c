@@ -906,6 +906,10 @@ int main(int argc, char **argv)
                  led[LED_NOTE(2)], led[LED_NOTE(7)]);
             next_in.notes &= ~1u; run(200);
             key(25); key(25);                             /* (notes -> chord -> the pad again) */
+            next_in.notes |= 1u << 14; run(30); key(7); next_in.notes &= ~(1u << 14); run(30);   /* the pad's SHIFT + LEFT: back */
+            WANT(ui_view() == 7, "SHIFT + LEFT from CHORDS: view %d, not PROJECT", ui_view());
+            tap(B_SEL);
+            WANT(ui_view() == 15, "SEL on CHORDS again: view %d", ui_view());
             tap(B_HOME);
             WANT(ui_view() == 7, "HOME from CHORDS: view %d, not PROJECT", ui_view());
         }
@@ -1199,6 +1203,10 @@ int main(int argc, char **argv)
         turn(K_SELECT, 5);                              /* the last (TYPE's) */
         tap(B_REC);
         WANT(prj.n_maps == 1 && (prj.maps[0].cc & 0x7F) == 20, "REC deleted: %d left, CC %d", prj.n_maps, prj.maps[0].cc & 0x7F);
+        next_in.notes |= 1u << 14; run(30); key(7); next_in.notes &= ~(1u << 14); run(30);   /* the pad's SHIFT + LEFT: back */
+        WANT(ui_view() == 9, "SHIFT + LEFT from MIDI MAPS: view %d, not MIDI (9)", ui_view());
+        turn(K_SELECT, 60); run(400); tap(B_SEL);
+        WANT(ui_view() == 17, "SEL on MAPPINGS again: view %d", ui_view());
         tap(B_HOME);
         WANT(ui_view() == 9, "HOME from MIDI MAPS: view %d, not MIDI (9)", ui_view());
         prj.n_maps = 0; prj.midi_map_chan = 0; memset(prj.maps, 0, sizeof prj.maps);

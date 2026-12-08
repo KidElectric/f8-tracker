@@ -251,7 +251,10 @@ static int nav_view(int v, int dir)
     case V_EQ:     return dir == NAV_L ? V_FX : dir == NAV_U ? V_MIXER : -1;
     case V_MIDI:   return dir == NAV_D ? V_PROJECT : -1;
     case V_SETTINGS: return dir == NAV_L ? V_PROJECT : -1;
-    case V_THEME:  return dir == NAV_L ? V_SETTINGS : -1;     /* (the page under the settings: back out, as HOME) */
+    case V_THEME:  return dir == NAV_L ? V_SETTINGS : -1;     /* (the pages off the map: LEFT goes back out, as HOME does) */
+    case V_LIMIT:  return dir == NAV_L ? V_MIXER : -1;
+    case V_MAPS:   return dir == NAV_L ? V_MIDI : -1;
+    case V_CHORDS: return dir == NAV_L ? ch_back : -1;
     }
     return -1;
 }

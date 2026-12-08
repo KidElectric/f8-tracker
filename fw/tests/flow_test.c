@@ -1426,6 +1426,10 @@ int main(void)
         shot("limiter");
         tap(B_HOME);
         WANT(ui_view() == 8, "HOME from the LIMITER page: view %d, not the mixer (8)", ui_view());
+        turn(K_SELECT, -5); turn(K_SELECT, 5); run(400); tap(B_SEL);   /* (the master row again) */
+        WANT(ui_view() == 16, "SEL on the master row again: view %d", ui_view());
+        khold(P_SHIFT); key(P_LEFT); krel(P_SHIFT);     /* the pad's SHIFT + LEFT: back */
+        WANT(ui_view() == 8, "SHIFT + LEFT from the LIMITER page: view %d, not the mixer (8)", ui_view());
         prj.lim_atk = atk;
     }
     /* The system settings (V_SETTINGS): the M8's page, as the FM-1 can give it. Two GLOs from anywhere (the
