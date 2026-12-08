@@ -422,10 +422,19 @@ int main(void)
     {
         tap(B_SEQ);
         WANT(ui_view() == 0, "not the song page (view %d)", ui_view());
-        key(26);
-        WANT(player_muted(0), "the rest key did not mute track 0");
-        key(26);
-        WANT(!player_muted(0), "the rest key again did not bring track 0 back");
+        {   /* the rest key writes a rest: an empty (grey) chain in the cell, and the cursor down a row */
+            int rests = 0, after = 0;
+            uint8_t saved[sizeof prj.song];
+            memcpy(saved, prj.song, sizeof saved);
+            for (int r = 0; r < F8_SONG_ROWS; r++)
+                if (prj.song[r][0] != F8_NONE && model_chain_silent(prj.song[r][0])) rests++;
+            key(26);
+            for (int r = 0; r < F8_SONG_ROWS; r++)
+                if (prj.song[r][0] != F8_NONE && model_chain_silent(prj.song[r][0])) after++;
+            WANT(after == rests + 1 && !player_muted(0), "the rest key did not insert a silent chain (%d -> %d)", rests, after);
+            memcpy(prj.song, saved, sizeof saved);          /* (the song as it was, the cursor back up a row) */
+            key(P_UP);
+        }
         khold(P_SHIFT); key(26); krel(P_SHIFT);
         WANT(player_soloed(0) && !player_muted(0), "SHIFT + the rest key did not solo track 0 (solo %d, mute %d)",
              player_soloed(0), player_muted(0));

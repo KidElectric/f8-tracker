@@ -4266,6 +4266,19 @@ static void key(int n, int down)
      * track's, not the phrase's -- it goes, comes back on the next press), and with the pad's SHIFT held its solo:
      * the pad's chords for them (OPTION, then SHIFT; OPTION + PLAY) without the chord, under the hand that plays
      * the keys. (A rest is the keys' delete in PHRASE; here nothing is written.) */
+    if (view == V_SONG && n == KEY_REST && !(pad_on() && pad_held[PK_SHIFT])) {
+        /* SONG: a rest -- an empty chain in the cell (grey, as the M8's: the track stops there), then down a row, as
+         * PHRASE's rest clears a step and moves on (the user's ask, 2026-12-07: "REST inserts an empty chain on
+         * song so that stopping a track feels like a rest insert"). The track's mute is the pad's chord now. */
+        if (down) {
+            int c = model_free_chain();
+            if (c < 0) { say("NO FREE CHAIN"); return; }
+            prj.song[song_row][cur_track] = (uint8_t)c; last_chain = c;
+            move_row(1);
+            changed();
+        }
+        return;
+    }
     if ((view == V_SONG || view == V_CHAIN) && n == KEY_REST) {
         if (down) { if (pad_on() && pad_held[PK_SHIFT]) chord_solo(0); else chord_mute(0); }
         return;

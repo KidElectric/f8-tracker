@@ -217,8 +217,8 @@
     {
       "view": "song",
       "trigger": "REST (last key)",
-      "action": "Mute track",
-      "detail": "Mutes the cursor's track, or brings it back; a muted track keeps running silently, so it returns in time. In notes mode this is the only way to mute from the keys."
+      "action": "Rest chain",
+      "detail": "Puts an empty (grey) chain in the cell and moves down a row: the track stops there, as a rest clears a step in PHRASE."
     },
     {
       "view": "song",
