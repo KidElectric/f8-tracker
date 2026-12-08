@@ -1064,11 +1064,11 @@ static void settings_fields(void)
     field("KEYS OCT", 5, 0, FK_DEC, &settings.keys_oct, 0, 7, 0, 3);
     field("PAD CLICK", 6, 0, FK_HEX, &settings.click, 0, 8, click_name, 2);
     field("PAD LAYOUT", 7, 0, FK_ENUM, &settings.pad_layout, 0, SET_PAD_LAYOUTS - 1, layout_name, 0);
-    field("ERASE DATA", 8, 0, FK_ONOFF, &erase_go, 0, 1, erase_name, 0);
-    field("ABOUT", 9, 0, FK_ONOFF, &about_go, 0, 1, about_name, 0);
-    field("VERSION", 10, 0, FK_ONOFF, &ver_go, 0, 0, version_name, 0);
+    field("ERASE DATA", 9, 0, FK_ONOFF, &erase_go, 0, 1, erase_name, 0);
+    field("ABOUT", 10, 0, FK_ONOFF, &about_go, 0, 1, about_name, 0);
+    field("VERSION", 11, 0, FK_ONOFF, &ver_go, 0, 0, version_name, 0);
     field_name_only();                        /* (the firmware's own version and build, read-only: ABOUT's short form) */
-    field("CPU TEST", 11, 0, FK_ENUM, &cpu_test, 0, CT_COUNT - 1, cpu_test_name, 0);   /* (PROJECT's, moved: the
+    field("CPU TEST", 12, 0, FK_ENUM, &cpu_test, 0, CT_COUNT - 1, cpu_test_name, 0);   /* (PROJECT's, moved: the
                                                 * page of load figures and the runs belong with the settings) */
 }
 
@@ -1963,8 +1963,8 @@ static void draw_fields(void)
         player_view_t pv;
         player_view(&pv);
         static const char *SL[5] = { "VO", "FX", "EQ", "MS", "ETC" };
-        static const uint8_t SX[5] = { 1, 7, 13, 19, 25 }, SY[5] = { 7, 7, 7, 7, 7 };   /* (the one free row: the second
-                                                                                    * row had been ABOUT's) */
+        static const uint8_t SX[5] = { 1, 7, 13, 19, 25 }, SY[5] = { 14, 14, 14, 14, 14 };   /* (row 14: PAD LAYOUT took 7,
+                                                                                    * and TOOLS' rows follow) */
         for (int i = 0; i < 5; i++) {
             uint32_t pc = pv.st_max[i] * 100 / h;
             put(SX[i], SY[i], SL[i], C_DGREY);
@@ -1972,13 +1972,13 @@ static void draw_fields(void)
         }
         /* core 2's own most (the reverb's blocks, handed over), or OFF when it is not running (held after a fault,
          * kept off after a crash until a power-on, or SECOND CORE off) */
-        put(32, 7, "C2", C_DGREY);
+        put(32, 14, "C2", C_DGREY);
         if (c.c2_state == PLAT_C2_ON) {
             uint32_t pc = c.c2_max_us * 100 / h;
-            put(35, 7, dec((int)(pc > 99 ? 99 : pc)), C_LGREY);
+            put(35, 14, dec((int)(pc > 99 ? 99 : pc)), C_LGREY);
         } else {                        /* why not: SECOND CORE off; starting; or stopped, and what stopped it */
             static const char *WHY[6] = { "STOP", "NOANS", "MISRD", "STUCK", "FAULT", "CRASH" };
-            put(35, 7, c.c2_state == PLAT_C2_STARTING ? "..." : c.c2_state == PLAT_C2_OFF ? "OFF" :
+            put(35, 14, c.c2_state == PLAT_C2_STARTING ? "..." : c.c2_state == PLAT_C2_OFF ? "OFF" :
                        c.c2_why < 6 ? WHY[c.c2_why] : "STOP", C_LCYAN);
         }
     }
@@ -2323,7 +2323,7 @@ static void draw_theme(void)
 static void draw_settings(void)
 {
     draw_fields();
-    put(0, 10, "TOOLS", C_DGREY);
+    put(0, 8, "TOOLS", C_DGREY);
 }
 
 static void put_center(int y, const ui_font_t *f, const char *s, int c)
