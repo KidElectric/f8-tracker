@@ -3814,7 +3814,12 @@ static void tap(int b);
 static int pad_act(int a, int n, int down);
 static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
 {
-    int a = pad_of(n);
+    /* A key is let go as what it was when pressed: PAD LAYOUT (or the keys' mode) may have changed under a held key
+     * (EDIT held, K1 turned on the setting), and its release read in the new layout would never reach pad_held. */
+    static uint8_t down_as[32];
+    int a;
+    if (down) a = down_as[n] = (uint8_t)pad_of(n);
+    else { a = down_as[n]; down_as[n] = 0; }
     if (!a) {
         if (!down && n == arrow_key) arrow_key = -1;
         return 0;

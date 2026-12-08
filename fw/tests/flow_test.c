@@ -294,6 +294,13 @@ int main(void)
             for (int d = 0; d < 16; d++) if (seen[d] != 1) ok = 0;
             WANT(ok, "WIDE: the instrument keys are not sixteen free keys (pad mode)");
             settings.pad_layout = 0;
+            /* a layout changed under a held key (EDIT held, K1 on PAD LAYOUT): the key is let go as what it was, so
+             * EDIT is not left held -- the arrow after it only moves */
+            khold(P_EDIT); settings.pad_layout = 1; krel(P_EDIT); settings.pad_layout = 0;
+            f8_phrase_t keep = prj.phrases[pp];       /* (EDIT's tap as SEL may have written the cell: the arrow's test starts here) */
+            key(P_DOWN);
+            WANT(!memcmp(&keep, &prj.phrases[pp], sizeof keep), "EDIT left held after PAD LAYOUT changed under it: DOWN edited the cell");
+            key(P_UP);
         }
         uint8_t fwas = prj.phrases[pp].s[3].note;                    /* the cursor's row after the arrows' up, down */
         key(12);                                                     /* F-5: freed -- a plain key again, it writes */
