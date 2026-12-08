@@ -343,6 +343,43 @@ int main(void)
     model_new();
     CHECK(save_boot() == 5 && !memcmp(&prj, &want, sizeof prj) && save_current() == 5, "boot: not the newest (slot 5)");
 
+    /* the preview: slot 0's project in prj while the open one (slot 5's, edited) waits in the held song; the held song
+     * comes back byte for byte with its open slot; the hold is never listed, never a slot, and frees its copy */
+    {
+        f8_project_t was;
+        some_project(33);                 /* (slot 5's song, edited: not what the flash holds) */
+        memcpy(&was, &prj, sizeof prj);
+        CHECK(save_current() == 5, "preview: the open slot is %d, not 5", save_current());
+        CHECK(save_hold() == SAVE_OK && save_hold_exists(), "preview: the hold was not written");
+        save_scan(L);
+        int used = 0; for (int s = 0; s < SAVE_SLOTS_ALL; s++) used += L[s].used;
+        CHECK(used == 2 && L[0].used && L[5].used, "preview: the hold is listed (%d slots used)", used);
+        CHECK(save_preview(0) == SAVE_OK && save_current() == 5, "preview: slot 0 did not load, or moved the open slot (%d)", save_current());
+        some_project(1);                  /* (slot 0's song as some_project(1) made it) */
+        f8_project_t s0;
+        memcpy(&s0, &prj, sizeof prj);
+        CHECK(save_preview(0) == SAVE_OK && !memcmp(&prj, &s0, sizeof prj), "preview: slot 0 is not what was saved");
+        CHECK(save_preview(3) == SAVE_E_NONE, "preview: an empty slot did not say so");
+        CHECK(save_hold_restore() == SAVE_OK && !memcmp(&prj, &was, sizeof prj), "preview: the held song is not back byte for byte");
+        CHECK(save_current() == 5 && !save_hold_exists(), "preview: open slot %d after the restore, hold still there %d", save_current(), save_hold_exists());
+        CHECK(save_hold_restore() == SAVE_E_NONE, "preview: a second restore found a hold");
+        /* the power cut mid-preview: the hold is found at boot, the edited song given back as it was */
+        CHECK(save_hold() == SAVE_OK, "preview: hold again");
+        CHECK(save_preview(0) == SAVE_OK, "preview: slot 0 again");
+        model_new();
+        CHECK(save_boot() == 5 && save_recovered() && !memcmp(&prj, &was, sizeof prj) && !save_hold_exists(),
+              "boot: the held song not recovered (recovered %d)", save_recovered());
+        CHECK(save_boot() == 5 && !save_recovered(), "boot: recovered again with no hold");
+        /* held, then dropped (the previewed song taken): nothing held, nothing at boot */
+        CHECK(save_hold() == SAVE_OK, "hold for the drop");
+        save_hold_drop();
+        CHECK(!save_hold_exists(), "the hold dropped is still there");
+        save_write(5);                    /* (slot 5 is the song as it was: the later checks start from the flash's) */
+        some_project(2);
+        save_write(5);
+        memcpy(&want, &prj, sizeof prj);
+    }
+
     /* overwriting one slot again and again: the copies cycle, every save loads, the other slot stays */
     for (int k = 0; k < 60; k++) {
         some_project(100 + k);

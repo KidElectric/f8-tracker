@@ -34,6 +34,18 @@ void save_wipe(void);                   /* every slot's every copy erased (FACTO
 int save_boot(void);                    /* at start-up: the last project opened (the settings' last_slot; its newest
                                          * save, or a new project in the slot with none), else the newest save;
                                          * -1 with neither (prj as it is) */
+/* PREVIEW (the LOAD list's PLAY): another slot's project in prj to listen to, the open one waiting. With edits to
+ * keep, it waits in the held song -- the free copy, under a header slot no list shows -- and comes back whole from
+ * it; with none, the caller loads its slot again. save_preview changes neither the open slot nor the last one. */
+int save_hold(void);                    /* prj into the free copy: SAVE_OK, SAVE_E_FLASH (no free copy, or a failed write),
+                                         * SAVE_E_BIG */
+int save_hold_restore(void);            /* the held song into prj, the open slot as it was, the hold erased: SAVE_OK,
+                                         * SAVE_E_NONE (none held), SAVE_E_BAD (prj as it was, the hold kept) */
+void save_hold_drop(void);              /* the hold erased (the previewed song taken instead) */
+int save_hold_exists(void);
+int save_preview(int slot);             /* slot into prj: SAVE_OK, SAVE_E_NONE (empty), SAVE_E_FORMAT, SAVE_E_BAD */
+int save_recovered(void);               /* 1: this boot found a held song (a preview the power cut) and gave it back:
+                                         * the edits in it are not saved anywhere else */
 int save_current(void);                 /* the slot last loaded or saved, or -1 */
 uint32_t save_size(void);               /* the bytes prj takes in a slot (its room: SAVE_ROOM) */
 #define SAVE_ROOM (0x4000u - 256u)

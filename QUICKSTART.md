@@ -225,6 +225,13 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   moment.
 - **SAVE held** (half a second) opens the same list to **load**: SEL or SAVE loads the project picked (with changes
   not saved, it asks first; SEL or SAVE again loads). Loading stops the playing.
+- **PLAY in the load list** (or the pad's PLAY) **previews** the project under the cursor: it loads and plays,
+  marked `< HEARD`, and the song you had open waits. With edits not saved, they are **held** in the flash's spare
+  project copy for the preview (a short stop of the sound, as a save); with none, the song comes back from its slot.
+  PLAY on the one heard stops and starts it; the cursor on another one and PLAY hears that one. **HOME** brings your
+  song back exactly as it was, edits and all; **SEL** loads the one heard instead (it asks first when edits would
+  be lost). If the power goes under a preview, the next start gives your held song back, as unsaved, with a note.
+  A held song needs the spare copy: with none free, PLAY says to save first.
 - **REC** in any of these lists deletes the slot under the cursor (it asks first: REC, SEL or SAVE again deletes,
   HOME keeps it). Saves made before 2026-11-14 show as (OLDER FORMAT): they cannot load; delete them this way.
 - **Instruments** (in INST. or MODS): **SEL + SAVE** (or the pad's SHIFT + SAVE) opens the instrument library,

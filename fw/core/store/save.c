@@ -67,8 +67,15 @@ typedef struct {
     uint32_t hcrc;                      /* the bytes before it */
 } hdr_t;
 
+/* The held song (save_hold): the project as it was when a preview of another began, in the one free copy, under the
+ * header slot SAVE_SLOTS_ALL -- past every slot the lists show, so it is never listed, loaded as a slot or sent
+ * to the page. hdr.rsv[1] is the slot that was open, plus one (0: none). While it exists it counts as a slot for
+ * the free copy (nothing else is written over it), and a boot finds it and gives it back (save_recovered). */
+#define HOLD_SLOT SAVE_SLOTS_ALL
+
 static uint8_t pg[256];                 /* the page being written or read */
 static int cur_slot = -1;
+static uint8_t recovered;
 
 static uint32_t crc_upd(uint32_t c, const uint8_t *p, uint32_t n)
 {
@@ -580,7 +587,7 @@ static hdr_t hdr;
 static int read_hdr(int c)              /* 1: copy c's header is whole and right (hdr) */
 {
     if (plat_flash_read(copy_at(c), &hdr, sizeof hdr)) return 0;
-    if (memcmp(hdr.magic, "FM8P", 4) || hdr.slot >= SAVE_SLOTS_ALL || hdr.len > COPY_BYTES - 256u) return 0;
+    if (memcmp(hdr.magic, "FM8P", 4) || hdr.slot > HOLD_SLOT || hdr.len > COPY_BYTES - 256u) return 0;
     return crc_upd(0, (const uint8_t *)&hdr, offsetof(hdr_t, hcrc)) == hdr.hcrc;
 }
 static void scan(void)
@@ -620,7 +627,7 @@ static int free_copy(void)              /* a copy no slot's newest save is in, p
 {
     int used[COPIES];
     for (int c = 0; c < COPIES; c++) used[c] = 0;
-    for (int s = 0; s < SAVE_SLOTS_ALL; s++) { int c = newest(s); if (c >= 0) used[c] = 1; }
+    for (int s = 0; s <= HOLD_SLOT; s++) { int c = newest(s); if (c >= 0) used[c] = 1; }
     int n = bank_claimed() ? COPIES - BANK_COPIES : COPIES;
     for (int k = 0; k < n; k++) {
         int c = (k + BANK_COPIES) % COPIES;
@@ -640,7 +647,7 @@ int save_region_free(void)
     scan();
     int used[COPIES], from[SAVE_SLOTS], to[SAVE_SLOTS], n = 0;
     for (int c = 0; c < COPIES; c++) used[c] = 0;
-    for (int s = 0; s < SAVE_SLOTS_ALL; s++) { int c = newest(s); if (c >= 0) used[c] = 1; }
+    for (int s = 0; s <= HOLD_SLOT; s++) { int c = newest(s); if (c >= 0) used[c] = 1; }
     for (int s = 0; s < SAVE_SLOTS; s++) {
         int c = newest(s);
         if (c < 0 || c >= BANK_COPIES) continue;
@@ -672,13 +679,12 @@ int save_region_free(void)
     return SAVE_OK;
 }
 
-int save_write(int slot)
+static int write_copy(int slot)         /* the project into a free copy under slot (a slot, or HOLD_SLOT) */
 {
     /* a file being written in (save_file_*) holds a copy with no header yet: free to this, which would take it --
      * and the upload's next page would then write into this save. The device wins: the upload is dropped, and its
      * next page is refused (the page says so) */
     save_file_abort();
-    if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_FLASH;
     uint32_t n = save_size();
     if (n > COPY_BYTES - 256u) return SAVE_E_BIG;
     scan();
@@ -706,6 +712,7 @@ int save_write(int slot)
     memcpy(hdr.magic, "FM8P", 4);
     hdr.format = FORMAT; hdr.slot = (uint8_t)slot;
     hdr.rsv[0] = REVISION; hdr.seq = seq + 1; hdr.len = n; hdr.crc = crc;
+    if (slot == HOLD_SLOT) hdr.rsv[1] = (uint8_t)(cur_slot + 1);   /* (the slot that was open: -1 none -> 0) */
     memcpy(hdr.name, prj.name, F8_NAME);
     hdr.name[F8_NAME - 1] = 0;
     hdr.hcrc = crc_upd(0, (const uint8_t *)&hdr, offsetof(hdr_t, hcrc));
@@ -713,6 +720,13 @@ int save_write(int slot)
     if (plat_flash_prog(base, pg, sizeof hdr) || !read_hdr(to) || hdr.seq != seq + 1) return SAVE_E_FLASH;
     /* the slot's older copies: no longer needed (should this fail, the new one still counts: its number is higher) */
     for (int c = 0; c < COPIES; c++) if (c != to && copy_slot[c] == slot) plat_flash_erase(copy_at(c));
+    return SAVE_OK;
+}
+int save_write(int slot)
+{
+    if (slot < 0 || slot >= SAVE_SLOTS) return SAVE_E_FLASH;
+    int rc = write_copy(slot);
+    if (rc != SAVE_OK) return rc;
     cur_slot = slot;
     settings_last_slot(slot);           /* (a save is the project open: the boot reopens it) */
     return SAVE_OK;
@@ -743,19 +757,9 @@ void save_wipe(void)                    /* every copy, every slot (FACTORY RESET
                                          * its state in RAM read again, not left saying otherwise until a restart) */
 }
 
-int save_load(int slot)
+static int load_copy(int c)             /* copy c (read_hdr and loadable passed: hdr is its header) into prj, checked whole
+                                         * first: SAVE_OK, or SAVE_E_BAD with prj as it was */
 {
-    if (slot < 0 || slot >= SAVE_SLOTS_ALL) return SAVE_E_NONE;
-    scan();
-    int c = newest(slot);
-    if (c < 0 || !read_hdr(c)) {
-        /* Empty slot: create a new project */
-        model_new();
-        cur_slot = slot;
-        settings_last_slot(slot);         /* (the opened slot: a boot reopens it -- a new project, with none saved) */
-        return SAVE_OK;
-    }
-    if (!loadable()) return SAVE_E_FORMAT;
     uint32_t base = copy_at(c) + 256u, len = hdr.len, crc = 0;
     for (uint32_t at = 0; at < len; at += 256u) {
         uint32_t k = len - at < 256u ? len - at : 256u;
@@ -771,6 +775,57 @@ int save_load(int slot)
     int bad = get_project(1);
     load_rev = REVISION;
     if (bad) { model_new(); return SAVE_E_BAD; }   /* (cannot be: the dry run passed) */
+    return SAVE_OK;
+}
+
+/* ---- the held song and the preview (save.h): another slot's project in prj while the open one waits in the free
+ * copy (or, with no edits to lose, in its own slot) ---- */
+int save_hold(void) { return write_copy(HOLD_SLOT); }
+int save_hold_exists(void) { scan(); return newest(HOLD_SLOT) >= 0; }
+void save_hold_drop(void)
+{
+    scan();
+    for (int c = 0; c < COPIES; c++) if (copy_slot[c] == HOLD_SLOT) plat_flash_erase(copy_at(c));
+}
+int save_hold_restore(void)             /* the held song back into prj, the open slot as it was; the hold erased */
+{
+    scan();
+    int c = newest(HOLD_SLOT);
+    if (c < 0 || !read_hdr(c) || !loadable()) return SAVE_E_NONE;
+    int was = hdr.rsv[1] ? hdr.rsv[1] - 1 : -1;
+    int rc = load_copy(c);
+    if (rc != SAVE_OK) return rc;
+    cur_slot = was;
+    save_hold_drop();
+    return SAVE_OK;
+}
+int save_preview(int slot)              /* slot's project into prj: no open slot, no last slot changed (nothing a power cut
+                                         * could keep). SAVE_E_NONE: empty; SAVE_E_FORMAT: another format */
+{
+    if (slot < 0 || slot >= SAVE_SLOTS_ALL) return SAVE_E_NONE;
+    scan();
+    int c = newest(slot);
+    if (c < 0 || !read_hdr(c)) return SAVE_E_NONE;
+    if (!loadable()) return SAVE_E_FORMAT;
+    return load_copy(c);
+}
+int save_recovered(void) { return recovered; }
+
+int save_load(int slot)
+{
+    if (slot < 0 || slot >= SAVE_SLOTS_ALL) return SAVE_E_NONE;
+    scan();
+    int c = newest(slot);
+    if (c < 0 || !read_hdr(c)) {
+        /* Empty slot: create a new project */
+        model_new();
+        cur_slot = slot;
+        settings_last_slot(slot);         /* (the opened slot: a boot reopens it -- a new project, with none saved) */
+        return SAVE_OK;
+    }
+    if (!loadable()) return SAVE_E_FORMAT;
+    int rc = load_copy(c);
+    if (rc != SAVE_OK) return rc;
     cur_slot = slot;
     settings_last_slot(slot);         /* (the last project opened: the boot reopens it, whatever saved after) */
     return SAVE_OK;
@@ -781,12 +836,15 @@ int save_boot(void)
     /* The last project opened (the settings' last_slot; a power cut keeps the open, not the last saved): its
      * newest save -- or a new project in its slot, with none there. With none (a first power-on, or the record's
      * slot gone), the newest save, as before. */
+    recovered = 0;
+    if (save_hold_exists() && save_hold_restore() == SAVE_OK) { recovered = 1; return cur_slot; }   /* (a preview the power
+                                         * cut: the song held under it, with its edits, comes back) */
     if (settings.last_slot < SAVE_SLOTS_ALL && save_load(settings.last_slot) == SAVE_OK)
         return settings.last_slot;
     scan();
     int best = -1;
     for (int c = 0; c < COPIES; c++) {
-        if (copy_slot[c] < 0 || newest(copy_slot[c]) != c || !read_hdr(c) || !loadable()) continue;
+        if (copy_slot[c] < 0 || copy_slot[c] >= SAVE_SLOTS_ALL || newest(copy_slot[c]) != c || !read_hdr(c) || !loadable()) continue;
         if (best < 0 || (int32_t)(copy_seq[c] - copy_seq[best]) > 0) best = c;
     }
     if (best < 0) return -1;

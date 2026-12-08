@@ -645,6 +645,60 @@ int main(void)
         player_view_t sv; player_view(&sv);
         WANT(prj.tempo == 133 && save_current() == 0 && ui_unsaved() == 0 && sv.mode == PM_STOP,
              "LOAD: tempo %d slot %d unsaved %u mode %d", prj.tempo, save_current(), (unsigned)ui_unsaved(), sv.mode);
+        /* PREVIEW: PLAY in the LOAD list hears the highlighted project (PROJECT_002, 150) while the open one (PROJECT_001,
+         * 133, edited to 134) is held in the flash; HOME brings it back, edits and all; with no edits nothing is held;
+         * SEL on the one heard loads it, the hold let go */
+        {
+            player_view_t pw;
+            turn(K_K4, 1);                               /* (134: not saved) */
+            WANT(prj.tempo == 134 && ui_unsaved() > 0, "preview: the edit (tempo %d)", prj.tempo);
+            press(B_SAVE); run(700); release(B_SAVE);    /* the LOAD list, on PROJECT_001 */
+            key(P_DOWN);
+            tap(B_PLAY); run(400);
+            player_view(&pw);
+            WANT(prj.tempo == 150 && save_hold_exists() && save_current() == 0 && pw.mode != PM_STOP,
+                 "preview: tempo %d, held %d, open slot %d, mode %d (want 150, held, 0, playing)", prj.tempo, save_hold_exists(), save_current(), pw.mode);
+            shot("load-preview");
+            tap(B_PLAY); run(300);                       /* the one heard: stopped */
+            player_view(&pw);
+            WANT(pw.mode == PM_STOP && prj.tempo == 150, "preview: PLAY on the one heard did not stop it (mode %d)", pw.mode);
+            tap(B_PLAY); run(300);
+            player_view(&pw);
+            WANT(pw.mode != PM_STOP, "preview: PLAY on the one heard did not start it again");
+            tap(B_HOME); run(500);
+            player_view(&pw);
+            WANT(prj.tempo == 134 && ui_unsaved() > 0 && !save_hold_exists() && save_current() == 0 && pw.mode == PM_STOP,
+                 "preview: HOME: tempo %d unsaved %u held %d slot %d mode %d (want 134, edits kept, none held, 0, stopped)",
+                 prj.tempo, (unsigned)ui_unsaved(), save_hold_exists(), save_current(), pw.mode);
+            /* no edits: nothing held, and the open song back from its slot */
+            press(B_SAVE); run(700); release(B_SAVE);
+            tap(B_SEL); tap(B_SEL); run(400);            /* (PROJECT_001 loaded: the edit lost, asked first) */
+            WANT(prj.tempo == 133 && ui_unsaved() == 0, "preview: reload (tempo %d unsaved %u)", prj.tempo, (unsigned)ui_unsaved());
+            press(B_SAVE); run(700); release(B_SAVE);
+            key(P_DOWN); tap(B_PLAY); run(400);
+            WANT(prj.tempo == 150 && !save_hold_exists(), "preview with no edits: tempo %d, held %d (want 150, none)", prj.tempo, save_hold_exists());
+            tap(B_HOME); run(500);
+            WANT(prj.tempo == 133 && ui_unsaved() == 0 && save_current() == 0, "preview with no edits: HOME: tempo %d unsaved %u slot %d",
+                 prj.tempo, (unsigned)ui_unsaved(), save_current());
+            /* SEL on the one heard: it loads (asking, with edits), the hold let go */
+            turn(K_K4, 1);
+            press(B_SAVE); run(700); release(B_SAVE);
+            key(P_DOWN); tap(B_PLAY); run(400);
+            WANT(save_hold_exists(), "preview: no hold with edits");
+            tap(B_SEL); tap(B_SEL); run(500);
+            player_view(&pw);
+            WANT(prj.tempo == 150 && !save_hold_exists() && save_current() == 1 && ui_unsaved() == 0 && pw.mode == PM_STOP,
+                 "preview: SEL: tempo %d held %d slot %d unsaved %u mode %d (want 150, none, 1, 0, stopped)", prj.tempo,
+                 save_hold_exists(), save_current(), (unsigned)ui_unsaved(), pw.mode);
+            /* an empty slot: nothing to hear */
+            press(B_SAVE); run(700); release(B_SAVE);
+            key(P_DOWN); key(P_DOWN); tap(B_PLAY); run(300);
+            WANT(prj.tempo == 150 && !save_hold_exists(), "preview: an empty slot loaded (tempo %d)", prj.tempo);
+            tap(B_HOME); run(300);
+            press(B_SAVE); run(700); release(B_SAVE);    /* back on PROJECT_001, the way the rest expects it */
+            key(P_UP); tap(B_SEL); run(400);
+            WANT(prj.tempo == 133 && save_current() == 0, "preview: PROJECT_001 again (tempo %d slot %d)", prj.tempo, save_current());
+        }
         /* REC in the list: asks; HOME keeps it; REC REC deletes (PROJECT_002) */
         tap(B_SAVE); key(P_DOWN);                        /* (from PROJECT_001, the current) */
         tap(B_REC); tap(B_HOME);

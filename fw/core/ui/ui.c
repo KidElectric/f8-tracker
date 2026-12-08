@@ -3957,6 +3957,10 @@ static void pad_switch(void)            /* KEY_MODE or OCT- + OCT+: the keys, pa
 static uint8_t sv_confirm, sv_busy, sv_load, sv_pending, sv_inst;   /* sv_inst: the instruments' library */
 static uint8_t sv_del;                  /* REC on a filled slot: DELETE IT? */
 static int sv_cur, sv_top;
+static uint8_t prev_on, prev_pending;   /* a preview is under way; a step waiting for the player to stop (1: hear the
+                                         * highlighted one, 2: end it) */
+static int8_t prev_how;                 /* 0: the open song is held; 1: it is its slot's (prev_open); 2: a new song */
+static int prev_open, prev_slot = -1;   /* the slot that was open; the slot heard */
 static save_slot_t sv_list[SAVE_SLOTS_ALL];
 /* the projects' rows: PROJECT_001-008; in the LOAD list, then each OLD slot holding a save (OLD_009 ...: slots of the
  * firmware of 22, which load and delete but take no new save -- save.h) */
@@ -4000,6 +4004,7 @@ static void draw_save(void)
     } else put(0, 0, sv_load ? "LOAD PROJECT" : "SAVE PROJECT", C_WHITE);
     int sl = sv_rows() ? sv_slot() : 0;
     if (sv_busy) {
+        if (prev_pending == 2) { put(2, 8, "BRINGING YOUR SONG BACK", C_WHITE); return; }
         put(2, 8, sv_load ? "LOADING " : "SAVING ", C_WHITE); put(10, 8, slot_name(sl), C_LCYAN);
         if (!sv_load) put(2, 10, "(THE SOUND STOPS A MOMENT)", C_DGREY);
         return;
@@ -4048,14 +4053,17 @@ static void draw_save(void)
             const save_slot_t *e = &sv_list[s];
             cell(1, y, slot_name(s), e->used ? C_WHITE : C_LGREY, r == sv_cur);
             if (e->used) { put(13, y, "*", C_LRED); put(15, y, e->ok ? e->name : "(OLDER FORMAT)", e->ok ? C_YELLOW : C_DGREY); }
-            if (s == save_current()) put(28, y, "< NOW", C_LGREEN);
+            if (prev_on && s == prev_slot) put(28, y, "< HEARD", C_LCYAN);
+            else if (s == save_current() && !prev_on) put(28, y, "< NOW", C_LGREEN);
         }
     }
     put(32, 1, "* FILLED", C_DGREY);
     if (!sv_inst && !sv_load && save_current() >= SAVE_SLOTS)   /* (an old slot loaded: it takes no save) */
         put(0, 17, "AN OLD SLOT: SAVE INTO 001-008", C_YELLOW);
     put(0, 18, "SELECT/ARROWS: PICK   REC: DELETE", C_LGREY);
-    put(0, 19, sv_load ? "SEL / SAVE: LOAD IT   HOME: BACK" : "SEL / SAVE: SAVE HERE   HOME: BACK", C_LGREY);
+    if (sv_load && !sv_inst && prev_on) put(0, 17, prev_how == 0 ? "PREVIEW: YOUR EDITS ARE HELD" : "PREVIEW: YOUR SONG IS WAITING", C_YELLOW);
+    put(0, 19, sv_load ? (sv_inst ? "SEL / SAVE: LOAD IT   HOME: BACK" : prev_on ? "PLAY  SEL: LOAD IT  HOME: MY SONG" : "PLAY: HEAR  SEL: LOAD  HOME: BACK")
+                       : "SEL / SAVE: SAVE HERE   HOME: BACK", C_LGREY);
 }
 static void save_open(int load)
 {
@@ -4101,6 +4109,10 @@ static void load_now(void)              /* the player stopped: the project in */
 {
     int rc = save_load(sv_slot());
     if (rc == SAVE_OK) snd_bank_bench(0);   /* (a CPU TEST's stand-in bank gone: the song's samples are the bank's) */
+    if (rc == SAVE_OK && prev_on) {         /* the one heard taken: what was held is let go */
+        if (prev_how == 0) save_hold_drop();
+        prev_on = 0; prev_slot = -1;
+    }
     sv_pending = 0; sv_busy = 0; sv_confirm = 0; dirty = 1;
     if (rc != SAVE_OK) { save_scan(sv_list); say(rc == SAVE_E_FORMAT ? "OLDER FORMAT: CANNOT LOAD" : "LOAD FAILED: NOTHING CHANGED"); return; }
     song_row = song_scroll = chain_row = chain_col = ph_row = ph_col = tb_row = tb_col = 0;
@@ -4111,6 +4123,78 @@ static void load_now(void)              /* the player stopped: the project in */
     undo_clear();                       /* (another project: this one's history does not apply) */
     save_close();
     say("LOADED");
+}
+/* PREVIEW (the LOAD list's PLAY): the highlighted project loaded and played, to hear it before choosing; the song that
+ * was open waits -- in the held song (the flash's free copy) when it has edits that are not saved, in its own slot
+ * when it has none (or, a new song never saved, as a new song) -- and HOME brings it back as it was. SEL loads the
+ * one heard (asking first, as any load does, when edits would be lost). A power cut under it: the boot gives the
+ * held song back (save_recovered). PLAY on the one heard stops it and starts it again. The undo history is kept:
+ * the song comes back as it was, and the history is its. */
+static void prev_clear(void)            /* (what a project loaded in, or out, leaves behind) */
+{
+    snd_bank_bench(0);
+    player_snap_clear();
+}
+static void prev_request(int what)      /* PLAY (1) or HOME (2) in the LOAD list: the player stops first, then the step */
+{
+    prev_pending = (uint8_t)what; sv_busy = 1; dirty = 1;
+    player_stop();
+}
+static void prev_hear(void)             /* PLAY: the highlighted project */
+{
+    if (sv_busy || sv_confirm || sv_del || !sv_rows()) return;
+    int sl = sv_slot();
+    const save_slot_t *e = &sv_list[sl];
+    if (!e->used) { say("EMPTY: NOTHING TO HEAR"); return; }
+    if (!e->ok) { say("OLDER FORMAT: CANNOT LOAD"); return; }
+    if (prev_on && prev_slot == sl) {   /* the one heard: stopped or started again */
+        if (pv.mode == PM_STOP) player_play_song(0); else player_stop();
+        dirty = 1;
+        return;
+    }
+    prev_request(1);
+}
+static void prev_step(void)             /* the player stopped: the step */
+{
+    prev_pending = 0;
+    sv_busy = 0; dirty = 1;
+}
+static void prev_hear_now(void)
+{
+    int sl = sv_slot(), began = !prev_on;
+    if (began) {                        /* where the open song waits */
+        sv_busy = 1; draw();            /* (THE SOUND STOPS A MOMENT: the hold is a flash write) */
+        if (unsaved) {
+            if (save_hold() != SAVE_OK) { sv_busy = 0; dirty = 1; say("NO ROOM TO HOLD YOUR SONG: SAVE FIRST"); return; }
+            prev_how = 0;
+        } else if (save_current() >= 0) { prev_how = 1; prev_open = save_current(); }
+        else prev_how = 2;
+        sv_busy = 0;
+    }
+    int rc = save_preview(sl);
+    if (rc != SAVE_OK) {
+        if (began && prev_how == 0) save_hold_drop();
+        dirty = 1;
+        say(rc == SAVE_E_FORMAT ? "OLDER FORMAT: CANNOT LOAD" : "COULD NOT LOAD: NOTHING CHANGED");
+        return;
+    }
+    prev_on = 1; prev_slot = sl;
+    prev_clear();
+    player_play_song(0);
+    dirty = 1;
+}
+static void prev_end_now(void)          /* HOME: the open song back, the list as it was */
+{
+    int rc = prev_how == 0 ? save_hold_restore() : prev_how == 1 ? save_load(prev_open) : (model_new(), SAVE_OK);
+    if (rc != SAVE_OK) {                /* (a held song that will not come back is kept: the next boot offers it) */
+        dirty = 1;
+        say("COULD NOT BRING YOUR SONG BACK: HOME TRIES AGAIN");
+        return;
+    }
+    prev_on = 0; prev_slot = -1;
+    prev_clear();
+    save_close();
+    say("YOUR SONG IS BACK");
 }
 static void inst_go(void)               /* SEL or SAVE in the instruments' library */
 {
@@ -4174,10 +4258,23 @@ static void save_move(int d)
     if (sv_inst && sv_load) il_peek();
     dirty = 1;
 }
-static void save_back(void) { if (sv_busy) return; if (sv_confirm || sv_del) { sv_confirm = sv_del = 0; dirty = 1; } else save_close(); }
+static void save_back(void)
+{
+    if (sv_busy) return;
+    if (sv_confirm || sv_del) { sv_confirm = sv_del = 0; dirty = 1; }
+    else if (prev_on) prev_request(2);
+    else save_close();
+}
 static void save_input(void)
 {
     if (sv_pending) { if (pv.mode == PM_STOP) load_now(); return; }
+    if (prev_pending) {
+        if (pv.mode != PM_STOP) return;
+        int what = prev_pending;
+        prev_step();
+        if (what == 1) prev_hear_now(); else prev_end_now();
+        return;
+    }
     if (in.knob[K_SELECT]) save_move(in.knob[K_SELECT]);
     uint32_t pressed = in.buttons & ~last.buttons, released = last.buttons & ~in.buttons;
     for (int b = 0; b < B_COUNT; b++) {
@@ -4186,6 +4283,7 @@ static void save_input(void)
         btn_used[b] = 1;                /* (no tap at its release, should the list close first) */
         if (b == B_SEL || b == B_SAVE) save_go();
         else if (b == B_REC) del_go();
+        else if (b == B_PLAY && sv_load && !sv_inst) prev_hear();
         else if (b == B_HOME) save_back();
         else if (b == B_OCTM || b == B_OCTP) { octave = clampi(octave + (b == B_OCTP ? 1 : -1), 0, 7); dirty = 1; }
         if (!sv_open) return;
@@ -4210,6 +4308,7 @@ static void save_input(void)
         else if (pr == PK_DOWN) save_move(1);
         else if (pr == PK_EDIT) save_go();
         else if (pr == PK_OPTION) save_back();
+        else if (pr == PK_PLAY && sv_load && !sv_inst) prev_hear();
         if (!sv_open) return;
     }
     uint32_t pdown = in.pad & ~last.pad;   /* (the input's own pad: always the places) */
@@ -4220,6 +4319,7 @@ static void save_input(void)
         else if (b == PAD_DOWN) save_move(1);
         else if (b == PAD_EDIT) save_go();
         else if (b == PAD_OPTION) save_back();
+        else if (b == PAD_PLAY && sv_load && !sv_inst) prev_hear();
         if (!sv_open) return;
     }
 }
@@ -4966,6 +5066,8 @@ void ui_init(void)
     memset(&last, 0, sizeof last);
     plat_input(&last);
     splash_open = 1; splash_until = plat_ms() + SPLASH_MS;
+    if (save_recovered()) { unsaved = 1; say("RECOVERED YOUR UNSAVED SONG"); }   /* (a preview the power cut: the edits
+                                         * it held are the open song again, and not saved anywhere) */
     draw();
 }
 
