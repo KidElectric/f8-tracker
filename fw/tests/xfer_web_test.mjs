@@ -177,9 +177,10 @@ try {
   new DataView(other.buffer).setUint32(36, X.crc32(other, 0, 36), true);
   want(X.check(other).ok && X.check(other).crc !== X.check(file).crc, "the other project: " + X.check(other).why);
   await s.erase(0); await s.write(2, other); await s.write(5, file); await s.eraseBank(); await s.eraseLib();
+  { const t = await s.readTheme(); t.set([1, 2, 3], 8); new DataView(t.buffer).setUint32(56, X.crc32(t, 0, 56), true); await s.writeTheme(t); }
   const plan = X.restorePlan(await s.list(), ub, { emptyOthers: true });
   const has = (w, slot) => plan.some((a) => a.what === w && (slot === undefined || a.slot === slot));
-  want(has("write", 0) && has("write", 2) && has("erase", 5) && has("bank") && has("library") && !has("claim"),
+  want(has("write", 0) && has("write", 2) && has("erase", 5) && has("bank") && has("library") && has("theme") && !has("claim"),
        "the restore's plan: " + JSON.stringify(plan.map((a) => a.what + (a.slot !== undefined ? a.slot : ""))));
   await X.restore(s, ub, { emptyOthers: true });
   const after = await s.list();
@@ -187,6 +188,7 @@ try {
        "after the restore: the slots are not as backed up");
   want(after.bank.crc === before.bank.crc && after.bank.bytes === before.bank.bytes, "after the restore: the bank");
   want(after.library.crc === before.library.crc && after.library.entries === 3, "after the restore: the library");
+  want(ub.theme && X.checkTheme(ub.theme).ok && after.theme.crc === before.theme.crc, "after the restore: the custom theme");
   const again = X.restorePlan(after, ub, { emptyOthers: true });
   want(again.every((a) => a.what === "same"), "a second restore would write again: " + JSON.stringify(again.map((a) => a.what)));
   // while playing: refused before anything is written

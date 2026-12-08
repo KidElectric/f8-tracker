@@ -133,7 +133,7 @@ details b { color: var(--white); font-weight: 400; }
       <input type="file" id="prjfile" accept=".f8prj" hidden>
       <input type="file" id="themefile" accept=".f8theme" hidden>
     </div>
-    <p class="hint">One <b>.f8bak</b> file with every project (the old slots too), the sample bank and the instrument library.</p>
+    <p class="hint">One <b>.f8bak</b> file with every project (the old slots too), the sample bank, the instrument library and the custom theme.</p>
   </section>
 
   <div class="status" id="status" role="status" aria-live="polite"></div>
@@ -147,7 +147,7 @@ details b { color: var(--white); font-weight: 400; }
       <li>Uploading into the slot the FM-1 has open does not change the song it is playing: LOAD the slot to hear the upload,
         and do not SAVE the old song over it.</li>
       <li><b>RESTORE</b> shows what it will change before it changes anything. It writes the projects into their own slots,
-        the sample bank and the library; slots that were empty in the backup are emptied unless you untick that. Old slots are
+        the sample bank, the library and the custom theme; slots that were empty in the backup are emptied unless you untick that. Old slots are
         never written: their projects stay in the backup (upload one into a slot by hand).</li>
       <li>Restoring the sample bank onto an FM-1 that has none asks once to make its room (as the SAMPLES tab does).</li>
     </ul>
@@ -449,7 +449,7 @@ $("backup").addEventListener("click", () => run(async () => {
   const f = await X.backup(sess, (what, d, t) => { status(`Backing up: ${what}…`); progress(d, t); }, { from: linkName });
   const b = X.unpackBackup(f);
   download(f, `f8tracker-backup-${today()}.f8bak`);
-  status(`Backed up: ${b.projects.length} project${b.projects.length === 1 ? "" : "s"}${b.bank ? ", the sample bank" : ""}${b.library ? ", the instrument library" : ""} (${kb(f.length)}).`, "done");
+  status(`Backed up: ${b.projects.length} project${b.projects.length === 1 ? "" : "s"}${b.bank ? ", the sample bank" : ""}${b.library ? ", the instrument library" : ""}${b.theme ? ", the custom theme" : ""} (${kb(f.length)}).`, "done");
 }));
 $("restore").addEventListener("click", () => $("bakfile").click());
 $("bakfile").addEventListener("change", (ev) => {
@@ -464,7 +464,7 @@ async function restoreFrom(file) {
   const l = await refresh();
   if (l.playing) throw new Error("It is playing: stop it, then RESTORE again.");
   const opt = { emptyOthers: true };
-  const LINE = { write: "WRITE", erase: "EMPTY", same: "SAME", skip: "SKIP", bank: "WRITE", library: "WRITE", claim: "ROOM" };
+  const LINE = { write: "WRITE", erase: "EMPTY", same: "SAME", skip: "SKIP", bank: "WRITE", library: "WRITE", theme: "WRITE", claim: "ROOM" };
   const describe = (a) => a.what === "claim" ? "make the room for samples (asked next)"
     : a.slot !== undefined && a.slot < 0x80 ? `slot ${a.slot + 1}: ${X.showName(a.name) || "(no name)"}${a.over ? ` (over ${X.showName(a.over)})` : ""}` : a.name;
   const listHtml = (plan) => plan.map((a) => `<div><span>${esc(describe(a))}${a.why ? `<br><small class="s">${esc(a.why)}</small>` : ""}</span>
@@ -490,7 +490,7 @@ async function restoreFrom(file) {
   const n = (w) => plan.filter((a) => a.what === w).length;
   const skipped = plan.filter((a) => a.what === "skip");
   status(`Restored: ${n("write")} project${n("write") === 1 ? "" : "s"} written, ${n("erase")} emptied, ${n("same")} already the same` +
-    (n("bank") ? ", the sample bank" : "") + (n("library") ? ", the instrument library" : "") +
+    (n("bank") ? ", the sample bank" : "") + (n("library") ? ", the instrument library" : "") + (n("theme") ? ", the custom theme" : "") +
     (skipped.length ? `. Skipped: ${skipped.map(describe).join("; ")}` : "") + ".", skipped.length ? "warn" : "done");
 }
 // the bank's room (as the SAMPLES tab asks): old projects in it listed, each downloadable; true once made

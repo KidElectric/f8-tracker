@@ -204,7 +204,7 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   as it was. The theme is the system's, not the song's: it is kept in the settings and never lights the SAVE star.
   The page's **Projects** tab (the FM-1 connected) lists **the custom theme** beside the library: **DOWNLOAD** a
   `.f8theme` file, or **UPLOAD** one -- it becomes CUSTOM and the FM-1 shows it at once, even while playing. (Each
-  colour change is written to the flash a moment later, so a song may dip for an instant as you edit.)
+  colour change is written to the flash a moment later, so a song may dip for an instant as you edit. BACK UP EVERYTHING includes the custom theme, and RESTORE puts it back.)
 - **The pad click** (SETTINGS): a pad key's press plays a short click into the speaker and the jack, at
   PAD CLICK 0-8 (0: none, 8 the loudest; default 2) -- after MASTER and LINE GAIN, so neither scales it, and
   only while the song is stopped (a click in the music would be a metronome; a pause counts as stopped). The

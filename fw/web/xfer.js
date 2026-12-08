@@ -26,9 +26,9 @@
 //                              while the FM-1 plays. F8_xfer.checkTheme(file) -> { ok, colours: [[r, g, b] x 16], why }
 //   await F8_xfer.backup(s, p?)        -> Uint8Array, a .f8bak: every slot with a file (the old ones too), the bank
 //                                         (claimed), the library (when it has one)
-//   F8_xfer.unpackBackup(bytes)        -> { ok, why, info, projects: [{ slot, file, name }], bank, library }
+//   F8_xfer.unpackBackup(bytes)        -> { ok, why, info, projects: [{ slot, file, name }], bank, library, theme }
 //   F8_xfer.restorePlan(list, b, { emptyOthers })  -> [{ what: "write" | "erase" | "same" | "skip" | "bank" |
-//                                         "library" | "claim", slot, name, why }]: what restore() will do, nothing sent
+//                                         "library" | "theme" | "claim", slot, name, why }]: what restore() will do, nothing sent
 //   await F8_xfer.restore(s, b, { emptyOthers, claim(list) -> bool, progress(text, done, total) })   the plan done,
 //                                         returned (the bank's step a "skip" if claim() said no)
 //   F8_xfer.check(file)        -> { ok, name, bytes, crc, why }: a project file as the device will judge it
@@ -307,13 +307,14 @@ function session(transport, opts = {}) {
 // section: u8 type, u8 slot, u16 0, u32 its bytes, the bytes, padded to 4. Types: 1 a project slot's file, 2 the
 // sample bank's, 3 the instruments' library's, 4 what made it (JSON: made, from, firmware). A reader skips a type it
 // does not know (a later one), never refuses the file for it.
-const BK = { PROJECT: 1, BANK: 2, LIBRARY: 3, INFO: 4 };
+const BK = { PROJECT: 1, BANK: 2, LIBRARY: 3, INFO: 4, THEME: 5 };
 function packBackup(parts) {            // parts: { projects: [{ slot, file }], bank, library, info }
     const secs = [];
     if (parts.info) secs.push([BK.INFO, 0, new TextEncoder().encode(JSON.stringify(parts.info))]);
     for (const p of parts.projects || []) secs.push([BK.PROJECT, p.slot, p.file]);
     if (parts.bank) secs.push([BK.BANK, 0, parts.bank]);
     if (parts.library) secs.push([BK.LIBRARY, 0, parts.library]);
+    if (parts.theme) secs.push([BK.THEME, 0, parts.theme]);
     const total = 16 + secs.reduce((n, [, , d]) => n + 8 + ((d.length + 3) & ~3), 0);
     const f = new Uint8Array(total);
     f.set([0x46, 0x38, 0x42, 0x4B, 1, 0, secs.length & 255, secs.length >> 8, ...w32(total)]);
@@ -328,7 +329,7 @@ function unpackBackup(f) {
     if (f[4] !== 1) return bad("a backup of a later version: update this page");
     if (r32(f, 8) !== f.length) return bad("its length is not the file's: cut short?");
     if (crc32(f, 16) !== r32(f, 12)) return bad("damaged: its contents do not match its check");
-    const out = { ok: true, info: {}, projects: [], bank: null, library: null };
+    const out = { ok: true, info: {}, projects: [], bank: null, library: null, theme: null };
     let o = 16;
     for (let i = 0, n = f[6] | (f[7] << 8); i < n; i++) {
         if (o + 8 > f.length) return bad("a section past its end");
@@ -337,6 +338,7 @@ function unpackBackup(f) {
         if (type === BK.PROJECT) { const c = check(d); if (!c.ok) return bad(`project slot ${slot + 1}: ${c.why}`); out.projects.push({ slot, file: d, name: c.name, crc: c.crc }); }
         else if (type === BK.BANK) { const c = checkBank(d); if (!c.ok) return bad("its sample bank: " + c.why); out.bank = d; }
         else if (type === BK.LIBRARY) { if (len !== LIB_BYTES) return bad("its library is not 32 KB"); out.library = d; }
+        else if (type === BK.THEME) { const c = checkTheme(d); if (!c.ok) return bad("its custom theme: " + c.why); out.theme = d; }
         else if (type === BK.INFO) { try { out.info = JSON.parse(new TextDecoder().decode(d)); } catch (_) { /* (only words) */ } }
         o += 8 + ((len + 3) & ~3);
     }
@@ -354,7 +356,9 @@ async function backup(s, progress, info = {}) {
     let bank = null, library = null;
     if (l.bank.claimed) { p("reading the sample bank", 0, 1); bank = await s.readBank((d, t) => p("reading the sample bank", d, t)); }
     if (l.library) { p("reading the instrument library", 0, 1); library = await s.readLib((d, t) => p("reading the instrument library", d, t)); }
-    return packBackup({ projects, bank, library, info: Object.assign({ made: new Date().toISOString() }, info) });
+    let theme = null;
+    if (l.theme) { p("reading the custom theme", 0, 1); theme = await s.readTheme(); }
+    return packBackup({ projects, bank, library, theme, info: Object.assign({ made: new Date().toISOString() }, info) });
 }
 // what a restore does, from the device's LIST and an unpacked backup: nothing sent
 function restorePlan(l, b, opt = {}) {
@@ -380,6 +384,11 @@ function restorePlan(l, b, opt = {}) {
         else if (l.library.crc === libCrc(b.library)) plan.push({ what: "same", slot: LIB, name: "the instrument library" });
         else plan.push({ what: "library", name: "the instrument library" });
     }
+    if (b.theme) {
+        if (!l.theme) plan.push({ what: "skip", slot: THEME, name: "the custom theme", why: "this firmware has no theme transfer: update it" });
+        else if (l.theme.crc === r32(b.theme, 56)) plan.push({ what: "same", slot: THEME, name: "the custom theme" });
+        else plan.push({ what: "theme", name: "the custom theme" });
+    }
     return plan;
 }
 async function restore(s, b, opt = {}) {
@@ -397,6 +406,7 @@ async function restore(s, b, opt = {}) {
             noRoom = !opt.claim || !(await opt.claim(l));   // (declined: the rest restored, the bank skipped)
         } else if (a.what === "bank") { p("writing the sample bank", 0, 1); await s.writeBank(b.bank, (d, t) => p("writing the sample bank", d, t)); }
         else if (a.what === "library") { p("writing the instrument library", 0, 1); await s.writeLib(b.library, (d, t) => p("writing the instrument library", d, t)); }
+        else if (a.what === "theme") { p("writing the custom theme", 0, 1); await s.writeTheme(b.theme); }
     }
     return plan;
 }
