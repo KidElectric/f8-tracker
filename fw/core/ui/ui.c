@@ -5092,6 +5092,7 @@ void ui_poll(void)
         int b = i ? B_REC : B_SEL;
         if (!((in.buttons >> b) & 1) || btn_used[b] || now - btn_t[b] < 500) continue;
         btn_used[b] = 1; dirty = 1;
+        undo_begin(); undo_watch_view();          /* (no input changed this pass: the undo's step opens here) */
         if (b == B_SEL) sel_held_act();
         else if (perf_on) {                      /* REC held in the mode: PERF REC -- in PHRASE too: the mode's
                                                   * recording comes first, wherever the cursor is */
@@ -5104,7 +5105,9 @@ void ui_poll(void)
     }
     /* the pad's EDIT held half a second: as SEL held, while still held (a chord it is part of, or selection mode's
      * EDIT + arrows, has taken it: pad_edit_used) */
-    if (pad_held[PK_EDIT] && !pad_edit_used && !sel_mode && now - pad_sel_t >= 500) { pad_edit_used = 1; sel_held_act(); dirty = 1; }
+    if (pad_held[PK_EDIT] && !pad_edit_used && !sel_mode && now - pad_sel_t >= 500) {
+        pad_edit_used = 1; dirty = 1; undo_begin(); undo_watch_view(); sel_held_act();
+    }
     /* SAVE held half a second: the LOAD list (its release then no tap) */
     if ((in.buttons >> B_SAVE) & 1 && !btn_used[B_SAVE] && now - btn_t[B_SAVE] >= 500) { btn_used[B_SAVE] = 1; save_tap(1); }
     /* HOME held half a second: shortcuts popup, while still held (not on release) */
