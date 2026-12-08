@@ -1799,6 +1799,26 @@ int main(void)
         player_stop();
         for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
 
+        /* a rest chain (an empty one) holds its row a phrase's length of silence, then the track goes on: the row
+         * below it plays (it once stopped the track, the chain under it never sounded) */
+        {
+            uint8_t s8 = prj.song[8][0], s9 = prj.song[9][0];
+            int e = model_free_chain();
+            prj.song[8][0] = (uint8_t)e;
+            prj.song[9][0] = 0;
+            player_play_song(8);
+            for (int i = 0; i < 300; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+            player_view(&v);
+            CHECK(v.playing[0] && v.song_row[0] == 8, "the rest chain did not hold its row (playing %d, row %d)", v.playing[0], v.song_row[0]);
+            for (int i = 0; i < 6000 && v.song_row[0] != 9; i += 6) {
+                app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; player_view(&v);
+            }
+            CHECK(v.song_row[0] == 9 && v.playing[0], "the track did not go on past the rest chain (row %d, playing %d)", v.song_row[0], v.playing[0]);
+            player_stop();
+            for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
+            prj.song[8][0] = s8; prj.song[9][0] = s9;
+        }
+
         /* the song position: SPP is in 1/16 notes, and 16 of them are one song row */
         mi_clear();
         prj.midi_sync_in = MS_TRANSPORT | MS_SPP;

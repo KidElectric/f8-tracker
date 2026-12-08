@@ -212,7 +212,7 @@
       "view": "song",
       "trigger": "REST (last key)",
       "action": "Rest chain",
-      "detail": "Puts an empty (grey) chain in the cell and moves down a row: the track stops there, as a rest clears a step in PHRASE."
+      "detail": "Puts an empty (grey) chain in the cell and moves down a row: a rest, the track silent for that row, then on to the next."
     },
     {
       "view": "song",
@@ -223,8 +223,8 @@
     {
       "view": "chain",
       "trigger": "REST (last key)",
-      "action": "Mute track",
-      "detail": "Mutes the cursor's track, or brings it back; a muted track keeps running silently, so it returns in time. In notes mode this is the only way to mute from the keys."
+      "action": "Rest",
+      "detail": "Takes the row's phrase out of the chain (the phrase itself is kept) and moves down a row: the chain ends there."
     },
     {
       "view": "chain",

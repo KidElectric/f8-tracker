@@ -442,9 +442,20 @@ int main(void)
         WANT(!player_soloed(0), "SHIFT + the rest key again did not end the solo");
         tap(B_ARP);                                  /* the chain page: the same, on the cursor's track */
         WANT(ui_view() == 1, "not the chain page (view %d)", ui_view());
-        key(26);
-        WANT(player_muted(0), "the rest key on the chain page did not mute track 0");
-        key(26);
+        {   /* the rest key on the chain page: the row's phrase taken out, the cursor down a row (not a mute) */
+            static uint8_t saved[sizeof prj.chains], mid[sizeof prj.chains];
+            memcpy(saved, prj.chains, sizeof saved);
+            for (int c = 0; c < F8_CHAINS; c++) prj.chains[c].phrase[0] = prj.chains[c].phrase[1] = 1;
+            turn(K_SELECT, -20);
+            memcpy(mid, prj.chains, sizeof mid);
+            key(26);
+            int changed_rows = 0;
+            for (int c = 0; c < F8_CHAINS; c++) changed_rows += prj.chains[c].phrase[0] == F8_NONE;
+            WANT(changed_rows == 1 && !player_muted(0),
+                 "the rest key on the chain page: %d chains' row 0 taken out (want 1), muted %d", changed_rows, player_muted(0));
+            memcpy(prj.chains, saved, sizeof saved);
+            turn(K_SELECT, -20);
+        }
         khold(P_SHIFT); key(26); krel(P_SHIFT);
         WANT(player_soloed(0), "SHIFT + the rest key on the chain page did not solo track 0");
         khold(P_SHIFT); key(26); krel(P_SHIFT);

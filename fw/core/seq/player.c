@@ -1190,7 +1190,11 @@ static int next_phrase_row(int t)
     s->chain_pos = 0;
     s->phrase = prj.chains[s->chain].phrase[0];
     s->tsp = prj.chains[s->chain].tsp[0];
-    if (s->phrase == F8_NONE) { s->playing = 0; track_note_off(t); return 0; }
+    if (s->phrase == F8_NONE) {          /* an empty chain: a rest -- a phrase's length of silence, the track going
+                                          * on to the song's next row after it (it stopped the track here, and the
+                                          * row below was never played) */
+        track_note_off(t); s->tsp = 0; return 1;
+    }
     return 1;
 }
 
@@ -1379,7 +1383,7 @@ static void track_start_song(int t, int row)
     s->phrase = s->chain == F8_NONE ? F8_NONE : prj.chains[s->chain].phrase[0];
     s->tsp = s->chain == F8_NONE ? 0 : prj.chains[s->chain].tsp[0];
     s->step = eff_rot(s);
-    s->playing = s->phrase != F8_NONE;
+    s->playing = s->phrase != F8_NONE || s->chain != F8_NONE;   /* (an empty chain is a rest, still playing) */
     if (s->playing) start_step(t);
 }
 

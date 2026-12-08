@@ -4305,6 +4305,18 @@ static void key(int n, int down)
         }
         return;
     }
+    if (view == V_CHAIN && n == KEY_REST && !(pad_on() && pad_held[PK_SHIFT])) {
+        /* CHAIN: a rest -- the row's phrase taken out (the phrase itself kept: another row may play it), then down a
+         * row, as PHRASE's rest clears a step and moves on (the user's ask, 2026-12-07). The chain ends there. */
+        if (down) {
+            int c = cur_chain();
+            if (c == F8_NONE) return;
+            prj.chains[c].phrase[chain_row] = F8_NONE;
+            move_row(1);
+            changed();
+        }
+        return;
+    }
     if ((view == V_SONG || view == V_CHAIN) && n == KEY_REST) {
         if (down) { if (pad_on() && pad_held[PK_SHIFT]) chord_solo(0); else chord_mute(0); }
         return;
