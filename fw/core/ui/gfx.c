@@ -237,7 +237,7 @@ int g_textn(int x, int y, const ui_font_t *f, const char *s, int n, int c)
     return g_text(x, y, f, b, c);
 }
 int g_tw(const ui_font_t *f, const char *s) { return (int)strlen(s) * f->w; }
-int g_centre(const ui_font_t *f, const char *s, int x0, int w)
+int g_center(const ui_font_t *f, const char *s, int x0, int w)
 {
     int d = w - g_tw(f, s);
     return x0 + (d >= 0 ? d / 2 : -((-d + 1) / 2));            /* floor, as the playground's */

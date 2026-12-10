@@ -58,7 +58,7 @@
     const SHOW_MS = 1000;            /* a knob's clicks show this long after its last one */
     const REPEAT_FIRST = 380, REPEAT_MS = [120, 90, 70, 50, 35];   /* a held - or +: its clicks speed up */
     const POT_DRAG = 220;            /* page pixels for MASTER's whole range */
-    const LED_COLOUR = { white: "#f4fffa", red: "#ff3b2f", green: "#3dff6a" };
+    const LED_COLOR = { white: "#f4fffa", red: "#ff3b2f", green: "#3dff6a" };
     /* the views' rule (specs/panel.md): upright and either touch-driven or narrow, PORTRAIT; lying down and low
      * (a phone held sideways), SIDEWAYS; else WIDE. #wide, #portrait or #sideways in the page's address force one,
      * to try */
@@ -203,7 +203,7 @@
         }
         /* a button or key: pressed while a pointer holds it (Shift+click latches it); its LED lights it */
         function addKey(id, name, e, color) {
-            e.style.setProperty("--led", LED_COLOUR[color]);
+            e.style.setProperty("--led", LED_COLOR[color]);
             e.dataset.key = id;
             ledEls[id] = e;
             const key = keys[id] = { e, name, src: new Set() };
@@ -379,7 +379,7 @@
             const b = id === LED_PLAY_GREEN ? 12 : id, e = ledEls[b];
             if (!e) return;
             const green = b === 12 ? ledLevel[LED_PLAY_GREEN] || 0 : 0;
-            e.style.setProperty("--led", LED_COLOUR[green > 0 ? "green" : b < NOTE0 ? L.buttons[b].led : "white"]);
+            e.style.setProperty("--led", LED_COLOR[green > 0 ? "green" : b < NOTE0 ? L.buttons[b].led : "white"]);
             e.style.setProperty("--level", green > 0 ? green : ledLevel[b] || 0);
         }
         function led(id, level) {
