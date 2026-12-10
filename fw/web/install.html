@@ -41,7 +41,8 @@ body { margin: 0; background: var(--bg); color: var(--muted); font: 16px/1.5 var
    outline webfont (F8 Pixel, SIL OFL 1.1, assets/fonts/F8Pixel.woff2: a glyph is 8 pixels wide, as on the screen), a cyan rule under */
 .intro { margin-bottom: 22px; }
 .intro .mark { display: block; padding: 6px 0 14px; border-bottom: 2px solid var(--hub); text-decoration: none; }   /* a link to F8 Tracker's page */
-.mark .dots { display: block; font: 400 clamp(40px, 12.5vw, 96px)/1 var(--pixel); letter-spacing: 0; white-space: nowrap; color: var(--lcyan); }
+.mark .dots { display: block; font: 400 clamp(40px, 12.5vw, 96px)/1 var(--pixel); letter-spacing: 0; white-space: nowrap; color: var(--lcyan);
+  margin-left: -.046em; }                              /* (the font's own left bearing, so the F's edge is the rule's and the text's) */
 .mark .dots b { font-weight: 400; color: var(--white); }
 .intro .naming { margin-top: 14px; }
 .intro p { margin: 0; }
