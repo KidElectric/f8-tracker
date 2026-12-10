@@ -37,17 +37,19 @@ body { margin: 0; background: var(--bg); color: var(--muted); font: 16px/1.5 var
 ::selection { background: var(--blue); color: var(--white); }
 .wrap { max-width: 760px; margin: 0 auto; padding: 28px 16px 48px; }
 
-/* the name, as the firmware's splash writes it: F8 in white, TRACKER in light cyan, in the FM-1's own Terminus 8x16 as an
-   outline webfont (F8 Pixel, SIL OFL 1.1, assets/fonts/F8Pixel.woff2: a glyph is 8 pixels wide, as on the screen), a cyan rule under */
-.intro { margin-bottom: 22px; }
-.intro .mark { display: block; padding: 6px 0 14px; border-bottom: 2px solid var(--hub); text-decoration: none; }   /* a link to F8 Tracker's page */
-.mark .dots { display: block; font: 400 clamp(40px, 12.5vw, 96px)/1 var(--pixel); letter-spacing: 0; white-space: nowrap; color: var(--lcyan); }
-.mark .dots b { font-weight: 400; color: var(--white); }
-.intro .naming { margin-top: 14px; }
+/* the name, set as PT/FM's page sets its own: small, top left, a colour a letter (the M8 palette), the pixel font F8 Pixel
+   (the FM-1's Terminus 8x16 as an outline webfont, SIL OFL 1.1, assets/fonts/F8Pixel.woff2); the lines beside it, the unit at the right */
+.intro { display: flex; align-items: flex-start; gap: 6px 18px; flex-wrap: wrap; margin-bottom: 18px; }
+.intro .mark { display: block; text-decoration: none; }   /* a link to F8 Tracker's page */
+.mark .dots { display: block; font: 400 clamp(32px, 9vw, 48px)/1 var(--pixel); letter-spacing: 0; white-space: nowrap; margin-top: -2px; }
+.mark .dots i { font-style: normal; }
+.mark .a { color: var(--lred); } .mark .b { color: var(--yellow); } .mark .c { color: var(--lcyan); } .mark .d { color: var(--lgreen); }
+.mark .e { color: var(--lmagenta); } .mark .f { color: var(--lblue); }
+.intro .naming { flex: 1 1 260px; min-width: 0; }
 .intro p { margin: 0; }
 .intro .tagline { color: var(--hub); font: 16px/1.2 var(--pixel); letter-spacing: 0; }
 .intro .for { color: var(--lgrey); font-size: 14px; }
-.intro .idline { display: flex; gap: 4px 14px; flex-wrap: wrap; margin-top: 8px; }
+.intro .idline { display: flex; gap: 4px 14px; flex-wrap: wrap; margin-top: 4px; }
 .chip { font: 13px/1.5 var(--mono); color: var(--lgrey); white-space: nowrap; }
 .chip b { color: var(--white); font-weight: 400; }
 .chip.ok { color: var(--lgreen); }
@@ -164,7 +166,7 @@ footer { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line);
 <body>
 <div class="wrap">
   <div class="intro">
-    <a class="mark" href="https://github.com/KidElectric/m-vave-fm-8" title="F8 Tracker's page" aria-label="F8 Tracker's page"><span class="dots" role="img" aria-label="F8 TRACKER"><b>F8</b> TRACKER</span></a>
+    <a class="mark" href="https://github.com/KidElectric/m-vave-fm-8" title="F8 Tracker's page" aria-label="F8 Tracker's page"><span class="dots" role="img" aria-label="F8 TRACKER"><i class="a">F</i><i class="b">8</i> <i class="c">T</i><i class="d">R</i><i class="e">A</i><i class="a">C</i><i class="b">K</i><i class="c">E</i><i class="d">R</i></span></a>
     <div class="naming">
       <p class="tagline">AN EIGHT-TRACK TRACKER</p>
       <p class="for">A tracker for the M-VAVE FM-1</p>
