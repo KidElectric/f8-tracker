@@ -12,7 +12,7 @@
 <style>
 /* The FM-1 screen's look, as the debug page has it: black, the EGA's sixteen colours, square boxes, the keys' names
    yellow. The page's own accents are F8 Tracker's now, from the firmware's own screens: the hub card's cyan band
-   (#00BCD4) with the name in black dot-matrix and the splash's gleam across it, the phrase's row numbers beside the
+   (#00BCD4) with the name in solid black pixel letters, the phrase's row numbers beside the
    steps, the M8 cursor's yellow corner brackets on the INSTALL key, and the song page's channel green on the bar.
    The browser's own fonts (nothing embedded, nothing fetched: the page works offline). The debug build's page
    (debug.html) keeps these ids and classes and sets its own look over them. */
@@ -35,22 +35,11 @@ body { margin: 0; background: var(--bg); color: var(--muted); font: 16px/1.5 var
 ::selection { background: var(--blue); color: var(--white); }
 .wrap { max-width: 760px; margin: 0 auto; padding: 28px 16px 48px; }
 
-/* the name: the hub card's band -- F8 TRACKER in black dot-matrix on cyan, the splash's gleam sweeping across it
-   (the dots and the gleam are two backgrounds clipped to the letters: no image, no font file) */
+/* the name: the hub card's band -- F8 TRACKER in solid black pixel letters on cyan
+   (the letters are the firmware's Terminus 12x24 bold glyphs drawn as an inline SVG of solid pixels: no font file) */
 .intro { margin-bottom: 22px; }
 .intro .mark { display: block; background: var(--hub); padding: 24px 22px 20px; text-decoration: none; }   /* a link to F8 Tracker's page */
-.mark .dots { font: 700 clamp(38px, 9vw, 66px)/1.08 var(--mono); letter-spacing: .14em; white-space: nowrap;
-  background-image:
-    radial-gradient(circle 2.8px, #000 96%, transparent 100%),
-    linear-gradient(100deg, transparent 43%, rgba(255, 255, 236, .95) 49%, rgba(240, 224, 116, .9) 51%, transparent 57%);
-  background-size: 8px 8px, 300% 100%;
-  background-position: 0 0, 130% 0;                     /* (the gleam's tile rests off the letters' left; it sweeps
-                                                           across once a turn, then rests off the right) */
-  background-repeat: repeat, no-repeat;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: gleam 6s linear infinite; }
-@keyframes gleam { 0%, 55% { background-position: 0 0, 130% 0; } 88%, 100% { background-position: 0 0, 0% 0; } }
-@media (prefers-reduced-motion: reduce) { .mark .dots { animation: none; } }
+.mark .dots { display: block; width: min(100%, 560px); height: auto; }
 .intro .naming { margin-top: 14px; }
 .intro p { margin: 0; }
 .intro .tagline { color: var(--hub); font-size: 14px; letter-spacing: .14em; }
@@ -172,7 +161,7 @@ footer { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line);
 <body>
 <div class="wrap">
   <div class="intro">
-    <a class="mark" href="https://github.com/KidElectric/m-vave-fm-8" title="F8 Tracker's page" aria-label="F8 Tracker's page"><span class="dots">F8 TRACKER</span></a>
+    <a class="mark" href="https://github.com/KidElectric/m-vave-fm-8" title="F8 Tracker's page" aria-label="F8 Tracker's page"><svg class="dots" viewBox="0 0 138 15" role="img" aria-label="F8 TRACKER" shape-rendering="crispEdges"><path fill="#000" d="M1 0h10v1h-10zM1 1h2v1h-2zM1 2h2v1h-2zM1 3h2v1h-2zM1 4h2v1h-2zM1 5h2v1h-2zM1 6h2v1h-2zM1 7h8v1h-8zM1 8h2v1h-2zM1 9h2v1h-2zM1 10h2v1h-2zM1 11h2v1h-2zM1 12h2v1h-2zM1 13h2v1h-2zM1 14h2v1h-2zM17 0h6v1h-6zM16 1h2v1h-2zM22 1h2v1h-2zM15 2h2v1h-2zM23 2h2v1h-2zM15 3h2v1h-2zM23 3h2v1h-2zM15 4h2v1h-2zM23 4h2v1h-2zM15 5h2v1h-2zM23 5h2v1h-2zM16 6h2v1h-2zM22 6h2v1h-2zM17 7h6v1h-6zM16 8h2v1h-2zM22 8h2v1h-2zM15 9h2v1h-2zM23 9h2v1h-2zM15 10h2v1h-2zM23 10h2v1h-2zM15 11h2v1h-2zM23 11h2v1h-2zM15 12h2v1h-2zM23 12h2v1h-2zM16 13h2v1h-2zM22 13h2v1h-2zM17 14h6v1h-6zM43 0h10v1h-10zM47 1h2v1h-2zM47 2h2v1h-2zM47 3h2v1h-2zM47 4h2v1h-2zM47 5h2v1h-2zM47 6h2v1h-2zM47 7h2v1h-2zM47 8h2v1h-2zM47 9h2v1h-2zM47 10h2v1h-2zM47 11h2v1h-2zM47 12h2v1h-2zM47 13h2v1h-2zM47 14h2v1h-2zM57 0h8v1h-8zM57 1h2v1h-2zM64 1h2v1h-2zM57 2h2v1h-2zM65 2h2v1h-2zM57 3h2v1h-2zM65 3h2v1h-2zM57 4h2v1h-2zM65 4h2v1h-2zM57 5h2v1h-2zM65 5h2v1h-2zM57 6h2v1h-2zM64 6h2v1h-2zM57 7h8v1h-8zM57 8h4v1h-4zM57 9h2v1h-2zM60 9h2v1h-2zM57 10h2v1h-2zM61 10h2v1h-2zM57 11h2v1h-2zM62 11h2v1h-2zM57 12h2v1h-2zM63 12h2v1h-2zM57 13h2v1h-2zM64 13h2v1h-2zM57 14h2v1h-2zM65 14h2v1h-2zM73 0h6v1h-6zM72 1h2v1h-2zM78 1h2v1h-2zM71 2h2v1h-2zM79 2h2v1h-2zM71 3h2v1h-2zM79 3h2v1h-2zM71 4h2v1h-2zM79 4h2v1h-2zM71 5h2v1h-2zM79 5h2v1h-2zM71 6h2v1h-2zM79 6h2v1h-2zM71 7h2v1h-2zM79 7h2v1h-2zM71 8h10v1h-10zM71 9h2v1h-2zM79 9h2v1h-2zM71 10h2v1h-2zM79 10h2v1h-2zM71 11h2v1h-2zM79 11h2v1h-2zM71 12h2v1h-2zM79 12h2v1h-2zM71 13h2v1h-2zM79 13h2v1h-2zM71 14h2v1h-2zM79 14h2v1h-2zM87 0h6v1h-6zM86 1h2v1h-2zM92 1h2v1h-2zM85 2h2v1h-2zM93 2h2v1h-2zM85 3h2v1h-2zM93 3h2v1h-2zM85 4h2v1h-2zM85 5h2v1h-2zM85 6h2v1h-2zM85 7h2v1h-2zM85 8h2v1h-2zM85 9h2v1h-2zM85 10h2v1h-2zM85 11h2v1h-2zM93 11h2v1h-2zM85 12h2v1h-2zM93 12h2v1h-2zM86 13h2v1h-2zM92 13h2v1h-2zM87 14h6v1h-6zM99 0h2v1h-2zM107 0h2v1h-2zM99 1h2v1h-2zM106 1h2v1h-2zM99 2h2v1h-2zM105 2h2v1h-2zM99 3h2v1h-2zM104 3h2v1h-2zM99 4h2v1h-2zM103 4h2v1h-2zM99 5h2v1h-2zM102 5h2v1h-2zM99 6h4v1h-4zM99 7h3v1h-3zM99 8h4v1h-4zM99 9h2v1h-2zM102 9h2v1h-2zM99 10h2v1h-2zM103 10h2v1h-2zM99 11h2v1h-2zM104 11h2v1h-2zM99 12h2v1h-2zM105 12h2v1h-2zM99 13h2v1h-2zM106 13h2v1h-2zM99 14h2v1h-2zM107 14h2v1h-2zM113 0h10v1h-10zM113 1h2v1h-2zM113 2h2v1h-2zM113 3h2v1h-2zM113 4h2v1h-2zM113 5h2v1h-2zM113 6h2v1h-2zM113 7h8v1h-8zM113 8h2v1h-2zM113 9h2v1h-2zM113 10h2v1h-2zM113 11h2v1h-2zM113 12h2v1h-2zM113 13h2v1h-2zM113 14h10v1h-10zM127 0h8v1h-8zM127 1h2v1h-2zM134 1h2v1h-2zM127 2h2v1h-2zM135 2h2v1h-2zM127 3h2v1h-2zM135 3h2v1h-2zM127 4h2v1h-2zM135 4h2v1h-2zM127 5h2v1h-2zM135 5h2v1h-2zM127 6h2v1h-2zM134 6h2v1h-2zM127 7h8v1h-8zM127 8h4v1h-4zM127 9h2v1h-2zM130 9h2v1h-2zM127 10h2v1h-2zM131 10h2v1h-2zM127 11h2v1h-2zM132 11h2v1h-2zM127 12h2v1h-2zM133 12h2v1h-2zM127 13h2v1h-2zM134 13h2v1h-2zM127 14h2v1h-2zM135 14h2v1h-2z"/></svg></a>
     <div class="naming">
       <p class="tagline">AN EIGHT-TRACK TRACKER</p>
       <p class="for">A tracker for the M-VAVE FM-1</p>
