@@ -181,7 +181,7 @@ static void flush(int nblocks)
     for (int b = 0; b < nblocks; b++) { fx_send_clear(); fx_run(scratch); }
 }
 
-/* one frequency's level in the window, by Goertzel with a Hann window (leakage from the neighbouring partials
+/* one frequency's level in the window, by Goertzel with a Hann window (leakage from the neighboring partials
  * is what makes a bare DFT bin unreliable here) */
 static double mag_at(int from, int n, double hz)
 {
@@ -439,7 +439,7 @@ int main(void)
         OK(pv[MX_CHORUS] != pv[MX_FLANGER], "a chorus and a flanger are not the same thing");
         OK(pv[MX_PHASER] != pv[MX_CHORUS], "nor is a phaser a chorus");
 
-        /* DEPTH: 00 the line sits still (a still comb is a fixed colouring), FF it swings. Measured as the
+        /* DEPTH: 00 the line sits still (a still comb is a fixed coloring), FF it swings. Measured as the
          * spread of the level over the second: a swing moves the notches, which moves the level. */
         for (int d = 0; d < 2; d++) {
             fx_start(); player_init();

@@ -8,7 +8,7 @@
 	.globl _start
 _start:
 	goto 1f
-	.ascii "FELUCCA-LOADER-1"	/* 16 bytes: the marker firmwares recognise this loader by in a package */
+	.ascii "FELUCCA-LOADER-1"	/* 16 bytes: the marker firmwares recognize this loader by in a package */
 	.ascii "PTFM-LD1"		/* 8 more: PT/FM's own, which PT/FM's firmware keeps in the staging (ota.c) */
 	.balign 2
 1:	cli

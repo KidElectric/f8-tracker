@@ -288,7 +288,7 @@ function draw() {
       <span class="n${lb && lb.entries ? "" : " empty"}">${!lb ? "the instrument library: this firmware cannot send it (update it)" : lb.entries ? `the instrument library: ${lb.entries} instrument${lb.entries === 1 ? "" : "s"}` : "the instrument library: empty"}</span>
       <span class="m"></span><span class="acts"></span></div>
     <div class="row"><span class="u">C</span>
-      <span class="n${l.theme ? "" : " empty"}">${l.theme ? "the custom theme (the theme page's CUSTOM: sixteen colours)" : "the custom theme: this firmware cannot send it (update it)"}</span>
+      <span class="n${l.theme ? "" : " empty"}">${l.theme ? "the custom theme (the theme page's CUSTOM: sixteen colors)" : "the custom theme: this firmware cannot send it (update it)"}</span>
       <span class="m">${l.theme ? "60 B" : ""}</span>
       <span class="acts">
         <button class="btn small" data-do="theme-down" ${l.theme && !busy ? "" : "disabled"}>DOWNLOAD</button>

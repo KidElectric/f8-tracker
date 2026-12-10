@@ -468,7 +468,7 @@ int main(void)
               !memcmp(&prj.tables[40], &wt, sizeof wt), "library: 17 not loaded back with its table");
         CHECK(inst_lib_load(16, 40) == SAVE_E_NONE, "library: an empty slot loaded");
         for (int k = 0; k < 50; k++) { prj.insts[9].cutoff = (uint8_t)k; CHECK(inst_lib_write(18 + k % 3, 9) == SAVE_OK, "overwrite %d", k); }
-        CHECK(inst_lib_load(17, 41) == SAVE_OK && !memcmp(&prj.insts[41], &wi, sizeof wi), "library: 17 changed by its neighbours' saves");
+        CHECK(inst_lib_load(17, 41) == SAVE_OK && !memcmp(&prj.insts[41], &wi, sizeof wi), "library: 17 changed by its neighbors' saves");
         /* a cut at every write of a save of 17: 17 loads the old or the whole new */
         uint8_t *keep = malloc(sizeof ff_mem); memcpy(keep, ff_mem, sizeof ff_mem);
         f8_inst_t nu = wi; nu.cutoff = 0x99;
@@ -491,7 +491,7 @@ int main(void)
         inst_lib_scan(IL); any = 0; for (int i = 0; i < INST_SLOTS; i++) any |= IL[i].used;
         CHECK(!any, "library: garbage listed");
         CHECK(inst_lib_write(60, 5) == SAVE_OK && inst_lib_load(60, 44) == SAVE_OK, "library: a save over garbage");
-        /* deleting: the slot empty, its neighbours kept */
+        /* deleting: the slot empty, its neighbors kept */
         CHECK(inst_lib_write(61, 5) == SAVE_OK && inst_lib_delete(60) == SAVE_OK, "library: save 61, delete 60");
         inst_lib_scan(IL);
         CHECK(!IL[60].used && IL[61].used && inst_lib_load(60, 45) == SAVE_E_NONE, "library: 60 not deleted, or 61 lost");

@@ -156,7 +156,7 @@ Tests: the block "Which instrument INST. edits" in `fw/tests/flow_test.c`; `ui_i
 - `knob()`: on V_INST, V_MODS and V_INST_POOL, `K_PRESETS` steps `inst_num` +/-1 within 00-7F (in the pool it
   moves the cursor, which is `inst_num`), resets the field cursor as `go()` does for "another one", and redraws.
 - `draw_footer()`:
-  - Row 19 on those three views: `PRESETS:INST 05 WAVSYNTH` (label grey, number and type white; `EMPTY` for
+  - Row 19 on those three views: `PRESETS:INST 05 WAVSYNTH` (label gray, number and type white; `EMPTY` for
     `IT_NONE`), `OCT n` and the unsaved `*` kept to its right. Other views keep `TRK n`.
   - Row 18 when no knob is mapped: `PRESETS: INSTRUMENT  REC: DEFAULT` (INST.), `PRESETS: INSTRUMENT` (MODS),
     replacing the K3 text. The knob labels keep the whole row when they are shown.
@@ -194,7 +194,7 @@ Tests: the block "Which instrument INST. edits" in `fw/tests/flow_test.c`; `ui_i
 
 - In `player.c`, a note on a row whose I is empty changes pitch without `snd_note_on`'s restart and without the
   table restart, when the track's voice is still sounding; with no voice sounding it triggers as now.
-- Check the M8's exact behaviour first (envelopes, table, velocity) on hardware or `../M8HeadlessFirmware`
+- Check the M8's exact behavior first (envelopes, table, velocity) on hardware or `../M8HeadlessFirmware`
   before writing it: the manual says only "without the instrument retriggering". This changes how existing
   songs sound, so it gets its own commit and a `player_test.c` case.
 
@@ -293,7 +293,7 @@ A kit is one group.
 ## Tests (`fw/tests/ui_test.c` unless said)
 
 - INST. with the cursor on TYPE: K3 and K4 change neither the instrument shown nor the tempo.
-- INST. on WAVSYNTH's SHAPE: K1-K4 turn SHAPE SIZE MULT WARP (unchanged behaviour).
+- INST. on WAVSYNTH's SHAPE: K1-K4 turn SHAPE SIZE MULT WARP (unchanged behavior).
 - PRESETS on INST.: 05 -> 06; `cur_track` unchanged; no phrase cell changed. On PHRASE: still the track.
 - Footer row 19: `PRESETS:INST 06` on INST./MODS/pool; `TRK` on PHRASE.
 - Pool: cursor to 05, ENV -> INST. shows 05 and keeps it; MODS and back keeps it.
@@ -326,7 +326,7 @@ A kit is one group.
 
 ## Order
 
-1 and 2 together (the bug as seen), then 3 (the decided PRESETS behaviour), then 4, 5, 6. Then 8 and 9 (the keys
+1 and 2 together (the bug as seen), then 3 (the decided PRESETS behavior), then 4, 5, 6. Then 8 and 9 (the keys
 and the I column), 10 (MAKE KIT), 12 (kits in the library: `save.c` first, with its tests, then the lists), and
-11 (hex entry) in its own commit. 7 separately, after the M8's behaviour is
+11 (hex entry) in its own commit. 7 separately, after the M8's behavior is
 confirmed. Wait for the other uncommitted `ui.c` work to land before starting.

@@ -63,7 +63,7 @@ static uint32_t glyph(const gfx_font_t *f, uint32_t ch)
     return ch - f->first;
 }
 
-/* text in colour c (a pixel set or left); returns the end x */
+/* text in color c (a pixel set or left); returns the end x */
 static int32_t cv_text(int32_t x, int32_t y, const gfx_font_t *f, const char *s, uint16_t c)
 {
     uint32_t gh = (uint32_t)f->h >> f->sh, left = ((uint32_t)f->w >> f->sh) - 1u;

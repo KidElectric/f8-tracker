@@ -28,8 +28,8 @@ F8.DOT_FONT = {
     4: ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
 };
 
-/* path data for text centred on (cx, cy): dots px apart across and py down, with `gap` between
- * neighbours (the photo's strokes are near-solid, with faint breaks); a character takes 5 dots
+/* path data for text centerd on (cx, cy): dots px apart across and py down, with `gap` between
+ * neighbors (the photo's strokes are near-solid, with faint breaks); a character takes 5 dots
  * and an empty column */
 F8.dotText = function (text, cx, cy, px, py, gap) {
     const chars = [...text], w = px - gap, h = py - gap;

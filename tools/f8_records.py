@@ -181,7 +181,7 @@ CHIP = [("osc", 3), ("duty", 2), ("bz_shape", 2), ("bz_steps", 1), ("bz_gate", 1
 SLOT = {  # kind: (fields, slot size, spare bits after name and LEVEL, slots at most)
     KIND_DX7: (None, 112, 44, 32), KIND_JUNO: (JUNO, 28, 33, 128), KIND_TB303: (TB303, 24, 82, 128),
     KIND_FUSION: (FUSION, 16, 52, 64), KIND_CHIP: (CHIP, 28, 35, 128),
-    KIND_FAVORITES: (None, 3, 0, 128)}                              # a favourite: its source's cartridge, slot, spare
+    KIND_FAVORITES: (None, 3, 0, 128)}                              # a favorite: its source's cartridge, slot, spare
 SAMPLER_SLOT, SAMPLE_ENTRY, SAMPLER_MAX = 40, 16, 64
 
 CURVES = ["-lin", "-exp", "+exp", "+lin"]
@@ -352,7 +352,7 @@ def chip_patch(v):
 
 
 def pack_slot(kind, slot):
-    """a slot {name, level, ...values as the fields name them} -> its bytes; None: an empty slot. A favourite:
+    """a slot {name, level, ...values as the fields name them} -> its bytes; None: an empty slot. A favorite:
     {cart, slot} -> its source's cartridge, slot and a spare byte (an empty one: slot FF)"""
     fields, size, spare, _ = SLOT[kind]
     if kind == KIND_FAVORITES:

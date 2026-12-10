@@ -148,7 +148,7 @@ def parse(dis):
     return funcs
 
 
-def analyse(dis, room=None):
+def analyze(dis, room=None):
     """(the report's lines, errors, warnings, the interrupts' worst case, core 2's jobs' and its exceptions', in
     bytes); room: core 2's room's code (lo, hi), whose calls through a hook must stay in it"""
     funcs = parse(dis)

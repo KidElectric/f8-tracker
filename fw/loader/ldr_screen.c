@@ -14,7 +14,7 @@
 #define BAR_H 14u
 static uint16_t ldr_px[16 * 32];                    /* one glyph at 2x */
 
-static void ldr_text(uint32_t y, const char *s, uint32_t k, uint16_t c)   /* a line, centred; k 1 or 2 */
+static void ldr_text(uint32_t y, const char *s, uint32_t k, uint16_t c)   /* a line, centerd; k 1 or 2 */
 {
     uint32_t n = 0, x, r, col, i, rr;
     const char *p;

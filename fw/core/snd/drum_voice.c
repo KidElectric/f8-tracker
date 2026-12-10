@@ -86,9 +86,9 @@ static inline uint32_t noise32(int32_t *st)
  *           The sweep through 100..400 Hz, the harmonics and the drive keep the kick audible on a small
  *           speaker (energy above 150 Hz >= -12 dB at the defaults) without touching the fundamental
  *   SNARE   two sines (f, 1.6 f) with a small downward glide under a short shell envelope, plus noise
- *           through a band-pass (TONE: its centre) under a spike and a body envelope and a little
+ *           through a band-pass (TONE: its center) under a spike and a body envelope and a little
  *           high-passed noise on the spike; soft-clipped. Extra: SNAPPY (the noise level)
- *   CLAP    noise through a band-pass (TUNE: its centre), re-struck 3 times (4 when SPREAD is high) at
+ *   CLAP    noise through a band-pass (TUNE: its center), re-struck 3 times (4 when SPREAD is high) at
  *           SPREAD's interval, then a long low tail; TONE adds high-passed noise. Extra: SPREAD
  *   HAT CL, HAT OP   classic analog hats: the metal source (six square waves at 205, 304, 370, 523, 540 and
  *           800 Hz: a dense, clangy cluster) through a band-pass at 7.1 kHz (Q 0.8), then a bilinear one-pole
@@ -106,7 +106,7 @@ static inline uint32_t noise32(int32_t *st)
  *           (extra: STRIKE; TONE: the squares themselves mixed in). CYM: the metal source through two
  *           band-passes (TONE: high / low balance; TUNE moves both) under a strike (STRIKE) and a ring
  * The model kits (KIT 80 10 66 55 77): each lane a kit's own voice, played through the runs above with that kit's
- * numbers (DV_KIT: pitches, sweeps, decays, the noise's colour, the metal clusters, the clap's bursts, the accent):
+ * numbers (DV_KIT: pitches, sweeps, decays, the noise's color, the metal clusters, the clap's bursts, the accent):
  *   80  a deep sine kick with a small drop and a long decay, a snare of two shells and bright noise, a 1 kHz clap of
  *       three bursts and a tail, the six-square hats, a low-noise tom, a rim's crack, a two-square bell
  *   10  a small kit: a kick swept down from 90 Hz, one shell over white noise, three slow claps and a long tail,
@@ -232,7 +232,7 @@ static const uint16_t DV_METAL_R[7][6] = {
  *          (x 1/64 of the noise's), v4 the 2nd sine's level, v5 the shell's level, v6 the noise band (p16, TONE
  *          +-8 semitones), v7 its damping (Q12), v8 the spike's tau, v9 the spike, v10 the noise (x SNAP / 64),
  *          v11 high-passed noise on the spike, v12 its corner (p16)
- *   CLAP   v1 the band's damping (its centre: the pitch, TONE +-8 semitones), v2 the bright noise's corner, v3 its
+ *   CLAP   v1 the band's damping (its center: the pitch, TONE +-8 semitones), v2 the bright noise's corner, v3 its
  *          level (x TONE / 64), v4 the tail, v5 the teeth, v6 a tooth's tau, v7 the teeth's spacing (samples,
  *          x 0.5 .. 1.5 with SNAP), v8 how many
  *   HATS   v0 the band (p16, TONE +-8 semitones), v1 its damping, v2 the high-pass (p16, TONE +-12 semitones), v3

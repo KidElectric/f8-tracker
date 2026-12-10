@@ -384,7 +384,7 @@ static PLAT_C2 void run_mod(int chain_n)
             int d = (int)(off >> 8);
             if (d < 1) d = 1; if (d > FXM_LN - 2) d = FXM_LN - 2;
             int p = m_wp - d; if (p < 0) p += FXM_LN;
-            int pv = p - 1; if (pv < 0) pv += FXM_LN;    /* the neighbour a frame further back (older): the line is
+            int pv = p - 1; if (pv < 0) pv += FXM_LN;    /* the neighbor a frame further back (older): the line is
                                                             written upward, so that is p - 1. (It was p + 1, the
                                                             NEWER one: each time the swing crossed a whole frame the
                                                             read jumped two, a click many times a second -- the
@@ -414,7 +414,7 @@ static PLAT_C2 void run_mod(int chain_n)
  * lines of fixed length ring, moving ones do not. A side's output is its four lines summed. SHIMMER takes the
  * circulating signal and puts it back an octave up. */
 enum { RV_SWING_ROOM = 8 };              /* frames short of a line's length its read sits: the swing (6 at most) and
-                                         * the older neighbour stay inside the line */
+                                         * the older neighbor stay inside the line */
 static inline PLAT_C2 int32_t rvl_read(int i, int32_t off_q8)     /* Q8 frames back from the line's write head */
 {
     int len = rv_len[i];
@@ -423,10 +423,10 @@ static inline PLAT_C2 int32_t rvl_read(int i, int32_t off_q8)     /* Q8 frames b
     while (p >= len) p -= len;
     int32_t f = off_q8 & 255;
     int b = RV_BASE[i];
-    /* The neighbour is the one a frame further back (older): the line is written upward, so p - 1. The caller
+    /* The neighbor is the one a frame further back (older): the line is written upward, so p - 1. The caller
      * keeps off under the line's length (run_rev: the swing rides below len - 1), so p - 1 never wraps round to
      * the newest frame. (It read len + the swing once, past the line's start, which wrapped to the frames just
-     * written -- the modulated lines answered in 1-6 frames, not hundreds -- and p + 1, the newer neighbour,
+     * written -- the modulated lines answered in 1-6 frames, not hundreds -- and p + 1, the newer neighbor,
      * which hid that and made the swing jump two frames at each whole one: a click a crossing in the tail.) */
     int q = p - 1; if (q < 0) q += len;
     int32_t a = rv_mem[b + p], o = rv_mem[b + q];

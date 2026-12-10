@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 F8 Tracker contributors
 // WAV files into a sample bank file (.f8smp) from the command line, as the SAMPLES page makes one (fw/web/bank.js):
-// each WAV mixed to mono, resampled (windowed sinc), normalised, encoded; sliced evenly or at its hits. The bank opens
+// each WAV mixed to mono, resampled (windowed sinc), normalized, encoded; sliced evenly or at its hits. The bank opens
 // in the SAMPLES page (OPEN BANK FILE), which writes it to the FM-1 or the emulator.
 //
 //   node fw/tools/wav2bank.mjs OUT.f8smp SPEC...

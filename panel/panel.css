@@ -29,7 +29,7 @@ html, body, * {
     user-select: none;
     -webkit-user-select: none;
     touch-action: none;
-    -webkit-tap-highlight-color: transparent;    /* Chrome's grey patch on a touched element */
+    -webkit-tap-highlight-color: transparent;    /* Chrome's gray patch on a touched element */
 }
 
 .panel {
@@ -76,7 +76,7 @@ html, body, * {
 }
 
 /* --------------------------------------------------------------- buttons and keys --- */
-/* An LED lights its button or key: --led its colour, --level 0-1 (the firmware's dim is 1/4) */
+/* An LED lights its button or key: --led its color, --level 0-1 (the firmware's dim is 1/4) */
 .button, .key {
     --level: 0;
     --led: #f4fffa;

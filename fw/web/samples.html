@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only
      Copyright (C) 2026 F8 Tracker contributors
      F8 Tracker's SAMPLES page (PLAN.md, F8 TRACKER step 4): the SAMPLER's sixteen bank slots, U01-U16, made here --
-     sounds dropped in (any the browser decodes: WAV, AIFF, MP3, FLAC...), mixed to mono, resampled, normalised and
+     sounds dropped in (any the browser decodes: WAV, AIFF, MP3, FLAC...), mixed to mono, resampled, normalized and
      encoded as the FM-1 plays them (bank.js), named, trimmed, sliced (by hand, evenly or at the hits found), moved
      between slots -- then written to the FM-1 over USB-MIDI or to the emulator (xfer.js), read back from either, or
      kept as a file (.f8smp). What is heard here is the encoded sound: what the FM-1 will play. The work is kept in the
@@ -180,7 +180,7 @@ details b { color: var(--white); font-weight: 400; }
         right-click a flag (or drag it off) to remove it. Keys <b>1-9</b> play slices 1-9, <b>space</b> the whole sample.</li>
       <li>An instrument remembers the sample it was set to: if a slot later holds another sound, the instrument plays nothing and
         its page says <b>MISSING</b>; turn SAMPLE to the sound's new slot. Renaming or re-slicing keeps a sample the same sound;
-        a new rate, trim or normalise makes it a new one.</li>
+        a new rate, trim or normalize makes it a new one.</li>
       <li>Writing replaces the whole bank on the FM-1 (stop playback first). The first write asks to take the room from
         the old project slots 9-22 that were there; your 8 project slots are moved, never lost.</li>
       <li>Your work stays in this browser between visits; <b>SAVE BANK FILE</b> keeps it anywhere.</li>
@@ -205,7 +205,7 @@ const DB = "f8tracker-samples";
 /* ---- the work: sixteen slots ----
  * a slot: { name, rate, frames, adpcm, id?, slices: [frame starts], src?, norm }
  *   adpcm and frames: the sound as the FM-1 will play it; id kept while adpcm is the bytes read (a file or the FM-1)
- *   src: what to encode again from when rate, trim or normalise change -- { kind: "file", buf (the file's bytes),
+ *   src: what to encode again from when rate, trim or normalize change -- { kind: "file", buf (the file's bytes),
  *   fname } or { kind: "pcm", rate, data: Float32Array } -- and trim: [start, end] seconds of it (end null: its end)
  *   (pcm, peaks: the decoded sound for the screen and the ear, made again as needed, never kept) */
 let slots = new Array(16).fill(null), sel = 0, target = "fm1";
@@ -267,7 +267,7 @@ function play(s, a = 0, b = s.frames) {
 }
 function tick() { if (!playing) return; drawWave(); requestAnimationFrame(tick); }
 
-/* ---- encoding: a slot's src, at its rate, trimmed, normalised, to the FM-1's ADPCM ---- */
+/* ---- encoding: a slot's src, at its rate, trimmed, normalized, to the FM-1's ADPCM ---- */
 async function decodeFile(buf, rate) {
   const c = new OfflineAudioContext(1, 1, rate);
   const ab = await c.decodeAudioData(buf.slice(0));   // (decodeAudioData takes the buffer: a copy, the file kept)
@@ -425,7 +425,7 @@ function drawEditor() {
       <span class="title">${u2(sel)}</span>
       <label class="k" for="ed-name">Name</label><input type="text" id="ed-name" maxlength="10" size="11" spellcheck="false" value="${esc(s.name)}">
       <label class="k" for="ed-rate">Rate</label><select id="ed-rate">${RATES.map((r) => `<option value="${r}"${r === s.rate ? " selected" : ""}>${(r / 1000).toFixed(r % 1000 ? 2 : 0)} kHz</option>`).join("")}${RATES.includes(s.rate) ? "" : `<option selected value="${s.rate}">${s.rate} Hz</option>`}</select>
-      <label class="k"><input type="checkbox" id="ed-norm"${s.norm ? " checked" : ""}> Normalise</label>
+      <label class="k"><input type="checkbox" id="ed-norm"${s.norm ? " checked" : ""}> Normalize</label>
     </div>
     <div class="wave"><canvas id="cv" tabindex="0" aria-label="the sample's wave: click to hear, shift-click to add a slice"></canvas></div>
     <div class="ruler"><span>0</span><span id="ed-len"></span></div>

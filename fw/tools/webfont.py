@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Vasily Kazantsev
 """The pages' font: Iosevka Aile, Iosevka's quasi-proportional cut (SIL OFL 1.1, no Reserved Font Name;
 assets/fonts/Iosevka-LICENSE.txt), everywhere on a page, cut to what a page writes (ASCII and a few signs), WOFF2,
-inlined into the page, its names (copyright, licence) kept. The FM-1's own screen keeps its Terminus bitmaps; the
+inlined into the page, its names (copyright, license) kept. The FM-1's own screen keeps its Terminus bitmaps; the
 pages do not use them (big screens get the font that reads well on big screens, the FM-1 the one that reads well on
 its small one).
 

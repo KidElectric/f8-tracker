@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* F8 Tracker's pages around the panel (the playground, the emulator): the frame's behaviour, the same on both
+/* F8 Tracker's pages around the panel (the playground, the emulator): the frame's behavior, the same on both
  * (specs/panel.md#the-page; page.css its look). const page = F8.page(dev) wires:
  *   - the sidebar as a drawer where the window is narrow: the header's MENU, or SIDEWAYS's MENU key in the
  *     panel (dev.slot), opens it; the scrim, CLOSE or Escape closes it;

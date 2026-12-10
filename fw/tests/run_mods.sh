@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
 # Every modulation destination on every instrument type changes the sound (fw/tests/mods_test.c), with the
-# address and undefined-behaviour sanitizers.
+# address and undefined-behavior sanitizers.
 set -e
 cd "$(dirname "$0")/../.."
 python3 -I fw/tools/gen.py build/gen >/dev/null

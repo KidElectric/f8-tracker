@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
-# The player on the host (fw/tests/player_test.c), with the address and undefined-behaviour sanitizers.
+# The player on the host (fw/tests/player_test.c), with the address and undefined-behavior sanitizers.
 set -e
 cd "$(dirname "$0")/../.."
 python3 -I fw/tools/gen.py build/gen >/dev/null

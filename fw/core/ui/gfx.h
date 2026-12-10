@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
-/* Drawing (specs/ui/frame.md, colours.md). The screen is drawn a half at a time into one strip of 240 x
+/* Drawing (specs/ui/frame.md, colors.md). The screen is drawn a half at a time into one strip of 240 x
  * 120 pixels (specs/files/ram.md: the screen's strip): the frame's drawing runs once a half, every
  * call taking screen coordinates, and only the strip's rows land; then the rows that changed since the
- * last frame go to the panel. Colours are the palette's roles (C_BLACK .. C_WHITE) and their deep
+ * last frame go to the panel. Colors are the palette's roles (C_BLACK .. C_WHITE) and their deep
  * shades (C_DEEP + a role: a fill, never text); a theme is a palette. */
 #ifndef UI_GFX_H
 #define UI_GFX_H
@@ -25,16 +25,16 @@ enum {
 /* the themes (SETTINGS' THEME): DEFAULT, EGA, PASTEL, NEON, SUNSET, ICE, CLEAR, GREEN, AMBER, WHITE; the light ones
  * DAYLIGHT, PAPER, MANUAL, SILVER, LCD, and COMMANDER (on blue) */
 #define G_THEMES 16                     /* the presets */
-#define G_THEME_CUSTOM 16               /* the theme after them: the settings' CUSTOM, its 16 colours the user's */
+#define G_THEME_CUSTOM 16               /* the theme after them: the settings' CUSTOM, its 16 colors the user's */
 uint32_t g_theme_color(int theme, int role);   /* a theme's role as RGB888 (a preset's, or CUSTOM's now) */
-void g_custom_set(int role, uint32_t rgb);     /* CUSTOM's role colour; g_theme(G_THEME_CUSTOM) rebuilds the palette */
+void g_custom_set(int role, uint32_t rgb);     /* CUSTOM's role color; g_theme(G_THEME_CUSTOM) rebuilds the palette */
 void g_theme(int i);
 int g_theme_now(void);
 const char *g_theme_name(int i);       /* (a text: use it at once) */
-uint16_t g_rgb565(int c);               /* a role's colour now */
+uint16_t g_rgb565(int c);               /* a role's color now */
 uint32_t g_ram(void);                   /* the bytes of the drawing strip (STATUS' RAM MAP: SCREEN) */
-int g_ink(int c);                       /* text on a fill of colour c: C_WHITE, or C_BLACK where the theme's c is
-                                         * nearer white than black (specs/ui/colours.md) */
+int g_ink(int c);                       /* text on a fill of color c: C_WHITE, or C_BLACK where the theme's c is
+                                         * nearer white than black (specs/ui/colors.md) */
 
 /* clipping, in screen coordinates (the strip's own rows are clipped besides) */
 void g_clip(int x, int y, int w, int h);
@@ -60,7 +60,7 @@ int g_text_crop(int x, int y, const ui_font_t *f, const char *s, int c, int r0, 
 int g_tw(const ui_font_t *f, const char *s);
 int g_centre(const ui_font_t *f, const char *s, int x0, int w);
 
-/* runs: texts in colours one after another */
+/* runs: texts in colors one after another */
 typedef struct { const char *s; uint32_t c; } g_run_t;
 int g_runs(int x, int y, const ui_font_t *f, const g_run_t *r, int n);
 int g_runs_crop(int x, int y, const ui_font_t *f, const g_run_t *r, int n, int r0, int r1);

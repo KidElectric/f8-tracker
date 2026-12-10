@@ -27,7 +27,7 @@ _Static_assert(sizeof(f8_settings_t) <= 256, "the settings fit the record's data
 
 extern f8_settings_t settings;
 extern volatile uint32_t settings_loaded;   /* counts the custom themes the transfer has put in: the screen picks it up */
-void settings_theme_loaded(void);     /* the custom colours and theme number were just set from outside (xfer.c):
+void settings_theme_loaded(void);     /* the custom colors and theme number were just set from outside (xfer.c):
                                        * the record goes due, and settings_loaded counts one more */
 
 void settings_default(void);          /* the values as the flash is factory: theme 0, keys on, 60, octave 3,

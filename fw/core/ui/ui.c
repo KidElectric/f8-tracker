@@ -1098,15 +1098,15 @@ static void settings_edit(field_t *f, int d)
 }
 
 /* ---- the theme page (V_THEME; the M8's Theme View as the FM-1 can give it): the presets and a live swatch a
- * role, and the CUSTOM theme's colours edited a role at a time (R, G, B). Editing a colour while a preset is
+ * role, and the CUSTOM theme's colors edited a role at a time (R, G, B). Editing a color while a preset is
  * shown first copies that preset into the custom slot and switches to it; picking a preset again leaves the
- * custom one as it was. The custom colours are the settings' (settings.custom), never the song's. ---- */
-static uint8_t theme_role, theme_rgb[3];            /* the role at the cursor, and its colour as shown */
+ * custom one as it was. The custom colors are the settings' (settings.custom), never the song's. ---- */
+static uint8_t theme_role, theme_rgb[3];            /* the role at the cursor, and its color as shown */
 static const char *const ROLE_N[16] = { "GROUND", "BLUE", "GREEN", "CYAN", "RED", "MAGENTA", "BROWN", "LGREY",
                                         "DGREY", "LBLUE", "LGREEN", "LCYAN", "LRED", "LMAGENTA", "YELLOW", "WHITE" };
 static const char *theme_role_name(int v) { return ROLE_N[v & 15]; }
-static void custom_push(void)           /* the settings' custom colours into the palette's slot (unmade: DEFAULT's, put
-                                         * in the settings too, so the transfer reads real colours) */
+static void custom_push(void)           /* the settings' custom colors into the palette's slot (unmade: DEFAULT's, put
+                                         * in the settings too, so the transfer reads real colors) */
 {
     for (int k = 0; k < 16; k++) {
         if (!settings.custom_set) {
@@ -1116,7 +1116,7 @@ static void custom_push(void)           /* the settings' custom colours into the
         g_custom_set(k, (uint32_t)settings.custom[k][0] << 16 | (uint32_t)settings.custom[k][1] << 8 | settings.custom[k][2]);
     }
 }
-static void custom_begin(void)          /* before a colour is edited: the theme shown becomes the custom one */
+static void custom_begin(void)          /* before a color is edited: the theme shown becomes the custom one */
 {
     if (settings.theme == G_THEME_CUSTOM && settings.custom_set) return;
     for (int k = 0; k < 16; k++) {
@@ -1523,7 +1523,7 @@ static void mixer_bar(int x, int y, int w, int h, uint8_t lv, uint8_t *peak, int
 }
 
 /* the main mix's bar: a tall one, banded green, yellow, orange and red up its length (the M8's), so its height is
- * the level and its colours say how near full scale it is */
+ * the level and its colors say how near full scale it is */
 static void mixer_master(int x, uint8_t lv, uint8_t *peak)
 {
     int y = MIX_METER_Y, h = MIX_METER_H;
@@ -1666,7 +1666,7 @@ static void draw_song(void)
             int playing = pv.mode == PM_SONG && pv.playing[t] && pv.song_row[t] == row;
             const char *s = c == F8_NONE ? "--" : hex2(c);
             int col = c == F8_NONE ? C_DGREY : playing ? C_LGREEN : model_chain_silent(c) ? C_LGREY : C_LBLUE;   /* (no
-                                                                    * notes, a rest chain too: grey, as the M8's) */
+                                                                    * notes, a rest chain too: gray, as the M8's) */
             cell(3 + t * 3, 2 + i, s, col, cmode(row, t, sel));
         }
     }
@@ -2314,8 +2314,8 @@ static void draw_eqpage(void)
 static void draw_theme(void)
 {
     draw_fields();
-    /* the swatches: a role each, in its own colour as the palette now has it (live), the role's number on it; the
-     * one at the cursor outlined bright. The custom colours are made by editing one. */
+    /* the swatches: a role each, in its own color as the palette now has it (live), the role's number on it; the
+     * one at the cursor outlined bright. The custom colors are made by editing one. */
     for (int r = 0; r < 16; r++) {
         int x = 10 + (r & 3) * 56, y = 112 + (r >> 2) * 21;
         g_rect(x, y, 52, 18, r);
@@ -2346,7 +2346,7 @@ static void draw_splash(void)
            LY = 104, COL_X = 32, ROW_Y0 = 4, ROW_DY = 28 };
     static const char LET[9] ={ 'F', '8', 'T', 'R', 'A', 'C', 'K', 'E', 'R' };
     static const uint8_t ROW[9] = { 0, 0, 1, 2, 3, 4, 5, 6, 7 };
-    static const int TX[9] = { 40, 56, 88, 104, 120, 136, 152, 168, 184 };    /* "F8 TRACKER", centred */
+    static const int TX[9] = { 40, 56, 88, 104, 120, 136, 152, 168, 184 };    /* "F8 TRACKER", centerd */
     int el = (int)(plat_ms() - (splash_until - SPLASH_MS));
     int cur = el / STEP;
     if (cur > ROWS - 1) cur = ROWS - 1;
@@ -4512,7 +4512,7 @@ static void key(int n, int down)
      * the pad's chords for them (OPTION, then SHIFT; OPTION + PLAY) without the chord, under the hand that plays
      * the keys. (A rest is the keys' delete in PHRASE; here nothing is written.) */
     if (view == V_SONG && n == KEY_REST && !(pad_on() && pad_held[PK_SHIFT])) {
-        /* SONG: a rest -- a chain of blank phrases in the cell (grey, as the M8's), then down a row, as
+        /* SONG: a rest -- a chain of blank phrases in the cell (gray, as the M8's), then down a row, as
          * PHRASE's rest clears a step and moves on (the user's ask, 2026-12-07: "REST inserts an empty chain on
          * song so that stopping a track feels like a rest insert"). The track's mute is the pad's chord now. */
         if (down) {
@@ -4996,7 +4996,7 @@ static void leds(void)
     }
     /* The scale on the keys, dim (its root a little brighter), where the keys write against one: the keys as notes or
      * chords, the instrument they play on TRANSP (note_entry snaps then), a scale that leaves some notes out. A key
-     * off it still writes, snapped to its neighbour. (This is the keybed's only dim light: the C markers are gone.) */
+     * off it still writes, snapped to its neighbor. (This is the keybed's only dim light: the C markers are gone.) */
     int scale_on = 0;
     if (!pad_on() && !keys_inst()) {
         int i = cur_inst(), en = 0;
@@ -5058,7 +5058,7 @@ static void leds(void)
 
 void ui_init(void)
 {
-    custom_push();                        /* (the custom colours first: the theme may be them) */
+    custom_push();                        /* (the custom colors first: the theme may be them) */
     g_theme(settings.theme);              /* the theme the flash holds (a first power-on: DEFAULT) */
     player_preview_vol(settings.keys_vol);
     octave = settings.keys_oct;
@@ -5174,7 +5174,7 @@ void ui_poll(void)
     player_view(&pv);
     if (erase_busy) erase_run();         /* (the ERASING page was out; the wipe runs here, and the page behind) */
     settings_flush();                   /* (the settings' record, if a change is due: one write a moment) */
-    {   /* a custom theme the transfer put in (xfer.c): its colours into the palette, the theme shown, the screen */
+    {   /* a custom theme the transfer put in (xfer.c): its colors into the palette, the theme shown, the screen */
         static uint32_t seen_loaded;
         if (settings_loaded != seen_loaded) {
             seen_loaded = settings_loaded;

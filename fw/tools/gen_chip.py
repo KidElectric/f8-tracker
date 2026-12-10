@@ -127,7 +127,7 @@ def wave(f):
 
 
 def kernel():
-    """a windowed sinc a phase (PH of a sample), KW taps, cut at 0.45 of the rate, Blackman; its centre at tap 7 +
+    """a windowed sinc a phase (PH of a sample), KW taps, cut at 0.45 of the rate, Blackman; its center at tap 7 +
     the phase. Q12, each phase's taps summing to exactly 4096 (the rounding's rest on its largest tap)"""
     fc, half, out = .45, KW // 2, []
     for p in range(PH):

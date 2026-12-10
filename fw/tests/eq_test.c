@@ -81,9 +81,9 @@ int main(void)
     {   /* BELL: its peak is its gain */
         band(1, 600, 1000, 0x40, EQT_BELL, EQM_STEREO);
         double r1 = peak(1000, 0) / 8000.0;
-        NUM(r1 > 1.90 && r1 < 2.10, "BELL +6 dB at its centre, want ~2000", r1);
+        NUM(r1 > 1.90 && r1 < 2.10, "BELL +6 dB at its center, want ~2000", r1);
         double r100 = peak(100, 0) / 8000.0, r10k = peak(10000, 0) / 8000.0;
-        NUM(r100 > 0.97 && r100 < 1.03 && r10k > 0.97 && r10k < 1.03, "BELL flat away from its centre, want 1000", r100);
+        NUM(r100 > 0.97 && r100 < 1.03 && r10k > 0.97 && r10k < 1.03, "BELL flat away from its center, want 1000", r100);
         int cdb = eq_cdb(1000);
         ok(cdb > 590 && cdb < 610, "the curve: +6 dB at the bell, want 600", cdb, 600);
     }
@@ -113,10 +113,10 @@ int main(void)
         NUM(keep > 0.95 && keep < 1.05, "HICUT's passband is 0 dB, want 1000", keep);
         NUM(cut < 0.25, "HICUT eats above its corner, want < 250", cut);
     }
-    {   /* BANDPASS: bump at centre */
+    {   /* BANDPASS: bump at center */
         band(1, 600, 1000, 0x20, EQT_BANDPASS, EQM_STEREO);
         double mid = peak(1000, 0) / 8000.0, side = peak(100, 0) / 8000.0;
-        NUM(mid > 1.5, "BANDPASS peaks at its centre, want > 1500", mid);
+        NUM(mid > 1.5, "BANDPASS peaks at its center, want > 1500", mid);
         NUM(side < 0.5, "BANDPASS quiet at its skirt, want < 500", side);
     }
     {   /* ALLPASS: flat everywhere */

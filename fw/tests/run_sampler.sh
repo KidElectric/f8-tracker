@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
-# SAMPLER on the host (fw/tests/sampler_test.c), with the address and undefined-behaviour sanitizers.
+# SAMPLER on the host (fw/tests/sampler_test.c), with the address and undefined-behavior sanitizers.
 set -e
 cd "$(dirname "$0")/../.."
 mkdir -p build

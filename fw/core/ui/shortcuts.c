@@ -91,7 +91,7 @@ const shortcut_t shortcut_dict[] = {
 { V_SONG, "SEL SEL", "Last chain instead", "A double tap on the same cell: the last chain used instead of a new one" },
 { V_SONG, "SEL held", "Clone chain", "The cell's chain copied to a new number, its phrases too" },
 { V_SONG, "REC", "Clear", "Clears the song cell under the cursor." },
-{ V_SONG, "REST (last key)", "Rest chain", "Puts a rest chain in the cell and moves down a row: blank phrases, as many as the longest chain beside it on the row (4 if none), the same chain every time. Grey; CHAIN edits its length." },
+{ V_SONG, "REST (last key)", "Rest chain", "Puts a rest chain in the cell and moves down a row: blank phrases, as many as the longest chain beside it on the row (4 if none), the same chain every time. Gray; CHAIN edits its length." },
 { V_SONG, "SHIFT + REST (pad)", "Solo track", "Solos the cursor's track (the others go silent), or ends the solo. The pad's SHIFT is held with the rest key." },
 { V_CHAIN, "REST (last key)", "Rest", "Takes the row's phrase out of the chain (the phrase itself is kept) and moves down a row: the chain ends there." },
 { V_CHAIN, "SHIFT + REST (pad)", "Solo track", "Solos the cursor's track (the others go silent), or ends the solo. The pad's SHIFT is held with the rest key." },
@@ -235,7 +235,7 @@ const shortcut_t shortcut_dict[] = {
 { V_SETTINGS, "GLO / HOME", "Project", "Back to the project page." },
 { V_SETTINGS, "K1-K4", "Field + next 3", "The four knobs edit the cursor's field and the three after it." },
 { V_SETTINGS, "REC", "Field to default", "Sets the field under the cursor back to its default." },
-{ V_SETTINGS, "SEL on THEME", "Theme page", "Opens the theme page: the presets, a live swatch a colour, and the custom theme." },
+{ V_SETTINGS, "SEL on THEME", "Theme page", "Opens the theme page: the presets, a live swatch a color, and the custom theme." },
 { V_SETTINGS, "SEL on ERASE", "Erase page", "Opens the erase page. SEL or REC there erases; HOME backs out." },
 { V_SETTINGS, "SEL on ABOUT", "About page", "Opens the about page." },
 
@@ -266,8 +266,8 @@ const shortcut_t shortcut_dict[] = {
 
 /* --- theme --- */
 { V_THEME, "K1-K3", "Value", "K1 is the field at the cursor, K2 and K3 the next two: on RED, K1 red, K2 green, K3 blue. SEL held takes bigger steps." },
-{ V_THEME, "PRESET", "Pick a theme", "The sixteen presets and CUSTOM. Picking one leaves the custom colours as they were." },
-{ V_THEME, "ROLE", "Colour to edit", "The colour role under edit: its swatch is outlined. Editing a colour while a preset is shown copies that preset to CUSTOM first." },
+{ V_THEME, "PRESET", "Pick a theme", "The sixteen presets and CUSTOM. Picking one leaves the custom colors as they were." },
+{ V_THEME, "ROLE", "Color to edit", "The color role under edit: its swatch is outlined. Editing a color while a preset is shown copies that preset to CUSTOM first." },
 { V_THEME, "HOME", "Settings", "Back to the settings page." },
 
 /* --- maps --- */

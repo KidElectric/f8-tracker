@@ -7,7 +7,7 @@ line says on its own line which part is missing.** Three states:
 
 | mark | means |
 |---|---|
-| `[x]` | the behaviour exists |
+| `[x]` | the behavior exists |
 | `[~]` | part of it exists — the line names the part and what is left |
 | `[ ]` | not implemented |
 
@@ -18,7 +18,7 @@ has a right to its tick (`V_EQ`, `fw/core/snd/eq.c`), which it did not have when
 it used to. The M8 semantics this file once mislabelled (RET, TBX, TIC; SNI and TBC, which are not M8 commands
 at all) are corrected under *FX Commands*.
 
-`PLAN.md` and the commit messages carry the detail of how each of these was built; the FX commands' behaviour
+`PLAN.md` and the commit messages carry the detail of how each of these was built; the FX commands' behavior
 is pinned by `fw/tests/run_cmds.sh` (every command an instrument offers must change the render), the
 modulation destinations by `run_mods.sh`, the views and pages by `run_ui.sh` and `run_flow.sh`.
 
@@ -47,7 +47,7 @@ the same graph the SHIFT+arrows walk (`ui_minimap_ok` asserts the two agree).
 - [~] Limiter & Mix Scope View - not a view of its own here: the mix's scope, the meters and LIM/DJF/OTT live on the mixer page. And the scope is the waveform, not the M8's histogram, while the limiter has no attack/release or soft-clip stage
 - [x] Effect Settings View - ModFX, Delay, Reverb settings (`V_FX`, one send a screen, only the parameters that send reads)
 - [x] System Settings View - theme, keys note preview (on/off, volume, octave), ERASE DATA, ABOUT; reached with two GLOs (the second from PROJECT). No backlight control: its line is the keys' enable (on always)
-- [x] Theme View - a page of its own (`V_THEME`, SEL on the settings' THEME): the sixteen presets, a live swatch for each of the sixteen colour roles, per-role RED / GREEN / BLUE editing (an edit copies the preset into the CUSTOM slot), and CUSTOM downloaded as a `.f8theme` file, uploaded, and kept in `.f8bak` backups from the Projects page. No hue shift, no brightness/font (the M8's other Theme View fields)
+- [x] Theme View - a page of its own (`V_THEME`, SEL on the settings' THEME): the sixteen presets, a live swatch for each of the sixteen color roles, per-role RED / GREEN / BLUE editing (an edit copies the preset into the CUSTOM slot), and CUSTOM downloaded as a `.f8theme` file, uploaded, and kept in `.f8bak` backups from the Projects page. No hue shift, no brightness/font (the M8's other Theme View fields)
 - [x] Track Mute/Solo - `[OPTION]+[SHIFT]` mutes, `[OPTION]+[PLAY]` solos, all three held clears both; in every view
 - [x] FX Helper/Chooser - the M8's full-screen help: OPTION on an FX column (or SHIFT/EDIT with UP/DOWN), the command's name spelled out, what it does, and every command the instrument offers under SEQUENCER / MIXER/FX / CURRENT INST
 - [x] MIDI page - `V_MIDI`, UP from PROJECT: SYNC IN (clock / transport / song position), the record channel, REC VELOCITY, REC DEL/KIL, CLOCK OUT, and per track the channel, the instrument it answers, PG and MODE
@@ -240,7 +240,7 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 
 ### Notes
 - **Chords, step 2 -- CHD and ADD on MIDI OUT** (`fw/core/seq/chord.c` for the tones, `fw/core/seq/player.c` for
-  the sounding ones, `fw/tests/player_test.c`'s `chords()` for the behaviour). Where F8 Tracker differs from the M8, and
+  the sounding ones, `fw/tests/player_test.c`'s `chords()` for the behavior). Where F8 Tracker differs from the M8, and
   what was measured rather than assumed:
   - **Only MIDI OUT sounds more than one note.** Every F8 Tracker engine is one voice a track, so on WAVSYNTH,
     FMSYNTH, SAMPLER, MACROSYN and DRUMSYN CHD and ADD do nothing -- `run_cmds` prints that reason instead of

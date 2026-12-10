@@ -202,8 +202,8 @@
             return id >= NOTE0 ? id : -1;
         }
         /* a button or key: pressed while a pointer holds it (Shift+click latches it); its LED lights it */
-        function addKey(id, name, e, colour) {
-            e.style.setProperty("--led", LED_COLOUR[colour]);
+        function addKey(id, name, e, color) {
+            e.style.setProperty("--led", LED_COLOUR[color]);
             e.dataset.key = id;
             ledEls[id] = e;
             const key = keys[id] = { e, name, src: new Set() };

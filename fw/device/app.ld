@@ -28,7 +28,7 @@
  *   0x01C7FD00      76  unused, write-protected with the chip's own (from _records_top)
  *   0x01C7FD4C     692  the chip's own: boot info, the boot-state mailbox, the update record, the vectors
  * Each stack's bottom and top are named here; everything that needs them (the stack-pointer windows, the guard
- * bands, the debug build's stack depths) takes these names, never a neighbour's, so the stacks' order may change
+ * bands, the debug build's stack depths) takes these names, never a neighbor's, so the stacks' order may change
  * here alone. build.py reads the region's bounds and its parts from these symbols. */
 MEMORY
 {

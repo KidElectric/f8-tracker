@@ -771,7 +771,7 @@ static void perf(void)
     CHECK(plain_n == 1, "the retrig sounded without the key held (%d notes)", plain_n);
     player_stop();
     /* the 1/4's window: the phrase loops a quarter note's worth of rows -- four steps at the default step
-     * length -- from the pressed row. From row 2: rows 2 to 5 repeat, and the slice's neighbours stay
+     * length -- from the pressed row. From row 2: rows 2 to 5 repeat, and the slice's neighbors stay
      * silent (the user's: "it just retrigs a single step even when the retrig is 1/4 -- it should be
      * playing four steps") */
     prj.phrases[3].s[5].note = 65; prj.phrases[3].s[5].inst = 2;

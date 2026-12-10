@@ -804,7 +804,7 @@ def check(img, syms, dis, rt, ota):
     if len(ota) > 0x3000:                         # (staged as it is, its outer head rewritten: 12 KB to be kept)
         notes.append(f"update loader: {len(ota)} B staged, over 12 KB")
     # the interrupts' stack's worst case, core 2's jobs' stack's and its exceptions' apart
-    lines, st_err, st_warn, worst, c2_worst, c2_exc = stackdepth.analyse(dis, (s["_c2_start"], s["_c2_end"]))
+    lines, st_err, st_warn, worst, c2_worst, c2_exc = stackdepth.analyze(dis, (s["_c2_start"], s["_c2_end"]))
     print("\n".join(lines))
     errors += st_err
     notes += st_warn

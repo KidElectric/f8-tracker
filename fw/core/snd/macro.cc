@@ -21,7 +21,7 @@ static_assert(sizeof(hyper_t) <= sizeof(MacroOscillator), "HYPERSYN's state must
 
 static void osc_make(int v)             /* MACROSYN's oscillator, made in voice v's scratch */
 {
-    /* (zeroed first: placement new runs no initialiser for Braids' plain members, and Init leaves some of its
+    /* (zeroed first: placement new runs no initializer for Braids' plain members, and Init leaves some of its
      * models' state as the memory had it -- the last song's, another engine's, or the pool's power-on contents) */
     for (unsigned i = 0; i < sizeof osc_mem[v]; i++) osc_mem[v][i] = 0;
     new (osc_mem[v]) MacroOscillator();

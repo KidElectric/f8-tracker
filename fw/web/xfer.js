@@ -23,7 +23,7 @@
 //                              its 8 groups' blocks); list().library null when the firmware has no library slot
 //   await s.readTheme(p?), s.writeTheme(file, p?)    the custom theme as a file (60 bytes: "F8TH", 1, 16, 0, 0, sixteen
 //                              RGBs, a CRC-32); list().theme null when the firmware has no theme slot. Not refused
-//                              while the FM-1 plays. F8_xfer.checkTheme(file) -> { ok, colours: [[r, g, b] x 16], why }
+//                              while the FM-1 plays. F8_xfer.checkTheme(file) -> { ok, colors: [[r, g, b] x 16], why }
 //   await F8_xfer.backup(s, p?)        -> Uint8Array, a .f8bak: every slot with a file (the old ones too), the bank
 //                                         (claimed), the library (when it has one)
 //   F8_xfer.unpackBackup(bytes)        -> { ok, why, info, projects: [{ slot, file, name }], bank, library, theme }
@@ -418,9 +418,9 @@ function checkTheme(f) {
     if (f[0] !== 0x46 || f[1] !== 0x38 || f[2] !== 0x54 || f[3] !== 0x48) return bad("not an F8 Tracker theme file");
     if (f[4] !== 1 || f[5] !== 16) return bad("a theme of another version");
     if (crc32(f, 0, 56) !== r32(f, 56)) return bad("damaged: its contents do not match its check");
-    const colours = [];
-    for (let k = 0; k < 16; k++) colours.push([f[8 + k * 3], f[9 + k * 3], f[10 + k * 3]]);
-    return { ok: true, colours };
+    const colors = [];
+    for (let k = 0; k < 16; k++) colors.push([f[8 + k * 3], f[9 + k * 3], f[10 + k * 3]]);
+    return { ok: true, colors };
 }
 const api = { session, check, checkBank, checkTheme, THEME_BYTES, crc32, pack7, unpack7, CMD, BANK_DATA, BANK_BYTES, LIB_BYTES,
     packBackup, unpackBackup, backup, restorePlan, restore, libCrc, renamed, cleanName, showName };

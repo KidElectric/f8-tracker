@@ -43,8 +43,8 @@ SITE_SHOTS = ROOT / "site" / "screens" / "manual"       # the screenshots as fil
 DISK = ROOT / "dist" / "firmware" / "demo.f8dsk"
 TITLE = "F8 Tracker OWNER'S MANUAL"
 LOGO = "".join('<b class="c-%s">%s</b>' % (c, l) for c, l in zip("ptsfm", "F8 Tracker"))   # (the header's mark: the
-                                                                                    # start screen's colours)
-LICENCE = "<!-- SPDX-License-Identifier: GPL-3.0-only\n     Copyright (C) 2026 Vasily Kazantsev -->\n"
+                                                                                    # start screen's colors)
+LICENSE = "<!-- SPDX-License-Identifier: GPL-3.0-only\n     Copyright (C) 2026 Vasily Kazantsev -->\n"
 GROUPS = [("00", "START"), ("06", "THE SCREENS"), ("16", "CONNECTIONS"), ("A", "REFERENCE")]
 PANEL_SCREEN = "status-f8tracker"                            # what the FM-1 drawn on the page shows on its screen
 PDF_NAME = "f8tracker-manual.pdf"                            # the PDF, beside the page (the header's DOWNLOAD PDF MANUAL)
@@ -135,7 +135,7 @@ LCD = [(40, (205, 210, 196)), (110, (142, 148, 136)), (190, (78, 84, 74)), (256,
 
 
 def lcd(rgb):
-    """the screen printed as a reflective LCD: four greys on a grey-green ground, light pixels dark"""
+    """the screen printed as a reflective LCD: four greys on a gray-green ground, light pixels dark"""
     out = bytearray(len(rgb))
     for i in range(0, len(rgb), 3):
         g = (rgb[i] * 299 + rgb[i + 1] * 587 + rgb[i + 2] * 114) // 1000
@@ -149,7 +149,7 @@ def shot_png(sid, target):
 
 
 def write_screens(ids, out):
-    """every screenshot as out/ID.png at the screen's own size, in colour; a PNG no longer made is removed"""
+    """every screenshot as out/ID.png at the screen's own size, in color; a PNG no longer made is removed"""
     out.mkdir(parents=True, exist_ok=True)
     for p in out.glob("*.png"):
         if p.stem not in ids:
@@ -259,7 +259,7 @@ def figures(fname, s, target, ids):
     def panel(m):
         crop = m.group(2) or "full"
         screen = shot_png(PANEL_SCREEN, target) if crop == "full" and PANEL_SCREEN in ids else None   # (STATUS on
-        try:                                                                    # its screen: the page's colours or LCD)
+        try:                                                                    # its screen: the page's colors or LCD)
             svg = manual_panel.panel_svg("print" if target == "print" else "web", crop, m.group(1).split(), screen)
         except (KeyError, ValueError) as e:
             raise BuildError("%s: <figure data-panel>: %s" % (fname, e))
@@ -351,7 +351,7 @@ def web_page(chs, ids):
     # table wider than a phone scrolls in its own box, never the page)
     css = (MAN / "web.css").read_text(encoding="utf-8")
     js = (MAN / "manual.js").read_text(encoding="utf-8")
-    return ("<!doctype html>\n" + LICENCE + '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+    return ("<!doctype html>\n" + LICENSE + '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
             "<title>%s</title>\n<style>\n%s\n</style>\n</head>\n<body class=\"manual\">\n"
             '<header class="mtop"><button class="menu" type="button" aria-label="Contents">&#9776;</button>'
@@ -390,7 +390,7 @@ def panel_names():
 # words a reader looks up that no heading or <dt> names: (term, the place that answers it)
 INDEX_MORE = [("mute", "basics-home"), ("solo", "basics-home"), ("backup", "editor-page-fm1"),
               ("undo", "basics-saving"), ("speaker", "settings-sound"), ("headphones", "settings-sound"),
-              ("battery", "panel-screen"), ("volume", "editor-knobs"), ("colours", "panel-screen"),
+              ("battery", "panel-screen"), ("volume", "editor-knobs"), ("colors", "panel-screen"),
               ("lights", "panel-lights"), ("messages", "messages"), ("shortcuts", "shortcuts")]
 
 
@@ -475,7 +475,7 @@ def print_page(chs, ids, pages=None):
     body = "\n".join(parts).replace("\0CONTENTS\0", '<section class="contents" id="contents"><h2>Contents</h2><ol>'
                                     + "".join(contents) + "</ol></section>")
     css = webfont.archivo_css() + "\n" + (MAN / "print.css").read_text(encoding="utf-8")
-    return ("<!doctype html>\n" + LICENCE + '<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>%s</title>\n'
+    return ("<!doctype html>\n" + LICENSE + '<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>%s</title>\n'
             "<style>\n%s\n</style>\n</head>\n<body class=\"print\">\n%s\n</body>\n</html>\n") % (TITLE, css, body)
 
 

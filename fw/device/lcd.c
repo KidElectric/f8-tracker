@@ -99,7 +99,7 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
     lcd_data(px, w * h * 2u);
 }
 
-/* ST7789V init: reset, then 16-bit colour, scan direction and IPS inversion;
+/* ST7789V init: reset, then 16-bit color, scan direction and IPS inversion;
  * voltage and gamma stay at the defaults. Format: cmd, n, n data bytes;
  * cmd 0x00 = wait (data byte: ~ms). */
 static const uint8_t LCD_SEQ[] = {

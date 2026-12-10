@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
-# The main mix's 3-band EQ on the host (fw/tests/eq_test.c), with the address and undefined-behaviour sanitizers.
+# The main mix's 3-band EQ on the host (fw/tests/eq_test.c), with the address and undefined-behavior sanitizers.
 set -e
 cd "$(dirname "$0")/../.."
 python3 -I fw/tools/gen.py build/gen >/dev/null

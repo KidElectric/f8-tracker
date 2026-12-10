@@ -8,7 +8,7 @@ fw/device/uac_fir.h (kept in the tree: the device's sources do not see the gener
 
 UAC_FIR[p][j]: the output at mu = p / UAC_FIR_P past input frame i takes input frames i - N/2 + 1 .. i + N/2,
 tap j the frame i - N/2 + 1 + j; mu between two phases takes their taps interpolated (row P is mu = 1, so the
-last phase has a neighbour). The sinc cuts at FC of the FM-1's rate (both the computer's rates are at least
+last phase has a neighbor). The sinc cuts at FC of the FM-1's rate (both the computer's rates are at least
 it: 44.1 and 48 kHz), Kaiser-windowed (BETA); each phase's taps sum to 32768 exactly, so a constant passes
 unchanged whatever the phase.
 """

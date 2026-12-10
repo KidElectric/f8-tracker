@@ -74,8 +74,8 @@ keys write at the cursor, as stopped.
 ## The theme page, PAD LAYOUT, PREVIEW and the resource budget (done 2026-12-07 / 08)
 
 **Theme page** (`V_THEME`, SEL on SETTINGS' THEME; the M8's Theme View as the FM-1 can give it). The sixteen presets,
-a live 4x4 swatch of the sixteen colour roles in the palette as it is now, ROLE and its RED / GREEN / BLUE (K1 the
-field at the cursor, K2/K3 the next two). Editing a colour while a preset shows copies that preset into **CUSTOM**
+a live 4x4 swatch of the sixteen color roles in the palette as it is now, ROLE and its RED / GREEN / BLUE (K1 the
+field at the cursor, K2/K3 the next two). Editing a color while a preset shows copies that preset into **CUSTOM**
 (preset 16, `G_THEME_CUSTOM`) and switches to it; choosing a preset again leaves CUSTOM alone. No hue shift. CUSTOM is
 in the settings record (`custom_set`, `custom[16][3]`; SET_FORMAT 4, then 5 with `pad_layout`). The record
 goes to the flash a moment after a change, so editing during playback can dip the audio.
@@ -114,7 +114,7 @@ about 1.5 KB of image); a second project in RAM (94 KB), or another per-project 
 needing over ~10 KB of RAM means trimming the delay lines first. Flash for saves: 23 copies of 16 KB; the sample bank's region
 (copies 0-13) leaves 9 for projects once claimed. Re-measure with `fw/build.sh` (the "RAM by object" and "image ... left" lines).
 
-**Also done 2026-12-07** (earlier in the day): REST on SONG writes a chain of blank phrases (as many as the neighbouring
+**Also done 2026-12-07** (earlier in the day): REST on SONG writes a chain of blank phrases (as many as the neighboring
 chains on the row, 4 if none; one rest chain reused) and on CHAIN clears the phrase and steps down; an empty chain plays a phrase of
 silence then the next row; clone is the M8's (SHIFT + OPTION then EDIT = chain only, a double tap = deep clone), and every held
 button acts when its time passes, not on release; PERFORMANCE: no SYNC key, the bottom-left key saves a snapshot when held, help
@@ -379,8 +379,8 @@ CHD/ADD, FMSynth's PIT modifier (above). Flash cost is small (~1 KB: the factory
 
 1. **Model, factory set, saves**: the struct, the factory sixteen, `FORMAT` 8 **with the format-7 load path**,
    `IFORMAT` for the library. `scale_test.c` / `run_scale.sh` (the factory scales' identities, the chromatic's
-   no-op, nearest-neighbour: ties up, octave wrap, the detune range, the all-off pass-through) and `save_test`
-   (a format-7 project loads with default scales; an old instrument still loads). Pure data, no behaviour.
+   no-op, nearest-neighbor: ties up, octave wrap, the detune range, the all-off pass-through) and `save_test`
+   (a format-7 project loads with default scales; an old instrument still loads). Pure data, no behavior.
 2. **Playback and entry**: `track_pitch`, SCA/SCG, note entry's snap. `player_test`: a written off-scale note
    with no offsets **plays as written** (A's defining case); the same note under a chain transpose comes out on
    the scale; ARP's notes on the scale; SCA 01 for a track, SCG for the song, FF clears, key nibble C-F keeps the
@@ -393,7 +393,7 @@ CHD/ADD, FMSynth's PIT modifier (above). Flash cost is small (~1 KB: the factory
      go at the end only. `save_test`: a format-7 save (`save_write_test7`) with a VOL in a phrase step and a
      PIT in a table step loads as `FX_VOL`/`FX_PIT` with their values; an instrument with a table command
      written to the library reads back as the same command. `flow_test`'s name sweep still passes.
-   - **The detune reaches written notes (the M8's behaviour).** In `track_pitch`'s TRANSP-on, `o` 0 branch:
+   - **The detune reaches written notes (the M8's behavior).** In `track_pitch`'s TRANSP-on, `o` 0 branch:
      r = (note - key) mod 12 against the active scale; enabled -> the note unchanged, `det = scale.det[r]`;
      not enabled -> unchanged, det 0. TRANSP off: still no scale, no detune. (CHROMATIC's detunes are all 0,
      so a default song is untouched.) `player_test`: flip "a written on-scale note with no offsets undetuned"
@@ -626,7 +626,7 @@ in `save.c` and retire old saves -- **no conversion code, no load path**.
    do not fit. A voice runs one engine at a time, so Hypersynth's per-voice state lives in **MACROSYN's per-voice
    scratch** (`osc_mem[SND_VOICES][sizeof(MacroOscillator)]` in `snd/macro.cc`, PLAT_POOL, ~8.8 KB a voice): give
    it a neutral home (e.g. `macro.cc` exporting `void *engine_mem(int v, int owner)`), with **an owner tag per
-   voice** -- whichever engine finds the slot owned by another re-initialises it (MACROSYN must placement-new its
+   voice** -- whichever engine finds the slot owned by another re-initializes it (MACROSYN must placement-new its
    `MacroOscillator` again; it currently constructs only at `macro_init`, so a voice that went MACROSYN ->
    HYPERSYN -> MACROSYN would run on clobbered state). `voice_t` may grow by a few bytes at most (the owner tag,
    the tone count); a `_Static_assert` on the state's size against the scratch's.
@@ -733,7 +733,7 @@ same.
 **Step 3 -- the engine and the chord hand-off:** `IT_HYPERSYN` at the end of the instrument types; `inst.p`
 (`HP_CHORD` 0-F, `HP_SHIFT`, `HP_SWARM`, `HP_WIDTH`, `HP_SUBOSC`, `HP_SCALE` -- the four a modulation slot reaches
 at `p[1..4]`: SHIFT SWARM WIDTH SUBOSC); `snd_chord`; decisions 1-3 in `trigger()` and `keys_note_on`. MACROSYN's
-re-initialisation on a voice's change of engine (decision 4) lands here, with a test that plays MACROSYN, then
+re-initialization on a voice's change of engine (decision 4) lands here, with a test that plays MACROSYN, then
 HYPERSYN, then MACROSYN on one track and compares MACROSYN's render with a fresh one.
 **Done 2026-11-25:** `hyper_chord_on` in `player.c` (decisions 1-3): the caller's steps (the row's CHD / ADD /
 CRD, the track's sticky CRD, or the keys'), then `HP_CHORD`'s bank chord when no CRD was among them (`trigger`
@@ -882,7 +882,7 @@ html then we can have fewer save slots").
    read, its NAME changed in the header and in its NAME record (`xfer.js` renamed(): 11 of the FM-1's characters,
    padded with "-" as the FM-1 pads), written back; names shown without the padding. xfer_test loads a project the
    page renamed and finds the new NAME.
-4. **The page's SAMPLES part** -- **done 2026-12-01**: `fw/web/samples.html` (the SAMPLES tab; `make_page.py` writes xfer.js and `bank.js` in): sounds dropped on slots U01-U16 (any the browser decodes; mono, resampled, normalised, encoded by `bank.js` as the FM-1 decodes), slots swapped by dragging, a name, a rate per slot, trim, slices by hand (shift-click, drag, right-click), EVEN N or the hits found; heard as encoded; the room's meter; WRITE / LOAD to the FM-1 (Web MIDI, the port that answers LIST) or the emulator tab (page.html's `F8_page.emulator()`), the CLAIM asked once (old slots listed, each downloadable as `.f8prj`); a bank file `.f8smp`; the work kept in IndexedDB. An unchanged sample keeps its bytes and id. Tests: `bank_web_test.mjs`, the C/JS encoders byte for byte, xfer_web_test's page-built bank, `samples_chrome.cjs` (optional, headless Chrome). Not yet run against the FM-1 itself. The plan was:  drop WAVs (mono-mixed, resampled, normalised, ADPCM-encoded in the page),
+4. **The page's SAMPLES part** -- **done 2026-12-01**: `fw/web/samples.html` (the SAMPLES tab; `make_page.py` writes xfer.js and `bank.js` in): sounds dropped on slots U01-U16 (any the browser decodes; mono, resampled, normalized, encoded by `bank.js` as the FM-1 decodes), slots swapped by dragging, a name, a rate per slot, trim, slices by hand (shift-click, drag, right-click), EVEN N or the hits found; heard as encoded; the room's meter; WRITE / LOAD to the FM-1 (Web MIDI, the port that answers LIST) or the emulator tab (page.html's `F8_page.emulator()`), the CLAIM asked once (old slots listed, each downloadable as `.f8prj`); a bank file `.f8smp`; the work kept in IndexedDB. An unchanged sample keeps its bytes and id. Tests: `bank_web_test.mjs`, the C/JS encoders byte for byte, xfer_web_test's page-built bank, `samples_chrome.cjs` (optional, headless Chrome). Not yet run against the FM-1 itself. The plan was:  drop WAVs (mono-mixed, resampled, normalized, ADPCM-encoded in the page),
    name, slices (even N or the WAV's cue markers), a meter of the 224 KB, playback *after* the encoding (what the
    FM-1 will play), WRITE to the FM-1 or the emulator, save/load the bank as a file (`.fm8smp`).
 5. **One page** -- **the shell done 2026-11-30**: `fw/tools/make_page.py` writes `build/fw/f8tracker.html` (dev) /

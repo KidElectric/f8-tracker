@@ -352,7 +352,7 @@
       "view": "song",
       "trigger": "REST (last key)",
       "action": "Rest chain",
-      "detail": "Puts a rest chain in the cell and moves down a row: blank phrases, as many as the longest chain beside it on the row (4 if none), the same chain every time. Grey; CHAIN edits its length."
+      "detail": "Puts a rest chain in the cell and moves down a row: blank phrases, as many as the longest chain beside it on the row (4 if none), the same chain every time. Gray; CHAIN edits its length."
     },
     {
       "view": "song",
@@ -1086,13 +1086,13 @@
       "view": "theme",
       "trigger": "PRESET",
       "action": "Pick a theme",
-      "detail": "The sixteen presets and CUSTOM. Picking one leaves the custom colours as they were."
+      "detail": "The sixteen presets and CUSTOM. Picking one leaves the custom colors as they were."
     },
     {
       "view": "theme",
       "trigger": "ROLE",
-      "action": "Colour to edit",
-      "detail": "The colour role under edit: its swatch is outlined. Editing a colour while a preset is shown copies that preset to CUSTOM first."
+      "action": "Color to edit",
+      "detail": "The color role under edit: its swatch is outlined. Editing a color while a preset is shown copies that preset to CUSTOM first."
     },
     {
       "view": "theme",
@@ -1106,7 +1106,7 @@
       "view": "settings",
       "trigger": "SEL on THEME",
       "action": "Theme page",
-      "detail": "Opens the theme page: the presets, a live swatch a colour, and the custom theme."
+      "detail": "Opens the theme page: the presets, a live swatch a color, and the custom theme."
     },
     {
       "view": "settings",

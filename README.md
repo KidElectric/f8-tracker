@@ -63,7 +63,7 @@ performance mode on.
   PT/FM (below).
 - `fw/core/third_party/`: Braids (MIT) and the drum voices' provenance — see its README.
 
-## Licence and credits
+## License and credits
 
 GPL-3.0-only. The platform layers, the emulator, the drawing code and the build tools come from
 [PT/FM](https://github.com/hitosu/ptfm) by Vasily Kazantsev (GPL-3.0-only), which builds on Felucca / SLOOP by

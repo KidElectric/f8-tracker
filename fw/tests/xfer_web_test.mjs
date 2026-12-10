@@ -139,14 +139,14 @@ try {
   want(lb.entries === 3 && lb.crc === X.libCrc(lib), "after writeLib: " + JSON.stringify(lb));
   const lr = await s.readLib();
   want(X.libCrc(lr) === X.libCrc(lib) && lr[4] === 12 && lr[3 * 4096 + 5] === 3, "readLib: not the library written");
-  // the custom theme (slot 82): read as a file the page's own check accepts, one colour changed and written back (the
+  // the custom theme (slot 82): read as a file the page's own check accepts, one color changed and written back (the
   // file made as the page would), read again; a damaged file refused before anything is sent
   {
     const tl = (await s.list()).theme;
     want(tl && tl.bytes === 60, "a new FM-1's theme in LIST: " + JSON.stringify(tl));
     const tf = await s.readTheme();
     const tc = X.checkTheme(tf);
-    want(tc.ok && tc.colours.length === 16 && tc.colours[1].join() === "76,92,208", "readTheme: " + (tc.why || JSON.stringify(tc.colours[1])));   // (DEFAULT's role 1, 4C5CD0)
+    want(tc.ok && tc.colors.length === 16 && tc.colors[1].join() === "76,92,208", "readTheme: " + (tc.why || JSON.stringify(tc.colors[1])));   // (DEFAULT's role 1, 4C5CD0)
     const mine = tf.slice();
     mine.set([0x12, 0x34, 0x56], 8 + 5 * 3);
     new DataView(mine.buffer).setUint32(56, X.crc32(mine, 0, 56), true);

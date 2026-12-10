@@ -91,7 +91,7 @@
                 }
                 continue;
             }
-            /* a white key spans two half-columns, a black one the two between its neighbours; a key the layer has no
+            /* a white key spans two half-columns, a black one the two between its neighbors; a key the layer has no
              * computer key for is drawn blank */
             const codeOf = [];
             for (const code in L.notes) codeOf[L.notes[code]] = code;

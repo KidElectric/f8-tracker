@@ -542,7 +542,7 @@ static void theme_tests(void)
     q[0] = XFER_THEME; w32(q + 1, 61);
     msg(XF_BEGIN, q, 5);
     WANT(acked(XF_BEGIN) == XR_BAD_FILE, "BEGIN of a theme of another size: %d", acked(XF_BEGIN));
-    WANT(!memcmp(keep, settings.custom, sizeof keep) && settings_loaded == loaded0 + 1, "a refused theme changed the custom colours");
+    WANT(!memcmp(keep, settings.custom, sizeof keep) && settings_loaded == loaded0 + 1, "a refused theme changed the custom colors");
     msg(XF_ABORT, 0, 0);
 }
 

@@ -431,7 +431,7 @@ static void sc_active(int t, uint8_t *key, uint8_t *scale)
 /* The track's pitch (the M8's scales, the plan's choice A): the written note plus the offsets the scale
  * governs -- the chain's transpose and the project's (the TRANSP gate's own), the table's, the aux table's,
  * ARP's and PIT's -- summed to o. With o 0 and TRANSP on, the written note is not moved, only detuned: it
- * plays where it was written, with its own interval's detune (the M8's behaviour: the scale quantizes what
+ * plays where it was written, with its own interval's detune (the M8's behavior: the scale quantizes what
  * is written, not just what is added). With o != 0 and TRANSP on, the sum snaps to the active scale and the
  * matched interval's detune comes out with it (in centi-semitones). TRANSP off: no scale, no detune, no
  * transpose. `trigger` takes the whole note (MIDI OUT sends whole notes, and the keys' LEDs and the view read

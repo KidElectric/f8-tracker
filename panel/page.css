@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Vasily Kazantsev */
 /* F8 Tracker's pages around the panel (the playground, the emulator): their frame, in the look of the install and
- * debug pages (specs/panel.md#the-page): the FM-1 screen's colours on black, the system's own sans-serif, a
+ * debug pages (specs/panel.md#the-page): the FM-1 screen's colors on black, the system's own sans-serif, a
  * sidebar with the page's tools, a header, the panel in the middle, a footer. On a computer the sidebar stands
  * left; narrower, and on a phone, it is a drawer the header's MENU opens (SIDEWAYS: the panel's own MENU key,
- * the header gone). page.js does the frame's behaviour. */
+ * the header gone). page.js does the frame's behavior. */
 
 :root {
     --k: #000000; --blue: #4C5CD0; --green: #4AAA4A; --cyan: #3AA8A8; --red: #C84C44; --magenta: #B054B0;
@@ -119,7 +119,7 @@ body * { scrollbar-width: thin; scrollbar-color: var(--dgrey) #000; }
 
 .brand .logo b { font-weight: normal; }
 .brand .logo span { color: var(--magenta); }
-/* the logo's letters in the start screen's colours */
+/* the logo's letters in the start screen's colors */
 .brand .logo .c-p, .brand .logo .c-t { color: var(--white); }
 .brand .logo .c-s { color: var(--yellow); }
 .brand .logo .c-f { color: var(--lcyan); }
@@ -158,7 +158,7 @@ body * { scrollbar-width: thin; scrollbar-color: var(--dgrey) #000; }
 .state.warn { color: var(--yellow); }
 .state.bad { color: var(--lred); }
 
-/* MIDI's state (panel/midi.js): off and looking light grey, paired in mirror mode green, a general-mode FM-1
+/* MIDI's state (panel/midi.js): off and looking light gray, paired in mirror mode green, a general-mode FM-1
  * yellow (it plays notes, it does not work the panel) */
 #midi-state[data-state="off"], #midi-state[data-state="looking"] { color: var(--lgrey); }
 #midi-state[data-state="mirror"] { color: var(--lgreen); }

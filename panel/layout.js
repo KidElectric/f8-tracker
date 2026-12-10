@@ -6,7 +6,7 @@
  * at 51, 232; the screen's active area 153.5 px square at 313.3, 301.5), scaled so the screen is
  * 240 units for its 240 pixels: 1 unit = 1 screen pixel, 1.5635 units a photo pixel; the panel is
  * 1405 x 837. Rectangles are {x, y, w, h, r} (top left, corner radius); knobs, printed labels and
- * marks are centres. Font sizes are in the same units.
+ * marks are centers. Font sizes are in the same units.
  * Ids are the firmware's (fw/hal/fm1_input.h): buttons 0-13, encoders 0-6, note keys
  * 0-26 = F3-G5. */
 window.F8 = window.F8 || {};
@@ -19,7 +19,7 @@ F8.noteName = function (note) {
 
 F8.LAYOUT = (function () {
     "use strict";
-    const COL = [809.1, 896.7, 984.2, 1071.8, 1159.3, 1246.9];   /* the 12 buttons' centres */
+    const COL = [809.1, 896.7, 984.2, 1071.8, 1159.3, 1246.9];   /* the 12 buttons' centers */
     const ROW = [285.3, 373.7];
     const BTN = 70.4;
     const grid = (id, name, c, r, label) => ({
@@ -27,7 +27,7 @@ F8.LAYOUT = (function () {
         font: label ? 17.5 : 19, led: "white",
     });
 
-    const KEY_X0 = 111.0, KEY_DX = 78.88, KEY_W = 64.5;   /* white key k's centre: KEY_X0 + k * KEY_DX */
+    const KEY_X0 = 111.0, KEY_DX = 78.88, KEY_W = 64.5;   /* white key k's center: KEY_X0 + k * KEY_DX */
     const WHITE = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26];    /* their notes */
     const BLACK_AFTER = [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14];   /* the white key each black key follows */
     const BLACK_LABEL = ["OP1", "OP2", "OP3", "OP4", "OP5", "OP6", "PIT", "GLO", "MONO", "POLY", ""];

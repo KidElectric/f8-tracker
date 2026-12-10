@@ -50,7 +50,7 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | SEL + SAVE / held | in INST. or MODS: the instrument library: save / load |
 | OCT- / OCT+ | the keys' octave |
 | the last black key (F#6), or OCT- + OCT+ together | the keys of this kind, in turn: the **M8 pad**, notes, or **chords** (KEYS: CHORD -- each key a root playing the chord in force on the track: the cursor row's CHD/ADD, else the track's last; the footer shows it). One switch for the whole F8 Tracker, not one per view: what you set is what every view uses. That key is always lit and never plays |
-| the last white key (G-6) | in the phrase view: a rest (the step cleared and skipped); on the song page: a **rest chain** (a grey chain of blank phrases in the cell, and down a row: as many phrases as the longest chain beside it on that row, 4 if none, so the track stays in step; the same chain is reused every time, and the chain page edits its length); on the chain page: the row's phrase taken out of the chain and down a row; with the pad's SHIFT held, on both: **solos** the cursor's track; lit **in both key modes**; on every other page it does nothing (it never plays a note). It and the switch key click on press (SETTINGS' PAD CLICK) while the song is stopped |
+| the last white key (G-6) | in the phrase view: a rest (the step cleared and skipped); on the song page: a **rest chain** (a gray chain of blank phrases in the cell, and down a row: as many phrases as the longest chain beside it on that row, 4 if none, so the track stays in step; the same chain is reused every time, and the chain page edits its length); on the chain page: the row's phrase taken out of the chain and down a row; with the pad's SHIFT held, on both: **solos** the cursor's track; lit **in both key modes**; on every other page it does nothing (it never plays a note). It and the switch key click on press (SETTINGS' PAD CLICK) while the song is stopped |
 
 **The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them). The four arrows are
 a row of four keys: **C left, D down, the black key up, E right** -- one down, not the M8's two; the key past it (F) is a note again.
@@ -204,14 +204,14 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 ## Good to know
 
 - **Themes** (SETTINGS, the THEME row: K1 / K2 pick one of the sixteen presets or **CUSTOM**; **SEL** on the row opens
-  the **theme page**, as the M8's Theme View). The page shows a live swatch for each of the sixteen colour roles
-  (the palette as it is now), **PRESET** (the same pick), **ROLE** (the colour under edit, outlined) and its **RED /
-  GREEN / BLUE** -- K1 the field at the cursor, K2 and K3 the next two (SEL held, bigger steps). Editing a colour
+  the **theme page**, as the M8's Theme View). The page shows a live swatch for each of the sixteen color roles
+  (the palette as it is now), **PRESET** (the same pick), **ROLE** (the color under edit, outlined) and its **RED /
+  GREEN / BLUE** -- K1 the field at the cursor, K2 and K3 the next two (SEL held, bigger steps). Editing a color
   while a preset is shown **copies that preset into CUSTOM and switches to it**; picking a preset again leaves CUSTOM
   as it was. The theme is the system's, not the song's: it is kept in the settings and never lights the SAVE star.
   The page's **Projects** tab (the FM-1 connected) lists **the custom theme** beside the library: **DOWNLOAD** a
   `.f8theme` file, or **UPLOAD** one -- it becomes CUSTOM and the FM-1 shows it at once, even while playing. (Each
-  colour change is written to the flash a moment later, so a song may dip for an instant as you edit. BACK UP EVERYTHING includes the custom theme, and RESTORE puts it back.)
+  color change is written to the flash a moment later, so a song may dip for an instant as you edit. BACK UP EVERYTHING includes the custom theme, and RESTORE puts it back.)
 - **The pad click** (SETTINGS): a pad key's press plays a short click into the speaker and the jack, at
   PAD CLICK 0-8 (0: none, 8 the loudest; default 2) -- after MASTER and LINE GAIN, so neither scales it, and
   only while the song is stopped (a click in the music would be a metronome; a pause counts as stopped). The

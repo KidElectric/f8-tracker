@@ -112,7 +112,7 @@ static void coeffs(int b, int32_t k[5])
         b0 = mul(A, p + mul(m, c) + sa); b1 = -2 * mul(A, m + mul(p, c)); b2 = mul(A, p + mul(m, c) - sa);
         a0 = p - mul(m, c) + sa; a1 = 2 * (m - mul(p, c)); a2 = p - mul(m, c) - sa;
     } break;
-    case EQT_BELL:                                      /* K at the centre, 1 away from it */
+    case EQT_BELL:                                      /* K at the center, 1 away from it */
         b0 = ONE + mul(al, A); b1 = -2 * c; b2 = ONE - mul(al, A);
         a0 = ONE + mul(al, iA); a1 = -2 * c; a2 = ONE - mul(al, iA);
         break;
@@ -124,7 +124,7 @@ static void coeffs(int b, int32_t k[5])
         b0 = mul(K, omc) >> 1; b1 = mul(K, omc); b2 = b0;
         a0 = ONE + al; a1 = -2 * c; a2 = ONE - al;
         break;
-    case EQT_BANDPASS:                                  /* K at the centre (the cookbook's 0-dB peak form) */
+    case EQT_BANDPASS:                                  /* K at the center (the cookbook's 0-dB peak form) */
         b0 = mul(K, al); b1 = 0; b2 = -b0;
         a0 = ONE + al; a1 = -2 * c; a2 = ONE - al;
         break;
