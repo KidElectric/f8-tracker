@@ -16,10 +16,12 @@
 <meta name="theme-color" content="#000000">
 <title>F8 Tracker</title>
 <style>
+@font-face { font-family: "F8 Pixel"; src: url(data:font/woff2;base64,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) format("woff2"); font-display: block; }
 :root {
   --k: #000; --lgrey: #B4B4AC; --dgrey: #5C5C5C; --white: #F4F4EC; --lred: #F87C74; --lcyan: #84E8E8;
   --lgreen: #84E884; --yellow: #F0E074; --line: #2E2E2E;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --pixel: "F8 Pixel", ui-monospace, "DejaVu Sans Mono", monospace;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -27,9 +29,9 @@ html, body { margin: 0; height: 100%; background: var(--k); color: var(--lgrey);
 body { display: flex; flex-direction: column; }
 header { display: flex; align-items: center; gap: 18px; padding: 0 14px; height: 48px; flex: none;
          border-bottom: 1px solid var(--line); }
-.mark { font: 700 22px/1 var(--sans); letter-spacing: .02em; text-decoration: none; white-space: nowrap; }
+.mark { font: 400 32px/1 var(--pixel); letter-spacing: 0; text-decoration: none; white-space: nowrap; }
 .mark b { font-weight: inherit; }
-.c-f { color: var(--lred); } .c-8 { color: var(--lcyan); } .c-t { color: var(--lgreen); }
+.c-f, .c-8 { color: var(--white); } .c-t { color: var(--lcyan); }   /* the install page's logo: F8 white, TRACKER light cyan */
 nav { display: flex; gap: 4px; height: 100%; }
 nav button { all: unset; cursor: pointer; padding: 0 14px; height: 100%; display: flex; align-items: center;
              font: 600 13px/1 var(--sans); letter-spacing: .08em; color: var(--lgrey);
@@ -47,7 +49,7 @@ main > [hidden] { display: none; }
 .note code { color: var(--lcyan); }
 @media (max-width: 560px) {
   header { gap: 8px; padding: 0 8px; }
-  .mark { font-size: 18px; }
+  .mark { font-size: 24px; }
   nav button { padding: 0 8px; font-size: 12px; letter-spacing: .04em; }
   .ver { display: none; }
 }
