@@ -1263,6 +1263,29 @@ int main(int argc, char **argv)
         key(25);                                         /* (notes -> the pad: CHORD is skipped on a DRUMSYN) */
         run(800);
     }
+    /* TYPE turned onto DRUMSYN: once it rests there a moment, the question -- make a whole kit? SEL makes it (the
+     * KEYS block on it), HOME keeps the one DRUMSYN; a turn on through DRUMSYN asks nothing */
+    {
+        player_stop(); run(50);
+        model_new(); undo_clear();
+        tap(B_HOME); if (ui_view() != 0) tap(B_HOME);
+        tap(B_ENV); run(50);
+        turn(K_SELECT, -20); turn(K_K1, -200); turn(K_K1, 1);      /* INST 01 (empty) */
+        turn(K_SELECT, 1); turn(K_K1, 5); run(100);                 /* TYPE: NONE -> DRUMSYN */
+        run(600); shot("kit-ask"); tap(B_SEL); run(50);             /* the question: SEL makes the kit */
+        WANT(prj.insts[1].type == IT_DRUMSYN && prj.insts[0x10].type == IT_DRUMSYN && prj.insts[0x1B].type == IT_DRUMSYN &&
+             prj.key_base == 0x10, "the kit question: 01 %s, 10 %s, 1B %s, KEYS %02X (want a kit at 10-1B, KEYS 10)",
+             f8_inst_type_name(prj.insts[1].type), f8_inst_type_name(prj.insts[0x10].type),
+             f8_inst_type_name(prj.insts[0x1B].type), prj.key_base);
+        turn(K_K1, 1); run(100); turn(K_K1, -1); run(100); turn(K_K1, 1); run(700);   /* on past it, back, on: none due */
+        tap(B_SEL); run(50);
+        WANT(prj.insts[0x20].type == IT_NONE, "a turn through DRUMSYN made a kit (20 %s)", f8_inst_type_name(prj.insts[0x20].type));
+        turn(K_K1, -1); run(700); tap(B_HOME); run(50);             /* rests on DRUMSYN: asked; HOME: no kit */
+        WANT(prj.insts[0x20].type == IT_NONE && prj.insts[1].type == IT_DRUMSYN && ui_view() != 0,
+             "HOME on the kit question: 20 %s, 01 %s, view %d (want no kit, the page kept)",
+             f8_inst_type_name(prj.insts[0x20].type), f8_inst_type_name(prj.insts[1].type), ui_view());
+        tap(B_HOME); run(50);
+    }
     /* No key makes an instrument: with every slot empty, the keys on a phrase's note and I columns (REC on and
      * off), on SONG, and a MIDI note recorded write notes or nothing -- never a WAVSYNTH nobody asked for (they
      * each made one where the slot was empty) */

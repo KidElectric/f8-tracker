@@ -170,6 +170,7 @@ const shortcut_t shortcut_dict[] = {
 { V_INST, "REC", "Field to default", "The field at the cursor back to its default (not the whole instrument)" },
 { V_INST, "SEL on NAME", "Next letter", "Steps the name's cursor to the next letter." },
 { V_INST, "SEL on KIT", "Make a kit", "Makes a kit: a bank of drum instruments, one for each drum model." },
+{ V_INST, "TYPE to DRUMSYN", "Kit question", "Rest TYPE on DRUMSYN and it asks: SEL (or EDIT) makes a whole kit, HOME keeps just the one." },
 { V_INST, "SEL on CHORD", "Chords page", "HYPERSYN's CHORD field: the CHORDS page at that chord" },
 { V_INST, "PRESETS", "Instrument", "Steps through the instruments while you are on the instrument pages." },
 { V_INST, "OPTION+arrows (pad)", "Inst 1 / 16", "The instrument: left/right 1, up/down 16" },

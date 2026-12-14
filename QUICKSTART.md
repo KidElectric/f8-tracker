@@ -135,7 +135,7 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   HAT OP, TOM, CONGA, RIM, CLAVE, BELL and CYMBAL. MODEL picks the voice, the note its pitch and the velocity its
   accent; DECAY, TONE, EXTRA (the voice's own fourth control: the kick's drive, the snare's snap, the hats'
   sizzle ...) and LEVEL shape it, `80` each being the designed sound. A hit plays out after `OFF` (`KIL` stops it).
-  KIT on its page (SEL) makes a whole bank of them, one voice each, for the I column's keys. Commands: `MDL`
+  Turning an instrument's TYPE to DRUMSYN asks **MAKE A DRUM KIT?** (SEL or EDIT: yes, HOME: just the one); KIT on its page (SEL) does the same any time: a whole bank of them, one voice each, for the I column's keys. Commands: `MDL`
   model, `DEC`, `TON`, `EXT`, `LEV`.
 - **MIDI OUT** plays other gear over USB-MIDI: CHANNEL, BANK and PROGRAM (sent when they change), and ten CC slots
   (A-J: a controller number and a value; a value of OFF, one past `7F`, is not sent). A note ends at the track's next

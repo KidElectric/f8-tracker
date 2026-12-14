@@ -137,6 +137,11 @@ static uint8_t fx_help_count;
  * press only closes it). Where PROJECT's foot had the version, until CHORDS took its row */
 static uint8_t splash_open;
 static uint32_t splash_until;
+/* KIT's question (kit_ask_open): an instrument just turned to DRUMSYN is asked whether a whole kit is wanted. It
+ * opens once the TYPE has rested on DRUMSYN a moment (kit_ask_at), so a turn on through the types never stops on it */
+static uint8_t kit_ask_open;
+static uint32_t kit_ask_at;             /* when to ask (0: not due) */
+static int kit_ask_inst = -1;           /* the instrument that was turned */
 static uint8_t about_open, erase_open, erase_busy;   /* erase_busy: the ERASING page is out, the wipe runs next pass */
 /* the grid the list is drawn on: nine tokens a row (the reference's count on the same 40 columns), a heading
  * row over each section. Laid out when the popup opens, so the draw and the cursor agree on where a command
@@ -1217,6 +1222,8 @@ static void inst_retype(f8_inst_t *in, int delta)
     memcpy(name, in->name, F8_NAME);
     model_inst_default(in, v);
     memcpy(in->name, name, F8_NAME);
+    if (v == IT_DRUMSYN) { kit_ask_at = plat_ms() + 500u; if (!kit_ask_at) kit_ask_at = 1; kit_ask_inst = idx; }
+    else kit_ask_at = 0;                /* (turned on past it: no question) */
 }
 int ui_field_at(int *row, int *col)
 {
@@ -2417,6 +2424,24 @@ static void draw_about(void)
 
 /* ERASE DATA's question, and the ERASING page (the wipe runs between the two; it holds the audio off, as a
  * save does). SEL or REC erases; HOME keeps everything. */
+static int make_kit_bank(void);
+static void draw_kit_ask(void)
+{
+    char s[44];
+    int b = make_kit_bank();
+    put(0, 3, "MAKE A DRUM KIT?", C_WHITE);
+    put(0, 5, "TWELVE DRUMSYNS, ONE OF EACH DRUM", C_LGREY);
+    strcpy(s, "(KICK, SNARE, HATS ...), AT ");
+    strcat(s, hex2(b)); strcat(s, "-"); strcat(s, hex2(b + DRUM_MODES - 1)); strcat(s, ".");
+    put(0, 6, s, C_LGREY);
+    put(0, 8, "THE PHRASE'S I COLUMN KEYS PLAY", C_LGREY);
+    put(0, 9, "THEM: ONE DRUM A KEY.", C_LGREY);
+    strcpy(s, "INSTRUMENT "); strcat(s, hex2(kit_ask_inst)); strcat(s, " STAYS AS IT IS.");
+    put(0, 11, s, C_DGREY);
+    put(0, 17, "SEL / EDIT: MAKE THE KIT", C_LGREEN);
+    put(0, 18, "HOME: JUST THIS ONE DRUMSYN", C_LGREY);
+}
+
 static void draw_erase(void)
 {
     if (erase_busy) {
@@ -2614,6 +2639,7 @@ static void draw(void)
         if (about_open) { draw_about(); g_push(); continue; }  /* the settings' ABOUT: the whole screen */
         if (ra_show) { draw_runall(); g_push(); continue; }    /* CPU TEST's RUN ALL: its figures, the whole screen */
         if (erase_open) { draw_erase(); g_push(); continue; }  /* its ERASE DATA's question, then the ERASING page */
+        if (kit_ask_open) { draw_kit_ask(); g_push(); continue; }   /* DRUMSYN's: make a whole kit? */
         draw_header();
         battery(232);                           /* the battery: standing, 3 bars inside, 7 x 10 at 232, 2 */
         minimap();                              /* the mini-map: bottom right, view indicator */
@@ -2885,6 +2911,7 @@ static void insert_new(void);
  * the rest of the bank left free for the user's own. Nothing is overwritten, the instrument it was asked from
  * included. The bank becomes the KEYS block (prj.key_base), so the I column's keys play it at once and stay on it
  * whatever instrument a row names. */
+static int make_kit_bank(void) { return model_free_bank(); }   /* (where MAKE KIT would put it; -1: nowhere) */
 static void make_kit(void)
 {
     int b = model_free_bank();
@@ -5234,7 +5261,7 @@ void ui_poll(void)
     {   /* an input this pass: what it may change, watched for the undo (undo_end at poll_tail) */
         int any = in.buttons != last.buttons || in.notes != last.notes || in.pad != last.pad || arrow_key >= 0;
         for (int k = 0; k < K_COUNT; k++) any |= in.knob[k] != 0;
-        if (any && !splash_open && !sv_open && !about_open && !erase_open) { undo_begin(); undo_watch_view(); }
+        if (any && !splash_open && !sv_open && !about_open && !erase_open && !kit_ask_open) { undo_begin(); undo_watch_view(); }
     }
     if (splash_open) {                  /* the splash: its time, or anything pressed, closes it -- and does only that
                                          * (a button's release then no tap; a key or knob held on is not the view's) */
@@ -5251,6 +5278,28 @@ void ui_poll(void)
         uint32_t pressed = in.buttons & ~last.buttons;
         for (int b = 0; b < B_COUNT; b++)
             if (pressed & (1u << b)) { btn_t[b] = now; btn_used[b] = 1; ra_show = 0; dirty = 1; }
+        goto poll_tail;
+    }
+    if (kit_ask_at && (int32_t)(now - kit_ask_at) >= 0) {   /* the TYPE rested on DRUMSYN: ask, if a kit can be made */
+        kit_ask_at = 0;
+        if ((view == V_INST || view == V_INST_POOL) && kit_ask_inst >= 0 && kit_ask_inst < F8_INSTS &&
+            prj.insts[kit_ask_inst].type == IT_DRUMSYN && make_kit_bank() >= 0) { kit_ask_open = 1; dirty = 1; }
+    }
+    if (kit_ask_open) {                 /* KIT's question, modal: SEL (or the pad's EDIT) makes the kit, anything else
+                                         * pressed keeps the one DRUMSYN. Knobs do nothing here. A key or button that
+                                         * answers is spent: its release taps nothing */
+        uint32_t pressed = in.buttons & ~last.buttons, kdown = in.notes & ~last.notes, pdown = in.pad & ~last.pad;
+        int yes = 0, no = 0;
+        for (int b = 0; b < B_COUNT; b++) {
+            if (!(pressed & (1u << b))) continue;
+            btn_t[b] = now; btn_used[b] = 1;
+            if (b == B_SEL) yes = 1; else no = 1;
+        }
+        for (int n = 0; n < 27; n++) if (kdown >> n & 1) { if (pad_of(n) == PK_EDIT) yes = 1; else no = 1; }
+        for (int b = 0; b < PAD_COUNT; b++) if (pdown >> b & 1) { if (b + 1 == PK_EDIT) yes = 1; else no = 1; }
+        if (kdown || pdown) { pad_edit_used = 1; pad_option_used = 1; }
+        if (yes) { kit_ask_open = 0; make_kit(); dirty = 1; }
+        else if (no) { kit_ask_open = 0; say("JUST THIS ONE DRUMSYN"); dirty = 1; }
         goto poll_tail;
     }
     if (about_open || erase_open) {   /* the pages are modal: their confirms, and nothing else. A knob or key
