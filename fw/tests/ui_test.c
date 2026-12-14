@@ -1227,13 +1227,12 @@ int main(int argc, char **argv)
         turn(K_SELECT, -200); turn(K_ALG, -20);
         tap(B_EDIT);
         turn(K_SELECT, -20); turn(K_ALG, -20); turn(K_ALG, 2); run(800);
-        /* SELECT down the I column: row 0's instrument 04 lit full, row 1 (no cell: it plays 04, inherited) the
-         * same key at the cursor's level (key 4: x4 at OCT 3, the pad's or the keys') */
+        /* SELECT down the I column: the instrument keys stay dark (lit, they hid the pad: the user's, 2026-12-13) */
         prj.phrases[0].s[1].note = 55;
         run(50);
-        WANT(led[LED_NOTE(4)] == 255, "I column, row 0: its instrument's key not lit (%d)", led[LED_NOTE(4)]);
+        WANT(led[LED_NOTE(4)] == 0, "I column, row 0: an instrument key lit (%d)", led[LED_NOTE(4)]);
         turn(K_SELECT, 1); run(50);
-        WANT(led[LED_NOTE(4)] == 160, "I column, row 1 (inherited 04): its key not lit (%d)", led[LED_NOTE(4)]);
+        WANT(led[LED_NOTE(4)] == 0, "I column, row 1: an instrument key lit (%d)", led[LED_NOTE(4)]);
         turn(K_SELECT, -1); run(50);
         turn(K_K1, 1); run(5);
         WANT(prj.phrases[0].s[0].inst == 5 && snd_active(0), "K1 on the I column: inst %02X, not heard (active %d)",
@@ -1249,6 +1248,18 @@ int main(int argc, char **argv)
              prj.phrases[0].s[2].inst, prj.phrases[0].s[2].note, f8_inst_type_name(prj.insts[7].type));
         key(4);                                          /* row 3, slot 04: the DRUMSYN */
         WANT(prj.phrases[0].s[3].inst == 4, "a kit slot's key in the I column: row 3 inst %02X, not 04", prj.phrases[0].s[3].inst);
+        /* the KEYS block: a kit in 10-1B, a row above naming 02 (bank 0) -- the keys stay on the kit, where they
+         * followed the row's bank to 00-0F (the kit "overwritten" by the 02 there) */
+        for (int k = 0; k < 12; k++) model_inst_default(&prj.insts[0x10 + k], IT_DRUMSYN);
+        model_inst_default(&prj.insts[2], IT_WAVSYNTH);
+        prj.key_base = 0x10;
+        prj.phrases[0].s[4].inst = 2; prj.phrases[0].s[4].note = 50;
+        turn(K_SELECT, -20); turn(K_SELECT, 5);          /* row 5: inherits 02 */
+        key(2);                                          /* key x2: the kit's 12, not 02 */
+        WANT(prj.phrases[0].s[5].inst == 0x12, "the KEYS block: row 5 inst %02X, want 12 (the kit's)", prj.phrases[0].s[5].inst);
+        prj.key_base = F8_NONE;                          /* (none: the row's bank again -- row 6 inherits 12, so 10-1F) */
+        key(3);
+        WANT(prj.phrases[0].s[6].inst == 0x13, "no KEYS block: row 6 inst %02X, want 13 (the row's bank)", prj.phrases[0].s[6].inst);
         key(25);                                         /* (notes -> the pad: CHORD is skipped on a DRUMSYN) */
         run(800);
     }
@@ -1315,17 +1326,18 @@ int main(int argc, char **argv)
         tap(B_OPTION); run(60);                           /* (copy: the block at rows 0-1 now, not wrapped) */
         turn(K_SELECT, 5); next_in.notes |= 1u << 14; run(30); key(15); next_in.notes &= ~(1u << 14); run(60);   /* SHIFT + EDIT: paste */
         WANT(N(5) == 54 && N(6) == 55, "the shifted rows copied and pasted at row 5: %d %d", N(5), N(6));
-        /* whole columns (SHIFT + OPTION twice): the turn records the phrase's rotation -- a parameter the
-         * player starts the loop from; the steps stay where they are */
+        /* whole columns (SHIFT + OPTION twice): every row selected, the columns rotate in place (row 0 to 15 going
+         * up) -- they used to record a start row for the player and move nothing */
         RESET(); prj.phrases[0].s[7].note = F8_NONE;
         turn(K_SELECT, -20);
         next_in.notes |= 1u << 14; run(30); key(13); run(30); key(13); next_in.notes &= ~(1u << 14); run(900);
         next_in.notes |= 1u << 15; run(30); key(10); next_in.notes &= ~(1u << 15); run(60);    /* EDIT + UP */
-        WANT(prj.phrases[0].rot == 1 && N(0) == 40 && N(6) == 46 && N(7) == F8_NONE && N(15) == 55,
-             "EDIT + UP on every row: rot %d, the steps stay (%d .. row 7 %d .. %d)",
-             prj.phrases[0].rot, N(0), N(7), N(15));
+        WANT(prj.phrases[0].rot == 0 && N(0) == 41 && N(5) == 46 && N(6) == F8_NONE && N(14) == 55 && N(15) == 40,
+             "EDIT + UP on every row: rot %d, rows 0 %d 6 %d 14 %d 15 %d", prj.phrases[0].rot, N(0), N(6), N(14), N(15));
         next_in.notes |= 1u << 15; run(30); key(9); next_in.notes &= ~(1u << 15); run(60);    /* EDIT + DOWN: back */
-        WANT(prj.phrases[0].rot == 0 && N(0) == 40, "EDIT + DOWN back to no rotation: rot %d", prj.phrases[0].rot);
+        WANT(N(0) == 40 && N(7) == F8_NONE && N(15) == 55, "EDIT + DOWN back: rows 0 %d 7 %d 15 %d", N(0), N(7), N(15));
+        turn(K_K1, 3);                                    /* (K1 too: three down) */
+        WANT(N(3) == 40 && N(10) == F8_NONE && N(2) == 55, "K1 +3 on every row: rows 3 %d 10 %d 2 %d", N(3), N(10), N(2));
         tap(B_HOME);
         #undef RESET
         #undef N

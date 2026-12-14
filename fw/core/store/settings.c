@@ -47,7 +47,9 @@ void settings_default(void)
     settings.keys_on = 1;
     settings.keys_vol = 0x60;         /* ptfm's KEYS VOLUME default */
     settings.keys_oct = 3;            /* the keybed's own */
-    settings.click = 2;               /* the pad click's level (0-8; 0: none) */
+    settings.click = 2;               /* (the old scale's 2: pad_click's 09, the same loudness) */
+    settings.pad_click = 9;           /* the pad click's level (0-0F; 0: none) */
+    settings.metro = 0;               /* the metronome off */
     settings.last_slot = 0xFF;        /* no project yet: the boot takes the newest save, if any */
     settings.pad_layout = 0;          /* DEFAULT */
     settings.custom_set = 0;          /* the custom theme unmade: the page seeds it from DEFAULT's colors */
@@ -96,6 +98,14 @@ int settings_boot(void)
     if (!settings.keys_vol) settings.keys_vol = 0x60;
     if (settings.keys_oct > 7) settings.keys_oct = 3;
     if (settings.click > 8) settings.click = 8;                    /* (a record of another build's) */
+    if (settings.pad_click == 0xFF) {                              /* a record from before the 16 levels: its 0-8
+                                                                    * (2048 a step) at the same loudness, 5 and up
+                                                                    * the new loudest (clicks.h's CLICK_GAIN) */
+        static const uint8_t L[9] = { 0, 5, 9, 11, 13, 15, 15, 15, 15 };
+        settings.pad_click = L[settings.click];
+    } else if (settings.pad_click > 15) settings.pad_click = 15;
+    if (settings.metro == 0xFF) settings.metro = 0;                /* (from before it: off) */
+    else if (settings.metro > 15) settings.metro = 15;
     if (settings.last_slot >= 0x16u) settings.last_slot = 0xFF;    /* (save.h's SAVE_SLOTS_ALL is 22; wide: none) */
     return 1;
 }

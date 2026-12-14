@@ -133,7 +133,7 @@ const shortcut_t shortcut_dict[] = {
 { V_PHRASE, "REC", "Clear (empty: OFF)", "Clear the cell; on an empty note cell: OFF" },
 { V_PHRASE, "REC held", "Rec on / off", "REC on / off: keys and MIDI IN write into the phrase, or only play. (Emptying the phrase is the pad's SHIFT + EDIT held, as REC held elsewhere)" },
 { V_PHRASE, "SEL/SHIFT + F#6", "Rec on / off", "REC on / off without the hold: SEL + the mode key, or the pad's SHIFT + it (SHIFT is a key only while the keys are the pad; the emulator's J in any mode)" },
-{ V_PHRASE, "keys", "Write note, go down", "Write a note and move down: at the cursor when stopped, on the step heard while the phrase plays; on the I column the keys are the bank's instruments" },
+{ V_PHRASE, "keys", "Write note, go down", "Write a note and move down: at the cursor when stopped, on the step heard while the phrase plays; on the I column the keys are the KEYS block's instruments (set in the pool with OPTION)" },
 { V_PHRASE, "last white key (G-6)", "Rest", "Rest: clear the step and move down (works with REC off too)" },
 { V_PHRASE, "K1 / K2", "Value / big step", "K1 changes the value under the cursor by one, K2 by a big step." },
 { V_PHRASE, "K3", "Prev / next phrase", "The previous / next phrase of the chain" },
@@ -144,7 +144,7 @@ const shortcut_t shortcut_dict[] = {
 { V_PHRASE, "SHIFT + OPTION (pad)", "Select", "Starts a selection from the cursor. Press again to widen it to whole columns, then to everything." },
 { V_PHRASE, "OPTION (selecting)", "Copy", "With a selection made, OPTION copies it and leaves selection mode." },
 { V_PHRASE, "HOME (selecting)", "Leave select", "Leaves selection mode without copying anything." },
-{ V_PHRASE, "EDIT+up/dn (selecting)", "Move rows", "In selection mode: the selected rows move one row, wrapping round the phrase; whole columns rotate" },
+{ V_PHRASE, "EDIT+up/dn (selecting)", "Move rows", "In selection mode: the selected rows move one row, wrapping round the phrase; with every row selected the selected columns rotate in place" },
 { V_PHRASE, "K1 (selecting)", "Move rows", "In selection mode: the selected rows move (clockwise: down)" },
 { V_PHRASE, "OPTION + EDIT (pad)", "Cut", "Cuts the selection, or the cell under the cursor when nothing is selected. An FX command goes with its value." },
 { V_PHRASE, "SHIFT + EDIT (pad)", "Paste", "Pastes what was copied or cut at the cursor, in the columns it came from unless they line up with the cursor's." },
@@ -192,6 +192,7 @@ const shortcut_t shortcut_dict[] = {
 { V_INST_POOL, "OPTION+up/dn (pad)", "Step 8", "Up / down 8 instruments" },
 { V_INST_POOL, "OPTION+L/R (pad)", "First / last", "The first / the last instrument" },
 { V_INST_POOL, "keys", "Hear it", "Play the highlighted instrument" },
+{ V_INST_POOL, "OPTION", "KEYS block", "The phrase's I column keys play the highlighted instrument and the fifteen after it (the K column); OPTION on the block's first again: off, the keys follow the row's bank" },
 
 /* --- project --- */
 { V_PROJECT, "FX", "Mixer", "Opens the mixer page." },

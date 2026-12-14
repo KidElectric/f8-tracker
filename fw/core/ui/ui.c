@@ -1058,7 +1058,7 @@ static const char *theme_name(int v) { return g_theme_name(v); }
 static const char *erase_name(int v) { (void)v; return "SEL: ERASE"; }
 static const char *about_name(int v) { (void)v; return "SEL: OPEN"; }
 static const char *layout_name(int v) { return v ? "WIDE" : "DEFAULT"; }
-static const char *click_name(int v) { return v ? "" : "OFF"; }   /* (0: the hex 00 reads OFF; 1-8: the level) */
+static const char *click_name(int v) { return v ? "" : "OFF"; }   /* (0: the hex 00 reads OFF; 1-0F: the level) */
 static void settings_fields(void)
 {
     nfields = 0;
@@ -1066,13 +1066,15 @@ static void settings_fields(void)
     field("KEYS", 3, 0, FK_ONOFF, &settings.keys_on, 0, 1, onoff_name, 1);
     field("KEYS VEL", 4, 0, FK_HEX, &settings.keys_vol, 0x01, 0x7F, 0, 0x60);
     field("KEYS OCT", 5, 0, FK_DEC, &settings.keys_oct, 0, 7, 0, 3);
-    field("PAD CLICK", 6, 0, FK_HEX, &settings.click, 0, 8, click_name, 2);
+    field("PAD CLICK", 6, 0, FK_HEX, &settings.pad_click, 0, 15, click_name, 9);
     field("PAD LAYOUT", 7, 0, FK_ENUM, &settings.pad_layout, 0, SET_PAD_LAYOUTS - 1, layout_name, 0);
-    field("ERASE DATA", 9, 0, FK_ONOFF, &erase_go, 0, 1, erase_name, 0);
-    field("ABOUT", 10, 0, FK_ONOFF, &about_go, 0, 1, about_name, 0);
-    field("VERSION", 11, 0, FK_ONOFF, &ver_go, 0, 0, version_name, 0);
+    field("METRONOME", 8, 0, FK_HEX, &settings.metro, 0, 15, click_name, 0);   /* (a hit a beat while playing: the
+                                                * bar's first higher; the analog out alone, never USB audio) */
+    field("ERASE DATA", 10, 0, FK_ONOFF, &erase_go, 0, 1, erase_name, 0);
+    field("ABOUT", 11, 0, FK_ONOFF, &about_go, 0, 1, about_name, 0);
+    field("VERSION", 12, 0, FK_ONOFF, &ver_go, 0, 0, version_name, 0);
     field_name_only();                        /* (the firmware's own version and build, read-only: ABOUT's short form) */
-    field("CPU TEST", 12, 0, FK_ENUM, &cpu_test, 0, CT_COUNT - 1, cpu_test_name, 0);   /* (PROJECT's, moved: the
+    field("CPU TEST", 13, 0, FK_ENUM, &cpu_test, 0, CT_COUNT - 1, cpu_test_name, 0);   /* (PROJECT's, moved: the
                                                 * page of load figures and the runs belong with the settings) */
 }
 
@@ -1084,6 +1086,11 @@ static void settings_apply(field_t *f)
     if (f->p == &settings.theme) g_theme(settings.theme);        /* (it rebuilds the palette and invalidates the screen) */
     else if (f->p == &settings.keys_vol) player_preview_vol(settings.keys_vol);
     else if (f->p == &settings.keys_oct) octave = settings.keys_oct;   /* (at once: the keys move, the value says why) */
+    else if (f->p == &settings.pad_click) {   /* (the old byte kept in step, for an older build; and heard at once) */
+        static const uint8_t OLD[16] = { 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 5 };
+        settings.click = OLD[settings.pad_click & 15];
+        plat_pad_click(settings.pad_click);
+    } else if (f->p == &settings.metro) player_metronome(settings.metro);
     settings_dirty();
     dirty = 1;
 }
@@ -1222,6 +1229,7 @@ int ui_field_at(int *row, int *col)
 static void field_edit(field_t *f, int delta)
 {
     int v;
+    const int was = f->p ? *f->p : 0;   /* (the byte before the edit: SAMPLE's below) */
     switch (f->kind) {
     case FK_NAME: {
         char *s = (char *)f->p;
@@ -1302,6 +1310,10 @@ static void field_edit(field_t *f, int delta)
         if (f->p == &prj.insts[i].p[SP_SAMPLE] && prj.insts[i].type == IT_SAMPLER) {
             uint16_t id = snd_sample_id(*f->p);
             prj.insts[i].p[SP_SID] = (uint8_t)id; prj.insts[i].p[SP_SID + 1] = (uint8_t)(id >> 8);
+            /* SCALE+TRP follows the sample's kind when it crosses over: the built-ins are drums (a kit's keys are
+             * its slices, and a scale snapping them picks other drums), the bank's samples are the user's own and
+             * play in tune. Within a kind the user's own setting stands. */
+            if (snd_sample_builtin(was) != snd_sample_builtin(*f->p)) prj.insts[i].transp = !snd_sample_builtin(*f->p);
         }
     if (f->kind == FK_INST) {       /* (the slot shown is not a byte of the song: no unsaved, but the player's
                                      * idea of the instrument follows it, as any field edit's does) */
@@ -1633,7 +1645,7 @@ static void draw_inst_pool(void)
     if (inst_num < pool_scroll) pool_scroll = inst_num;
     if (inst_num >= pool_scroll + POOL_ROWS) pool_scroll = inst_num - (POOL_ROWS - 1);
     model_inst_tracks(used);
-    put(3, 1, "NAME", C_LGREY); put(15, 1, "TYPE", C_LGREY); put(24, 1, "TRACKS", C_LGREY);
+    put(3, 1, "NAME", C_LGREY); put(15, 1, "TYPE", C_LGREY); put(24, 1, "TRACKS", C_LGREY); put(33, 1, "K", C_LGREY);
     for (int i = 0; i < POOL_ROWS; i++) {
         int n = pool_scroll + i, y = 2 + i;
         if (n >= F8_INSTS) break;
@@ -1650,6 +1662,9 @@ static void draw_inst_pool(void)
             char d[2] = { (char)(used[n] >> t & 1 ? '1' + t : '.'), 0 };
             put(24 + t, y, d, used[n] >> t & 1 ? C_WHITE : C_DGREY);
         }
+        /* K: the KEYS block (OPTION): the key, x0-xF, each instrument in it is on in the I column */
+        if (prj.key_base < F8_INSTS && n >= prj.key_base && n < prj.key_base + 16)
+            put(33, y, hex1(n - prj.key_base), empty ? C_DGREY : C_YELLOW);
     }
 }
 
@@ -2327,7 +2342,7 @@ static void draw_theme(void)
 static void draw_settings(void)
 {
     draw_fields();
-    put(0, 8, "TOOLS", C_DGREY);
+    put(0, 9, "TOOLS", C_DGREY);   /* (row 8: METRONOME) */
 }
 
 static void put_center(int y, const ui_font_t *f, const char *s, int c)
@@ -2434,6 +2449,7 @@ static void erase_run(void)
     custom_push();
     g_theme(settings.theme);
     player_preview_vol(settings.keys_vol);
+    player_metronome(settings.metro);
     octave = settings.keys_oct;
     player_stop();
     song_row = song_scroll = chain_row = chain_col = ph_row = ph_col = tb_row = tb_col = 0;
@@ -2461,6 +2477,7 @@ static int pad_on(void);                /* (the keys' mode, and the I column's k
 static int key_window(void);
 static int wide(void);
 static int key_bank(void);
+static int key_base(void);
 static int key_inst_of_row(void);
 static void draw_footer(void)
 {
@@ -2493,9 +2510,11 @@ static void draw_footer(void)
     else if (view == V_PHRASE && p != F8_NONE && ph_col == 2) {   /* the I column: the bank the keys play, and
                                                                        * what the cell names */
         static char ib[44];
-        int i = prj.phrases[p].s[ph_row].inst, b = key_bank();
+        int i = prj.phrases[p].s[ph_row].inst, b = key_base();
         int lo = b + key_window(), hi = pad_on() && !wide() ? lo + 9 : b + 15;   /* (the pad: ten keys, OCT moves them) */
-        strcpy(ib, "KEYS "); strcat(ib, hex2(lo)); strcat(ib, "-"); strcat(ib, hex2(hi)); strcat(ib, "  ");
+        if (hi > F8_INSTS - 1) hi = F8_INSTS - 1;
+        strcpy(ib, prj.key_base < F8_INSTS ? "KEYS* " : "KEYS ");   /* (*: the pool's block, not the row's bank) */
+        strcat(ib, hex2(lo)); strcat(ib, "-"); strcat(ib, hex2(hi)); strcat(ib, "  ");
         if (i == F8_NONE) { strcat(ib, "-- PLAYS "); strcat(ib, hex2(key_inst_of_row())); }
         else {
             const f8_inst_t *in = &prj.insts[i & 0x7F];
@@ -2525,7 +2544,7 @@ static void draw_footer(void)
     else if (view == V_MODS || view == V_INST || view == V_INST_POOL) {   /* (the knobs' names replace this below) */
         /* (the pad's OPTION + L/R step the instrument; PRESETS is the track, as everywhere) */
         h = view == V_INST ? "OPT+L/R: INST  REC: DEFAULT" : "OPTION+L/R: INSTRUMENT";
-        if (view == V_INST_POOL) h = "K1: TYPE  SEL: OPEN  EDIT: FOR NEW NOTES";
+        if (view == V_INST_POOL) h = "K1:TYPE SEL:OPEN EDIT:NEW NOTES OPT:KEYS";
     }
     if (knob_page(view) && !(sel_mode && grid_view(view))) {   /* K1-K4: what each turns, 6 letters a name */
         static char kb[44];
@@ -2864,7 +2883,8 @@ static void insert_new(void);
 /* MAKE KIT (INSTRUMENT_PLAN.md step 10): the first free bank (model_free_bank: all empty, named by no phrase) made a
  * drum kit -- x0 on, one DRUMSYN a model in drum_model_name's order, each named after it, the designed settings;
  * the rest of the bank left free for the user's own. Nothing is overwritten, the instrument it was asked from
- * included. The bank becomes the default, so the I column's keys play it at once. */
+ * included. The bank becomes the KEYS block (prj.key_base), so the I column's keys play it at once and stay on it
+ * whatever instrument a row names. */
 static void make_kit(void)
 {
     int b = model_free_bank();
@@ -2877,6 +2897,7 @@ static void make_kit(void)
         for (int k = 0; nm[k] && k < F8_NAME - 1; k++) in->name[k] = nm[k];
     }
     last_inst = b; inst_picked = 1;
+    prj.key_base = (uint8_t)b;          /* (the keys on the kit: the pool's KEYS block, whatever the rows name) */
     changed();
     char s[28];
     strcpy(s, "KIT MADE AT "); strcat(s, hex2(b)); strcat(s, "-");
@@ -3174,9 +3195,11 @@ static void grid_paste(void)
 
 /* PHRASE, selection mode: the selected rows moved a row up (d -1) or down (+1) -- EDIT + UP / DOWN, or K1. The
  * block moves and the row it moves onto goes round to its other side (nothing is lost); past the phrase's top or
- * bottom it wraps to the other end, the selection with it. Every row selected: the phrase's rotation (its rot,
- * a parameter the player starts the loop from) -- the steps stay where they are, and the turn that moves the
- * block up is the rotation up. Only the selected columns move (a command and its value together). */
+ * bottom it wraps to the other end, the selection with it. Every row selected: the selected columns rotate in
+ * place -- row 0 goes to 15 (up) or 15 to 0 (down), each column on its own, every column when all are selected.
+ * (It used to record the phrase's rot, a start row for the player, and move nothing: the user's "it says ROT but
+ * nothing happens", 2026-12-13. A saved rot still plays; this no longer writes one.) Only the selected columns
+ * move (a command and its value together). */
 static void sel_shift(int d)
 {
     int p = cur_phrase();
@@ -3185,17 +3208,19 @@ static void sel_shift(int d)
     sel_box(&r0, &r1, &c0, &c1);
     int t = sel_bt >= 0 ? sel_bt : r0, k = sel_bt >= 0 ? sel_bk : r1 - r0 + 1;
     int anchor_top = sel_bt >= 0 ? 0 : sel_r0 <= ph_row;
-    if (k >= 16) {                            /* every row: the rotation, recorded (UP: +1, as the block's move) */
-        prj.phrases[p].rot = (uint8_t)((prj.phrases[p].rot + (d < 0 ? 1 : 15)) & 15);
-        changed();
-        char rb[12];
-        strcpy(rb, "ROT "); strcat(rb, hex2(prj.phrases[p].rot));
-        say(rb);
-        return;
-    }
     if (c0 >= 3 && ((c0 - 3) & 1)) c0--;             /* (a value's command with it, and a command's value) */
     if (c1 >= 3 && !((c1 - 3) & 1)) c1++;
     if (c1 > 8) c1 = 8;
+    if (k >= 16) {                            /* every row: the columns rotate, the selection stays whole */
+        for (int c = c0; c <= c1; c++) {
+            uint8_t v[16];
+            for (int i = 0; i < 16; i++) v[i] = *grid_cell(i, c);
+            for (int i = 0; i < 16; i++) *grid_cell(i, c) = v[(i - d + 16) & 15];
+        }
+        changed();
+        say(d < 0 ? "ROTATED UP" : "ROTATED DOWN");
+        return;
+    }
     int start = d < 0 ? (t - 1) & 15 : t, len = k + 1;
     for (int c = c0; c <= c1; c++) {
         uint8_t v[16];
@@ -3494,6 +3519,18 @@ static int key_inst_of_row(void)
     return c != F8_NONE ? c & 0x7F : row_inst(p, ph_row);
 }
 static int key_bank(void) { return key_inst_of_row() & 0x70; }
+/* The KEYS block (the pool's OPTION, and MAKE KIT): the I column's sixteen keys play the sixteen instruments from
+ * prj.key_base, whatever the rows name -- so a kit stays on the keys. With none set (F8_NONE) they follow the
+ * row's bank, as before; that is what lost a kit: a row naming 02 put the keys on 00-0F, and the kit in 10-1B
+ * seemed overwritten by the new 02 (the user's, 2026-12-13). */
+static int key_base(void) { return prj.key_base < F8_INSTS ? prj.key_base : key_bank(); }
+static int key_slot(int n)              /* the instrument key n plays in the I column, or -1 (no instrument key) */
+{
+    int d = key16(n);
+    if (d < 0) return -1;
+    int i = key_base() + d;
+    return i < F8_INSTS ? i : -1;
+}
 int ui_key16(int n) { return key16(n); }
 static uint8_t pad_held[PK_COUNT];   /* (by function) */
 static uint32_t pad_sel_t;              /* when the pad's SEL went down */
@@ -3503,6 +3540,21 @@ static int arrow_key = -1;              /* the arrow held, and when it acts agai
 static uint32_t arrow_next;
 /* The pool's pick for the phrase (the M8's SHIFT + LEFT from the pool, here also the EDIT button): the
  * instrument new notes and an empty I cell take from now on, whichever track plays it; then the phrase. */
+/* The pool's OPTION: the KEYS block from the highlighted instrument -- the I column's sixteen keys play it and the
+ * fifteen after it (x0 the first key), whatever the phrase's rows name; OPTION on the block's first again clears it
+ * (the keys follow the row's bank). The pool's K column shows each one's key. */
+static void pool_keys(void)
+{
+    char s[28];
+    if (prj.key_base == inst_num) { prj.key_base = F8_NONE; say("KEYS FOLLOW THE ROW"); }
+    else {
+        prj.key_base = (uint8_t)inst_num;
+        int hi = inst_num + 15 < F8_INSTS ? inst_num + 15 : F8_INSTS - 1;
+        strcpy(s, "KEYS PLAY "); strcat(s, hex2(inst_num)); strcat(s, "-"); strcat(s, hex2(hi));
+        say(s);
+    }
+    changed();
+}
 static void pool_use(void)
 {
     char s[24];
@@ -3836,7 +3888,7 @@ static int pad_act(int a, int n, int down)
     if (a >= PK_EDIT) pad_held[a] = (uint8_t)down;
     /* SETTINGS' PAD CLICK: a pad key's press plays the click, at the SETTINGS' level, only while the song
      * is stopped (a click during a song would be a metronome). Pause is PM_STOP, so it clicks there too. */
-    if (down) plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);
+    if (down) plat_pad_click(pv.mode == PM_STOP ? settings.pad_click : 0);
     switch (a) {
     case PK_UP: case PK_DOWN: case PK_LEFT: case PK_RIGHT:
         if (down) { pad_arrow(a, 0); arrow_key = n; arrow_next = plat_ms() + 350; }
@@ -4297,7 +4349,7 @@ static void save_input(void)
     }
     for (int n = 0; n < 27; n++) {
         if (!(kdown & (1u << n))) continue;
-        plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);   /* (a key there is a button or an audition: it clicks) */
+        plat_pad_click(pv.mode == PM_STOP ? settings.pad_click : 0);   /* (a key there is a button or an audition: it clicks) */
         if (n == KEY_MODE) { pad_switch(); continue; }
         int pr = pad_role(n), place = pr == PK_UP || pr == PK_DOWN || pr == PK_EDIT || pr == PK_OPTION || (!wide() && n == 8);
         if (sv_inst && sv_load && !(nav && place)) {
@@ -4314,7 +4366,7 @@ static void save_input(void)
     uint32_t pdown = in.pad & ~last.pad;   /* (the input's own pad: always the places) */
     for (int b = 0; b < PAD_COUNT; b++) {
         if (!(pdown >> b & 1)) continue;
-        plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);   /* (the places click as a key's would) */
+        plat_pad_click(pv.mode == PM_STOP ? settings.pad_click : 0);   /* (the places click as a key's would) */
         if (b == PAD_UP) save_move(-1);
         else if (b == PAD_DOWN) save_move(1);
         else if (b == PAD_EDIT) save_go();
@@ -4403,7 +4455,7 @@ static void key(int n, int down)
 {
     /* SETTINGS' PAD CLICK: the two button keys (the keyboard's switch, the rest) click as the pad's keys do:
      * at the SETTINGS' level, only while the song is stopped (a click in the music would be a metronome). */
-    if (down && (n == KEY_MODE || n == KEY_REST)) plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);
+    if (down && (n == KEY_MODE || n == KEY_REST)) plat_pad_click(pv.mode == PM_STOP ? settings.pad_click : 0);
     if (n == KEY_MODE) {                /* (always: never a note) */
         /* SHIFT (the pad's) or SEL held, in PHRASE: REC on / off, as REC held -- without the hold (the user's ask,
          * 2026-12-01); SEL then does not act on its release */
@@ -4598,10 +4650,10 @@ static void key(int n, int down)
         if (n == KEY_REST) return;
         f8_step_t *s = &prj.phrases[p].s[row];
         int i = -1, nn = note;
-        if (ph_col == 2 && key16(n) >= 0 && prj.insts[(((s->inst != F8_NONE ? s->inst : last_inst) & 0x70) + key16(n)) & 0x7F].type != IT_NONE) {
-            i = (((s->inst != F8_NONE ? s->inst : last_inst) & 0x70) + key16(n)) & 0x7F;
+        if (ph_col == 2 && key_slot(n) >= 0 && prj.insts[key_slot(n)].type != IT_NONE) {
+            i = key_slot(n);
             nn = s->note < F8_NOTE_OFF ? s->note : last_note;   /* (the pitch it would be written at) */
-        } else if (ph_col == 2 && key16(n) < 0) return;
+        } else if (ph_col == 2 && key_slot(n) < 0) return;
         else                            /* (the note column, or an empty slot's key: a note, the row's instrument) */
             for (int r = row; r >= 0 && i < 0; r--) if (prj.phrases[p].s[r].inst != F8_NONE) i = prj.phrases[p].s[r].inst & 0x7F;
         if (i < 0) i = track_inst();
@@ -4615,11 +4667,11 @@ static void key(int n, int down)
      * instrument alone plays nothing; a note or an OFF already there stays). Heard, then the cursor down. */
     /* An empty slot's key is a note, the cursor's column notwithstanding: written in the note column, the row's
      * instrument left to inherit, nothing made (it wrote the empty slot's number into the row: a silent step) */
-    int slot_note = view == V_PHRASE && p != F8_NONE && ph_col == 2 && key16(n) >= 0 &&
-                    prj.insts[(key_bank() + key16(n)) & 0x7F].type == IT_NONE;
-    if (view == V_PHRASE && p != F8_NONE && ph_col == 2 && key16(n) >= 0 && !slot_note) {
+    int slot_note = view == V_PHRASE && p != F8_NONE && ph_col == 2 && key_slot(n) >= 0 &&
+                    prj.insts[key_slot(n)].type == IT_NONE;
+    if (view == V_PHRASE && p != F8_NONE && ph_col == 2 && key_slot(n) >= 0 && !slot_note) {
         f8_step_t *s = &prj.phrases[p].s[row];
-        int i = (key_bank() + key16(n)) & 0x7F;   /* (the bank of the instrument the row plays) */
+        int i = key_slot(n);            /* (the KEYS block's, or the bank of the instrument the row plays) */
         s->inst = (uint8_t)i; last_inst = i; inst_picked = 1;
         if (s->note == F8_NONE) s->note = (uint8_t)last_note;
         changed();
@@ -4927,6 +4979,7 @@ static void tap(int b)
         break;
 
     case B_OPTION:   /* M8: FX helper/chooser */
+        if (view == V_INST_POOL && !fx_help) { pool_keys(); break; }   /* (the pool: the KEYS block, not commands) */
         if (fx_help) fx_help_insert();    /* a second OPTION, button or pad: take the selected command */
         else fx_help_open();
         break;
@@ -5037,16 +5090,11 @@ static void leds(void)
             plat_led(LED_NOTE(n), perf_held >> n & 1 ? 255 : 64);
             continue;
         }
-        if (keys_inst()) {              /* the I column: the bank's sixteen lit, the row's instrument brightest (its
-                                           own cell's full, an inherited one as the note column's cursor), an empty
-                                           slot faint; the row's off the pad's ten keys: the nearest end flashing, as
-                                           a note off the keys does. Any other note key dark, as it is idle */
-            int d = key16(n), c = prj.phrases[cur_phrase()].s[ph_row].inst, r = key_inst_of_row(),
-                i = key_bank() + d, rd = r & 15, w = key_window();
-            int edge = !pad_on() || wide() ? -1 : rd < w ? w : rd > w + 9 ? w + 9 : -1;   /* (the row's off the window) */
-            if (d >= 0 && d == edge) { plat_led(LED_NOTE(n), flash_on ? 160 : 0); continue; }
-            plat_led(LED_NOTE(n), d < 0 ? 0 : i == r ? (c != F8_NONE ? 255 : 160) :
-                                  prj.insts[i].type != IT_NONE ? 128 : 24);
+        if (keys_inst()) {              /* the I column: the instrument keys dark. They were lit (the bank's sixteen,
+                                           the row's brightest, an empty slot faint), at the pad's own level, so the
+                                           pad could not be told from them -- "it makes the M8 pad disappear" (the
+                                           user's, 2026-12-13). The screen's KEYS line says what they play */
+            plat_led(LED_NOTE(n), 0);
             continue;
         }
         if (n == cur_flash && !lit) { plat_led(LED_NOTE(n), flash_on ? 160 : 0); continue; }
@@ -5061,6 +5109,7 @@ void ui_init(void)
     custom_push();                        /* (the custom colors first: the theme may be them) */
     g_theme(settings.theme);              /* the theme the flash holds (a first power-on: DEFAULT) */
     player_preview_vol(settings.keys_vol);
+    player_metronome(settings.metro);
     octave = settings.keys_oct;
     memset(&in, 0, sizeof in);
     memset(&last, 0, sizeof last);
@@ -5232,7 +5281,7 @@ void ui_poll(void)
         }
         /* the keys' switch works here too: with the pad off (notes mode, as in performance mode) the list has no
          * arrows, and this brings the pad back to scroll it */
-        if ((in.notes & ~last.notes) >> KEY_MODE & 1) { plat_pad_click(pv.mode == PM_STOP ? settings.click : 0); pad_switch(); dirty = 1; }
+        if ((in.notes & ~last.notes) >> KEY_MODE & 1) { plat_pad_click(pv.mode == PM_STOP ? settings.pad_click : 0); pad_switch(); dirty = 1; }
         /* performance mode: a performance key pressed shows the help for that key, and does nothing else (the
          * modal swallows the key: no effect, no snapshot) */
         if (perf_on) {
@@ -5245,7 +5294,7 @@ void ui_poll(void)
             if (!(pressed & (1u << b))) continue;
             btn_t[b] = now; btn_used[b] = 1;
             if (b == B_OPTION) {        /* OPTION: the selected entry's explanation shows; again, it goes */
-                plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);
+                plat_pad_click(pv.mode == PM_STOP ? settings.pad_click : 0);
                 shortcuts_option(); dirty = 1;
                 continue;
             }
@@ -5270,7 +5319,7 @@ void ui_poll(void)
         }
         /* the modal returns before pad_act, which is where a pad key's click sounds: a press of any pad key
          * clicks here too, as it does on every page (SETTINGS' PAD CLICK, the song stopped only) */
-        if (click) plat_pad_click(pv.mode == PM_STOP ? settings.click : 0);
+        if (click) plat_pad_click(pv.mode == PM_STOP ? settings.pad_click : 0);
         /* held: again after 350 ms, then every 70 ms, as the pad's arrows repeat on the pages */
         static int sc_rep_dir;
         static uint32_t sc_rep_next;

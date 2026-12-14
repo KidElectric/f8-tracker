@@ -517,6 +517,7 @@ static const bank_entry_t *uentry(int u)
     return &h->e[u];
 }
 int snd_sample_count(void) { return SMP_COUNT + SMP_BANK_SLOTS; }
+int snd_sample_builtin(int i) { return i >= 0 && i < SMP_COUNT; }
 const char *snd_sample_name(int i)
 {
     if (i >= 0 && i < SMP_COUNT) return SMP_INFO[i].name;

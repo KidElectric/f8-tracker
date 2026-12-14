@@ -46,6 +46,7 @@ void player_master_block(int32_t *b);   /* (tests: the DJ filter and the limiter
  * The track is also the fader the keys' voice takes, chord or none (the cursor's: ui.c sends it every poll). */
 void player_keys_chord(int track, const f8_fx_t *fx);
 void player_preview_vol(uint8_t vel);               /* a preview note's velocity (the settings'; 0: the default) */
+void player_metronome(uint8_t level);               /* SETTINGS' METRONOME: 0 off, 1-0F its level (a hit every beat while playing) */
 void player_audition(const f8_inst_t *in, int note, int on);   /* the keys: an instrument not in the project (copied) */
 void player_preview_on_track(int track, int inst, int note);   /* a key in the phrase view: on the track's voice */
 void player_inst_changed(int inst);             /* an instrument edited: the notes it is sounding take the edit

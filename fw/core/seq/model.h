@@ -210,6 +210,10 @@ typedef struct {
     /* OTT's TIME (its envelopes' speed: 00 10 %, 80 100 %, FF about 1000 %) and COLOR (its two bands: below 80 the
      * crossover lower and the low band lifted, above 80 higher and the high band; 80 even) */
     uint8_t ott_time, ott_color;
+    /* the KEYS block (the instrument pool's OPTION, MAKE KIT): the I column's keys play the sixteen instruments from
+     * this one, x0 on the first key; F8_NONE: they follow the bank of the row's instrument (ui.c's key_slot). (Here:
+     * the byte that was the padding before the EQ's int16s) */
+    uint8_t key_base;
     /* The main mix's 3-band parametric EQ (the M8's EQ Editor; slice A: the mix only, no banks yet). The
      * bands are the screen's LOW, MID, HIGH. Gain is signed centi-dB (-1200..1200 = -12..+12 dB; a cut's
      * is its passband's makeup), FREQ is hertz, Q is 1..127 (q = value/32), and TYPE / MODE are the EQT_ /

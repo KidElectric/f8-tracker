@@ -166,7 +166,7 @@ static void golden_tests(void)
         }
         CHECK(!bad, "%d command(s) without one id of their own: add them to the END of save.c's CMD_OF_ID", bad);
     }
-    /* the settings before the song: each written (one padding byte between them, before the EQ's int16s) */
+    /* the settings before the song: each written (the padding byte before the EQ's int16s is key_base's now) */
     {
         uint32_t n, un = 0;
         const uint8_t *cov = save_prj_covered(&n);

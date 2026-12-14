@@ -454,6 +454,8 @@ void model_inst_default(f8_inst_t *in, int type)
         in->p[SP_DETUNE] = 0x80;
         in->p[SP_STEPS] = 0x10;
         in->mod[0].dest = MD_OFF;       /* (a hit plays out whole: no envelope closes it) */
+        in->transp = 0;                 /* (a kit's keys are its slices: a scale snapping them picks other drums. A
+                                         * bank sample picked takes it on again: ui.c's SAMPLE) */
     } else if (type == IT_MACROSYN) {
         in->p[XP_TIMBRE] = in->p[XP_COLOR] = 0x80;   /* (CSAW, the middle of both) */
     } else if (type == IT_DRUMSYN) {
@@ -463,6 +465,7 @@ void model_inst_default(f8_inst_t *in, int type)
         in->p[DP_EXTRA] = 0x80;         /* the type's fourth control (the kick's DRIVE here) */
         in->p[DP_LEVEL] = 0x80;
         in->mod[0].dest = MD_OFF;       /* no envelope closes a drum hit */
+        in->transp = 0;                 /* (a drum does not follow the scale: MAKE KIT's pieces keep their pitch) */
     } else if (type == IT_HYPERSYN) {
         in->p[HP_CHORD] = 0;
         in->p[HP_SHIFT] = 0;            /* (offsets 1-3: the bank chord's first triad) */
@@ -607,6 +610,7 @@ void model_new(void)
     memset(prj.name, '-', F8_NAME - 1);
     prj.tempo = 120;
     prj.clock_out = 1;
+    prj.key_base = F8_NONE;             /* (no KEYS block: the keys follow the row's bank) */
     prj.vol_main = 0xFF;
     prj.vol_cho = prj.vol_del = prj.vol_rev = 0xFF;
     prj.lim = 0; prj.djf = 0x80; prj.ott = 0;

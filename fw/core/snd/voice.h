@@ -76,6 +76,7 @@ static inline uint8_t snd_meter_map(uint32_t a)
 }
 const int16_t *snd_sin_tab(void);       /* sin, 1024 entries a cycle, Q15 (the player's vibrato) */
 /* SAMPLER's samples: the built-in fifteen (samples.h), then the bank's sixteen slots (model.h's SMP_BANK_FIRST) */
+int snd_sample_builtin(int i);         /* 1: sample i is one of the built-ins (all drums: KICK .. BREAK) */
 int snd_sample_count(void);             /* 31, always (an empty slot is a name, U03 ----, and plays nothing) */
 const char *snd_sample_name(int i);     /* (a bank slot's: U01 NAME, in one of two buffers) */
 int snd_sample_slices(int i);           /* its slice markers, 0 none */

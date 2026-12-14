@@ -53,6 +53,8 @@ static void song(int type, int cmd, int val, int on)
     now_ms = 0;
     f8_inst_t *in = &prj.insts[0];
     model_inst_default(in, type);
+    in->transp = 1;                     /* (TRANSP on, every type: the drums' default is off, and the scale and
+                                         * transpose commands are gated on it) */
     in->filter = FLT_LP; in->cutoff = 0xA0; in->res = 0x40;
     in->cho = in->del = in->rev = 0x80;
     in->amp = 0x40;

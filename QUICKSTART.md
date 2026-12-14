@@ -77,7 +77,7 @@ middle (C-5 to C-6), with no OCT window.
 | SHIFT + arrows | the views, as the M8's map: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG and CHAIN, GROOVE (then SCALE) above PHRASE, MODS (then the INST. POOL) above INST.; the MIXER below every one of them (up again goes back where you were), the EFFECTS below the mixer, EQ right of the effects. PLAY on the mixer, effects and PROJECT pages plays the song |
 | EDIT | as SEL (twice: as SEL twice); EDIT + arrows: the value, left/right 1, up/down 16; EDIT + ALG: the value by 1, EDIT + SELECT: by 16 |
 | SHIFT + OPTION | **selection mode** (SONG, CHAIN, PHRASE, TABLE): the arrows widen it; SHIFT + OPTION again: whole columns, then everything; HOME leaves it |
-| PHRASE selection mode, every row selected | **rotation**: EDIT + UP/DOWN (or K1) records the phrase's rotation — the loop then plays from that row (the header shows `ROT`); the steps stay where they are, and turning back unrotates |
+| PHRASE selection mode, every row selected | **rotation**: EDIT + UP/DOWN (or K1) rotates the selected columns in place, row 0 going round to 15 (up) or 15 to 0 (down); select every column to rotate the whole phrase, notes and effects together |
 | OPTION in selection mode | **copy** the selection |
 | EDIT + OPTION | **cut**: in selection mode the selection; else the value under the cursor (an empty note: a note-off) |
 | SHIFT + EDIT | **paste** at the cursor (in the columns it came from when the cursor's do not hold the same kind) |
@@ -88,7 +88,7 @@ middle (C-5 to C-6), with no OCT window.
 | OPTION + PLAY | **solo** the cursor's track, or the mixer's (release OPTION first to hold it; PLAY first: only while held). OPTION and PLAY: the pad's keys or the buttons |
 | OPTION + SHIFT + PLAY | clear every mute and the solo |
 | PLAY | as PLAY; SHIFT + PLAY or EDIT + PLAY (EDIT is the pad's SEL): as SEL + PLAY — the song from the song row |
-| any pad key | the pad click — a short tap into the speaker (SETTINGS' **PAD CLICK**, 0-8, its level), while the song is stopped |
+| any pad key | the pad click — a short tap into the speaker (SETTINGS' **PAD CLICK**, 0-0F, its level), while the song is stopped |
 
 (These last three are the M8's, in the M8's orders: the *other* order of OPTION and SHIFT enters selection mode.)
 
@@ -98,9 +98,12 @@ to notes when you want them as the top of the keyboard. The rest key works in bo
 the mode key is **6** and the rest key **Y**.
 
 **The phrase's I column: the keys are instruments.** On the I column the keys play and write a bank's instruments
-(a kit made with MAKE KIT on a DRUMSYN, or any 16 of your own) instead of notes; the bank is the row's, or the last
-one used, and the footer says which (`KEYS 10-19`). Each key writes its instrument (a row with no note gets the last
-one), plays it and moves down.
+(a kit made with MAKE KIT on a DRUMSYN, or any 16 of your own) instead of notes. Which sixteen is the **KEYS block**:
+in the instrument pool, **OPTION** on an instrument makes the keys play it and the fifteen after it (the pool's `K`
+column shows each one's key; OPTION on the block's first again turns it off), and MAKE KIT sets it to the new kit. So
+the kit stays on the keys whatever instrument a row names. With no block the keys follow the bank of the row's
+instrument. The footer says which (`KEYS* 10-19`, the `*` for a block). Each key writes its instrument (a row with
+no note gets the last one), plays it and moves down. The instrument keys are not lit, so the pad stays easy to see.
 - **M8 pad on:** six keys below the pad (F-4 to A#4) and four above it, with a dead key between them and the pad,
   so the arrows and the drums work together. Ten keys: OCT- / OCT+ move them along the bank (x0-x9, x6-xF).
 - **Notes:** the first sixteen keys (F-4 up) are x0-xF side by side.
@@ -213,10 +216,12 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   `.f8theme` file, or **UPLOAD** one -- it becomes CUSTOM and the FM-1 shows it at once, even while playing. (Each
   color change is written to the flash a moment later, so a song may dip for an instant as you edit. BACK UP EVERYTHING includes the custom theme, and RESTORE puts it back.)
 - **The pad click** (SETTINGS): a pad key's press plays a short click into the speaker and the jack, at
-  PAD CLICK 0-8 (0: none, 8 the loudest; default 2) -- after MASTER and LINE GAIN, so neither scales it, and
-  only while the song is stopped (a click in the music would be a metronome; a pause counts as stopped). The
-  keyboard's switch key (the last black key) and the rest key (the last white key) click too. The
-  USB audio the computer hears never has it.
+  PAD CLICK 0-0F (0: none, 0F the loudest; default 09) -- after MASTER and LINE GAIN, so neither scales it, and
+  only while the song is stopped (a pause counts as stopped). The keyboard's switch key (the last black key) and
+  the rest key (the last white key) click too. The USB audio the computer hears never has it.
+- **The metronome** (SETTINGS' **METRONOME**, 0-0F; 0: off): while the song plays, a DRUMSYN rim hit on every beat,
+  the bar's first an octave higher (C-5, then C-4 three times). Like the pad click, it goes to the speaker and the
+  jack after MASTER, never into USB audio.
 - **SAVE** opens the list of projects, PROJECT_001 to PROJECT_022 (`*`: filled, with its NAME; `< NOW`: the one
   loaded). SELECT, or the pad's up and down, picks one; SEL or SAVE saves there. A filled one asks first: SEL or SAVE
   again saves over it, HOME goes back. HOME closes the list. The SAVE light is on while there are changes not

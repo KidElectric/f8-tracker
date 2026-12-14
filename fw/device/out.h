@@ -12,7 +12,7 @@
 #ifndef F8_OUT_H
 #define F8_OUT_H
 #include <stdint.h>
-#include "snd/click.h"                  /* SETTINGS' PAD CLICK: the pad key's click, after MASTER and LINE GAIN */
+#include "snd/clicks.h"                 /* SETTINGS' PAD CLICK and METRONOME, after MASTER and LINE GAIN */
 
 #ifndef OUT_C2                           /* the includer's mark for what a block's job runs of it (main.c: core 2's */
 #define OUT_C2                           /* room, plat.h's PLAT_C2) */
@@ -58,15 +58,26 @@ static inline OUT_C2 int32_t out_ceiling(int32_t v)
     return v < 0 ? -a : a;
 }
 
-/* SETTINGS' PAD CLICK: the next frame of the click, mono, 0 when none is sounding. The output stage (core 2 on
- * the device) reads the plain state click.h shares with the main loop, as it reads out_gain. */
+/* SETTINGS' PAD CLICK and METRONOME: the next frame of the two, mono, 0 when neither is sounding. The output stage
+ * (core 2 on the device) reads the plain state clicks.h shares with the main loop and the player. */
 static inline OUT_C2 int32_t click_frame(void)
 {
-    if (click_i < 0)
-        return 0;
-    int32_t s = (int32_t)CLICK_SMP[click_i] * click_g >> 9;
-    if (++click_i >= CLICK_N)
-        click_i = -1;
+    int32_t s = 0;
+    if (click_i >= 0) {
+        s = (int32_t)CLICK_SMP[click_i] * click_g >> 9;
+        if (++click_i >= CLICK_N)
+            click_i = -1;
+    }
+    if (metro_i >= 0) {
+        int32_t i = metro_i;
+        if (metro_hi) {
+            s += (int32_t)METRO_HI[i] * metro_g >> 9;
+            metro_i = i + 1 >= METRO_HI_N ? -1 : i + 1;
+        } else {
+            s += (int32_t)METRO_LO[i] * metro_g >> 9;
+            metro_i = i + 1 >= METRO_LO_N ? -1 : i + 1;
+        }
+    }
     return s;
 }
 

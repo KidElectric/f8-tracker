@@ -208,6 +208,7 @@ static const pfield_t PRJ_F[] = {
     PF(26, midi_rec_vel), PF(27, midi_rec_del), PF(28, midi_map_chan), PF(29, midi_cue_chan), PF(30, midi_ch),
     PF(31, midi_tinst), PF(32, midi_tpg), PF(33, midi_tmode), PF(34, fx_p[FXE_MOD]), PF(35, fx_p[FXE_DEL]),
     PF(36, fx_p[FXE_REV]), PF(37, key), PF(38, scale), PF(39, ott_time), PF(40, ott_color),
+    PF(41, key_base),
 };
 #define N_PRJ_F (sizeof PRJ_F / sizeof PRJ_F[0])
 /* An instrument's settings and a scale's, by id: only for naming a MIDI mapping's target (the instrument record

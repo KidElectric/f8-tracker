@@ -26,6 +26,7 @@ __attribute__((weak)) int plat_midi_tx(const uint8_t m[3]) { (void)m; return -1;
 __attribute__((weak)) int plat_midi_tx_at(const uint8_t m[3], int frame) { (void)frame; return plat_midi_tx(m); }
 __attribute__((weak)) void plat_master_set(uint16_t v) { (void)v; }
 __attribute__((weak)) void plat_pad_click(uint8_t v) { (void)v; }
+__attribute__((weak)) void plat_metro(uint8_t v, int accent) { (void)v; (void)accent; }
 __attribute__((weak)) int plat_out_delay(void) { return 2 * PLAT_HALF; }
 __attribute__((weak)) uint32_t plat_usb_resets(void) { return 0; }
 __attribute__((weak)) int plat_usb_up(void) { return 1; }

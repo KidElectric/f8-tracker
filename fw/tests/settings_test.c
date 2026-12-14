@@ -36,8 +36,10 @@ int main(void)
     /* 1: a first power-on (the flash erased) is the defaults, and says so */
     ff_reset(0xFF);
     CHECK(settings_boot() == 0, "a factory flash must read as none");
-    CHECK(settings.theme == 0 && settings.keys_on == 1 && settings.keys_vol == 0x60 && settings.keys_oct == 3 && settings.click == 2,
-          "the defaults: got %d %d %02X %d %d", settings.theme, settings.keys_on, settings.keys_vol, settings.keys_oct, settings.click);
+    CHECK(settings.theme == 0 && settings.keys_on == 1 && settings.keys_vol == 0x60 && settings.keys_oct == 3 && settings.click == 2 &&
+          settings.pad_click == 9 && settings.metro == 0,
+          "the defaults: got %d %d %02X %d %d %d %d", settings.theme, settings.keys_on, settings.keys_vol, settings.keys_oct,
+          settings.click, settings.pad_click, settings.metro);
     CHECK(settings.last_slot == 0xFF, "no last slot by default, got %u", settings.last_slot);
 
     /* 2: a write and a power keep it (the record in block 0, the first of the two) */
@@ -179,18 +181,33 @@ int main(void)
     CHECK(ff_writes >= f0 + 2, "the retry, when due (erase, then the write), got +%u", (unsigned)(ff_writes - f0));
     CHECK(settings_boot() == 1 && settings.theme == 6, "the retry landed, got %d", settings.theme);
 
-    /* 9: the pad click: a value round-trips, 0 stays 0, and a record of another build's clamps to the page's */
+    /* 9: the pad click (0-0F) and the metronome: a value round-trips, 0 stays 0, and a record of another build's
+     * clamps to the page's */
     ff_reset(0xFF);
     settings_default();
-    settings.click = 7;
+    settings.pad_click = 7; settings.metro = 0x0C;
     CHECK(settings_write() == 0, "the click's write");
-    CHECK(settings_boot() == 1 && settings.click == 7, "the click round-trips, got %d", settings.click);
-    settings.click = 0;
+    CHECK(settings_boot() == 1 && settings.pad_click == 7 && settings.metro == 0x0C, "the click and metronome round-trip, got %d %d",
+          settings.pad_click, settings.metro);
+    settings.pad_click = 0; settings.metro = 0;
     CHECK(settings_write() == 0, "a click 0 write");
-    CHECK(settings_boot() == 1 && settings.click == 0, "a click 0 stays 0, got %d", settings.click);
-    settings.click = 9;
+    CHECK(settings_boot() == 1 && settings.pad_click == 0 && settings.metro == 0, "0 stays 0, got %d %d", settings.pad_click, settings.metro);
+    settings.pad_click = 0x40; settings.metro = 0x20;
     CHECK(settings_write() == 0, "a click past the range out");
-    CHECK(settings_boot() == 1 && settings.click == 8, "a click past its range is the loudest, got %d", settings.click);
+    CHECK(settings_boot() == 1 && settings.pad_click == 15 && settings.metro == 15, "past the range is the loudest, got %d %d",
+          settings.pad_click, settings.metro);
+
+    /* 10: a record from before the 16 levels (its rest 0xFF where pad_click and metro now are): the old click at
+     * the same loudness (1 -> 05, 2 -> 09, 5 and up -> 0F), the metronome off */
+    static const uint8_t OLD[4][2] = { { 0, 0 }, { 1, 5 }, { 2, 9 }, { 8, 15 } };
+    for (int k = 0; k < 4; k++) {
+        ff_reset(0xFF);
+        settings_default();
+        settings.click = OLD[k][0]; settings.pad_click = 0xFF; settings.metro = 0xFF;
+        CHECK(settings_write() == 0, "an old record out");
+        CHECK(settings_boot() == 1 && settings.pad_click == OLD[k][1] && settings.metro == 0,
+              "old click %d: want %d, got %d (metronome %d)", OLD[k][0], OLD[k][1], settings.pad_click, settings.metro);
+    }
 
     if (fails) printf("settings: %d FAILED\n", fails);
     else printf("settings: all passed\n");

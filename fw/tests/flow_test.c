@@ -1605,7 +1605,7 @@ int main(void)
         /* ABOUT: SEL on its row opens the whole screen; HOME comes back */
         tap(B_GLO); tap(B_GLO);                         /* (the page again, the cursor at the top) */
         turn(K_SELECT, -20);
-        turn(K_SELECT, 7);                              /* THEME KEYS VEL OCT CLICK LAYOUT ERASE ABOUT */
+        turn(K_SELECT, 8);                              /* THEME KEYS VEL OCT CLICK LAYOUT METRONOME ERASE ABOUT */
         tap(B_SEL);
         run(300);
         shot("settings-about");
@@ -1615,7 +1615,7 @@ int main(void)
         WANT(settings.theme == 0, "and back on the page (theme %d)", settings.theme);
 
         /* ERASE DATA: SEL asks, SEL erases, a power-on is factory */
-        turn(K_SELECT, 6);                              /* ERASE DATA */
+        turn(K_SELECT, 7);                              /* ERASE DATA */
         tap(B_SEL);                                     /* the question */
         run(300);
         shot("settings-erase");

@@ -1580,6 +1580,9 @@ void player_keys_chord(int track, const f8_fx_t *fx)
     kc_k = k;
 }
 void player_preview_vol(uint8_t v) { prev_vel = v ? v : F8_VEL_DEFAULT; }
+/* SETTINGS' METRONOME: its level (0: off), set from the main loop; the tick sounds it on the beat (player_audio) */
+static volatile uint8_t metro_lv;
+void player_metronome(uint8_t level) { metro_lv = level; }
 void player_preview_on_track(int track, int inst, int note)
 {
     if (!settings.keys_on) return;
@@ -2047,7 +2050,13 @@ void player_audio(int16_t *lr, int frames)
             int32_t tq8 = ext_on ? ext_tick_step() : (int32_t)tick_frames_q8;
             if (tq8 < 64) tq8 = 64;
             tick_acc_q8 -= SND_BLOCK << 8;
-            while (tick_acc_q8 <= 0) { clock_msg(0xF8); tick(); play_tick_n++; tick_acc_q8 += tq8; }
+            while (tick_acc_q8 <= 0) {
+                clock_msg(0xF8);
+                /* the metronome: every quarter (24 ticks, F8_PPQ) from the transport's start, the bar's first
+                 * (every fourth) higher; into the analog out alone, never USB audio (plat_metro) */
+                if (metro_lv && play_tick_n % 24u == 0) plat_metro(metro_lv, play_tick_n % 96u == 0);
+                tick(); play_tick_n++; tick_acc_q8 += tq8;
+            }
             int any = 0;
             for (int t = 0; t < F8_TRACKS; t++) any |= tr[t].playing;
             if (!any) { mode = PM_STOP; clock_msg(0xFC); }

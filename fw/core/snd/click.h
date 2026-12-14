@@ -58,17 +58,4 @@ static const int16_t CLICK_SMP[CLICK_N] PLAT_C2_RO = {
     0, -36, 20, 0, -34, 0, 42, 0,
 };
 
-/* The click's state: the frame of the next sample (-1: none) and the SETTINGS' level's gain (level * 2048,
- * applied >> 9: the sample is 16-bit, the output 24-bit, so level 8 peaks at ~6.25% of full scale, -24 dB).
- * Plain volatile data: the main loop (core 1) arms it, the output stage (core 2, out.h's OUT_C2) reads it,
- * as out_gain and out_mono_half are shared. */
-static volatile int32_t click_i = -1;
-static volatile uint16_t click_g;
-
-static inline void click_arm(uint8_t level)
-{
-    click_g = level * 2048u;
-    click_i = level ? 0 : -1;
-}
-
 #endif
