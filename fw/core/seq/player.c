@@ -18,6 +18,7 @@ void (*player_usb)(const int32_t *lr, const int16_t *click, int n);
  * they went out on (an instrument's channel may change while they ring: their end has to reach the channel they
  * started on). A track has one; so has the keys' voice (SND_KEYS), which plays while the song does. */
 typedef struct { uint8_t note[CHORD_MAX], n, ch; } chord_out_t;
+#define TRK_OVR 12                      /* the parameter commands a track holds across notes (the M8's rule, trigger) */
 
 typedef struct {
     uint8_t playing;
@@ -41,6 +42,11 @@ typedef struct {
     int8_t pbn; int32_t bend_q8;
     uint8_t vib_speed, vib_depth; uint32_t vib_ph;
     int8_t pit; int32_t fine_q8;
+    /* the instrument's parameters as the phrase's commands left them (REV, CUT, PAN ...: snd_param's), held for a
+     * note with no instrument number -- the M8's rule: a row with one retriggers the instrument and every parameter
+     * goes back to the instrument's; a row without one keeps what the commands set (trigger, inst_trig) */
+    uint8_t ovr_n, ovr_cmd[TRK_OVR], ovr_val[TRK_OVR];
+    uint8_t inst_trig;                  /* the note in hand comes with an instrument number (play_step sets it) */
     uint8_t hop_on, hop_row;
     int8_t sng_on; int8_t sng_rows;
     uint8_t rep_on[3], rep_cmd[3], rep_val[3], rep_inc[3];
@@ -382,6 +388,7 @@ static void track_silence(int t)
     tr[t].arp_on = 0; tr[t].pend_on = 0; tr[t].kill_on = tr[t].off_on = 0; tr[t].ret_period = tr[t].ret_single = 0;
     tr[t].vib_depth = 0; tr[t].pbn = 0; tr[t].bend_q8 = 0; tr[t].glide_left = 0;
     tr[t].rmx_on = 0; tr[t].aux = 0; tr[t].aux_tic = 0; tr[t].aux_cnt = 0; tr[t].aux_tsp = 0;
+    tr[t].ovr_n = 0; tr[t].pit = 0; tr[t].fine_q8 = 0;   /* (a start is the instrument's own again) */
     midi_hold[t] = F8_NONE;            /* (the sequencer took the track back: nothing of MIDI's is sounding) */
 }
 
@@ -679,7 +686,15 @@ static void trigger(int t, int note, int vel, const int8_t *chd, int chd_n, int 
         s->glide_left = s->psl;
     }
     s->note = (uint8_t)note;
-    s->bend_q8 = 0; s->fine_q8 = 0; s->pit = 0; s->tbl_tsp = 0; s->aux_tsp = 0; s->tbl_vel = 0xFF;
+    /* The M8's rule (its manual: commands "stay relative until a note is triggered either with a RET command or
+     * with an instrument number present in the I column. At which point all parameters are reset to the
+     * instrument's assigned values"): a note with its instrument number starts from the instrument, PIT and FIN
+     * included; one without keeps what the commands set -- a REV FF a few rows up still sends, as PERF REC's
+     * held pairs need (every note used to start from the instrument: a command lasted until the next note) */
+    const int keep = !s->inst_trig;
+    s->inst_trig = 1;                   /* (the next trigger: an instrument's, unless play_step says otherwise) */
+    if (!keep) { s->ovr_n = 0; s->fine_q8 = 0; s->pit = 0; }
+    s->bend_q8 = 0; s->tbl_tsp = 0; s->aux_tsp = 0; s->tbl_vel = 0xFF;
     s->arp_i = 0; s->arc_tick = 0;
     s->kill_on = s->off_on = 0;
     int det;
@@ -691,6 +706,7 @@ static void trigger(int t, int note, int vel, const int8_t *chd, int chd_n, int 
                                            * place is a new chord or none, and the old voices cannot be left out) */
     if (!(s->mute || s->perf_mute || (solo != F8_NONE && solo != t))) {
         snd_note_on(t, in, s->inst, n, vel);
+        for (int k = 0; k < s->ovr_n; k++) snd_param(t, s->ovr_cmd[k], s->ovr_val[k]);   /* (the held parameters) */
         if (in->type == IT_MIDIOUT && chd_n > 1) chord_play(&s->co, t, in, n, hyper_root(t, n), chd, chd_n, vel);
         if (in->type == IT_HYPERSYN) hyper_chord_on(t, t, in, hyper_root(t, n), chd, chd_n, crd);
     }
@@ -907,6 +923,7 @@ static void play_step(int t, const f8_step_t *st, int from_pending)
                                  *  if (prj.insts[s->inst].transp) n += s->tsp + prj.transpose; */
             if (n < 0) n = 0;
             if (n > 127) n = 127;
+            s->inst_trig = eff.inst != F8_NONE;   /* (no instrument number: the parameters held, trigger) */
             trigger(t, n, s->vel, chd, chd_n, chd_crd);
         }
     }
@@ -953,6 +970,26 @@ static void play_step(int t, const f8_step_t *st, int from_pending)
     if (s->aux_now) { s->aux_now = 0; aux_row(t); }
 }
 
+/* a phrase's parameter command, held for the track's notes without an instrument number (trigger). Not the ones
+ * that are an act rather than a setting: a MIDI CC or program sent again, a slice cued again, a drum struck again.
+ * The same command again replaces its value; a full list drops its oldest */
+static void ovr_put(track_t *s, int cmd, int val)
+{
+    if ((cmd >= FX_CCA && cmd <= FX_CCJ) || cmd == FX_PGM || cmd == FX_SLI || cmd == FX_STA || cmd == FX_DMD) return;
+    for (int k = 0; k < s->ovr_n; k++)
+        if (s->ovr_cmd[k] == cmd) {
+            memmove(&s->ovr_cmd[k], &s->ovr_cmd[k + 1], (size_t)(s->ovr_n - k - 1));
+            memmove(&s->ovr_val[k], &s->ovr_val[k + 1], (size_t)(s->ovr_n - k - 1));
+            s->ovr_n--;
+            break;
+        }
+    if (s->ovr_n == TRK_OVR) {
+        memmove(&s->ovr_cmd[0], &s->ovr_cmd[1], TRK_OVR - 1);
+        memmove(&s->ovr_val[0], &s->ovr_val[1], TRK_OVR - 1);
+        s->ovr_n--;
+    }
+    s->ovr_cmd[s->ovr_n] = (uint8_t)cmd; s->ovr_val[s->ovr_n] = (uint8_t)val; s->ovr_n++;
+}
 static void exec_cmd(int t, int cmd, int val, int in_table)
 {
     track_t *s = &tr[t];
@@ -1098,7 +1135,8 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
     case FX_FIN: s->fine_q8 = (int8_t)val * 2; apply_pitch(t); break;
     /* (RND and RNL never reach here: play_step rewrites the row with what they rolled) */
     default:
-        snd_param(t, cmd, val);
+        if (snd_param(t, cmd, val) && !in_table) ovr_put(s, cmd, val);   /* (held for the notes after it with no
+                                                                         * instrument number: trigger) */
     }
 }
 
@@ -1288,6 +1326,7 @@ static void tick_track(int t)
                 if (n > 127) n = 127;
                 track_note_kill(t);
                 int8_t no_chd[1] = { 0 };
+                s->inst_trig = 0;           /* (a stutter of the note sounding: what the commands set holds) */
                 trigger(t, n, s->vel, no_chd, 0, 0);
             }
         }

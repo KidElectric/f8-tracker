@@ -1244,6 +1244,7 @@ int snd_chord_kept(int vi, int8_t *steps, int *crd, int *t)
 void snd_note_set(int vi, int note) { vc[vi].note = (uint8_t)note; }
 void snd_vol_track(int vi, int t) { vc[vi].vt = (uint8_t)(t >= 0 && t < F8_TRACKS ? t : F8_NONE); }
 void snd_vol(int vi, int vel, int tvel) { vc[vi].vel = vel; vc[vi].tvel = tvel == 0xFF ? 255 : tvel; }
+const f8_inst_t *snd_voice_inst(int vi) { return &vc[vi].in; }
 int snd_active(int vi) { return vc[vi].on; }
 int snd_note(int vi) { return vc[vi].on ? vc[vi].note : -1; }
 int32_t snd_pitch_q8(int vi) { return vc[vi].pitch_q8; }   /* (for player_test: the pitch a voice was set, Q8) */

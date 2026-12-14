@@ -237,6 +237,8 @@ static void scales(void)
     prj.phrases[5].s[0].fx[0].cmd = FX_SCA; prj.phrases[5].s[0].fx[0].val = 0x01;
     prj.phrases[5].s[1].note = 49; prj.phrases[5].s[1].fx[0] = (f8_fx_t){ FX_PIT, 0x03 };   /* (49 + 3 = E: E, detune in)
                                                                                                  * -> 52×256 + 128) */
+    prj.phrases[5].s[4].inst = 2; prj.phrases[5].s[8].inst = 2;   /* (instrument numbers: PIT's 03 ends there -- without
+                                                                    * them it holds, the M8's rule: param_hold) */
     prj.phrases[5].s[4].note = 52; prj.phrases[5].s[4].fx[0].cmd = FX_NONE;               /* (E written, o = 0: not moved,
                                                                                                  * its interval's detune) */
     prj.phrases[5].s[8].note = 51; prj.phrases[5].s[8].fx[0].cmd = FX_NONE;               /* (D# written: off major,
@@ -489,6 +491,35 @@ static void snapshots(void)
 }
 
 /* ---- the phrase's rotation: the loop starts at the phrase's rot and wraps back to it, every pass ---- */
+/* The M8's rule for the parameter commands: a note with an instrument number starts from the instrument; a note
+ * without one keeps what the commands set (REV FF on row 0 still sends on row 2's note; row 4's instrument number
+ * puts the instrument's REV back). PIT the same */
+static void param_hold(void)
+{
+    player_stop();
+    model_new();
+    player_all_on();
+    model_inst_default(&prj.insts[0], IT_WAVSYNTH); prj.insts[0].rev = 0x10;
+    memset(&prj.phrases[3], F8_NONE, sizeof prj.phrases[3]);
+    for (int i = 0; i < 16; i++) for (int k = 0; k < 3; k++) prj.phrases[3].s[i].fx[k] = (f8_fx_t){ FX_NONE, 0 };
+    prj.phrases[3].s[0].note = 60; prj.phrases[3].s[0].inst = 0;
+    prj.phrases[3].s[0].fx[0] = (f8_fx_t){ FX_REV, 0xFF };
+    prj.phrases[3].s[0].fx[1] = (f8_fx_t){ FX_PIT, 0x02 };
+    prj.phrases[3].s[2].note = 62;                           /* (no instrument number: held) */
+    prj.phrases[3].s[4].note = 64; prj.phrases[3].s[4].inst = 0;   /* (one: the instrument's again) */
+    player_play_phrase(0, 3);
+    const int step = PLAT_RATE * 60 / (120 * 4);             /* (a step at 120, six ticks of 24 a beat) */
+    frames(step * 2 + step / 2);                             /* (inside row 2) */
+    CHECK(snd_active(0) && snd_voice_inst(0)->rev == 0xFF && snd_note(0) == 64,
+          "a note with no instrument number: REV %02X (want FF, held), sounding %d (want 64: 62 + PIT 02)",
+          snd_voice_inst(0)->rev, snd_note(0));
+    frames(step * 2);                                        /* (inside row 4) */
+    CHECK(snd_active(0) && snd_voice_inst(0)->rev == 0x10 && snd_note(0) == 64,
+          "a note with an instrument number: REV %02X (want 10, the instrument's), sounding %d (want 64, no PIT)",
+          snd_voice_inst(0)->rev, snd_note(0));
+    player_stop();
+}
+
 static void phrase_rotation(void)
 {
     player_stop();
@@ -1472,6 +1503,8 @@ static void bank_chords(void)
 
 int main(void)
 {
+    app_init();
+    param_hold();
     app_init();
     model_inst_default(&prj.insts[0], IT_WAVSYNTH);
     /* TBL in a phrase: the table's first row on the same step, after the row's other commands */

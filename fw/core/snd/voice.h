@@ -43,6 +43,7 @@ void snd_vol_track(int v, int track);   /* the track whose mixer volume voice v 
                                         * the track they play for */
 void snd_vol(int v, int vel, int tvel); /* the phrase's velocity (0-7F) and the table's (0-FF, FF = as is) */
 int snd_param(int v, int cmd, int val); /* an instrument / modulation / engine command on the copy: 1 taken */
+const f8_inst_t *snd_voice_inst(int vi);   /* (tests) the instrument as voice vi plays it: commands applied */
 int snd_active(int v);                  /* it sounds */
 int snd_note(int v);                    /* the note it plays (MIDI), or -1 */
 void snd_render(int32_t *lr, int frames);   /* frames (a multiple of SND_BLOCK) added into lr, stereo interleaved */
