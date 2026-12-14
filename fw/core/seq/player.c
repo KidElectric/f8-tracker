@@ -71,6 +71,9 @@ typedef struct {
                                               * cursor itself runs on, silent, underneath */
     uint8_t rt_phrase; int8_t rt_tsp;      /* the slice's phrase and the chain's transpose for it */
     uint8_t rt_srow, rt_stick;             /* the slice's own playhead: its row and the ticks it has played */
+    uint8_t rt_wait;                       /* the retrig held on a row with no note: armed, not sounding -- the
+                                              * cursor plays on, heard, and the first row with a note it reaches
+                                              * starts the slice (a press needs no aim at the note) */
     uint8_t rv_row, rv_phrase; int8_t rv_tsp;   /* REVERSE's own playhead: its row, and the phrase and the transpose
                                               * it was pressed under (the cursor runs forward, silent, beside it) */
     int8_t perf_dir;                       /* performance mode: -1 while REVERSE is held -- the rows go back */
@@ -830,7 +833,7 @@ static uint8_t play_what = PM_NOTE | PM_FX;
 static void play_step(int t, const f8_step_t *st, int from_pending);
 static void play_cursor(int t, const f8_step_t *st, int from_pending)
 {
-    play_what = tr[t].perf_rt || tr[t].perf_dir ? PM_FX : (PM_NOTE | PM_FX);   /* (a held retrig or reverse sounds the
+    play_what = (tr[t].perf_rt && !tr[t].rt_wait) || tr[t].perf_dir ? PM_FX : (PM_NOTE | PM_FX);   /* (a held retrig or reverse sounds the
                                                                    * track: the cursor under it is silent) */
     play_step(t, st, from_pending);
     play_what = PM_NOTE | PM_FX;
@@ -1236,6 +1239,12 @@ static int next_phrase_row(int t)
     return 1;
 }
 
+static int row_has_note(int phrase, int row)
+{
+    uint8_t n = prj.phrases[phrase].s[row].note;
+    return n != F8_NONE && n != F8_NOTE_OFF;
+}
+
 static void start_step(int t)
 {
     track_t *s = &tr[t];
@@ -1248,7 +1257,16 @@ static void start_step(int t)
         if (!s->playing || q_fire) return;
     }
     s->step_ticks = (uint8_t)n;
-    if (s->phrase != F8_NONE) play_cursor(t, &prj.phrases[s->phrase].s[s->step], 0);
+    if (s->phrase != F8_NONE) {
+        play_cursor(t, &prj.phrases[s->phrase].s[s->step], 0);
+        if (s->perf_rt && s->rt_wait && row_has_note(s->phrase, s->step)) {
+            /* the armed retrig's note: the cursor has just struck it, so the slice starts with this row, at
+             * its first tick -- as a press on the row's own start would */
+            s->rt_wait = 0;
+            s->rt_row = s->step; s->rt_phrase = s->phrase; s->rt_tsp = s->tsp;
+            s->rt_srow = s->rt_row; s->rt_stick = 0; s->rt_acc = 0;
+        }
+    }
 }
 
 /* ---- the retrigs: the live row's note re-articulated at the held key's rate, the sequence under it ---- */
@@ -1302,7 +1320,7 @@ static void tick_track(int t)
      * overlapping double-hits); the last row wraps it early. The slice has its own playhead and plays only
      * notes; the cursor runs on underneath as if no key were held -- its commands, its chain, its song --
      * silent, so the release lands where the cursor would have been */
-    if (s->perf_rt && s->phrase != F8_NONE) {
+    if (s->perf_rt && !s->rt_wait && s->phrase != F8_NONE) {
         s->rt_stick++;
         if (++s->rt_acc >= RT_TICKS[s->perf_rt]) {         /* (the window is up: the slice from its first row) */
             s->rt_acc = 0; s->rt_srow = s->rt_row; s->rt_stick = 0;
@@ -1347,7 +1365,7 @@ static void tick_track(int t)
                                          * (as under a retrig, which wins when both are held), so the release
                                          * lands where the cursor would have been */
             s->rv_row = (uint8_t)((s->rv_row + F8_STEPS - 1) & 15);
-            if (!s->perf_rt) play_slice(t, s->rv_phrase, s->rv_tsp, s->rv_row);
+            if (!s->perf_rt || s->rt_wait) play_slice(t, s->rv_phrase, s->rv_tsp, s->rv_row);
         }
         advance_step(t);
         if (q_fire) return;             /* (what was queued takes over: tick()) */
@@ -1913,7 +1931,17 @@ void player_perf_retrig(int track, uint8_t divs, int on)
     if (on) {
         if (divs == PERF_RT_ALL) return;
         s->perf_rt_held |= bit;
+        if (s->perf_rt && !s->rt_wait) {
+            /* a rate over one sounding: the slice stays where it is, the new rate's window counted from the
+             * same start, so the change lands on the grid it already plays */
+            s->perf_rt = divs;
+            s->rt_acc = (uint8_t)(s->rt_acc % RT_TICKS[s->perf_rt]);
+            return;
+        }
         s->perf_rt = divs;                           /* (the last key pressed sounds) */
+        /* a row with no note: armed, the cursor plays on (heard) to the next row with one, which starts the
+         * slice (start_step) -- a press on the gap before a note needs no precise timing */
+        s->rt_wait = s->phrase == F8_NONE || !row_has_note(s->phrase, s->step);
         s->rt_row = s->step;                         /* (the row the cursor is on now: the slice starts there) */
         s->rt_phrase = s->phrase; s->rt_tsp = s->tsp;
         /* No strike at the press: the row is already sounding from its own start, so the slice begins as if
@@ -1929,7 +1957,10 @@ void player_perf_retrig(int track, uint8_t divs, int on)
             uint8_t r = 0;
             while (next && !(next & 1)) { next >>= 1; r++; }   /* (the lowest held rate) */
             s->perf_rt = next ? (uint8_t)(r + 1) : 0;
-            s->rt_acc = 0;
+            if (s->perf_rt && !s->rt_wait) s->rt_acc = (uint8_t)(s->rt_acc % RT_TICKS[s->perf_rt]);   /* (the slice
+                                                       * plays on at the held rate, on its grid) */
+            else s->rt_acc = 0;
+            if (!s->perf_rt) s->rt_wait = 0;
         }
     }
 }
@@ -1989,7 +2020,7 @@ int player_snap_load(void)
                 if (s->rt_held[t] >> (r - 1) & 1) player_perf_retrig(t, (uint8_t)r, 1);
             player_perf_retrig(t, (uint8_t)s->rt[t], 1);
             tr[t].rt_row = s->rt_row[t];               /* (the row it was re-triggering from, not the one now) */
-            tr[t].rt_srow = tr[t].rt_row; tr[t].rt_stick = 0;
+            tr[t].rt_srow = tr[t].rt_row; tr[t].rt_stick = 0; tr[t].rt_wait = 0;
             tr[t].rt_phrase = tr[t].phrase; tr[t].rt_tsp = tr[t].tsp;
         }
     }

@@ -842,6 +842,45 @@ static void perf(void)
     pn = 0;
     for (int i = 0; i < mo_n; i++) pn += mo[i][0] == 0x96 && mo[i][1] == 64;
     CHECK(pn == 1, "the 1/8 did not hit once on the row's grid (%d)", pn);
+    /* pressed on a row with no note, the retrig waits: the cursor plays on, heard, and the first row with a
+     * note starts the slice (the user's: "while it is held on a blank area the cursor should just proceed
+     * until it hits a note"). From row 3 (blank, ticks 18-23) a 1/16 arms; row 5's note (tick 30) sounds and
+     * repeats every six ticks; row 2's note never comes back */
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(20000);                      /* (about tick 20: inside row 3) */
+    mo_n = 0;
+    player_perf_retrig(0, PERF_RT16, 1);
+    frames(5000);                       /* (row 4, blank: nothing yet) */
+    int wn = 0;
+    for (int i = 0; i < mo_n; i++) wn += mo[i][0] == 0x96;
+    CHECK(wn == 0, "the armed retrig sounded before a note (%d)", wn);
+    frames(25000);                      /* (row 5 at tick 30, then hits at 36, 42) */
+    player_perf_retrig(0, PERF_RT16, 0);
+    player_stop();
+    int a65 = 0, a64 = 0;
+    for (int i = 0; i < mo_n; i++) {
+        if (mo[i][0] != 0x96) continue;
+        a65 += mo[i][1] == 65; a64 += mo[i][1] == 64;
+    }
+    CHECK(a65 >= 3, "the armed retrig did not start on the next note and repeat it (%d)", a65);
+    CHECK(a64 == 0, "the armed retrig looped back to an earlier row (%d)", a64);
+    /* a second rate over a sounding retrig keeps its slice: 1/4 from row 2, then 1/32 added -- row 2's note
+     * stutters, it does not jump to the cursor's row */
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(13000);
+    player_perf_retrig(0, PERF_RT4, 1);
+    frames(15000);                      /* (the cursor, silent, in row 4) */
+    mo_n = 0;
+    player_perf_retrig(0, PERF_RT32, 1);
+    frames(10000);
+    player_perf_retrig(0, PERF_RT32, 0);
+    player_perf_retrig(0, PERF_RT4, 0);
+    player_stop();
+    int s64 = 0;
+    for (int i = 0; i < mo_n; i++) s64 += mo[i][0] == 0x96 && mo[i][1] == 64;
+    CHECK(s64 >= 2, "the second rate left the sounding slice (row 2's note %d)", s64);
     /* the retrig under which the cursor runs on, silent: held from row 2 for about 25 ticks, the rows the
      * cursor passes (row 5's note) stay silent, and the release lands where the cursor is -- row 14 comes
      * about 70 ticks after the press, not 72 ticks after the release */
