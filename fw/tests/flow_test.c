@@ -1992,6 +1992,15 @@ int main(void)
         prj = keep;
     }
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
+    {
+        save_wipe();
+        /* nothing saved: the demo song opens, named on SONG, and the footer says so until something is pressed */
+        app_init(); run(SPLASH_MS + 300);
+        shot("demo-boot");
+        WANT(ui_view() == 0 && ui_demo_hint(), "the demo at a first power-on: view %d, hint %d", ui_view(), ui_demo_hint());
+        turn(K_K3, 1); run(60);
+        WANT(!ui_demo_hint(), "the demo's hint stays after an input");
+    }
     printf("flow: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
 }

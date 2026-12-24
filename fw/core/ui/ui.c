@@ -91,6 +91,7 @@ static int prev_chain, prev_phrase;     /* the last ones before SEL made a new o
 static uint32_t unsaved;
 static char toast[40];
 static uint32_t toast_t;
+static uint8_t demo_hint;               /* the demo song was just opened: the footer says so, until anything is pressed */
 static player_view_t pv;
 enum { KM_PAD, KM_NOTES, KM_CHORD, KM_COUNT };   /* the keys' mode (pad_switch, below) */
 static uint8_t keys_mode;
@@ -177,6 +178,8 @@ static void inst_empty_say(int n);   /* (the empty-slot toast, field_edit's INST
 /* a change to the song. On an instrument's pages it is that instrument's: the notes it is sounding take it now */
 static void changed(void) { unsaved++; dirty = 1; if (inst_page(view)) player_inst_changed(cur_inst()); }
 static void say(const char *s) { strncpy(toast, s, sizeof toast - 1); toast[sizeof toast - 1] = 0; toast_t = plat_ms(); dirty = 1; }
+void ui_demo(void) { demo_hint = 1; view = V_SONG; dirty = 1; }
+int ui_demo_hint(void) { return demo_hint && !strncmp(prj.name, "F8-DEMO", 7); }
 void ui_say(const char *s) { say(s); }   /* (app.c's MIDI poll: CLOCK LOST, and the like) */
 
 /* ---- small formatting ---- */
@@ -1402,6 +1405,14 @@ static void draw_header(void)
     header_meter();
     int col = (int)strlen(name) + 1;
     switch (view) {
+    case V_SONG: {                      /* the project's name (its padding off; a new song's, all of it: nothing) */
+        char s[F8_NAME];
+        int n = F8_NAME - 1;
+        memcpy(s, prj.name, F8_NAME - 1);
+        while (n && (s[n - 1] == '-' || s[n - 1] == ' ' || !s[n - 1])) n--;
+        s[n] = 0;
+        put(col, 0, s, C_LCYAN);
+        break; }
     case V_CHAIN: { int c = cur_chain(); put(col, 0, c == F8_NONE ? "--" : hex2(c), C_LCYAN); break; }
     case V_PHRASE: { int p = cur_phrase(); put(col, 0, p == F8_NONE ? "--" : hex2(p), C_LCYAN);
         if (p != F8_NONE && model_phrase_used_elsewhere(p, cur_chain())) put(col + 2, 0, "*", C_LGREY);
@@ -1412,7 +1423,7 @@ static void draw_header(void)
     case V_MAPS: put(col, 0, dec(prj.n_maps), C_LCYAN); put(col + (prj.n_maps > 99 ? 4 : prj.n_maps > 9 ? 3 : 2), 0, "OF 128", C_DGREY); break;
     case V_INST: case V_MODS: put(col, 0, hex2(cur_inst()), C_LCYAN); break;
     }
-    put(14, 0, perf_on ? "PERF" : "    ", perf_on ? C_YELLOW : C_DGREY);   /* (performance mode's mark, clear of
+    if (perf_on) put(view == V_SONG ? 18 : 14, 0, "PERF", C_YELLOW);   /* (performance mode's mark, clear of SONG's name and
                                                                              * the meter at col 23) */
     put(33, 0, pv.mode != PM_STOP ? ">" : " ", C_LGREEN);
     put(34, 0, "T", C_LGREY);
@@ -2608,6 +2619,7 @@ static void draw_footer(void)
     else if (view == V_MAPS) h = "K1/K2: VALUE  REC: DELETE  HOME: BACK";
     if (h) put(0, 18, h, C_DGREY);
     if (plat_ms() - toast_t < 2000 && toast[0]) put(0, 19, toast, C_YELLOW);
+    else if (ui_demo_hint()) put(0, 19, "DEMO SONG: PRESS PLAY TO HEAR IT", C_YELLOW);
     else {
         {   /* (the track's row on every page: PRESETS is the track everywhere now, and the instrument the INST
              * field's -- row 1 of the instrument pages, under the header) */
@@ -5299,6 +5311,7 @@ void ui_poll(void)
     {   /* an input this pass: what it may change, watched for the undo (undo_end at poll_tail) */
         int any = in.buttons != last.buttons || in.notes != last.notes || in.pad != last.pad || arrow_key >= 0;
         for (int k = 0; k < K_COUNT; k++) any |= in.knob[k] != 0;
+        if (any && !splash_open && demo_hint) { demo_hint = 0; dirty = 1; }
         if (any && !splash_open && !sv_open && !about_open && !erase_open && !kit_ask_open) { undo_begin(); undo_watch_view(); }
     }
     if (splash_open) {                  /* the splash: its time, or anything pressed, closes it -- and does only that

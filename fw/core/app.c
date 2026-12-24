@@ -48,7 +48,7 @@ void midi_poll(void);
 static int wipe(void)
 {
     ui_factory_reset();
-    save_demo();
+    if (save_demo() == SAVE_OK) ui_demo();
     return settings_write();
 }
 
@@ -60,10 +60,11 @@ void app_init(void)
     bank_init();                        /* (before the saves: a claimed bank's region is not theirs) */
     settings_boot();                    /* (the system settings: a first power-on is the defaults) -- before the
                                          * saves: the record's last_slot is the project the boot reopens */
-    if (save_boot() < 0) save_demo();   /* (the last project opened, else the newest save, else the demo song) */
+    int demo = save_boot() < 0 && save_demo() == SAVE_OK;   /* (the last project opened, else the newest save, else the demo song) */
     snd_init();
     player_init();
     ui_init();
+    if (demo) ui_demo();
 }
 
 void app_poll(void)
