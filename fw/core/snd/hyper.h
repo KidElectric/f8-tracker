@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 F8 Tracker contributors */
 /* HYPERSYN's oscillators (the M8's Hypersynth, PLAN.md): a chord of up to HYPER_TONES tones, each two band-limited
- * saws (polyBLEP, integer: Braids' fixed-point step), detuned by SWARM and spread left / right by WIDTH, and a
- * square sub-oscillator under the root. Stereo. Its state lives in MACROSYN's per-voice scratch (macro.h:
+ * saws (polyBLEP, integer: Braids' fixed-point step) or two of SHAPE's other waves (hyper_waves.h), detuned by
+ * SWARM and spread left / right by WIDTH, and a square sub-oscillator under the root. Stereo. Its state lives in MACROSYN's per-voice scratch (macro.h:
  * snd_engine_mem): a voice runs one engine at a time.
  * The chord: the player works it out (seq/player.c: the chord layer, scale steps) and hands the voice its tones
  * as pitch deltas from the root (snd_chord), so whatever moves the root's pitch moves the whole chord. */
@@ -32,9 +32,12 @@ void hyper_start(int v);                /* a note on voice v: its state taken fr
 void hyper_chord(int v, const int16_t *delta_q8, int n);   /* the note's chord: n tones' deltas (delta[0] 0) */
 void hyper_keep(int v, const int8_t *steps, int n, int crd, int t);   /* (voice.h: snd_chord_keep) */
 int hyper_kept(int v, int8_t *steps, int *crd, int *t);
+#define HYPER_SHAPES 12                 /* the M8's twelve, in its order: SAW, SOFT SAW .. SINE ORGAN */
+const char *hyper_shape_name(int s);
 /* SND_BLOCK frames of voice v into l and r (16-bit scale), its chord on the root's pitch pq (MIDI note, Q8);
- * shift, swarm, width, sub 0-255. r null: mono into l (WIDTH 00: the two channels would be the same) */
-void hyper_render(int v, int32_t pq, int shift, int swarm, int width, int sub, int32_t *l, int32_t *r);
+ * shape 0 .. HYPER_SHAPES - 1 (else SAW), shift, swarm, width, sub 0-255. r null: mono into l (WIDTH 00:
+ * the two channels would be the same) */
+void hyper_render(int v, int32_t pq, int shape, int shift, int swarm, int width, int sub, int32_t *l, int32_t *r);
 
 uint32_t snd_note_inc(int32_t pq);      /* (voice.c) a MIDI note in Q8 -> a phase increment, 2^32 a cycle */
 

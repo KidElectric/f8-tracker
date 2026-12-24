@@ -472,6 +472,7 @@ void model_inst_default(f8_inst_t *in, int type)
         in->p[HP_SWARM] = 0x40;
         in->p[HP_WIDTH] = 0x80;
         in->p[HP_SUBOSC] = 0;           /* (off) */
+        in->p[HP_SHAPE] = 0;            /* (SAW) */
         in->p[HP_SCALE] = HP_SCALE_TRACK;   /* the track's, the M8's 00: a song in a scale plays its chords (a
                                              * CHROMATIC one counts the steps as semitones) */
     } else if (type == IT_MIDIOUT) {

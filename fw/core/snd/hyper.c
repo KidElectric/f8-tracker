@@ -6,6 +6,15 @@
 #include "hyper.h"
 #include "macro.h"
 #include "voice.h"
+#include "hyper_waves.h"
+
+const char *hyper_shape_name(int s)
+{
+    static const char *N[HYPER_SHAPES] = { "SAW", "SOFT SAW", "DARK SAW", "SQUARE SOFT", "TRIANGLE", "SINE", "SINE 3X",
+                                           "SINE FB", "SINE FOLD", "SINE RING", "SINE HALF", "SINE ORGAN" };
+    return s >= 0 && s < HYPER_SHAPES ? N[s] : "?";
+}
+_Static_assert(sizeof HYPER_W0 / sizeof *HYPER_W0 == HYPER_SHAPES - 1, "hyper_waves.h: a wave a SHAPE but SAW");
 
 /* the polynomial band-limited step's two halves (Braids' ThisBlepSample / NextBlepSample), t the step's place
  * between the samples, 0..65535; for a step of the ramp's full 0..32767 */
@@ -116,11 +125,34 @@ static void saw_block(uint32_t *php, int32_t *nxp, uint32_t inc, int32_t cl, int
     *php = ph; *nxp = nx;
 }
 
-void hyper_render(int v, int32_t pq, int shift, int swarm, int width, int sub, int32_t *l, int32_t *r)
+/* one oscillator's block of a SHAPE's wave (a cycle read between its points) into l and r, weighted cl and cr (Q14);
+ * r null: l alone. The version with the most harmonics that fit under half the rate, or fold back only just under
+ * it. The phase is the saw's, and the saw's next sample is kept with it: SHAPE turned on a held note runs on */
+static void wave_block(uint32_t *php, int32_t *nxp, uint32_t inc, int shape, int32_t cl, int32_t cr, int32_t *l, int32_t *r)
+{
+    const uint32_t top = 0x80000000u / 4 * 5;           /* (half the rate, and a quarter over) */
+    int bits = 8;
+    const int16_t *w = HYPER_W2[shape - 1];
+    if (inc < top / 32) { w = HYPER_W0[shape - 1]; bits = 9; }
+    else if (inc < top / 10) w = HYPER_W1[shape - 1];
+    uint32_t ph = *php;
+    const int si = 32 - bits, sf = si - 15;
+    for (int i = 0; i < SND_BLOCK; i++) {
+        ph += inc;
+        const int16_t *a = w + (ph >> si);
+        int32_t s = a[0] + (((a[1] - a[0]) * (int32_t)((ph >> sf) & 0x7FFF)) >> 15);
+        l[i] += (s * cl) >> 14;
+        if (r) r[i] += (s * cr) >> 14;
+    }
+    *php = ph; *nxp = (int32_t)(ph >> 17);
+}
+
+void hyper_render(int v, int32_t pq, int shape, int shift, int swarm, int width, int sub, int32_t *l, int32_t *r)
 {
     int fresh;
     hyper_t *h = state(v, &fresh);
     if (fresh) { hyper_init(h, v); h->n = 1; h->delta[0] = 0; }
+    if (shape < 0 || shape >= HYPER_SHAPES) shape = 0;
     int n = h->n < 1 ? 1 : h->n > HYPER_TONES ? HYPER_TONES : h->n;
     const int16_t *delta_q8 = h->delta;
     memset(l, 0, SND_BLOCK * sizeof *l);
@@ -139,7 +171,14 @@ void hyper_render(int v, int32_t pq, int shift, int swarm, int width, int sub, i
          * before (so the pairs do not beat together) */
         int32_t dq = swarm * 4 * (8 + k) / 8;
         uint32_t det = ((inc >> 12) * (uint32_t)dq) >> 4;
-        if (r) {
+        if (shape) {
+            /* SWARM 00: the second drawn into step with the first, a quarter of the way a block (two sines at one
+             * pitch, their phases wherever they started, could cancel for good; a jump would click where a
+             * modulation takes SWARM to 0 on a held note) */
+            int32_t pull = det ? 0 : (int32_t)(h->ph[k][1] - h->ph[k][0]) / (4 * SND_BLOCK);
+            wave_block(&h->ph[k][0], &h->nx[k][0], inc - det, shape, r ? ca : g / 2, cb, l, r);
+            wave_block(&h->ph[k][1], &h->nx[k][1], inc + det - (uint32_t)pull, shape, r ? cb : g / 2, ca, l, r);
+        } else if (r) {
             saw_block(&h->ph[k][0], &h->nx[k][0], inc - det, ca, cb, l, r);
             saw_block(&h->ph[k][1], &h->nx[k][1], inc + det, cb, ca, l, r);
         } else {                        /* (WIDTH 00: both saws at g/2 on the one channel) */

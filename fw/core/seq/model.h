@@ -151,8 +151,9 @@ enum { DP_MODEL, DP_DECAY, DP_TONE, DP_EXTRA, DP_LEVEL, DP_COUNT };
 /* HYPERSYN's parameters, over inst.p (the M8's Hypersynth, snd/hyper.h): the bank CHORD, then the four a
  * modulation slot reaches (SHIFT SWARM WIDTH SUBOSC), then the SCALE its offsets count in (the M8's: 00 the
  * track's, 01-10 one of the song's sixteen). CHORD is the bank chord a note
- * plays when its row (or the keys) names none. */
-enum { HP_CHORD, HP_SHIFT, HP_SWARM, HP_WIDTH, HP_SUBOSC, HP_SCALE, HP_COUNT };
+ * plays when its row (or the keys) names none. SHAPE: the tones' wave (hyper.h; 0 SAW, what a song from before it
+ * reads). */
+enum { HP_CHORD, HP_SHIFT, HP_SWARM, HP_WIDTH, HP_SUBOSC, HP_SCALE, HP_SHAPE, HP_COUNT };
 #define HP_SCALE_TRACK 0x00             /* SCALE 00: the track's (its SCA, else the song's SCG, else the project's) */
 #define HP_SCALE_SLOTS 0x10             /* SCALE 01-10: the song's scales 00-0F (the M8's numbering: save REVISION 4 on;
                                          * before it 00-0F were the slots and 10 the track's) */

@@ -43,6 +43,7 @@ static void go(int v);                     /* the view move (insert_value's way 
 #include "../store/settings.h"
 #include "../snd/voice.h"
 #include "../snd/macro.h"
+#include "../snd/hyper.h"
 #include "../snd/drum.h"
 #include "../fx/fx.h"                   /* the effects' own page: what a TIME comes to, and which sends have work */
 
@@ -661,8 +662,9 @@ static void inst_fields(f8_inst_t *in)
         field("REDUX", 9, 0, FK_HEX, &in->p[XP_REDUX], 0, 255, 0, 0);
         field("DEGRADE", 10, 0, FK_HEX, &in->p[XP_DEGRADE], 0, 255, 0, 0);
     } else if (in->type == IT_HYPERSYN) {
-        /* CHORD: the bank chord a note plays when its row names none (SEL: the CHORDS page, at it); then the four
-         * K1-K4 turn from SHIFT, and the SCALE its offsets count in */
+        /* SHAPE: the tones' wave; CHORD: the bank chord a note plays when its row names none (SEL: the CHORDS
+         * page, at it); then SHIFT SWARM WIDTH SUBOSC, and the SCALE its offsets count in */
+        field("SHAPE", 5, 0, FK_ENUM, &in->p[HP_SHAPE], 0, HYPER_SHAPES - 1, hyper_shape_name, 0);
         field("CHORD", 6, 0, FK_HEX, &in->p[HP_CHORD], 0, F8_CHORDS - 1, hyper_chord_name, 0);
         field("SHIFT", 7, 0, FK_HEX, &in->p[HP_SHIFT], 0, 255, 0, 0);
         field("SWARM", 8, 0, FK_HEX, &in->p[HP_SWARM], 0, 255, 0, 0x40);
@@ -841,6 +843,7 @@ static void cpu_test_load(int which)
         }
         if (type == IT_HYPERSYN) {      /* HYPERSYN's worst case: seven tones, all of them heard, both channels,
                                          * the sub, and the sends on */
+            in->p[HP_SHAPE] = 1;        /* (a wave: a little dearer than SAW) */
             in->p[HP_CHORD] = 0x0F;     /* bank chord 0F made six offsets below: seven tones */
             in->p[HP_SHIFT] = 0x80;
             in->p[HP_SWARM] = 0x80;

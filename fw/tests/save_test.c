@@ -249,6 +249,17 @@ static void golden_tests(void)
         CHECK(n && save_decode_mem(gbuf3, n) == SAVE_OK && !memcmp(&prj, &want, sizeof prj),
               "an instrument, step, chain or groove with every byte set did not come back whole: a field not saved");
     }
+    /* HYPERSYN's SHAPE: SAW by default, and back whole */
+    {
+        model_new();
+        model_inst_default(&prj.insts[9], IT_HYPERSYN);
+        CHECK(prj.insts[9].p[HP_SHAPE] == 0, "a new HYPERSYN is not on SAW");
+        prj.insts[9].p[HP_SHAPE] = 0x0B;
+        uint32_t n = save_encode_mem(gbuf3, sizeof gbuf3);
+        model_new();
+        CHECK(n && save_decode_mem(gbuf3, n) == SAVE_OK && prj.insts[9].type == IT_HYPERSYN && prj.insts[9].p[HP_SHAPE] == 0x0B,
+              "HYPERSYN's SHAPE does not round-trip (%02X)", prj.insts[9].p[HP_SHAPE]);
+    }
     /* a newer save: a record this firmware does not know, and records longer than it knows (their ends ignored) */
     {
         uint32_t o = 0;

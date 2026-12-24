@@ -992,7 +992,7 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
     } else if (in->type == IT_HYPERSYN) {
         /* SHIFT SWARM WIDTH SUBOSC (ep: p[1..4]); WIDTH 00 (as modulated) mono: one channel, one filter */
         int width = clampu8(ep[2]);
-        hyper_render((int)(v - vc), pq, clampu8(ep[0]), clampu8(ep[1]), width, clampu8(ep[3]), buf,
+        hyper_render((int)(v - vc), pq, in->p[HP_SHAPE], clampu8(ep[0]), clampu8(ep[1]), width, clampu8(ep[3]), buf,
                      width ? bufr : 0);
         if (width) rbuf = bufr;
     } else if (in->type == IT_DRUMSYN) {

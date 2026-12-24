@@ -6,6 +6,7 @@
  * (the FM-1's 56%: an estimate of HYPER X8's figure there).
  *   sh fw/tests/run_hyper.sh            the checks (ASan, UBSan)
  *   sh fw/tests/run_hyper.sh bench      the timing (-O2) */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -122,6 +123,121 @@ static void checks(void)
         for (int b = 0; b < BLOCKS; b++) snd_render(out + b * SND_BLOCK * 2, SND_BLOCK);
         WANT(sig() == fresh, "MACROSYN %s after HYPERSYN: not as a fresh one renders", macro_shape_name(shape));
     }
+}
+
+/* the level of the note's harmonic h in the left channel, over the last BLOCKS / 2 blocks (a Hann window, so its
+ * neighbors stay out) */
+static double harm(double f0, int h)
+{
+    int n = BLOCKS / 2 * SND_BLOCK, at = BLOCKS * SND_BLOCK - n;
+    double re = 0, im = 0, w = 2 * M_PI * f0 * h / PLAT_RATE;
+    for (int i = 0; i < n; i++) {
+        double x = out[2 * (at + i)] * (0.5 - 0.5 * cos(2 * M_PI * i / n));
+        re += x * cos(w * i); im += x * sin(w * i);
+    }
+    return 4 * sqrt(re * re + im * im) / n;
+}
+static double rms(void)
+{
+    double s = 0;
+    for (int i = 0; i < BLOCKS * SND_BLOCK; i++) s += (double)out[2 * i] * out[2 * i];
+    return sqrt(s / (BLOCKS * SND_BLOCK));
+}
+static void play_root(const f8_inst_t *in, int note, int v)     /* (the root alone, on voice v) */
+{
+    snd_init();
+    snd_note_on(v, in, 0, note, 0x7F);
+    memset(out, 0, sizeof out);
+    for (int b = 0; b < BLOCKS; b++) snd_render(out + b * SND_BLOCK * 2, SND_BLOCK);
+}
+/* SHAPE: SAW renders as it did before there was one; the others differ from it and from each other in their
+ * harmonics, sit near its level on every voice (no pair cancels, SWARM 00 too), fold nothing loud back at high
+ * notes, and run clean at the extremes */
+static void shapes(void)
+{
+    static const uint32_t WAS[5] = { 0x85dbe119u, 0x4b39acf5u, 0x0cbea6e2u, 0x249558bcu, 0x9c706addu };  /* (82ef1f0's) */
+    f8_inst_t in;
+    for (int k = 0; k < 5; k++) {
+        hyper_inst(&in);
+        in.p[HP_WIDTH] = k == 0 ? 0 : k == 1 ? 0x80 : 0xFF;
+        in.p[HP_SUBOSC] = k == 2 ? 0xC0 : 0;
+        in.p[HP_SWARM] = k == 3 ? 0 : k == 4 ? 0xFF : 0x40;
+        play(&in, 57);
+        WANT(sig() == WAS[k], "SAW (%d) renders otherwise than before SHAPE: %08x", k, sig());
+    }
+    static double H[HYPER_SHAPES][12];
+    hyper_inst(&in);
+    in.p[HP_SWARM] = 0;
+    play_root(&in, 45, 0);
+    for (int s = 0; s < HYPER_SHAPES; s++) {
+        in.p[HP_SHAPE] = (uint8_t)s;
+        play_root(&in, 45, 0);
+        double top = 0;
+        for (int h = 0; h < 12; h++) { H[s][h] = harm(110, h + 1); if (H[s][h] > top) top = H[s][h]; }
+        for (int h = 0; h < 12; h++) { H[s][h] = 20 * log10(H[s][h] / top + 1e-9); if (H[s][h] < -50) H[s][h] = -50; }
+        for (int q = 0; q < s; q++) {
+            double d = 0;
+            for (int h = 0; h < 12; h++) d += (H[s][h] - H[q][h]) * (H[s][h] - H[q][h]);
+            WANT(sqrt(d / 12) > 4, "SHAPE %s and %s: their harmonics %.1f dB apart", hyper_shape_name(s), hyper_shape_name(q), sqrt(d / 12));
+        }
+    }
+    for (int width = 0; width < 256; width += 0x80)
+        for (int v = 0; v <= F8_TRACKS; v++) {
+            in.p[HP_WIDTH] = (uint8_t)width; in.p[HP_SHAPE] = 0; in.p[HP_SWARM] = 0x40;
+            play_root(&in, 57, v);
+            double saw = rms();
+            in.p[HP_SWARM] = 0;
+            for (int s = 1; s < HYPER_SHAPES; s++) {
+                in.p[HP_SHAPE] = (uint8_t)s;
+                play_root(&in, 57, v);
+                double d = 20 * log10(rms() / saw);
+                WANT(d > -6 && d < 8, "SHAPE %s, WIDTH %02X, voice %d: %.1f dB from SAW", hyper_shape_name(s), width, v, d);
+            }
+        }
+    /* SWARM taken to 00 on a held note: the pair drawn into step without a jump (a SINE's steepest step no more) */
+    in.p[HP_WIDTH] = 0; in.p[HP_SHAPE] = 5;
+    int32_t steep[2] = { 0, 0 };
+    for (int cut = 0; cut < 2; cut++)
+        for (int at = 8; at < 40; at++) {
+            in.p[HP_SWARM] = cut ? 0xFF : 0;            /* (the measure: in step throughout) */
+            snd_init();
+            snd_note_on(0, &in, 0, 57, 0x7F);
+            memset(out, 0, sizeof out);
+            for (int b = 0; b < BLOCKS; b++) {
+                if (cut && b == at) { in.p[HP_SWARM] = 0; snd_inst_refresh(0, &in); }
+                snd_render(out + b * SND_BLOCK * 2, SND_BLOCK);
+            }
+            for (int i = 4 * SND_BLOCK; i < BLOCKS * SND_BLOCK; i++) {
+                int32_t d = out[2 * i] - out[2 * i - 2];
+                if (d < 0) d = -d;
+                if (d > steep[cut]) steep[cut] = d;
+            }
+        }
+    WANT(steep[0] > 0 && steep[1] < steep[0] * 3 / 2, "SWARM to 00 on a held SINE clicks: a step of %d, %d at 00 throughout", (int)steep[1], (int)steep[0]);
+    in.p[HP_SWARM] = 0;
+    for (int s = 1; s < HYPER_SHAPES; s++)              /* (what is not a harmonic: the whole less the harmonics) */
+        for (int n = 60; n <= 96; n += 12) {
+            in.p[HP_SHAPE] = (uint8_t)s;
+            play_root(&in, n, 0);
+            double f0 = 440 * pow(2, (n - 69) / 12.0), in_h = 0, folded = 0;
+            for (int h = 1; h * f0 < PLAT_RATE / 2; h++) in_h += pow(harm(f0, h), 2);
+            for (int h = 1; h <= 40; h++) {             /* (where harmonic h lands, folded, under 15 kHz) */
+                double f = fmod(h * f0, PLAT_RATE);
+                if (f > PLAT_RATE / 2) f = PLAT_RATE - f; else if (h * f0 < PLAT_RATE) continue;
+                double near = fmod(f, f0) / f0;
+                if (f < 15000 && near > 0.2 && near < 0.8) folded += pow(harm(f, 1), 2);
+            }
+            WANT(folded < in_h * 1e-4, "SHAPE %s at note %d: folded back at %.0f dB", hyper_shape_name(s), n, 10 * log10(folded / in_h));
+        }
+    for (int s = 1; s < HYPER_SHAPES + 1; s++)          /* (one past the last: SAW) */
+        for (int n = 0; n <= 127; n += 127)
+            for (int x = 0; x <= 255; x += 255) {
+                hyper_inst(&in);
+                in.p[HP_SHIFT] = in.p[HP_SWARM] = in.p[HP_WIDTH] = in.p[HP_SUBOSC] = (uint8_t)x;
+                in.p[HP_SHAPE] = (uint8_t)s;
+                play(&in, n);
+                WANT(peak() <= 32768 && peak() > 500, "SHAPE %d, note %d, knobs %02X: peak %d", s, n, x, (int)peak());
+            }
 }
 
 /* MIDI OUT's note-ons, captured (the platform's is weak) */
@@ -331,6 +447,7 @@ static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t
 static double bench(int which, int *sounding, int nosends)   /* nosends: 1 the sends off, 2 the filter */
 {
     ui_cpu_test(which);
+    if (nosends & 4) for (int t = 0; t < F8_TRACKS; t++) prj.insts[t].p[HP_SHAPE] = 0;   /* (SAW: the song has a wave) */
     for (int t = 0; t < F8_TRACKS; t++) {
         if (nosends & 1) prj.insts[t].cho = prj.insts[t].del = prj.insts[t].rev = 0;   /* (what the effects take) */
         if (nosends & 2) prj.insts[t].filter = FLT_OFF;     /* (what the filter takes: twice, a stereo engine) */
@@ -355,13 +472,13 @@ int main(int argc, char **argv)
     app_init();
     if (argc > 1 && !strcmp(argv[1], "bench")) {
         static const struct { int ct; const char *name; } T[] = {
-            { 1, "HARMONICS X8" }, { 2, "MACRO HEAVY X8" }, { 3, "ENGINES MIX" }, { 4, "HYPER X8" }, { 6, "USER SMP X8" },
+            { 1, "HARMONICS X8" }, { 2, "MACRO HEAVY X8" }, { 3, "ENGINES MIX" }, { 4, "HYPER X8" }, { -5, "  SAW" }, { 6, "USER SMP X8" },
             { -4, "  sends off" }, { -8, "  + filter off" }, { -1, "HARM filter off" } };
         double harm = 0;
         for (int r = 0; r < 2; r++)     /* (twice: the first pass warms the host up) */
             for (unsigned i = 0; i < sizeof T / sizeof *T; i++) {
                 int s;
-                int ct = T[i].ct < 0 ? -T[i].ct : T[i].ct, off = T[i].ct == -4 ? 1 : T[i].ct == -8 ? 3 : T[i].ct == -1 ? 2 : 0;
+                int ct = T[i].ct == -5 ? 4 : T[i].ct < 0 ? -T[i].ct : T[i].ct, off = T[i].ct == -5 ? 4 : T[i].ct == -4 ? 1 : T[i].ct == -8 ? 3 : T[i].ct == -1 ? 2 : 0;
                 double x = bench(ct == 8 ? 4 : ct, &s, off);
                 if (i == 0) harm = x;
                 if (r) printf("%-15s %d tracks sounding  host %.2f%% of real time  %.2fx HARMONICS  -> FM-1 ~%.0f%%\n",
@@ -370,6 +487,7 @@ int main(int argc, char **argv)
         return 0;
     }
     checks();
+    shapes();
     chord_layer();
     mono_same();
     printf(fails ? "hyper: %d FAILED\n" : "hyper: all passed\n", fails);

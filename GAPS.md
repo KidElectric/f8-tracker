@@ -215,7 +215,7 @@ field is named SCALE+TRP (f9e159e): the M8's option gates the scale and the tran
 
 | engine | M8 | F8 Tracker |
 |---|---|---|
-| **Hypersynth** | 6-note saw chord synth: 16 chord banks, SWARM/WIDTH/SHIFT, SUBOSC, a SCALE and a 12-value Shape | **done 2026-11-25** (`IT_HYPERSYN`, `fw/core/snd/hyper.c`): seven tones of two band-limited saws, stereo WIDTH, SWARM, SHIFT, SUBOSC, CHORD from the song's sixteen banks, SCALE; mods and FX `SHF SWM WID SUB`; voices 5-8 on core 2. Not checked against an M8: the "12-value Shape" this table once listed (none built) and SUBOSC's levels |
+| **Hypersynth** | 6-note saw chord synth: 16 chord banks, SWARM/WIDTH/SHIFT, SUBOSC, a SCALE and a 12-value Shape | **done 2026-11-25** (`IT_HYPERSYN`, `fw/core/snd/hyper.c`): seven tones of two band-limited saws, stereo WIDTH, SWARM, SHIFT, SUBOSC, CHORD from the song's sixteen banks, SCALE; mods and FX `SHF SWM WID SUB`; voices 5-8 on core 2. SHAPE added 2026-12-23: the M8's twelve by name (firmware 6.6.0), the waves F8 Tracker's own (`fw/tools/gen_hyper.py`). Not checked against an M8: those waves and SUBOSC's levels |
 | **WAVSYNTH** | 9 shapes **plus 61 wave tables**, each 64 waveforms morphed by **SCAN** | the pre-6.x engine: the old `MIRROR`/`OVERFLOW` set, **no wave tables and no SCAN** (`wave_build`, `fw/core/snd/voice.c`) |
 | **FMSYNTH** | 12 algorithms, 12 op shapes (incl. NOISE and the wave tables), **per-operator MOD slots** | 12 algorithms ✓, per-op MOD slots ✓ (2026-11-19), but **10 op shapes** (no SW6, no NOISE) |
 

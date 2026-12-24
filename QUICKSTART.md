@@ -118,7 +118,7 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 ## Shaping the sound
 
 - **ENV** opens the instrument. The top row, **INST**, is the slot being edited -- K1 steps it, held at `00` and
-  `7F` (PRESETS is the track). K1 on TYPE picks WAVSYNTH, FMSYNTH, SAMPLER, MIDI OUT, MACROSYN or DRUMSYN; SHAPE, FILTER, CUTOFF and RES are
+  `7F` (PRESETS is the track). K1 on TYPE picks WAVSYNTH, FMSYNTH, SAMPLER, MIDI OUT, MACROSYN, DRUMSYN or HYPERSYN; SHAPE, FILTER, CUTOFF and RES are
   the quick wins. Values are hex: `00` to `FF`.
 - **SAMPLER** plays the built-in sounds: thirteen drum hits, `KIT` (all of them, a slice each) and `BREAK` (a bar
   at 120 BPM, a slice a step). A new SAMPLER starts as `KIT` with SLICE ON, so the keys play the drums: the lowest key (F-4 at the default OCT 3) is the kick, then a hit a key
@@ -137,6 +137,13 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   sizzle ...) and LEVEL shape it, `80` each being the designed sound. A hit plays out after `OFF` (`KIL` stops it).
   Turning an instrument's TYPE to DRUMSYN asks **MAKE A DRUM KIT?** (SEL or EDIT: yes, HOME: just the one); KIT on its page (SEL) does the same any time: a whole bank of them, one voice each, for the I column's keys. Commands: `MDL`
   model, `DEC`, `TON`, `EXT`, `LEV`.
+- **HYPERSYN** plays a chord a note: up to seven tones, each two oscillators. **SHAPE** is their wave, the timbre:
+  SAW, SOFT SAW, DARK SAW, SQUARE SOFT, TRIANGLE, SINE and six more sines (3X, FB, FOLD, RING, HALF, ORGAN: the M8's
+  names, F8 Tracker's own waves). SWARM detunes each pair (`00`: steady; the plain sines beat slowly as it opens),
+  WIDTH spreads it left and right, SUBOSC adds a square under the root (up to `7F` two octaves down, from `81` one).
+  CHORD picks a chord of the song's bank (SEL on it edits them), its steps counted in SCALE: the song's scale unless
+  set, and under CHROMATIC a step is a semitone. SHIFT fades from the chord's first three added tones to its last
+  three. FILTER starts OFF: pick a type for CUTOFF and RES to work. Commands: `SHF`, `SWM`, `WID`, `SUB`, `CRD`.
 - **MIDI OUT** plays other gear over USB-MIDI: CHANNEL, BANK and PROGRAM (sent when they change), and ten CC slots
   (A-J: a controller number and a value; a value of OFF, one past `7F`, is not sent). A note ends at the track's next
   note, `OFF`, `KIL` or STOP. Commands: `CCA`-`CCJ` send a slot's value now, `PGM` a program change. ARP, PIT and
