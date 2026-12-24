@@ -346,7 +346,7 @@ int main(void)
     {
         ff_reset(0xFF); settings_boot(); save_scan(L);
         CHECK(save_boot() < 0 && save_demo() == SAVE_OK, "the demo song does not decode");
-        CHECK(!strncmp(prj.name, "CHORD-MODE", 10) && save_boot() < 0, "the demo song: %s, or it filled a slot", prj.name);
+        CHECK(!strncmp(prj.name, "F8-DEMO", 7) && save_boot() < 0, "the demo song: %s, or it filled a slot", prj.name);
         CHECK(save_demo() == SAVE_OK, "the demo song, again");
         int cells = 0, used = 0;
         for (int r = 0; r < F8_SONG_ROWS; r++) for (int t = 0; t < F8_TRACKS; t++) cells += prj.song[r][t] != F8_NONE;

@@ -13,7 +13,7 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 
 ## Your first beat in seven presses
 
-With no project saved, F8 Tracker opens its demo song, CHORD-MODE (**PLAY** plays it). For an empty song: **GLO**, the
+With no project saved, F8 Tracker opens its demo song, F8-DEMO (**PLAY** plays it). For an empty song: **GLO**, the
 cursor down to **NEW**, **SEL**.
 
 1. **SEQ** opens the SONG view. The cursor is on track 1, row 00.

@@ -3,7 +3,7 @@
 # Copyright (C) 2026 F8 Tracker contributors
 """fw/core/store/demo_song.h: the demo song a power-on with no project saved opens (save.c's save_demo).
 
-    python3 -I fw/tools/gen_demo.py [FILE.f8prj]      (default: fw/demo/CHORD-MODE.f8prj)
+    python3 -I fw/tools/gen_demo.py [FILE.f8prj]      (default: fw/demo/F8-DEMO.f8prj)
 
 FILE is a project as the page's PROJECTS tab downloads it: hdr_t in a 256-byte page, then the stream (save.c). It must
 use no sample of the user bank (save_test checks): those are not in the firmware.
@@ -14,7 +14,7 @@ import zlib
 from pathlib import Path
 
 FW = Path(__file__).resolve().parents[1]
-src = Path(sys.argv[1]) if len(sys.argv) > 1 else FW / "demo" / "CHORD-MODE.f8prj"
+src = Path(sys.argv[1]) if len(sys.argv) > 1 else FW / "demo" / "F8-DEMO.f8prj"
 d = src.read_bytes()
 magic, fmt, _slot, rev, _was, _seq, n, crc, _layout = struct.unpack_from("<4s4B4I", d)
 s = d[256:256 + n]

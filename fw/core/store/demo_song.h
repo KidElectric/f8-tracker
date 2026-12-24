@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 F8 Tracker contributors */
-/* made by fw/tools/gen_demo.py from fw/demo/CHORD-MODE.f8prj: do not edit */
+/* made by fw/tools/gen_demo.py from fw/demo/F8-DEMO.f8prj: do not edit */
 #define DEMO_REVISION 4
 static const uint8_t DEMO_SONG[3252] = {
-    1, 1, 12, 0, 67, 72, 79, 82, 68, 45, 77, 79, 68, 69, 45, 0, 2, 1, 2, 0, 120, 0, 3, 1,
+    1, 1, 12, 0, 70, 56, 45, 68, 69, 77, 79, 45, 45, 45, 45, 0, 2, 1, 2, 0, 120, 0, 3, 1,
     1, 0, 0, 4, 1, 1, 0, 0, 5, 1, 1, 0, 1, 6, 1, 1, 0, 255, 7, 1, 8, 0, 255, 222,
     244, 249, 255, 255, 255, 255, 8, 1, 1, 0, 255, 9, 1, 1, 0, 255, 10, 1, 1, 0, 255, 11, 1, 1,
     0, 0, 12, 1, 1, 0, 128, 13, 1, 1, 0, 0, 14, 1, 1, 0, 0, 15, 1, 1, 0, 0, 16, 1,

@@ -43,7 +43,7 @@ firmware, running in the browser), **projects** (back up and restore) and **samp
 
 ## Quick start
 
-A new FM-1 opens the demo song, CHORD-MODE: press **PLAY**. For an empty song, press **GLO**, move the cursor to
+A new FM-1 opens the demo song, F8-DEMO: press **PLAY**. For an empty song, press **GLO**, move the cursor to
 **NEW** with **SELECT**, and press **SEL**. Then, your first beat:
 
 1. **SEQ** opens the SONG. The cursor is on track 1.
