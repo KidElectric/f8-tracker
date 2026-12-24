@@ -46,7 +46,7 @@ Structure: one entry per (view, trigger) pair, with:
 - `led` — optional LED feedback hint
 - `modal` — whether it opens a popup
 
-The dictionary would be extracted from the existing code (ui.c's `tap()`, `pad_act()`, `key()`, `draw_footer()`) and from GAPS.md/PLAN.md documentation. It becomes the single source of truth: the popup draws from it, and a test (`shortcuts_test`) sweeps it to assert every listed trigger has a handler.
+The dictionary would be extracted from the existing code (ui.c's `tap()`, `pad_act()`, `key()`, `draw_footer()`) and from PLAN.md's documentation. It becomes the single source of truth: the popup draws from it, and a test (`shortcuts_test`) sweeps it to assert every listed trigger has a handler.
 
 ## Part 2: The popup screen
 

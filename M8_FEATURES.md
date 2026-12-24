@@ -22,9 +22,7 @@ at all) are corrected under *FX Commands*.
 is pinned by `fw/tests/run_cmds.sh` (every command an instrument offers must change the render), the
 modulation destinations by `run_mods.sh`, the views and pages by `run_ui.sh` and `run_flow.sh`.
 
-For what is missing and what it is worth building next, see **[GAPS.md](GAPS.md)** — a ranked survey of
-the remaining gaps against the manual and Dirtywave's changelog, with the flash budget and the
-blocked-on-hardware items spelled out.
+For what is missing, see **[Missing Features Summary](#missing-features-summary)** below.
 
 ## Views
 
@@ -42,7 +40,7 @@ the same graph the SHIFT+arrows walk (`ui_minimap_ok` asserts the two agree).
 - [x] Instrument View - instrument configuration
 - [x] Instrument Modulation View - mod slot configuration (four slots; every destination on every engine is checked by `run_mods.sh`)
 - [x] Instrument Pool View - every slot with its type, reached from INST. with ENV
-- [x] Mixer View - the tracks' volumes and stereo meters, the three send returns and the master's MIX / LIM / DJF / OTT. The DJ filter is there but is one type with fixed resonance (GAPS.md §8)
+- [x] Mixer View - the tracks' volumes and stereo meters, the three send returns and the master's MIX / LIM / DJF / OTT. The DJ filter is there but is one type with fixed resonance
 - [~] EQ Editor View - 3-band parametric EQ **on the main mix only** (`V_EQ`, `fw/core/snd/eq.c`): seven band types including allpass, STEREO/MID/SIDE/L/R, the response curve plotted live, in the render path before the limiter. Left: the instruments' EQs, the three returns', and the M8's 128 assignable banks
 - [~] Limiter & Mix Scope View - not a view of its own here: the mix's scope, the meters and LIM/DJF/OTT live on the mixer page. And the scope is the waveform, not the M8's histogram, while the limiter has no attack/release or soft-clip stage
 - [x] Effect Settings View - ModFX, Delay, Reverb settings (`V_FX`, one send a screen, only the parameters that send reads)
@@ -113,10 +111,9 @@ enum. Treat this file as a checklist, not as a semantics source.)*
       `X**` block (ModFX / delay / reverb parameters), `EQM`/`EQI`, and `DJC`/`DJR`/`DJT`. None of them are in
       F8 Tracker's enum, so the effects, the EQ and the filter can be set from their pages but not from a row.
       **These spellings are a lead, not a verified list** — the manual's text was not in this checkout to
-      check them against, and Dirtywave does not publish the set in one place (GAPS.md §8 records the same
-      reading). The M8's own device list is the thing to check them against.
+      check them against, and Dirtywave does not publish the set in one place. The M8's own device list is the thing to check them against.
 - [ ] The input-mixer commands (the line/USB input's sends). Not a gap to close: the FM-1 has no audio input
-      at all, so there is no signal to mix in — see *Two hardware limits* in GAPS.md
+      at all, so there is no signal to mix in
 - (Naming, not a gap: F8 Tracker calls the ModFX's return volume `VCH` where the M8 uses `VMX`.)
 - (SNI and TBC were once listed here as "snip" and "aux table commands". Neither is an M8 command -- no
       entry in the manual, the changelog, the M8's on-device FX list or any community reference -- so
@@ -206,7 +203,7 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 - [ ] Song Snapshots - a temporary copy of the whole song, saved and recalled from the mixer. There is no such
       code; what `[SHIFT]+[OPTION]` and `[SHIFT]+[EDIT]` actually do is selection mode (copy / cut / paste). The
       song is 92 KB against about 28 KB of spare RAM, so a snapshot would have to live in the flash
-- [ ] Bundles - no filesystem, and no card slot to put one on (GAPS.md §2)
+- [ ] Bundles - no filesystem, and no card slot to put one on
 - [ ] Song Template - no code. `[SHIFT]+[OPTION]` is selection mode, `[OPTION]+[SHIFT]` is the mute
 - [ ] File Browser - F8 Tracker has a **slot list**, not a browser: 22 fixed project slots and a 120-slot instrument
       library in the flash, opened as a flat list. No paths, no directories, no files
@@ -215,11 +212,11 @@ enum. Treat this file as a checklist, not as a semantics source.)*
 - [ ] USB Drive Mode (MSC) - the FM-1 is a USB peripheral that produces audio and MIDI; it is not a mass-storage
       device, and there is no card behind it to expose
 - [ ] Selection to Sample - no renderer, no sample recording, and no sample storage
-- [ ] Render Options - no render path and nowhere to write a file (GAPS.md §7, blocked on §2)
+- [ ] Render Options - no render path and nowhere to write a file
 
 ## Missing Features Summary
 
-### Not yet implemented, ranked (the full reasoning is in GAPS.md)
+### Not yet implemented, ranked
 1. **Scales** - DONE (steps 1-3b, `fe78107` → `458a8b3`): `f8_scale_t` × 16 + `prj.key`/`prj.scale` before song (FORMAT 8); factory sixteen compiled in; quantizer core (scale_nearest, scale_note, scale_off); format-7 migration; playback (track_pitch, SCA/SCG commands, note entry quantization); the V_SCALE page as fields (PROJECT's SCALE field, SEL opens it: the scale and the KEY, the twelve intervals' EN and DET in centi-semitones; K1-K4 the page's rule, K1 the field at the cursor; PRESETS the scale, SEL held first/last; the pad's OPTION + arrows per p. 29; EDIT + OPTION the factory reset; undo the scale and the two bytes); SCA/SCG at enum tail (126/127); SCA clears on stop. Open questions, to check on an M8: a TSP or a chain row's transpose retunes a note still ringing; ARP by degrees or by semitones snapped (chosen: semitones).
 
 2. **MIDI CC** - one dispatch case (`0xB0`) plus a mapping table and its view; program change is read, but only

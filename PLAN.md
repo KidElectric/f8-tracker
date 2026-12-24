@@ -241,7 +241,7 @@ free flash. Plan:
   check that no soft-float or soft-double helper is linked.
 - Order: after (or with) the CPU measurement; the drums are light.
 
-## SCALES (the M8's Scale view): planned (2026-11-23, revised after review), GAPS.md gap 4
+## SCALES (the M8's Scale view): planned (2026-11-23, revised after review)
 
 What the M8's is (operation manual v20260421, read from the PDF this time, not from memory):
 
