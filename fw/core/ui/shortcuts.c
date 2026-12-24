@@ -49,6 +49,8 @@ const shortcut_t shortcut_dict[] = {
 { S_Perf, "E-5 (held)", "Retrig 1/4", "Re-hits the row at 1/4 under a time window, while held." },
 { S_Perf, "F-5 (held)", "Retrig 1/4T", "Re-hits the row at 1/4 triplets under a time window, while held." },
 { S_Perf, "REC held", "Perf REC on / off", "The keys' presses and releases write their commands into the row being played." },
+{ S_Perf, "KEYMODE", "Pad on / off", "The last black key: the M8 pad back on the keys, to move about, and off again. The mode starts with it off, so every effect has its key." },
+{ S_Perf, "SEL + KEYMODE", "Performance off", "Leaves performance mode, from any page. The pair that began it, SHIFT + KEYMODE, does too (SHIFT where the pad has it)." },
 { S_Perf, "OCT- + OCT+", "Save snapshot", "Both octave buttons together save the snapshot (outside performance mode they switch the keys)." },
 
 /* --- global (every view) --- */
@@ -63,7 +65,7 @@ const shortcut_t shortcut_dict[] = {
 { S_All, "HOME", "To SONG (or back)", "To SONG from most views; SONG, SETTINGS and SCALE go to PROJECT; CHORDS back where it came from; LIMITER to MIXER; MAPPINGS to MIDI. In selection mode: leaves it" },
 { S_All, "OCT- / OCT+", "Octave", "Moves the keybed's octave down or up. It sets which notes the keys play and write." },
 { S_All, "OCT- + OCT+", "Keys: pad/notes/chord", "Switches the keybed between the M8 pad, plain notes and chord entry, as the last black key does. In performance mode the pair saves the snapshot instead." },
-{ S_All, "last black key (F#6)", "Keys mode", "Keys mode: pad / notes / chord (chord only on an instrument that can sound one). In PHRASE with SEL or the pad's SHIFT held: REC on / off instead" },
+{ S_All, "last black key (F#6)", "Keys mode", "Keys mode: pad / notes / chord (chord only on an instrument that can sound one). With SEL or the pad's SHIFT held: performance mode on / off (in PHRASE: REC on / off)" },
 { S_All, "PRESETS", "Track", "The track (1-8); on INST., MODS and the pool the instrument; on SCALE the scale" },
 { S_All, "SEL + a knob", "Bigger step", "The bigger step (the pad's SHIFT too): x16 on hex values, x10 on large numbers, to the first / last on PRESETS in SCALE" },
 { S_All, "pad arrows", "Move (held: repeat)", "The pad's four arrows move the cursor. Hold one and it repeats after about a third of a second." },

@@ -96,7 +96,7 @@ static uint8_t welcome;                 /* a power-on with nothing saved: SONG s
 static player_view_t pv;
 enum { KM_PAD, KM_NOTES, KM_CHORD, KM_COUNT };   /* the keys' mode (pad_switch, below) */
 static uint8_t keys_mode;
-static uint8_t perf_on;                 /* PERFORMANCE mode (the pad's SHIFT + the keys' switch, outside PHRASE):
+static uint8_t perf_on;                 /* PERFORMANCE mode (the pad's SHIFT, or SEL, + the keys' switch: perf_toggle):
                                         * the keys are the performance controls, wherever the cursor is */
 static uint8_t perf_key_tr[32];         /* the track each held effect's key was pressed on (its release lets
                                         * go of that track's, wherever the cursor has moved since) */
@@ -4057,7 +4057,7 @@ static void rec_toggle(void)            /* PHRASE: the keys write (REC on) or on
 }
 static void keys_to_pad(void)           /* (go: out of PHRASE) */
 {
-    if (keys_mode == KM_PAD) return;
+    if (keys_mode == KM_PAD || perf_on) return;   /* (performance mode: the keys are its own) */
     keys_mode = KM_PAD;
     memset(pad_held, 0, sizeof pad_held);
     arrow_key = -1;
@@ -4067,10 +4067,10 @@ static void pad_switch(void)            /* KEY_MODE or OCT- + OCT+: the keys, pa
                                          * chord's stop only where it sounds) */
 {
     keys_mode = (uint8_t)((keys_mode + 1) % KM_COUNT);
-    if (keys_mode == KM_CHORD && !keys_chord_ok()) keys_mode = KM_PAD;
+    if (keys_mode == KM_CHORD && (perf_on || !keys_chord_ok())) keys_mode = KM_PAD;   /* (performance mode plays no chord) */
     memset(pad_held, 0, sizeof pad_held);
     arrow_key = -1;
-    say(keys_mode == KM_PAD ? "KEYS: M8 PAD" : keys_mode == KM_NOTES ? "KEYS: NOTES" : "KEYS: CHORD");
+    say(keys_mode == KM_PAD ? "KEYS: M8 PAD" : perf_on ? "KEYS: EFFECTS" : keys_mode == KM_NOTES ? "KEYS: NOTES" : "KEYS: CHORD");
 }
 
 /* ---- SAVE: the list of slots (PROJECT_001 ...; * filled); SEL or SAVE saves (a filled one: asks first, SEL or
@@ -4555,34 +4555,76 @@ static void step_rest(int p, int row)
     for (int r = row + 1; r < F8_STEPS && s[r].inst == F8_NONE; r++)
         if (s[r].note < F8_NOTE_OFF) { s[r].inst = inst; return; }
 }
+/* PERFORMANCE: an effect's key let go -- or the mode ended with it held */
+static void perf_key_up(int n)
+{
+    if (n == 0) perf_save_armed = 0;            /* (let go before the half second: nothing saved) */
+    switch (n) {
+    case 2: player_perf(perf_key_tr[n & 31], PERF_DEL, 0); break;
+    case 3: player_perf(perf_key_tr[n & 31], PERF_REV, 0); break;
+    case 4: player_perf(perf_key_tr[n & 31], PERF_CHO, 0); break;
+    case 5: player_perf(perf_key_tr[n & 31], PERF_OCTDN, 0); break;
+    case 6: player_perf(perf_key_tr[n & 31], PERF_OCTUP, 0); break;
+    case 8: player_perf(perf_key_tr[n & 31], PERF_REVR, 0); break;
+    case 12: player_perf(perf_key_tr[n & 31], PERF_GATE, 0); break;
+    case 13: player_perf(perf_key_tr[n & 31], PERF_MUTE, 0); break;
+    case 14: player_perf(perf_key_tr[n & 31], PERF_BENDUP, 0); break;
+    case 15: player_perf(perf_key_tr[n & 31], PERF_BENDDN, 0); break;
+    case 16: player_perf(perf_key_tr[n & 31], PERF_LPF, 0); break;
+    case 17: player_perf(perf_key_tr[n & 31], PERF_HPF, 0); break;
+    case 18: player_perf(perf_key_tr[n & 31], PERF_SCALE, 0); break;
+    case 19: player_perf_retrig(perf_key_tr[n & 31], PERF_RT32, 0); break;
+    case 20: player_perf_retrig(perf_key_tr[n & 31], PERF_RT16, 0); break;
+    case 21: player_perf_retrig(perf_key_tr[n & 31], PERF_RT8, 0); break;
+    case 22: player_perf_retrig(perf_key_tr[n & 31], PERF_RT8T, 0); break;
+    case 23: player_perf_retrig(perf_key_tr[n & 31], PERF_RT4, 0); break;
+    case 24: player_perf_retrig(perf_key_tr[n & 31], PERF_RT4T, 0); break;
+    }
+    perf_held &= ~(1u << (n & 31));
+    perf_rec_key(n, 0);                             /* (PERF REC: the release -- after the effect is
+                                                     * off, so a send's command carries its value back) */
+}
+/* The mode on or off. On, the pad is off: every key is an effect's (the keys' switch alone brings the pad back to
+ * navigate). Off, the effects still held let go, as their keys do, and the keys are what they were. */
+static void perf_toggle(void)
+{
+    static uint8_t keys_was;
+    if (!perf_on) {
+        keys_was = keys_mode;
+        keys_mode = KM_NOTES;
+        player_snap_save();             /* (the state as the mode was entered, saved at once: RECALL always has
+                                         * somewhere safe to go back to) */
+    } else {
+        for (int n = 0; n < 27; n++) if (perf_held >> n & 1) perf_key_up(n);
+        player_perf_off();
+        keys_mode = keys_was;
+    }
+    perf_on = !perf_on;
+    perf_save_armed = 0; perf_held = 0; perf_rec = 0;
+    memset(pad_held, 0, sizeof pad_held);
+    arrow_key = -1;
+    say(perf_on ? "PERFORMANCE ON" : "PERFORMANCE OFF");
+}
 static void key(int n, int down)
 {
     /* SETTINGS' PAD CLICK: the two button keys (the keyboard's switch, the rest) click as the pad's keys do:
      * at the SETTINGS' level, only while the song is stopped (a click in the music would be a metronome). */
     if (down && (n == KEY_MODE || n == KEY_REST)) plat_pad_click(pv.mode == PM_STOP ? settings.pad_click : 0);
     if (n == KEY_MODE) {                /* (always: never a note) */
-        /* SHIFT (the pad's) or SEL held, in PHRASE: REC on / off, as REC held -- without the hold (the user's ask,
-         * 2026-12-01); SEL then does not act on its release */
-        int sel = (in.buttons >> B_SEL) & 1;
-        if (down && view == V_PHRASE && (pad_held[PK_SHIFT] || sel)) { if (sel) btn_used[B_SEL] = 1; rec_toggle(); }
-        /* the pad's SHIFT + the switch, elsewhere: PERFORMANCE mode on / off (its own shortcut -- the keys'
-         * switch itself keeps cycling pad / notes / chord) */
-        else if (down && pad_held[PK_SHIFT]) {
-            perf_on = !perf_on;
-            perf_save_armed = 0;
-            perf_held = 0;                              /* (a key held as it turned off: nothing lit, nothing
-                                                         * stranded -- player_perf_off cleared the player's) */
-            perf_rec = 0;
-            if (!perf_on) player_perf_off();
-            else player_snap_save();                    /* (the state as the mode was entered, saved at once:
-                                                         * RECALL always has somewhere safe to go back to) */
-            say(perf_on ? "PERFORMANCE ON" : "PERFORMANCE OFF");
+        /* SHIFT (the pad's) or SEL held: in PHRASE, REC on / off, as REC held -- without the hold (the user's ask,
+         * 2026-12-01); elsewhere PERFORMANCE mode on, and from any page off. (The mode has the pad off: SHIFT is then
+         * its place on the keys, so the pair that began the mode ends it.) SEL then does not act on its release */
+        int sel = (in.buttons >> B_SEL) & 1, shift = pad_held[PK_SHIFT];
+        if (perf_on) for (int k = 0; k < 25; k++) shift |= (in.notes >> k & 1) && pad_role(k) == PK_SHIFT;
+        if (down && (shift || sel)) {
+            if (sel) btn_used[B_SEL] = 1;
+            if (view == V_PHRASE && !perf_on) rec_toggle(); else perf_toggle();
         }
         else if (down) pad_switch();
         return;
     }
     if (pad_key(n, down)) return;
-    /* PERFORMANCE mode (the pad's SHIFT + the keys' switch, outside PHRASE): the keys are performance controls,
+    /* PERFORMANCE mode (perf_toggle): the keys are performance controls,
      * not notes -- the left black key (F#3) saves the snapshot, the left white key (F-3) recalls it, at the
      * press (the user's map); G-3, G#-3, A-3 hold the instrument's send to DELAY, REVERB, CHORUS at max, and
      * A#-3, B-3 transpose two octaves down and up, while held; and the row above the pad's -- C-5 to F-5 --
@@ -4635,31 +4677,7 @@ static void key(int n, int down)
             else if (rt) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, rt, 1); perf_held |= 1u << n; }
             perf_rec_key(n, 1);                             /* (PERF REC: the press into the row) */
         } else {
-            if (n == 0) perf_save_armed = 0;            /* (let go before the half second: nothing saved) */
-            switch (n) {
-            case 2: player_perf(perf_key_tr[n & 31], PERF_DEL, 0); break;
-            case 3: player_perf(perf_key_tr[n & 31], PERF_REV, 0); break;
-            case 4: player_perf(perf_key_tr[n & 31], PERF_CHO, 0); break;
-            case 5: player_perf(perf_key_tr[n & 31], PERF_OCTDN, 0); break;
-            case 6: player_perf(perf_key_tr[n & 31], PERF_OCTUP, 0); break;
-            case 8: player_perf(perf_key_tr[n & 31], PERF_REVR, 0); break;
-            case 12: player_perf(perf_key_tr[n & 31], PERF_GATE, 0); break;
-            case 13: player_perf(perf_key_tr[n & 31], PERF_MUTE, 0); break;
-            case 14: player_perf(perf_key_tr[n & 31], PERF_BENDUP, 0); break;
-            case 15: player_perf(perf_key_tr[n & 31], PERF_BENDDN, 0); break;
-            case 16: player_perf(perf_key_tr[n & 31], PERF_LPF, 0); break;
-            case 17: player_perf(perf_key_tr[n & 31], PERF_HPF, 0); break;
-            case 18: player_perf(perf_key_tr[n & 31], PERF_SCALE, 0); break;
-            case 19: player_perf_retrig(perf_key_tr[n & 31], PERF_RT32, 0); break;
-            case 20: player_perf_retrig(perf_key_tr[n & 31], PERF_RT16, 0); break;
-            case 21: player_perf_retrig(perf_key_tr[n & 31], PERF_RT8, 0); break;
-            case 22: player_perf_retrig(perf_key_tr[n & 31], PERF_RT8T, 0); break;
-            case 23: player_perf_retrig(perf_key_tr[n & 31], PERF_RT4, 0); break;
-            case 24: player_perf_retrig(perf_key_tr[n & 31], PERF_RT4T, 0); break;
-            }
-            perf_held &= ~(1u << (n & 31));
-            perf_rec_key(n, 0);                             /* (PERF REC: the release -- after the effect is
-                                                             * off, so a send's command carries its value back) */
+            perf_key_up(n);
         }
         return;
     }

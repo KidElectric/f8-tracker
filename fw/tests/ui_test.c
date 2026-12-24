@@ -966,6 +966,7 @@ int main(int argc, char **argv)
         next_in.notes |= 1u << 25; run(60); next_in.notes &= ~(1u << 25); run(60);   /* (KEY_MODE: on) */
         next_in.notes &= ~(1u << 14); run(60);
         WANT(player_snap_has(), "entering performance mode did not save the state");
+        WANT(ui_perf_on() && ui_keys_mode() == 1, "performance mode on: %d, the keys mode %d, not the pad off", ui_perf_on(), ui_keys_mode());
         prj.tempo = 100;
         key(1);                                       /* (OP1, the left black key: recall -- back to the state
                                                       * the mode's entry saved, the tempo 120) */
@@ -993,8 +994,7 @@ int main(int argc, char **argv)
         next_in.notes |= 1u << 0; run(600); next_in.notes &= ~(1u << 0); run(60);   /* (90 saved again, as the rest expects) */
         /* the help from performance mode with the pad off (the keys' notes): the keys' switch works under it, so
          * the pad can come back to scroll it */
-        key(25);                                      /* (KEY_MODE: pad -> notes) */
-        WANT(ui_keys_mode() == 1, "the keys' switch did not reach the notes mode (%d)", ui_keys_mode());
+        WANT(ui_keys_mode() == 1, "the pad came back by itself (%d)", ui_keys_mode());
         press(B_HOME); run(600);
         WANT(shortcuts_is_open(), "HOME held did not open the help in performance mode");
         {   /* a performance key shows its help, and does nothing else */
@@ -1062,6 +1062,25 @@ int main(int argc, char **argv)
         next_in.notes |= 1u << 14; run(60);           /* (and the pair again: off) */
         next_in.notes |= 1u << 25; run(60); next_in.notes &= ~(1u << 25); run(60);
         next_in.notes &= ~(1u << 14); run(60);
+        WANT(!ui_perf_on() && ui_keys_mode() == 0, "the pair again: performance %d, keys mode %d", ui_perf_on(), ui_keys_mode());
+        /* SEL + the switch does it too; the pad stays off over every page, PHRASE and back; and off, from PHRASE and with
+         * the pad off, by either pair -- an effect still held let go, the pad back */
+        for (int k = 0; k < 2; k++) {
+            tap(B_SEQ);
+            press(B_SEL); key(25); release(B_SEL); run(60);
+            WANT(ui_perf_on() && ui_keys_mode() == 1 && ui_view() == 0, "SEL + the switch: performance %d, keys mode %d, view %d", ui_perf_on(), ui_keys_mode(), ui_view());
+            tap(B_EDIT); tap(B_SEQ);
+            WANT(ui_keys_mode() == 1, "PHRASE and back turned the pad on in performance mode");
+            tap(B_EDIT);
+            prj.insts[0].del = 0x10;
+            next_in.notes |= 1u << 2; run(60);
+            if (k) { press(B_SEL); key(25); release(B_SEL); run(60); }
+            else { next_in.notes |= 1u << 14; run(60); key(25); next_in.notes &= ~(1u << 14); run(60); }
+            WANT(!ui_perf_on() && ui_keys_mode() == 0, "off from PHRASE (%d): performance %d, keys mode %d", k, ui_perf_on(), ui_keys_mode());
+            WANT(prj.insts[0].del == 0x10, "the mode ended with DELAY held: its send stayed at %02X", prj.insts[0].del);
+            next_in.notes &= ~(1u << 2); run(60);
+        }
+        tap(B_SEQ);
     }
     /* The scale page (V_SCALE): SEL on PROJECT's SCALE opens it and HOME comes back; SCALE and NEW both
      * reachable by SELECT; K1 at an EN row toggles once per detent, K2 the DET below; DET +1/-1 cent; the DET's
