@@ -17,7 +17,7 @@ and arrange the chains into a song on eight tracks. It has its own synths, a dru
 MIDI in and out, and a performance mode.
 
 > **Lost? Hold HOME.** Hold it for half a second on any screen and F8 Tracker lists the shortcuts for that screen. The
-> arrows scroll the list, **OPTION** explains the one you are on, and any other button closes it.
+> arrows scroll the list, **EDIT** explains the one you are on, and **HOME** or **SHIFT + LEFT** closes it.
 
 > **Inspired by the M8, not an M8.** F8 Tracker borrows the M8's way of working (songs, chains, phrases, tables, and
 > moving between them), because it is a great one. It is not a clone or a port, and it is not based on the M8's
@@ -25,7 +25,7 @@ MIDI in and out, and a performance mode.
 > FM-1 work ([credits](#license-and-credits)), and it is not affiliated with Dirtywave. If you want an M8,
 > [buy an M8](https://dirtywave.com).
 
-> **Status: beta (0.1.3).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
+> **Status: beta (0.1.4).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
 
 ## Install
 
@@ -49,8 +49,9 @@ firmware, running in the browser), **projects** (back up and restore) and **samp
 
 ## Quick start
 
-A new FM-1 opens the demo song, F8-DEMO: press **PLAY**. For an empty song, press **GLO**, move the cursor to
-**NEW** with **SELECT**, and press **SEL**. **Hold HOME** at any time for the shortcuts of the screen you are on.
+A new FM-1 opens an empty song. **Hold HOME** for the shortcuts of the page you are on. To hear the demo song, hold
+**SAVE** for the load list, move to **PROJECT_008** (F8-DEMO) with **SELECT**, and press **PLAY** to preview it or
+**SEL** to load it. The slot is yours: save over it whenever you like.
 
 Your first beat:
 

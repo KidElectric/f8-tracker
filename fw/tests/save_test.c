@@ -348,6 +348,19 @@ int main(void)
         CHECK(save_boot() < 0 && save_demo() == SAVE_OK, "the demo song does not decode");
         CHECK(!strncmp(prj.name, "F8-DEMO", 7) && save_boot() < 0, "the demo song: %s, or it filled a slot", prj.name);
         CHECK(save_demo() == SAVE_OK, "the demo song, again");
+        /* PROJECT_008 is it while nothing is saved there: loaded, it is the one a power-on reopens; a save replaces it,
+         * and that save deleted, it is back. No other empty slot has it */
+        CHECK(save_is_demo(SAVE_DEMO_SLOT) && !save_is_demo(0), "the demo's slot");
+        CHECK(save_load(SAVE_DEMO_SLOT) == SAVE_OK && !strncmp(prj.name, SAVE_DEMO_NAME, 7), "the demo's slot loaded %s", prj.name);
+        model_new();
+        CHECK(save_boot() == SAVE_DEMO_SLOT && !strncmp(prj.name, SAVE_DEMO_NAME, 7), "the demo open, a power-on: %s", prj.name);
+        CHECK(save_load(3) == SAVE_OK && strncmp(prj.name, SAVE_DEMO_NAME, 7), "an empty slot loaded the demo");
+        some_project(4); memcpy(&want, &prj, sizeof prj);
+        CHECK(save_write(SAVE_DEMO_SLOT) == SAVE_OK && !save_is_demo(SAVE_DEMO_SLOT), "a save over the demo");
+        model_new();
+        CHECK(save_load(SAVE_DEMO_SLOT) == SAVE_OK && !memcmp(&prj, &want, sizeof prj), "the save over the demo, loaded");
+        CHECK(save_delete(SAVE_DEMO_SLOT) == SAVE_OK && save_is_demo(SAVE_DEMO_SLOT), "that save deleted: no demo");
+        CHECK(save_preview(SAVE_DEMO_SLOT) == SAVE_OK && !strncmp(prj.name, SAVE_DEMO_NAME, 7), "the demo previewed: %s", prj.name);
         int cells = 0, used = 0;
         for (int r = 0; r < F8_SONG_ROWS; r++) for (int t = 0; t < F8_TRACKS; t++) cells += prj.song[r][t] != F8_NONE;
         for (int i = 0; i < F8_INSTS; i++) {

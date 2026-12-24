@@ -209,7 +209,7 @@ try {
   const fresh = await s.list();
   want(asked === 2 && fresh.bank.crc === before.bank.crc && fresh.library.crc === before.library.crc && fresh.slots[2].crc === before.slots[2].crc,
        "restored onto a new FM-1: " + JSON.stringify({ asked, bank: fresh.bank.crc === before.bank.crc, lib: fresh.library.crc === before.library.crc }));
-  // a clean install's erase: everything there gone, the theme factory, the demo song open, and still so after a power-on
+  // a clean install's erase: everything there gone, the theme factory, a new song open, and still so after a power-on
   {
     const factory = await (async () => { ex.web_flash_reset(); ex.web_init(); run(2000); return (await s.list()).theme.crc; })();
     await X.restore(s, ub, { claim: async () => { await s.claim(); return true; } });

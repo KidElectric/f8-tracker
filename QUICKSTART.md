@@ -13,8 +13,8 @@ row  1  2  3 ..       row  PH  TSP          step  N    V  I  FX1   FX2   FX3
 
 ## Your first beat in seven presses
 
-With no project saved, F8 Tracker opens its demo song, F8-DEMO (**PLAY** plays it). For an empty song: **GLO**, the
-cursor down to **NEW**, **SEL**.
+With no project saved, F8 Tracker opens an empty song and says where the help is: **hold HOME**. The demo song,
+F8-DEMO, is PROJECT_008 in the load list (**SAVE** held) until you save over it.
 
 1. **SEQ** opens the SONG view. The cursor is on track 1, row 00.
 2. **SEL** puts a new chain there (`00` for the first).
@@ -46,7 +46,7 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | REC held (½ s) elsewhere | in TABLE: **empty** it (a phrase: select all and cut, below); in CHAIN: **delete** the row's phrase (emptied, its number free again; if another row or chain plays it, only taken out of this row); in SONG: delete the cell's chain and its phrases no other chain plays (if another cell plays it, only taken out) |
 | PLAY | play / stop what the view shows; **SEL + PLAY**: the song from the song cursor's row, from any view — stopped: at once; playing: it takes over in time, where PROJECT's LIVE QUANT says — `00` at the end of the chain playing, else every that many steps (a queued song's row flashes in SONG until then). A track with no chain on that row starts at the top of its chains above it, the ones it would be looping there (not past a row empty on every track: that is another section) |
 | SEL + REC | mute the track (on the mixer: the strip under the cursor); solo is OPTION + PLAY |
-| HOME held / SEL + HOME | the shortcuts for the screen shown (the pad's SHIFT + HOME too); any button closes the list |
+| HOME held / SEL + HOME | the shortcuts for the screen shown (the pad's SHIFT + HOME too). The arrows scroll, EDIT explains the one picked, HOME or SHIFT + LEFT closes the list |
 | SEL on MIX / LIM / DJF / OTT | in the mixer: the **LIMITER** page — SOFT CLIP, the limiter's ATK and REL (00 AUTO), the DJ filter's TYPE (LP/HP, LP/BS, BS/HP) and RES. HOME goes back |
 | OPTION + REC / OPTION + SEL | **undo** / **redo** the last change (a run of K1 turns on one value is one step; loading a project or NEW forgets the history) |
 | SAVE / SAVE held | the project list: save / load (see below) |
@@ -244,6 +244,8 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   saved. At power-on the last project opened loads (even if it was not saved since; the newest save, with none
   opened). Saves stay through firmware updates. Saving stops the sound for a
   moment.
+- **PROJECT_008** is the demo song, F8-DEMO, while nothing of yours is saved there (no `*`). It loads and previews as
+  any project does. Save over it to use the slot; delete that save and the demo is back.
 - **SAVE held** (half a second) opens the same list to **load**: SEL or SAVE loads the project picked (with changes
   not saved, it asks first; SEL or SAVE again loads). Loading stops the playing.
 - **PLAY in the load list** (or the pad's PLAY) **previews** the project under the cursor: it loads and plays,

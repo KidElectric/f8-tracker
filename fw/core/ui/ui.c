@@ -91,7 +91,8 @@ static int prev_chain, prev_phrase;     /* the last ones before SEL made a new o
 static uint32_t unsaved;
 static char toast[40];
 static uint32_t toast_t;
-static uint8_t demo_hint;               /* the demo song was just opened: the footer says so, until anything is pressed */
+static uint8_t welcome;                 /* a power-on with nothing saved: SONG says where the help is, until the help or a
+                                         * project is opened (and only over an empty song) */
 static player_view_t pv;
 enum { KM_PAD, KM_NOTES, KM_CHORD, KM_COUNT };   /* the keys' mode (pad_switch, below) */
 static uint8_t keys_mode;
@@ -178,8 +179,13 @@ static void inst_empty_say(int n);   /* (the empty-slot toast, field_edit's INST
 /* a change to the song. On an instrument's pages it is that instrument's: the notes it is sounding take it now */
 static void changed(void) { unsaved++; dirty = 1; if (inst_page(view)) player_inst_changed(cur_inst()); }
 static void say(const char *s) { strncpy(toast, s, sizeof toast - 1); toast[sizeof toast - 1] = 0; toast_t = plat_ms(); dirty = 1; }
-void ui_demo(void) { demo_hint = 1; view = V_SONG; dirty = 1; }
-int ui_demo_hint(void) { return demo_hint && !strncmp(prj.name, "F8-DEMO", 7); }
+void ui_welcome(void) { welcome = 1; view = V_SONG; dirty = 1; }
+int ui_welcome_shown(void)              /* (not over the cursor: gone while that is down there) */
+{
+    if (!welcome || view != V_SONG || song_row - song_scroll >= 5) return 0;
+    for (int r = 0; r < F8_SONG_ROWS; r++) for (int t = 0; t < F8_TRACKS; t++) if (prj.song[r][t] != F8_NONE) return 0;
+    return 1;
+}
 void ui_say(const char *s) { say(s); }   /* (app.c's MIDI poll: CLOCK LOST, and the like) */
 
 /* ---- small formatting ---- */
@@ -1707,6 +1713,14 @@ static void draw_song(void)
             cell(3 + t * 3, 2 + i, s, col, cmode(row, t, sel));
         }
     }
+    if (ui_welcome_shown()) {           /* (a new FM-1: where the help is, before anything else) */
+        g_rect(2 * CW, 8 * CH - 6, 27 * CW, 6 * CH, C_BLACK);
+        g_box(2 * CW, 8 * CH - 6, 27 * CW, 6 * CH, C_YELLOW);
+        put(3, 8, "HOLD HOME: HELP", C_YELLOW);
+        put(3, 9, "THE SHORTCUTS OF THE PAGE", C_LGREY);
+        put(3, 11, "EDIT: WRITE A PHRASE", C_WHITE);
+        put(3, 12, "HOLD SAVE: LOAD THE DEMO", C_WHITE);
+    }
 }
 
 static void draw_chain(void)
@@ -2487,6 +2501,7 @@ void ui_factory_reset(void)
     model_new();
     snd_bank_bench(0);
     undo_clear();
+    welcome = 1;                        /* (as a new FM-1 is) */
     custom_push();
     g_theme(settings.theme);
     player_preview_vol(settings.keys_vol);
@@ -2619,7 +2634,6 @@ static void draw_footer(void)
     else if (view == V_MAPS) h = "K1/K2: VALUE  REC: DELETE  HOME: BACK";
     if (h) put(0, 18, h, C_DGREY);
     if (plat_ms() - toast_t < 2000 && toast[0]) put(0, 19, toast, C_YELLOW);
-    else if (ui_demo_hint()) put(0, 19, "DEMO SONG: PRESS PLAY TO HEAR IT", C_YELLOW);
     else {
         {   /* (the track's row on every page: PRESETS is the track everywhere now, and the instrument the INST
              * field's -- row 1 of the instrument pages, under the header) */
@@ -4084,6 +4098,16 @@ static void il_peek(void) { il_prev_ok = il_n && inst_lib_peek(il_rows[sv_cur], 
 static int sv_rows(void) { return !sv_inst ? sv_n : sv_load ? il_n : INST_SLOTS; }
 static int sv_row_slot(int r) { return sv_inst ? (sv_load ? il_rows[r] : r) : sv_map[r]; }
 static int sv_slot(void) { return sv_row_slot(sv_cur); }
+static uint8_t sv_demo;                 /* the demo song's slot is it, not a save (save_is_demo) */
+static void sv_scan(void)               /* the projects' list: the saves, and the demo song in its slot */
+{
+    save_scan(sv_list);
+    sv_demo = (uint8_t)save_is_demo(SAVE_DEMO_SLOT);
+    if (!sv_demo) return;
+    save_slot_t *e = &sv_list[SAVE_DEMO_SLOT];
+    e->used = e->ok = 1;
+    strcpy(e->name, SAVE_DEMO_NAME);
+}
 static void sv_rows_make(void)          /* the projects' rows, from sv_list; the cursor on the slot it was on */
 {
     int was = sv_n ? sv_map[sv_cur < sv_n ? sv_cur : sv_n - 1] : save_current();
@@ -4161,7 +4185,7 @@ static void draw_save(void)
         } else {
             const save_slot_t *e = &sv_list[s];
             cell(1, y, slot_name(s), e->used ? C_WHITE : C_LGREY, r == sv_cur);
-            if (e->used) { put(13, y, "*", C_LRED); put(15, y, e->ok ? e->name : "(OLDER FORMAT)", e->ok ? C_YELLOW : C_DGREY); }
+            if (e->used) { if (!(sv_demo && s == SAVE_DEMO_SLOT)) put(13, y, "*", C_LRED); put(15, y, e->ok ? e->name : "(OLDER FORMAT)", e->ok ? C_YELLOW : C_DGREY); }
             if (prev_on && s == prev_slot) put(28, y, "< HEARD", C_LCYAN);
             else if (s == save_current() && !prev_on) put(28, y, "< NOW", C_LGREEN);
         }
@@ -4176,7 +4200,7 @@ static void draw_save(void)
 }
 static void save_open(int load)
 {
-    save_scan(sv_list);
+    sv_scan();
     sv_inst = 0; sv_top = 0; sv_load = (uint8_t)load; sv_n = 0;
     sv_rows_make();
     sv_confirm = 0; sv_del = 0; sv_busy = 0; sv_pending = 0; sv_open = 1; dirty = 1;
@@ -4216,6 +4240,7 @@ static void load_go(void)               /* SEL or SAVE in the LOAD list */
 }
 static void load_now(void)              /* the player stopped: the project in */
 {
+    int demo = sv_demo && sv_slot() == SAVE_DEMO_SLOT;
     int rc = save_load(sv_slot());
     if (rc == SAVE_OK) snd_bank_bench(0);   /* (a CPU TEST's stand-in bank gone: the song's samples are the bank's) */
     if (rc == SAVE_OK && prev_on) {         /* the one heard taken: what was held is let go */
@@ -4223,15 +4248,17 @@ static void load_now(void)              /* the player stopped: the project in */
         prev_on = 0; prev_slot = -1;
     }
     sv_pending = 0; sv_busy = 0; sv_confirm = 0; dirty = 1;
-    if (rc != SAVE_OK) { save_scan(sv_list); say(rc == SAVE_E_FORMAT ? "OLDER FORMAT: CANNOT LOAD" : "LOAD FAILED: NOTHING CHANGED"); return; }
+    if (rc != SAVE_OK) { sv_scan(); say(rc == SAVE_E_FORMAT ? "OLDER FORMAT: CANNOT LOAD" : "LOAD FAILED: NOTHING CHANGED"); return; }
     song_row = song_scroll = chain_row = chain_col = ph_row = ph_col = tb_row = tb_col = 0;
     cur_track = 0; tb_num = -1; inst_num = 0; inst_shown = -1;
     last_chain = last_phrase = last_inst = 0; inst_picked = 0;
     unsaved = 0;
     player_snap_clear();                /* (nor does the performance snapshot) */
     undo_clear();                       /* (another project: this one's history does not apply) */
+    welcome = 0;
     save_close();
-    say("LOADED");
+    if (demo) view = V_SONG;            /* (where PLAY plays all of it) */
+    say(demo ? "DEMO SONG: PRESS PLAY TO HEAR IT" : "LOADED");
 }
 /* PREVIEW (the LOAD list's PLAY): the highlighted project loaded and played, to hear it before choosing; the song that
  * was open waits -- in the held song (the flash's free copy) when it has edits that are not saved, in its own slot
@@ -4333,6 +4360,7 @@ static void del_go(void)                /* REC: a filled slot deleted (asks firs
     if (!sv_rows()) return;
     int sl = sv_slot(), used = sv_inst ? il_list[sl].used : sv_list[sl].used;
     if (!used) { say("EMPTY: NOTHING TO DELETE"); return; }
+    if (!sv_inst && sv_demo && sl == SAVE_DEMO_SLOT) { say("BUILT IN: SAVE OVER IT TO REPLACE IT"); return; }
     if (!sv_del) { sv_del = 1; sv_confirm = 0; dirty = 1; return; }
     sv_del = 0; sv_busy = 1; draw();
     int rc = sv_inst ? inst_lib_delete(sl) : save_delete(sl);
@@ -4342,7 +4370,7 @@ static void del_go(void)                /* REC: a filled slot deleted (asks firs
         inst_open(sv_load);
         sv_cur = sv_rows() ? (cur < sv_rows() ? cur : sv_rows() - 1) : 0;
         if (sv_load) il_peek();
-    } else { save_scan(sv_list); sv_rows_make(); }   /* (an old slot deleted: its row goes) */
+    } else { sv_scan(); sv_rows_make(); }   /* (an old slot deleted: its row goes) */
     say(rc == SAVE_OK ? "DELETED" : "DELETE FAILED");
 }
 static void save_go(void)               /* SEL or SAVE */
@@ -4356,7 +4384,7 @@ static void save_go(void)               /* SEL or SAVE */
     sv_busy = 0; sv_confirm = 0; dirty = 1;
     if (rc == SAVE_OK) { unsaved = 0; settings_write(); say("SAVED"); save_close(); return; }   /* (the settings' record
                                                                                                   * rides along: ptfm's) */
-    save_scan(sv_list);
+    sv_scan();
     say(rc == SAVE_E_BIG ? "TOO BIG FOR A SLOT: NOT SAVED" : "SAVE FAILED: THE LAST SAVE STANDS");
 }
 static uint8_t save_shift;              /* SEL or the pad's SHIFT held as SAVE went down */
@@ -5191,6 +5219,7 @@ void ui_init(void)
     memset(&last, 0, sizeof last);
     plat_input(&last);
     splash_open = 1; splash_until = plat_ms() + SPLASH_MS;
+    welcome = 0;
     if (save_recovered()) { unsaved = 1; say("RECOVERED YOUR UNSAVED SONG"); }   /* (a preview the power cut: the edits
                                          * it held are the open song again, and not saved anywhere) */
     draw();
@@ -5298,6 +5327,7 @@ void ui_poll(void)
     plat_input(&in);
     keys_plain = in.plain | last.plain;
     player_view(&pv);
+    if (shortcuts_is_open()) welcome = 0;       /* (the help is found) */
     if (erase_busy) ui_factory_reset();         /* (the ERASING page was out; the wipe runs here, and the page behind) */
     settings_flush();                   /* (the settings' record, if a change is due: one write a moment) */
     {   /* a custom theme the transfer put in (xfer.c): its colors into the palette, the theme shown, the screen */
@@ -5311,7 +5341,6 @@ void ui_poll(void)
     {   /* an input this pass: what it may change, watched for the undo (undo_end at poll_tail) */
         int any = in.buttons != last.buttons || in.notes != last.notes || in.pad != last.pad || arrow_key >= 0;
         for (int k = 0; k < K_COUNT; k++) any |= in.knob[k] != 0;
-        if (any && !splash_open && demo_hint) { demo_hint = 0; dirty = 1; }
         if (any && !splash_open && !sv_open && !about_open && !erase_open && !kit_ask_open) { undo_begin(); undo_watch_view(); }
     }
     if (splash_open) {                  /* the splash: its time, or anything pressed, closes it -- and does only that
@@ -5393,7 +5422,7 @@ void ui_poll(void)
         for (int b = 0; b < B_COUNT; b++) {
             if (!(pressed & (1u << b))) continue;
             btn_t[b] = now; btn_used[b] = 1;
-            if (b == B_OPTION) {        /* OPTION: the selected entry's explanation shows; again, it goes */
+            if (b == B_OPTION || b == B_EDIT) {   /* OPTION or EDIT: the selected entry's explanation shows; again, it goes */
                 plat_pad_click(pv.mode == PM_STOP ? settings.pad_click : 0);
                 shortcuts_option(); dirty = 1;
                 continue;
@@ -5405,7 +5434,9 @@ void ui_poll(void)
         for (int b = 0; b < PAD_COUNT; b++) {
             if (pdown >> b & 1) { if (b == PAD_UP) pad_up = 1; else if (b == PAD_DOWN) pad_down = 1; }
         }
-        if (pdown >> PAD_OPTION & 1) { shortcuts_option(); dirty = 1; }   /* (the pad's OPTION: the explanation) */
+        if ((pdown >> PAD_OPTION | pdown >> PAD_EDIT) & 1) { shortcuts_option(); dirty = 1; }   /* (the pad's OPTION or
+                                         * EDIT: the explanation) */
+        int shift = in.pad >> PAD_SHIFT & 1, left = pdown >> PAD_LEFT & 1;
         /* the FM-1's keys as arrows when the pad is on: the layout's own UP and DOWN (PAD LAYOUT, pad_of)
          * edge-triggered: only on the press, not while held */
         int note_up = 0, note_down = 0, click = pdown != 0 || ((in.notes & ~last.notes) & (1u << KEY_MODE | 1u << KEY_REST));
@@ -5415,11 +5446,16 @@ void ui_poll(void)
                 if (kdown >> n & 1) { if (pad_of(n) == PK_UP) note_up = 1; else if (pad_of(n) == PK_DOWN) note_down = 1; }
             for (int n = 0; n < 27; n++) if ((kdown >> n & 1) && pad_of(n)) click = 1;
             for (int n = 0; n < 27; n++)
-                if ((kdown >> n & 1) && pad_of(n) == PK_OPTION) { shortcuts_option(); dirty = 1; }
+                if ((kdown >> n & 1) && (pad_of(n) == PK_OPTION || pad_of(n) == PK_EDIT)) { shortcuts_option(); dirty = 1; }
+            for (int n = 0; n < 27; n++) {
+                if ((in.notes >> n & 1) && pad_of(n) == PK_SHIFT) shift = 1;
+                if ((kdown >> n & 1) && pad_of(n) == PK_LEFT) left = 1;
+            }
         }
         /* the modal returns before pad_act, which is where a pad key's click sounds: a press of any pad key
          * clicks here too, as it does on every page (SETTINGS' PAD CLICK, the song stopped only) */
         if (click) plat_pad_click(pv.mode == PM_STOP ? settings.pad_click : 0);
+        if (shift && left) { shortcuts_close(); dirty = 1; goto poll_tail; }   /* (SHIFT + LEFT: back, as on the pages) */
         /* held: again after 350 ms, then every 70 ms, as the pad's arrows repeat on the pages */
         static int sc_rep_dir;
         static uint32_t sc_rep_next;

@@ -810,12 +810,14 @@ int save_hold_restore(void)             /* the held song back into prj, the open
     save_hold_drop();
     return SAVE_OK;
 }
+int save_is_demo(int slot) { scan(); return slot == SAVE_DEMO_SLOT && newest(slot) < 0; }
 int save_preview(int slot)              /* slot's project into prj: no open slot, no last slot changed (nothing a power cut
                                          * could keep). SAVE_E_NONE: empty; SAVE_E_FORMAT: another format */
 {
     if (slot < 0 || slot >= SAVE_SLOTS_ALL) return SAVE_E_NONE;
     scan();
     int c = newest(slot);
+    if (c < 0 && slot == SAVE_DEMO_SLOT) return save_demo();
     if (c < 0 || !read_hdr(c)) return SAVE_E_NONE;
     if (!loadable()) return SAVE_E_FORMAT;
     return load_copy(c);
@@ -828,8 +830,8 @@ int save_load(int slot)
     scan();
     int c = newest(slot);
     if (c < 0 || !read_hdr(c)) {
-        /* Empty slot: create a new project */
-        model_new();
+        /* Empty slot: create a new project (the demo's: the demo song) */
+        if (c >= 0 || slot != SAVE_DEMO_SLOT || save_demo() != SAVE_OK) model_new();
         cur_slot = slot;
         settings_last_slot(slot);         /* (the opened slot: a boot reopens it -- a new project, with none saved) */
         return SAVE_OK;

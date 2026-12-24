@@ -38,7 +38,7 @@
  * settings' record goes a moment later, as for any change on the settings page). LISTED ends with its block: u8 1,
  * u32 the CRC-32 of the file now. A LISTED without it: no theme slot.
  *   59 WIPE  "WIPE" (4 bytes: no stray message erases)  -> ACK once done (seconds): the FM-1 as new -- every project,
- *            the bank (unclaimed), the library, the settings back to factory, the demo song open. The app's to do
+ *            the bank (unclaimed), the library, the settings back to factory, a new song open. The app's to do
  *            (xfer_on_wipe); the install page's CLEAN INSTALL
  *   5F ABORT the write under way dropped (the slot keeps its last save)               -> ACK
  *   5E ACK   u8 the command answered, u8 result (XR_), u32 extra

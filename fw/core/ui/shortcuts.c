@@ -463,6 +463,7 @@ int shortcuts_pick_key(int n)
 void shortcuts_close(void) { sc_open = 0; sc_expl = 0; }
 void shortcuts_option(void) { if (!sc_open) return; sc_expl = !sc_expl; sc_clamp(); }
 int shortcuts_is_open(void) { return sc_open; }
+int shortcuts_explained(void) { return sc_expl; }
 int shortcuts_cursor(void) { return sc_cursor; }
 int shortcuts_count(void) { return sc_count; }
 
@@ -606,7 +607,7 @@ void shortcuts_draw(void)
     sc_dec(n, sc_cursor + 1); strcat(n, "/"); sc_dec(n + strlen(n), sc_count);
     g_text((SCREEN_COLS - (int)strlen(n)) * CW, 1 * CH, &FONT_T, n, C_WHITE);
 
-    g_text(0, 1 * CH, &FONT_T, sc_expl ? "OPTION: CLOSE" : "OPTION: EXPLAIN", C_WHITE);
+    g_text(0, 1 * CH, &FONT_T, sc_expl ? "EDIT: CLOSE" : "EDIT: EXPLAIN", C_WHITE);
 
     /* the pad's diagram stays where it is while the list scrolls under it; OPTION's explanation of the selected
      * entry sits below it, and the list below that */

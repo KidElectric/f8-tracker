@@ -43,12 +43,12 @@ static void midi_channel_msg(uint8_t st, uint8_t d1, uint8_t d2)
 static void midi_channel_msg(uint8_t st, uint8_t d1, uint8_t d2);
 void midi_poll(void);
 
-/* the page's CLEAN INSTALL (xfer.h's WIPE): ERASE DATA, then as a first power-on -- the demo song open. The settings'
+/* the page's CLEAN INSTALL (xfer.h's WIPE): ERASE DATA, then as a first power-on -- a new song, and the welcome. The settings'
  * record written now, not a moment later: the page says Done on this answer, and the FM-1 may be switched off */
 static int wipe(void)
 {
     ui_factory_reset();
-    if (save_demo() == SAVE_OK) ui_demo();
+    ui_welcome();
     return settings_write();
 }
 
@@ -60,11 +60,11 @@ void app_init(void)
     bank_init();                        /* (before the saves: a claimed bank's region is not theirs) */
     settings_boot();                    /* (the system settings: a first power-on is the defaults) -- before the
                                          * saves: the record's last_slot is the project the boot reopens */
-    int demo = save_boot() < 0 && save_demo() == SAVE_OK;   /* (the last project opened, else the newest save, else the demo song) */
+    int first = save_boot() < 0;        /* (the last project opened, else the newest save, else a new song) */
     snd_init();
     player_init();
     ui_init();
-    if (demo) ui_demo();
+    if (first) ui_welcome();
 }
 
 void app_poll(void)

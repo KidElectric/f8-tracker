@@ -1994,12 +1994,49 @@ int main(void)
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     {
         ui_factory_reset(); settings_write();
-        /* nothing saved: the demo song opens, named on SONG, and the footer says so until something is pressed */
+        /* nothing saved: a new song, with where the help is over SONG until the help is opened */
         app_init(); run(SPLASH_MS + 300);
-        shot("demo-boot");
-        WANT(ui_view() == 0 && ui_demo_hint(), "the demo at a first power-on: view %d, hint %d", ui_view(), ui_demo_hint());
+        shot("welcome");
+        WANT(ui_view() == 0 && ui_welcome_shown() && save_current() < 0 && strncmp(prj.name, "F8-DEMO", 7),
+             "a first power-on: view %d, welcome %d, song %.12s", ui_view(), ui_welcome_shown(), prj.name);
         turn(K_K3, 1); run(60);
-        WANT(!ui_demo_hint(), "the demo's hint stays after an input");
+        WANT(ui_welcome_shown(), "the welcome went before the help was opened");
+        tap(B_EDIT); tap(B_SEQ);
+        WANT(!ui_welcome_shown(), "the welcome covers a song with a chain");
+        model_new();
+        WANT(ui_welcome_shown(), "the welcome is not back on an empty song");
+        press(B_HOME); run(700); release(B_HOME); run(60);
+        shot("welcome-help");
+        tap(B_SEQ); tap(B_SEQ);
+        WANT(ui_view() == 0 && !ui_welcome_shown(), "the welcome stays after the help was opened (view %d)", ui_view());
+        /* the demo song: PROJECT_008 of the LOAD list. PLAY hears it, HOME brings the song back; REC does not delete it;
+         * SEL loads it (asking, with edits), on SONG; and a save over it asks, then is a project like any other */
+        app_init(); run(SPLASH_MS + 300);
+        tap(B_EDIT);
+        press(B_SAVE); run(700); release(B_SAVE); turn(K_SELECT, 7); run(60);
+        shot("load-demo");
+        tap(B_PLAY); run(300);
+        player_view_t dv; player_view(&dv);
+        WANT(!strncmp(prj.name, "F8-DEMO", 7) && dv.mode != PM_STOP, "the demo previewed: %.12s, mode %d", prj.name, dv.mode);
+        tap(B_HOME); run(500);
+        WANT(strncmp(prj.name, "F8-DEMO", 7) && ui_unsaved(), "HOME after the demo's preview: %.12s", prj.name);
+        press(B_SAVE); run(700); release(B_SAVE); turn(K_SELECT, 7);
+        tap(B_REC); tap(B_SEL);                         /* (REC: only a note. SEL: asks, for the edits) */
+        WANT(strncmp(prj.name, "F8-DEMO", 7), "the demo loaded over unsaved edits without asking");
+        tap(B_SEL); run(400);
+        shot("demo-loaded");
+        WANT(!strncmp(prj.name, "F8-DEMO", 7) && ui_view() == 0 && !ui_unsaved() && save_current() == SAVE_DEMO_SLOT,
+             "the demo loaded: %.12s, view %d, unsaved %u, slot %d", prj.name, ui_view(), (unsigned)ui_unsaved(), save_current());
+        tap(B_PLAY); run(300); player_view(&dv);
+        WANT(dv.mode != PM_STOP, "PLAY after the demo loaded plays nothing");
+        tap(B_PLAY); run(100);
+        tap(B_SAVE); tap(B_SEL);                        /* (on PROJECT_008: asks) */
+        shot("save-over-demo");
+        WANT(save_is_demo(SAVE_DEMO_SLOT), "SAVE took the demo's slot without asking");
+        tap(B_SEL); run(500);
+        WANT(!save_is_demo(SAVE_DEMO_SLOT), "a save over the demo was not written");
+        save_delete(SAVE_DEMO_SLOT);
+        ui_factory_reset(); settings_write(); app_init(); run(SPLASH_MS + 300);
         /* and its pad is WIDE's: SHIFT (21) + RIGHT (6) to CHAIN, + LEFT (2) back */
         WANT(settings.pad_layout == 1, "a factory FM-1's PAD LAYOUT is not WIDE (%d)", settings.pad_layout);
         khold(21); key(6); krel(21);

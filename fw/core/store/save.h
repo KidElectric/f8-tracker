@@ -46,8 +46,13 @@ int save_hold_exists(void);
 int save_preview(int slot);             /* slot into prj: SAVE_OK, SAVE_E_NONE (empty), SAVE_E_FORMAT, SAVE_E_BAD */
 int save_recovered(void);               /* 1: this boot found a held song (a preview the power cut) and gave it back:
                                          * the edits in it are not saved anywhere else */
-int save_demo(void);                    /* the demo song (demo_song.h) into prj, in no slot: app_init's, when save_boot
-                                         * finds no project (a new FM-1, or an erased one) */
+/* The demo song (demo_song.h) is PROJECT_008 while nothing is saved there: it loads and previews as a save does, takes
+ * no flash, and a save into the slot replaces it (that save deleted, it is back). save_scan lists what the flash
+ * holds, so not it: save_is_demo says so */
+#define SAVE_DEMO_SLOT (SAVE_SLOTS - 1)
+#define SAVE_DEMO_NAME "F8-DEMO"
+int save_is_demo(int slot);
+int save_demo(void);                    /* the demo song into prj, whatever the slot holds */
 int save_current(void);                 /* the slot last loaded or saved, or -1 */
 uint32_t save_size(void);               /* the bytes prj takes in a slot (its room: SAVE_ROOM) */
 #define SAVE_ROOM (0x4000u - 256u)

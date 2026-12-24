@@ -24,8 +24,8 @@ void ui_cpu_test(int which);            /* (the tests) PROJECT's CPU TEST number
 int ui_fx_help_open(void);              /* (the tests) 1 while that help covers the page */
 int ui_fx_help_cmd(void);               /* (the tests) the command it highlights, -1 with no popup or no list */
 void ui_factory_reset(void);            /* ERASE DATA's work: everything saved erased, the settings factory, a new song */
-void ui_demo(void);                     /* the demo song was opened: SONG shown, and the footer says so */
-int ui_demo_hint(void);                 /* (the tests) it says so now */
+void ui_welcome(void);                  /* nothing saved (a new FM-1): SONG, with where the help is over its empty grid */
+int ui_welcome_shown(void);             /* (the tests) it is on the screen now */
 void ui_say(const char *s);             /* the toast (app.c's MIDI poll says CLOCK LOST, and the like) */
 void ui_midi_record_note(int chan, int note, int vel, int on);   /* a MIDI note into the playing phrase */
 void ui_midi_cc(int chan, int cc, int val);   /* a CC: learned (OPTION held) or moving its mappings (CONTROL MAP CH) */
