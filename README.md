@@ -17,7 +17,7 @@ and arrange the chains into a song on eight tracks. It has its own synths, a dru
 MIDI in and out, and a performance mode.
 
 > **Lost? Hold HOME.** Hold it for half a second on any screen and F8 Tracker lists the shortcuts for that screen. The
-> arrows scroll the list, **EDIT** explains the one you are on, and **HOME** or **SHIFT + LEFT** closes it.
+> arrows scroll the list, **SHIFT + RIGHT** or **EDIT** explains the one you are on, **SHIFT + LEFT** goes back, and **HOME** closes it.
 
 > **Inspired by the M8, not an M8.** F8 Tracker borrows the M8's way of working (songs, chains, phrases, tables, and
 > moving between them), because it is a great one. It is not a clone or a port, and it is not based on the M8's

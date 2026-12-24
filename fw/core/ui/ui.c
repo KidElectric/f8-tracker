@@ -5436,7 +5436,7 @@ void ui_poll(void)
         }
         if ((pdown >> PAD_OPTION | pdown >> PAD_EDIT) & 1) { shortcuts_option(); dirty = 1; }   /* (the pad's OPTION or
                                          * EDIT: the explanation) */
-        int shift = in.pad >> PAD_SHIFT & 1, left = pdown >> PAD_LEFT & 1;
+        int shift = in.pad >> PAD_SHIFT & 1, left = pdown >> PAD_LEFT & 1, right = pdown >> PAD_RIGHT & 1;
         /* the FM-1's keys as arrows when the pad is on: the layout's own UP and DOWN (PAD LAYOUT, pad_of)
          * edge-triggered: only on the press, not while held */
         int note_up = 0, note_down = 0, click = pdown != 0 || ((in.notes & ~last.notes) & (1u << KEY_MODE | 1u << KEY_REST));
@@ -5450,12 +5450,18 @@ void ui_poll(void)
             for (int n = 0; n < 27; n++) {
                 if ((in.notes >> n & 1) && pad_of(n) == PK_SHIFT) shift = 1;
                 if ((kdown >> n & 1) && pad_of(n) == PK_LEFT) left = 1;
+                if ((kdown >> n & 1) && pad_of(n) == PK_RIGHT) right = 1;
             }
         }
         /* the modal returns before pad_act, which is where a pad key's click sounds: a press of any pad key
          * clicks here too, as it does on every page (SETTINGS' PAD CLICK, the song stopped only) */
         if (click) plat_pad_click(pv.mode == PM_STOP ? settings.pad_click : 0);
-        if (shift && left) { shortcuts_close(); dirty = 1; goto poll_tail; }   /* (SHIFT + LEFT: back, as on the pages) */
+        /* SHIFT + RIGHT into the entry's explanation, SHIFT + LEFT back: to the list, then out of it (as the pages' map) */
+        if (shift && right && !shortcuts_explained()) { shortcuts_option(); dirty = 1; }
+        else if (shift && left) {
+            dirty = 1;
+            if (shortcuts_explained()) shortcuts_option(); else { shortcuts_close(); goto poll_tail; }
+        }
         /* held: again after 350 ms, then every 70 ms, as the pad's arrows repeat on the pages */
         static int sc_rep_dir;
         static uint32_t sc_rep_next;

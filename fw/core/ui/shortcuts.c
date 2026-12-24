@@ -556,13 +556,13 @@ static int sc_draw_entry(int idx, int selected, int start_row)
 
 /* the pad's diagram, the M8's layout: the arrows on the left, the four held keys on the right -- OPTION over
  * SHIFT and EDIT over PLAY -- the names every "(pad)" trigger below refers to. SC_DIAG_ROWS rows from `row` */
-static uint16_t sc_pad_mask;             /* the pad's keys held now (PAD_* bits): lit green in the diagram */
+static uint16_t sc_pad_mask;             /* the pad's keys held now (PAD_* bits): cyan in the diagram */
 void shortcuts_pad_held(uint16_t mask) { sc_pad_mask = mask; }
-static void sc_pad_label(int x, int row, const char *t, int bit)   /* yellow; green while that key is held */
+static void sc_pad_label(int x, int row, const char *t, int bit)   /* yellow; cyan while that key is held */
 {
     int held = sc_pad_mask >> bit & 1;
-    if (held) g_rect(x * CW - 1, row * CH, (int)strlen(t) * CW + 2, CH, C_BLUE);   /* (a held key: white on blue, plain to see) */
-    g_text(x * CW, row * CH, &FONT_T, t, held ? C_WHITE : C_YELLOW);
+    g_text(x * CW, row * CH, &FONT_T, t, held ? C_LCYAN : C_YELLOW);   /* (green beside yellow did not read on
+                                         * the screen; this does, in the one-color themes too) */
 }
 static void sc_draw_pad(int row)
 {

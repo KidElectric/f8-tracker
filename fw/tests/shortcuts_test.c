@@ -204,15 +204,19 @@ int main(int argc, char **argv)
         WANT(shortcuts_is_open() && shortcuts_cursor() == 1, "WIDE: CENTER's arrow keys moved the list (now %d)", shortcuts_cursor());
         next_in.notes |= 1u << 4; run(900); next_in.notes &= ~(1u << 4); run(60);
         WANT(shortcuts_cursor() >= 5, "WIDE: DOWN held does not repeat (now %d)", shortcuts_cursor());
-        /* EDIT explains, as OPTION does: the pad's (22 in WIDE) and the panel's. LEFT alone does nothing; SHIFT (21) +
-         * LEFT (2) closes the list and moves no page */
+        /* EDIT explains, as OPTION does: the pad's (22 in WIDE) and the panel's. LEFT alone does nothing. SHIFT (21) +
+         * RIGHT (6) explains (again: it stays), + LEFT (2) back to the list, then closes it and moves no page */
         key(22);
         WANT(shortcuts_is_open() && shortcuts_explained(), "the pad's EDIT does not explain");
         tap(B_EDIT);
         WANT(shortcuts_is_open() && !shortcuts_explained(), "EDIT again: open %d, explained %d", shortcuts_is_open(), shortcuts_explained());
         key(2);
         WANT(shortcuts_is_open(), "LEFT alone closed the list");
-        next_in.notes |= 1u << 21; run(60); key(2);
+        next_in.notes |= 1u << 21; run(60); key(6); key(6);
+        WANT(shortcuts_is_open() && shortcuts_explained(), "SHIFT + RIGHT does not explain");
+        key(2);
+        WANT(shortcuts_is_open() && !shortcuts_explained(), "SHIFT + LEFT in the explanation: open %d, explained %d", shortcuts_is_open(), shortcuts_explained());
+        key(2);
         next_in.notes = 0; run(100);
         WANT(!shortcuts_is_open() && ui_view() == V_SONG, "SHIFT + LEFT: open %d, view %d", shortcuts_is_open(), ui_view());
         settings.pad_layout = (uint8_t)layout;
