@@ -181,8 +181,9 @@ function parse(f) {
 }
 
 // each cut (from one start to the next) brought to full level by its own peak: a copy. A cut is raised at most 24 dB
-// over what the whole sound would be (a near-silent tail stays a tail, not its noise at full level). The gain moves to
-// the next cut's over the last 3 ms before it, so a cut's own start, its hit, is at its level from the first frame
+// over what the whole sound would be (a near-silent tail stays a tail, not its noise at full level). The gain comes
+// down to a quieter next cut's over the last 3 ms before it; to a louder one's it steps at the cut, under its hit (a ramp
+// up was heard as a fade-in before every hit)
 function levelCuts(x, starts, rate, to = 0.98) {
     const n = x.length, out = new Float32Array(n), sl = cleanSlices(starts, n), at = sl.length ? sl : [0];
     const peak = (a, b) => { let p = 0; for (let i = a; i < b; i++) p = Math.max(p, Math.abs(x[i])); return p; };
@@ -190,7 +191,7 @@ function levelCuts(x, starts, rate, to = 0.98) {
     if (!all) return out;
     const g = at.map((a, k) => Math.min(to / Math.max(peak(a, k + 1 < at.length ? at[k + 1] : n), 1e-9), 16 * to / all));
     for (let k = 0; k < at.length; k++) {
-        const a = at[k], b = k + 1 < at.length ? at[k + 1] : n, next = k + 1 < at.length ? g[k + 1] : g[k];
+        const a = at[k], b = k + 1 < at.length ? at[k + 1] : n, next = Math.min(g[k], k + 1 < at.length ? g[k + 1] : g[k]);
         const r = Math.min(Math.round(0.003 * rate), (b - a) >> 1);
         for (let i = a; i < b; i++) {
             const t = i < b - r ? 0 : (i - (b - r) + 1) / (r + 1);

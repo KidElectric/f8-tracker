@@ -78,6 +78,11 @@ want(o.length === 4 && o.every((v, k) => Math.abs(v - [0, 9000, 20000, 33000][k]
   flat[2000] = 0.5; const z = B.levelCuts(flat, [0, 10000], rate); let step = 0;
   for (let i = 9000; i < 9999; i++) step = Math.max(step, Math.abs(z[i + 1] - z[i]));
   want(step < 0.02, "per cut: the gain jumps by " + step + " before a cut");
+  // a loud cut before a quiet one's comes down to it; a quiet one never swells into the louder gain after it
+  const sw = new Float32Array(20000); for (let i = 0; i < 20000; i++) sw[i] = i < 10000 ? 0.5 : 0.05;
+  sw[1000] = 0.9; const up = B.levelCuts(sw, [0, 10000], rate);
+  for (let i = 2000; i < 9999; i++) if (up[i + 1] > up[i] + 1e-6) { want(false, "per cut: a swell at " + i); break; }
+  want(Math.abs(up[9999] - up[5000]) < 1e-6 && up[10000] > 0.7, "per cut: the end before a louder gain " + up[9999] + ", then " + up[10000]);
   const one = B.levelCuts(new Float32Array([0, 0.5, -0.25]), [], rate);
   want(Math.abs(one[1] - 0.98) < 1e-6 && Math.abs(one[2] + 0.49) < 1e-6, "per cut: no slices is not the whole normalized");
   want(B.levelCuts(new Float32Array(100), [0, 50], rate).every((v) => v === 0), "per cut: silence");

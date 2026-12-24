@@ -7,7 +7,7 @@ cw_amen_classic (fw/samples/, offered royalty free: its .txt). 8-bit mu-law, rea
     python3 -I fw/tools/gen_samples.py [OUT]      (from fm-8/; OUT defaults to fw/core/snd/samples.h)
 
 The hits lie one after another in one run of bytes; each hit is a sample of its own and KIT is the whole run, a
-slice a hit. AMEN is a slice a drum hit, each at full level by its own peak. The same script gives the same bytes (a fixed seed).
+slice a hit. AMEN is a slice a drum hit, at the recording's own levels. The same script gives the same bytes (a fixed seed).
 """
 import math
 import os
@@ -146,8 +146,8 @@ def hits(rate, rng):
 
 def amen():
     """AMEN: the loop's three bars at half its rate, mono, and its slices: one a hit (AMEN_HITS), from the hit's first
-    sound to the next one's, so each keeps its ring; each at full level (at most 24 dB up), its last 3 ms leading into
-    the next one's level: as the SAMPLES page's PER CUT (fw/web/bank.js levelCuts)"""
+    sound to the next one's, so each keeps its ring, cut on a zero crossing. The recording as it is, no gain or fade a
+    slice: each brought to full level, as it was, brought up the noise and swells under the quiet ones"""
     w = wave.open(os.path.join(ROOT, "fw", "samples", "cw_amen_classic.wav"))
     assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (2 * AMEN_RATE, 1, 2)
     x = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768.0
@@ -169,17 +169,11 @@ def amen():
         rise = lambda i: lev(i, i + 110) / (lev(i - 220, i) + 0.006) * math.sqrt(lev(i, i + 440))   # loop lags it)
         i = at = max(range(g - 350, g + 700, 4), key=rise)
         quiet = lev(at - 600, at - 300)                     # and back over its pick-up, to the level before it
-        while i > at - 280 and lev(i - 33, i) > 1.8 * quiet + 0.004:
-            i -= 4
-        marks.append(i - 8)
-    ends = marks[1:] + [n]
-    top = np.max(np.abs(x))
-    g = [min(0.97 / max(np.max(np.abs(x[a:b])), 1e-9), 16 * 0.97 / top) for a, b in zip(marks, ends)]
-    y = np.empty(n)
-    for i, (a, b) in enumerate(zip(marks, ends)):
-        ramp = np.zeros(b - a)
-        ramp[-win:] = np.arange(1, win + 1) / (win + 1)
-        y[a:b] = x[a:b] * (g[i] + (g[(i + 1) % len(g)] - g[i]) * ramp)
+        i = next((q for q in range(at - 280, at, 4) if lev(q, q + 33) > 2 * quiet + 0.006), at)
+        while x[i - 1] * x[i] > 0:                          # (the zero crossing before it)
+            i -= 1
+        marks.append(i - 1 if abs(x[i - 1]) < abs(x[i]) else i)
+    y = x * 0.97 / np.max(np.abs(x))                        # (one level for the whole loop, nothing done to a slice)
     y[-win:] *= np.linspace(1, 0, win)
     return np.clip(y, -0.97, 0.97), marks
 

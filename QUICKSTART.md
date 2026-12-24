@@ -127,7 +127,7 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   `7F` (PRESETS is the track). K1 on TYPE picks WAVSYNTH, FMSYNTH, SAMPLER, MIDI OUT, MACROSYN, DRUMSYN or HYPERSYN; SHAPE, FILTER, CUTOFF and RES are
   the quick wins. Values are hex: `00` to `FF`.
 - **SAMPLER** plays the built-in sounds: thirteen drum hits, `KIT` (all of them,
-  a slice each) and `AMEN` (three bars at 160 BPM cut on the drum hits: 36 slices, each with its whole ring and at full level). A new SAMPLER starts as `KIT` with SLICE ON, so the keys play the drums: the lowest key (F-4 at the default OCT 3) is the kick, then a hit a key
+  a slice each) and `AMEN` (three bars at 160 BPM cut on the drum hits: 36 slices, each with its whole ring, at the recording's own levels). A new SAMPLER starts as `KIT` with SLICE ON, so the keys play the drums: the lowest key (F-4 at the default OCT 3) is the kick, then a hit a key
   (KICK, KICK 808, SNARE, CLAP, RIM, CL HAT, OP HAT, TOM LO, TOM HI, CRASH, COWBELL, SHAKER, CLAVE). PLAY has the
   M8's modes: FWD and REV one-shots, loops and ping-pongs from LOOP ST to the end, OSC (the loop as a pitched
   wave), and REPITCH / BPM, which stretch the sample over STEPS steps of the tempo (REP modes still follow the

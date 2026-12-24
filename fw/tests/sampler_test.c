@@ -343,7 +343,7 @@ int main(int argc, char **argv)
         CHECK(SMP_INFO[i].kstep == (uint32_t)(((uint64_t)SMP_INFO[i].rate << 48) / ((uint64_t)NOTE_INC[48] * PLAT_RATE)),
               "%s kstep %u", SMP_INFO[i].name, SMP_INFO[i].kstep);
 
-    /* AMEN, 14: three bars, a slice a drum hit in order, each at full level and its hit at its start; the bank's numbers as they were */
+    /* AMEN, 14: three bars, a slice a drum hit in order, its hit at its start, the recording's own levels; the bank's numbers as they were */
     CHECK(SMP_BANK_FIRST == 15 && snd_sample_count() == 31, "the bank's first is %d of %d", SMP_BANK_FIRST, snd_sample_count());
     {
         const smp_info_t *a = &SMP_INFO[14];
@@ -358,7 +358,7 @@ int main(int argc, char **argv)
                 if (y > early && f < s0 + 1102) early = y;
             }
             CHECK(early > top * 2 / 3, "AMEN's slice %d does not start on its hit: %d of %d in its first 50 ms", k, early, top);
-            CHECK(s1 > s0 + 1000 && s1 <= a->len && top > 29000, "AMEN's slice %d: %u to %u, peak %d", k, s0, s1, top);
+            CHECK(s1 > s0 + 1000 && s1 <= a->len && top > 4000 && (k || top > 28000), "AMEN's slice %d: %u to %u, peak %d", k, s0, s1, top);
             in.p[SP_SLICE] = 1;
             CHECK(peak_at(53 + k, 0, 4096) > 0, "AMEN's slice %d is silent", k);
         }
