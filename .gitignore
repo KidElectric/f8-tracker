@@ -4,6 +4,7 @@ __pycache__/
 *.wav
 MEMD.md
 GAPS.md
+M8_FEATURES.md
 
 # macOS Finder
 .DS_Store
