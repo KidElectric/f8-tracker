@@ -1,5 +1,6 @@
 {
-  "what": "An M8-inspired tracker for the FM-1: songs, chains, phrases, tables and instruments on its keys, knobs and screen. Wavetable, FM, drum and Braids macro synths, a sampler and MIDI out, with FX commands, a pad mode and performance keys.",
+  "displayname": "F8 Tracker",
+  "what": "An eight-track tracker for the FM-1, inspired by the Dirtywave M8 (not a clone). Build songs from phrases and chains with wavetable, FM, chord synth, drum synth, sample slicing and upload in webapp. FX commands, mixer, MIDI out, live performance keys (effects, pitch bends, repeats) and a demo song.",
   "author": "KidElectric",
   "kinds": ["tracker"],
   "play": "https://kidelectric.github.io/f8-tracker/#emulator",
