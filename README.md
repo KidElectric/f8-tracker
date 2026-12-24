@@ -48,7 +48,8 @@ performance mode on.
   `python3 fw/tools/build.py` writes `build/fw/f8tracker.fwsc` and the one-file installer page; the build code
   shown on the page and in SETTINGS is the firmware's own name — the first 8 of the image's SHA-256, so an
   identical firmware always carries an identical code.
-- Emulator: `python3 -I emulator/build.py --debug`, then open `emulator/index.html?dev` in Chrome.
+- Emulator: `fw/build.sh` builds it into the page's EMULATOR tab. By itself:
+  `python3 -I emulator/build.py --debug`, then open `emulator/index.html?dev` in Chrome.
 - Releases: push a `v*` tag — the workflow builds and publishes `dist/firmware/*.fwsc`.
 - `fw/tests/` holds the host test runners (`sh fw/tests/run_player.sh` and friends; 21 of them, the core
   compiled natively under the sanitizers where it matters). `fw/tools/` generates the sampler's sounds,
