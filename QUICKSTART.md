@@ -41,7 +41,7 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | SEL held (½ s) | **copy**: in CHAIN, the row's phrase becomes a copy with a new number (edit it, the original stays); in SONG, the cell's chain becomes a copy playing the same phrases (as the M8's clone; held again at once, the deep clone). It acts when the half second is up, while still held |
 | REC held (½ s) in PHRASE | **recording on / off**: off, the keys only play (nothing written); the REC LED is lit while on |
 | REC held (½ s) elsewhere | in TABLE: **empty** it (a phrase: select all and cut, below); in CHAIN: **delete** the row's phrase (emptied, its number free again; if another row or chain plays it, only taken out of this row); in SONG: delete the cell's chain and its phrases no other chain plays (if another cell plays it, only taken out) |
-| PLAY | play / stop what the view shows; **SEL + PLAY**: the song from the song cursor's row, from any view — stopped: at once; playing: it takes over in time, where PROJECT's LIVE QUANT says — `00` at the end of the chain playing, else every that many steps (a queued song's row flashes in SONG until then) |
+| PLAY | play / stop what the view shows; **SEL + PLAY**: the song from the song cursor's row, from any view — stopped: at once; playing: it takes over in time, where PROJECT's LIVE QUANT says — `00` at the end of the chain playing, else every that many steps (a queued song's row flashes in SONG until then). A track with no chain on that row starts at the top of its chains above it, the ones it would be looping there (not past a row empty on every track: that is another section) |
 | SEL + REC | mute the track (on the mixer: the strip under the cursor); solo is OPTION + PLAY |
 | HOME held / SEL + HOME | the shortcuts for the screen shown (the pad's SHIFT + HOME too); any button closes the list |
 | SEL on MIX / LIM / DJF / OTT | in the mixer: the **LIMITER** page — SOFT CLIP, the limiter's ATK and REL (00 AUTO), the DJ filter's TYPE (LP/HP, LP/BS, BS/HP) and RES. HOME goes back |
@@ -109,7 +109,7 @@ no note gets the last one), plays it and moves down. The instrument keys are not
 - **Notes:** the first sixteen keys (F-4 up) are x0-xF side by side.
 
 **Recording on / off:** hold REC in the phrase view to switch it. Off, the keys only play -- the I column's
-instruments, or the row's instrument at the key's note -- and nothing is written; the footer says `REC OFF` and the
+instruments, or the row's instrument at the key's note, the same sound as with recording on -- and nothing is written; the footer says `REC OFF` and the
 REC LED goes dark. Hold REC again to record.
 
 Every view follows the cursor: CHAIN shows the chain under the song cursor, PHRASE the phrase under the chain

@@ -91,6 +91,37 @@ int main(void)
 {
     ff_reset(0xFF);                     /* (an empty flash: app_init loads nothing) */
     app_init(); run(SPLASH_MS + 50);   /* (the splash: a press would only close it) */
+    int fails = 0;
+#define WANT(c, ...) do { if (!(c)) { fails++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
+    /* REC off on a phrase that names no instrument: the one the note would be written with (the last written: 00, a
+     * fresh session's), not the one the track names elsewhere (10) -- two SAMPLERs, two sounds */
+    {
+        static f8_project_t keep;
+        keep = prj;
+        model_inst_default(&prj.insts[0], IT_SAMPLER);
+        model_inst_default(&prj.insts[0x10], IT_SAMPLER);
+        prj.insts[0].p[SP_SAMPLE] = 0; prj.insts[0x10].p[SP_SAMPLE] = 2;
+        prj.song[0][0] = 0x70; prj.song[1][0] = 0x71;
+        prj.chains[0x70].phrase[0] = 0x70; prj.chains[0x71].phrase[0] = 0x71;
+        prj.phrases[0x71].s[0].note = 60; prj.phrases[0x71].s[0].inst = 0x10;
+        tap(B_EDIT);
+        WANT(ui_view() == 2, "REC off, no instrument named: not in PHRASE (view %d)", ui_view());
+        int got[2][2];
+        for (int on = 0; on < 2; on++) {
+            if (!on) { press(B_REC); run(600); release(B_REC); }
+            khold(0);
+            int v = snd_active(0) ? 0 : SND_KEYS;       /* (whichever voice it is on) */
+            got[on][0] = snd_inst(v); got[on][1] = snd_note(v);
+            krel(0);
+            if (!on) { press(B_REC); run(600); release(B_REC); }
+            run(3000);                                  /* (its tail over) */
+        }
+        WANT(prj.phrases[0x70].s[0].inst == 0, "REC on, no instrument named: wrote %02X, want 00", prj.phrases[0x70].s[0].inst);
+        WANT(got[0][0] == got[1][0] && got[0][1] == got[1][1], "no instrument named: REC off plays inst %02X note %d, REC on inst %02X note %d",
+             got[0][0], got[0][1], got[1][0], got[1][1]);
+        tap(B_SEQ);
+        prj = keep;
+    }
     /* track 1: SEL (chain), ARP (chain view), SEL (phrase), EDIT (phrase view), four notes */
     tap(B_SEL); tap(B_ARP); tap(B_SEL); tap(B_EDIT);
     key(0); key(4); key(13); key(14);           /* four notes written on instrument 00 (a new song's INIT): keys the pad does not own */
@@ -105,8 +136,6 @@ int main(void)
     tap(B_SEQ);
     press(B_PLAY); release(B_PLAY); run(800);
     dump("playing the song:");
-    int fails = 0;
-#define WANT(c, ...) do { if (!(c)) { fails++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
     int c0 = prj.song[0][0], c1 = prj.song[0][1];
     WANT(c0 != F8_NONE && c1 != F8_NONE && c0 != c1, "the tracks share chain %02X", c0);
     int p0 = prj.chains[c0].phrase[0], p1 = prj.chains[c1].phrase[0];
@@ -1690,6 +1719,95 @@ int main(void)
         WANT(!snd_active(1), "bank: erased, the note plays on");
         WANT(!strcmp(snd_sample_name(SMP_BANK_FIRST), "U01 ----"), "bank: erased, U01 is %s", snd_sample_name(SMP_BANK_FIRST));
         printf("bank: U01 through app.c, peak %d\n", pk);
+    }
+    /* SHIFT + PLAY from a phrase of a lower song row: the tracks with nothing on that row play the run they would be
+     * looping (row 00's here), stopped and playing (queued) alike; a section (after an empty row) stays its own */
+    {
+        static f8_project_t keep;
+        keep = prj;
+        player_stop(); run(60);
+        memset(prj.song, F8_NONE, sizeof prj.song);
+        for (int c = 0x60; c < 0x66; c++) {
+            memset(prj.chains[c].phrase, F8_NONE, sizeof prj.chains[c].phrase);
+            prj.chains[c].phrase[0] = (uint8_t)c;
+        }
+        prj.song[0][0] = 0x60; prj.song[1][0] = 0x61; prj.song[2][0] = 0x62;
+        prj.song[0][1] = 0x63;                          /* track 2: row 00 alone */
+        prj.song[0][2] = 0x64; prj.song[1][2] = 0x65;   /* track 3: rows 00-01 */
+        prj.song[4][0] = 0x60;                          /* (row 03 empty: a section of its own) */
+        if (ui_keys_mode() != 0) { key(25); if (ui_keys_mode() != 0) key(25); }
+        static const uint8_t ROW[4] = { 1, 2, 4, 0 };
+        for (int q = 0; q < 3; q++)                     /* stopped; queued, LIVE QUANT a step; queued, at the phrase's end */
+            for (int i = 0; i < 4; i++) {
+                int R = ROW[i];
+                prj.quantize = q == 1;
+                tap(B_SEQ); turn(K_ALG, -20); turn(K_SELECT, -300); turn(K_SELECT, R);
+                tap(B_EDIT);
+                WANT(ui_view() == 2, "SHIFT + PLAY, row %d: not in PHRASE (view %d)", R, ui_view());
+                if (q) { player_play_phrase(0, 0x60); run(60); }
+                khold(P_SHIFT); key(P_PLAY); krel(P_SHIFT);
+                player_view_t v; player_view(&v);
+                for (int w = 0; w < 200 && v.mode != PM_SONG; w++) { run(30); player_view(&v); }   /* (a phrase: 2 s at 120) */
+                int t2 = R < 4, t3 = R < 4, r3 = R == 1 ? 1 : 0;
+                WANT(v.mode == PM_SONG && v.playing[0] && v.song_row[0] >= (R < 4 ? 0 : 4), "SHIFT + PLAY, row %d (queued %d): track 1 not playing (mode %d)", R, q, v.mode);
+                WANT(v.playing[1] == t2 && (!t2 || v.song_row[1] == 0), "SHIFT + PLAY, row %d (queued %d): track 2 playing %d, row %d", R, q, v.playing[1], v.song_row[1]);
+                WANT(v.playing[2] == t3 && (!t3 || v.song_row[2] == r3), "SHIFT + PLAY, row %d (queued %d): track 3 playing %d, row %d", R, q, v.playing[2], v.song_row[2]);
+                WANT(v.song_row[0] == R, "SHIFT + PLAY, row %d (queued %d): track 1 on row %d", R, q, v.song_row[0]);
+                WANT(!v.playing[3], "SHIFT + PLAY, row %d: track 4 plays, with no chain", R);
+                player_stop(); run(60);
+            }
+        prj = keep;
+    }
+    /* REC off sounds what REC on does: the instrument, the note (a sliced SAMPLER's note is its slice) and the voice.
+     * Track 8 on a phrase of its own; the instrument from a row above, then none named (the last one written) */
+    {
+        static f8_project_t keep;
+        keep = prj;
+        player_stop(); run(60);
+        enum { R = 0x41, C = 0x70, P = 0x70, A = 0x30, B = 0x31 };
+        model_inst_default(&prj.insts[A], IT_SAMPLER);   /* (KIT, SLICE ON) */
+        model_inst_default(&prj.insts[B], IT_SAMPLER);
+        for (int t = 0; t < F8_TRACKS; t++) prj.song[R][t] = F8_NONE;
+        prj.song[R][7] = C;
+        for (int r = 0; r < F8_STEPS; r++) prj.chains[C].phrase[r] = F8_NONE;
+        prj.chains[C].phrase[0] = P;
+        f8_step_t *s = prj.phrases[P].s, blank = s[0];
+        blank.note = blank.inst = F8_NONE; memset(blank.fx, 0, sizeof blank.fx);
+        int sc = prj.scale;
+        for (int k = 0; k < 12; k++) prj.scales[sc].en[k] = k == 0 || k == 4 || k == 7;   /* (a triad: most keys snap) */
+        if (ui_keys_mode() != 0) { key(25); if (ui_keys_mode() != 0) key(25); }
+        tap(B_SEQ); turn(K_ALG, 20); turn(K_SELECT, -300); turn(K_SELECT, R);
+        tap(B_EDIT);
+        WANT(ui_view() == 2, "REC off = on: not in PHRASE (view %d)", ui_view());
+        static const uint8_t KEYS[4] = { 0, 1, 3, 5 };
+        s[0] = blank; key(0);                           /* (REC on to start with, whatever the session left) */
+        if (s[0].note == F8_NONE) { press(B_REC); run(600); release(B_REC); }
+        for (int cs = 0; cs < 4; cs++) {                /* bit 0: TRANSP and a transpose; bit 1: no instrument named */
+            prj.insts[A].transp = prj.insts[B].transp = (uint8_t)(cs & 1);
+            prj.transpose = (cs & 1) ? 3 : 0;
+            int got[2][4][2];
+            for (int on = 0; on < 2; on++) {
+                if (!on) { press(B_REC); run(600); release(B_REC); }
+                for (int k = 0; k < 4; k++) {
+                    for (int r = 0; r < F8_STEPS; r++) s[r] = blank;
+                    if (!(cs & 2)) s[0].inst = A;
+                    turn(K_SELECT, -40); turn(K_ALG, -10);
+                    f8_step_t was = s[0];
+                    khold(KEYS[k]);
+                    WANT(snd_active(7), "REC %s, case %d, key %d: the track's voice is silent", on ? "on" : "off", cs, KEYS[k]);
+                    got[on][k][0] = snd_inst(7); got[on][k][1] = snd_note(7);
+                    krel(KEYS[k]);
+                    if (!on) WANT(!memcmp(&was, &s[0], sizeof was), "REC off, case %d: key %d wrote", cs, KEYS[k]);
+                    else WANT(s[0].note < F8_NOTE_OFF, "REC on, case %d: key %d wrote nothing", cs, KEYS[k]);
+                }
+                if (!on) { press(B_REC); run(600); release(B_REC); }
+            }
+            for (int k = 0; k < 4; k++)
+                WANT(got[0][k][0] == got[1][k][0] && got[0][k][1] == got[1][k][1],
+                     "case %d, key %d: REC off plays inst %02X note %d, REC on inst %02X note %d", cs, KEYS[k],
+                     got[0][k][0], got[0][k][1], got[1][k][0], got[1][k][1]);
+        }
+        prj = keep;
     }
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");

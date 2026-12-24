@@ -1424,8 +1424,26 @@ static void tick(void)
 }
 
 /* ---- starting and stopping ---- */
+/* The row track t starts on when the song starts from row: that one, or, its cell there empty, the top of its
+ * nearest run of chains above -- the run it would be looping had the song come down to this row (next_phrase_row:
+ * a track whose chains end goes back to its run's top). It used to stay silent for good: the song started from row
+ * 01 left out every track with one chain, on row 00. Not past a row empty on every track: that ends a section of
+ * the song, and the one above it is other music. Nothing above: row itself (the track does not play). */
+static int song_start_row(int t, int row)
+{
+    int r = row;
+    while (prj.song[r][t] == F8_NONE) {
+        int any = 0;
+        for (int k = 0; k < F8_TRACKS; k++) any |= prj.song[r][k] != F8_NONE;
+        if (!any || r == 0) return row;
+        r--;
+    }
+    if (r != row) while (r > 0 && prj.song[r - 1][t] != F8_NONE) r--;
+    return r;
+}
 static void track_start_song(int t, int row)
 {
+    row = song_start_row(t, row);
     track_t *s = &tr[t];
     track_silence(t);
     s->groove = 0; s->gpos = 0; s->loops = 0; s->hop_on = 0; s->sng_on = 0; s->sca_on = 0; s->crd = F8_NONE;   /* (the SCA: the start's own commands set it) */

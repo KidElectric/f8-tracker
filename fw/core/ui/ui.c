@@ -391,14 +391,15 @@ static int track_inst(void)
  * snapped against the cursor's track's active scale -- its SCA, else the song's SCG, else the project's, the
  * player's resolution, published -- and only with the instrument the note takes on TRANSP (TRANSP off takes the
  * scale with it, as no transpose). What is stored is on the scale; nothing later rewrites it. */
-static int note_entry(int p, int row, int note, int *inst_out)
+static int note_inst(void);
+static int note_entry(int p, int row, int note, int *inst_out)   /* inst_out: the instrument it plays, or -1 (none) */
 {
     int inst = -1;
     for (int r = row; r >= 0 && inst < 0; r--)
         if (prj.phrases[p].s[r].inst != F8_NONE) inst = prj.phrases[p].s[r].inst & 0x7F;
-    if (inst < 0) inst = track_inst();
+    if (inst < 0) inst = note_inst();   /* (none above: the one the note will be written with) */
     if (inst_out) *inst_out = inst;
-    if (prj.insts[inst].type == IT_NONE || !prj.insts[inst].transp)
+    if (inst < 0 || prj.insts[inst].type == IT_NONE || !prj.insts[inst].transp)
         return note;
     int d;
     scale_note(note, pv.sc_key[cur_track], &prj.scales[pv.sc_scale[cur_track]], &note, &d);
@@ -4671,7 +4672,9 @@ static void key(int n, int down)
     }
     /* REC off (REC held in PHRASE switches it): the keys only sound, nothing written and the cursor left where it
      * is -- the I column's keys their instrument, a note key the row's instrument at its note (the rest key still
-     * clears, above). LIVE REC writes nothing either. */
+     * clears, above). LIVE REC writes nothing either. The sound is the one REC on makes: the same instrument, the
+     * note as it would be written (its scale), and stopped, the track's own voice (its transpose, the instrument's
+     * table) -- a sliced SAMPLER's note is its slice, so any of them left out played another drum. */
     int demo = view == V_PHRASE && p != F8_NONE && !rec_on;
     if (demo && !pad_here(n)) {
         if (n == KEY_REST) return;
@@ -4681,11 +4684,10 @@ static void key(int n, int down)
             i = key_slot(n);
             nn = s->note < F8_NOTE_OFF ? s->note : last_note;   /* (the pitch it would be written at) */
         } else if (ph_col == 2 && key_slot(n) < 0) return;
-        else                            /* (the note column, or an empty slot's key: a note, the row's instrument) */
-            for (int r = row; r >= 0 && i < 0; r--) if (prj.phrases[p].s[r].inst != F8_NONE) i = prj.phrases[p].s[r].inst & 0x7F;
-        if (i < 0) i = track_inst();
-        if (prj.insts[i].type == IT_NONE) return;
-        player_preview(i, nn, 1);
+        else nn = note_entry(p, row, note, &i);   /* (the note column, or an empty slot's key: a note) */
+        if (i < 0 || prj.insts[i].type == IT_NONE) { say("NO INSTRUMENT"); return; }
+        if (pv.mode == PM_STOP) player_preview_on_track(cur_track, i, nn);
+        else player_preview(i, nn, 1);  /* (a step still ahead too: nothing written, so the player will not play it) */
         preview_note = note;
         return;
     }
