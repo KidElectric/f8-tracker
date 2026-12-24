@@ -37,6 +37,8 @@ int plat_sysex_send(const uint8_t *m, uint32_t n)
     return 0;
 }
 static uint32_t flags_now;
+static int wipes, wipe_rc;
+static int wipe_hook(void) { wipes++; return wipe_rc; }
 static void msg(uint8_t cmd, const uint8_t *p, uint32_t n)
 {
     static uint8_t m[1024];
@@ -700,6 +702,22 @@ int main(int argc, char **argv)
     q[0] = SAVE_SLOTS_ALL;
     msg(XF_ERASE, q, 1);
     WANT(acked(XF_ERASE) == XR_NONE, "ERASE of slot %d: %d", SAVE_SLOTS_ALL, acked(XF_ERASE));
+
+    {   /* WIPE: refused while playing, with other bytes, and with no app behind it; the app's failure is FLASH */
+        msg(XF_WIPE, (const uint8_t *)"WIPE", 4);
+        WANT(acked(XF_WIPE) == XR_BAD_MSG, "WIPE with no app: %d", acked(XF_WIPE));
+        xfer_on_wipe(wipe_hook);
+        flags_now = XFER_PLAYING; msg(XF_WIPE, (const uint8_t *)"WIPE", 4); flags_now = 0;
+        WANT(acked(XF_WIPE) == XR_BUSY && !wipes, "WIPE while playing: %d, %d run", acked(XF_WIPE), wipes);
+        msg(XF_WIPE, (const uint8_t *)"WIPF", 4);
+        WANT(acked(XF_WIPE) == XR_BAD_MSG && !wipes, "WIPE misspelled: %d", acked(XF_WIPE));
+        msg(XF_WIPE, 0, 0);
+        WANT(acked(XF_WIPE) == XR_BAD_MSG && !wipes, "WIPE empty: %d", acked(XF_WIPE));
+        msg(XF_WIPE, (const uint8_t *)"WIPE", 4);
+        WANT(acked(XF_WIPE) == XR_OK && wipes == 1, "WIPE: %d, %d run", acked(XF_WIPE), wipes);
+        wipe_rc = -1; msg(XF_WIPE, (const uint8_t *)"WIPE", 4);
+        WANT(acked(XF_WIPE) == XR_FLASH, "WIPE, the flash refusing: %d", acked(XF_WIPE));
+    }
 
     /* other messages of the prefix: no answer from the transfer; a short one: none either */
     rx_count = 0;

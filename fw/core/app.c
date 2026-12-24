@@ -43,8 +43,18 @@ static void midi_channel_msg(uint8_t st, uint8_t d1, uint8_t d2)
 static void midi_channel_msg(uint8_t st, uint8_t d1, uint8_t d2);
 void midi_poll(void);
 
+/* the page's CLEAN INSTALL (xfer.h's WIPE): ERASE DATA, then as a first power-on -- the demo song open. The settings'
+ * record written now, not a moment later: the page says Done on this answer, and the FM-1 may be switched off */
+static int wipe(void)
+{
+    ui_factory_reset();
+    save_demo();
+    return settings_write();
+}
+
 void app_init(void)
 {
+    xfer_on_wipe(wipe);
     model_new();
     bank_on_change(snd_bank_set);       /* (the sound told of the bank: off it before any rewrite, on it after) */
     bank_init();                        /* (before the saves: a claimed bank's region is not theirs) */

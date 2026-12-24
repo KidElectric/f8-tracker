@@ -467,7 +467,8 @@ async function restoreFrom(file) {
   const LINE = { write: "WRITE", erase: "EMPTY", same: "SAME", skip: "SKIP", bank: "WRITE", library: "WRITE", theme: "WRITE", claim: "ROOM" };
   const describe = (a) => a.what === "claim" ? "make the room for samples (asked next)"
     : a.slot !== undefined && a.slot < 0x80 ? `slot ${a.slot + 1}: ${X.showName(a.name) || "(no name)"}${a.over ? ` (over ${X.showName(a.over)})` : ""}` : a.name;
-  const listHtml = (plan) => plan.map((a) => `<div><span>${esc(describe(a))}${a.why ? `<br><small class="s">${esc(a.why)}</small>` : ""}</span>
+  const asks = l.slots.some((e) => e.old && e.inRegion && e.state !== "empty");   // (the samples' room erases old projects: asked)
+  const listHtml = (plan) => plan.filter((a) => a.what !== "claim" || asks).map((a) => `<div><span>${esc(describe(a))}${a.why ? `<br><small class="s">${esc(a.why)}</small>` : ""}</span>
       <span class="${a.what === "erase" ? "x" : a.what === "same" || a.what === "skip" ? "s" : "w"}">${LINE[a.what]}</span></div>`).join("");
   const made = b.info && b.info.made ? new Date(b.info.made).toLocaleString() : "";
   const go = await ask(`<h2>Restore ${esc(file.name)}?</h2>
@@ -497,17 +498,16 @@ async function restoreFrom(file) {
 async function claimRoom(l) {
   const lost = l.slots.filter((e) => e.old && e.inRegion && e.state !== "empty");
   const moving = l.slots.filter((e) => !e.old && e.inRegion && e.state !== "empty");
+  if (lost.length) {                    // (nothing to lose: made without asking)
   let html = `<h2>Room for samples</h2><p>The backup has a sample bank, and this ${target === "emu" ? "emulated FM-1" : "FM-1"} has no room
     for one yet. Its room comes from where old projects were kept (slots 9-22 of earlier versions). This happens once.</p>`;
   if (moving.length) html += `<p>Project slot(s) <b>${moving.map((e) => e.slot + 1).join(", ")}</b> are there now: they will be <b>moved</b>, not lost.</p>`;
-  if (lost.length) {
-    html += `<p>These old projects are there and will be <b>erased</b>. Download any you want first:</p><div class="list">` +
+  html += `<p>These old projects are there and will be <b>erased</b>. Download any you want first:</p><div class="list">` +
       lost.map((e) => `<div><span>OLD_${p3(e.slot)} ${esc(e.name)}</span><button class="btn small" data-dl="${e.slot}">DOWNLOAD</button></div>`).join("") +
       `</div><label class="chk"><input type="checkbox" id="ask-ok"> These old projects can be erased.</label>`;
-  } else html += `<p>Nothing will be lost.</p>`;
   html += `<p>Making the room erases a part of the flash: several seconds, with the sound off.</p>`;
   const ok = await ask(html, [{ label: "SKIP THE SAMPLES", value: false }, { label: "MAKE THE ROOM", value: true, kind: "go",
-    check: (box) => !lost.length || box.querySelector("#ask-ok").checked }],
+    check: (box) => box.querySelector("#ask-ok").checked }],
     (box) => box.querySelectorAll("[data-dl]").forEach((btn) => btn.addEventListener("click", async () => {
       const slot = +btn.dataset.dl;
       btn.disabled = true; btn.textContent = "READING…";
@@ -515,7 +515,8 @@ async function claimRoom(l) {
       catch (err) { btn.textContent = "FAILED"; btn.disabled = false; }
     })));
   if (!ok) return false;
-  status("Making the room: erasing (several seconds)…");
+  }
+  status("Making room for the samples (several seconds)…");
   await sess.claim(lost.map((e) => e.slot));
   return true;
 }

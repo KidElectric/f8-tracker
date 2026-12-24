@@ -2462,7 +2462,8 @@ static void draw_erase(void)
     put(0, 18, "HOME: KEEP, BACK TO THE PAGE", C_LGREY);
 }
 
-static void erase_run(void)
+static void save_pages_drop(void);
+void ui_factory_reset(void)
 {
     /* The M8's FACTORY RESET, as F8 Tracker's storage: every project slot and every library block erased (a power
      * cut midway leaves the blocks not yet erased, which read as free at the next start), the settings back to
@@ -2485,6 +2486,8 @@ static void erase_run(void)
     cur_track = 0; tb_num = -1; inst_num = 0; inst_shown = -1;
     last_chain = last_phrase = last_inst = 0; inst_picked = 0;
     unsaved = 0;
+    save_pages_drop();                  /* (the page's WIPE can come with them open) */
+    player_snap_clear();
     erase_busy = 0;
     erase_open = 0;
     say("ERASED");
@@ -4290,6 +4293,12 @@ static void prev_end_now(void)          /* HOME: the open song back, the list as
     save_close();
     say("YOUR SONG IS BACK");
 }
+static void save_pages_drop(void)       /* the save's pages closed and a preview forgotten: what they list is erased */
+{
+    prev_on = 0; prev_slot = -1; prev_pending = 0;
+    sv_pending = 0; sv_busy = 0;
+    if (sv_open) save_close();
+}
 static void inst_go(void)               /* SEL or SAVE in the instruments' library */
 {
     if (!sv_rows()) return;
@@ -5277,7 +5286,7 @@ void ui_poll(void)
     plat_input(&in);
     keys_plain = in.plain | last.plain;
     player_view(&pv);
-    if (erase_busy) erase_run();         /* (the ERASING page was out; the wipe runs here, and the page behind) */
+    if (erase_busy) ui_factory_reset();         /* (the ERASING page was out; the wipe runs here, and the page behind) */
     settings_flush();                   /* (the settings' record, if a change is due: one write a moment) */
     {   /* a custom theme the transfer put in (xfer.c): its colors into the palette, the theme shown, the screen */
         static uint32_t seen_loaded;

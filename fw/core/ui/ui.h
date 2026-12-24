@@ -23,6 +23,7 @@ int ui_fx_help_rows(int type);          /* (the tests) the rows the FX command h
 void ui_cpu_test(int which);            /* (the tests) PROJECT's CPU TEST number which loaded and playing (1 ..) */
 int ui_fx_help_open(void);              /* (the tests) 1 while that help covers the page */
 int ui_fx_help_cmd(void);               /* (the tests) the command it highlights, -1 with no popup or no list */
+void ui_factory_reset(void);            /* ERASE DATA's work: everything saved erased, the settings factory, a new song */
 void ui_say(const char *s);             /* the toast (app.c's MIDI poll says CLOCK LOST, and the like) */
 void ui_midi_record_note(int chan, int note, int vel, int on);   /* a MIDI note into the playing phrase */
 void ui_midi_cc(int chan, int cc, int val);   /* a CC: learned (OPTION held) or moving its mappings (CONTROL MAP CH) */

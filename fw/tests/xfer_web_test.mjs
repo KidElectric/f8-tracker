@@ -209,6 +209,20 @@ try {
   const fresh = await s.list();
   want(asked === 2 && fresh.bank.crc === before.bank.crc && fresh.library.crc === before.library.crc && fresh.slots[2].crc === before.slots[2].crc,
        "restored onto a new FM-1: " + JSON.stringify({ asked, bank: fresh.bank.crc === before.bank.crc, lib: fresh.library.crc === before.library.crc }));
+  // a clean install's erase: everything there gone, the theme factory, the demo song open, and still so after a power-on
+  {
+    const factory = await (async () => { ex.web_flash_reset(); ex.web_init(); run(2000); return (await s.list()).theme.crc; })();
+    await X.restore(s, ub, { claim: async () => { await s.claim(); return true; } });
+    const full = await s.list();
+    want(full.bank.count && full.library.entries && full.theme.crc !== factory && full.slots[0].state === "ok", "before the wipe: something of each");
+    const clean = (l) => l.slots.every((e) => e.state === "empty") && !l.bank.claimed && !l.library.entries && l.theme.crc === factory && l.current === -1 && !l.unsaved;
+    await s.wipe();
+    want(clean(await s.list()), "after wipe(): " + JSON.stringify(await s.list()));
+    ex.web_init(); run(2000);
+    want(clean(await s.list()), "after wipe() and a power-on");
+    await X.restore(s, ub, { claim: async () => { await s.claim(); return true; } });
+    want((await s.list()).bank.crc === before.bank.crc, "a backup restored onto the wiped FM-1");
+  }
 } catch (e) {
   want(false, "threw: " + e.message);
 }

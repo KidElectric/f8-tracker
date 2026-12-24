@@ -82,6 +82,8 @@ static uint8_t bank_result(int rc)
     default: return XR_FLASH;
     }
 }
+static int (*on_wipe)(void);
+void xfer_on_wipe(int (*fn)(void)) { on_wipe = fn; }
 static uint8_t writing;                 /* what BEGIN began: 0 a project slot's file, 1 the bank's, 2 the library's, 3 the theme's */
 static uint8_t theme_buf[XFER_THEME_BYTES];   /* the theme file as it comes in (CHUNK), checked whole at END */
 static uint32_t theme_got;                    /* its bytes so far */
@@ -274,6 +276,12 @@ void xfer_sysex(const uint8_t *m, uint32_t n, uint32_t flags, int cur)
     case XF_CLAIM:                      /* the bank's region from the projects (bank.h) */
         if (busy) { ack(cmd, XR_BUSY, 0); return; }
         ack(cmd, bank_result(bank_claim()), 0);
+        return;
+    case XF_WIPE:                       /* "WIPE" */
+        if (k != 4u || memcmp(body, "WIPE", 4) || !on_wipe) { ack(cmd, XR_BAD_MSG, 0); return; }
+        if (busy) { ack(cmd, XR_BUSY, 0); return; }
+        abort_all();
+        ack(cmd, on_wipe() ? XR_FLASH : XR_OK, 0);
         return;
     case XF_ABORT:
         abort_all();

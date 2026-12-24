@@ -22,7 +22,7 @@ MIDI in and out, and a performance mode.
 > FM-1 work ([credits](#license-and-credits)), and it is not affiliated with Dirtywave. If you want an M8,
 > [buy an M8](https://dirtywave.com).
 
-> **Status: beta (0.1).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
+> **Status: beta (0.1.1).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
 
 ## Install
 
@@ -30,6 +30,7 @@ MIDI in and out, and a performance mode.
    an Android phone. Safari and iPhones have no MIDI for web pages.
 2. Connect the FM-1 by USB with a data cable and switch it on.
 3. Press **INSTALL FIRMWARE**, allow MIDI (SysEx included), and keep the cable in until the page says **Done**.
+   For a fresh start, switch **CLEAN INSTALL** on first: it erases your projects, instruments, samples and settings.
 
 Updating F8 Tracker keeps your songs, samples and settings.
 

@@ -18,6 +18,7 @@
 //                              caller names each one it knowingly gives up (downloaded, or the user said so) in
 //                              givingUp, an array of slot numbers; any it does not name and claim() refuses
 //                              ("unconfirmed"), sending nothing
+//   await s.wipe()             the FM-1 as new: every project, the samples, the library, the settings; checked by LIST after
 //   await s.readBank(p?), s.writeBank(file, p?), s.eraseBank()   the sample bank as a file (fw/core/store/bank.h)
 //   await s.readLib(p?), s.writeLib(file, p?), s.eraseLib()      the instruments' library as a file (save.h: 32 KB,
 //                              its 8 groups' blocks); list().library null when the firmware has no library slot
@@ -44,7 +45,7 @@
 
 const PREFIX = [0xF0, 0x7D, 0x50, 0x54];
 const CMD = { LIST: 0x50, LISTED: 0x51, READ: 0x52, DATA: 0x53, BEGIN: 0x54, CHUNK: 0x55, END: 0x56, ERASE: 0x57,
-    CLAIM: 0x58, ACK: 0x5E, ABORT: 0x5F };
+    CLAIM: 0x58, WIPE: 0x59, ACK: 0x5E, ABORT: 0x5F };
 const CODE = ["ok", "badmsg", "none", "busy", "big", "badfile", "notbegun", "flash", "full", "unclaimed"];
 const BANK = 0x80, BANK_DATA = 0x1000, BANK_BYTES = 0x38000, BANK_HDR = 16 + 16 * 32 + 4;
 const LIB = 0x81, LIB_BYTES = 8 * 4096;
@@ -299,7 +300,13 @@ function session(transport, opts = {}) {
         if (lost.length) throw fail("unconfirmed", "slots " + lost.map((e) => e.slot + 1).join(", "));
         unwrap(await ask(CMD.CLAIM, [], guard(acked(CMD.CLAIM)), true, LONG));   // (again: OK)
     }
-    return { list, read, write, erase, claim, readBank, writeBank, eraseBank, readLib, writeLib, eraseLib, readTheme, writeTheme, close: unlisten };
+    async function wipe() {                             // (again: the same end, so a retry is safe)
+        unwrap(await ask(CMD.WIPE, [...new TextEncoder().encode("WIPE")], guard(acked(CMD.WIPE)), true, LONG));
+        const l = await list();
+        if (l.slots.some((e) => e.state !== "empty") || l.bank.claimed || (l.library && l.library.entries))
+            throw fail("flash", "something is still there after the erase");
+    }
+    return { list, read, write, erase, claim, wipe, readBank, writeBank, eraseBank, readLib, writeLib, eraseLib, readTheme, writeTheme, close: unlisten };
 }
 
 // ---- the backup (.f8bak): one file of a device's projects, bank and library ----

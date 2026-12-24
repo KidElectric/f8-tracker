@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Vasily Kazantsev
-"""F8 Tracker's install page: web/install.html with the installer scripts fm1pkg.js + fm1ota.js and seed.js (as
-classic scripts: pages open from file://, where Chrome refuses modules), the firmware package and the
-demo disk (base64) inlined. Three buttons: INSTALL FIRMWARE (the update path, then seed.js converting what an older
-F8 Tracker left on the FM-1: specs/files/blob.md#converting-after-an-install), UPLOAD DEMO DISK and
-UPLOAD CUSTOM DISK (a disk file picked; seeding, specs/files/blob.md), and REPLACE ALL, offered when a disk fits the
-FM-1 only emptied. Nothing is fetched; the page checks what it
-carries (sizes, SHA-256, the identity) before it offers them. The same inputs give the same page, byte for byte.
+"""F8 Tracker's install page: web/install.html with the installer scripts fm1pkg.js + fm1ota.js (as classic scripts:
+pages open from file://, where Chrome refuses modules), the transfer's xfer.js + link.js and the firmware package
+(base64) inlined. One button, INSTALL FIRMWARE (the update path), and the CLEAN INSTALL switch (then everything on the
+FM-1 erased, over the transfer: store/xfer.h's WIPE). Nothing is fetched; the page checks what it carries (size,
+SHA-256, the identity) before it offers it. The same inputs give the same page, byte for byte.
 
-  fw/tools/make_installer.py PACKAGE.fwsc OUT.html [DISK.f8dsk] [--clean]   (fw/tools/build.py calls make())
+  fw/tools/make_installer.py PACKAGE.fwsc OUT.html [--clean]   (fw/tools/build.py calls make())
   --clean: the CLEAN INSTALL switch on at first (as on the debug build's page)
 """
 import base64
@@ -36,12 +34,12 @@ def strip_module(src):
     return re.sub(r"^import .*?;\n", "", src, flags=re.M)
 
 
-def make(pkg, product, out, version="", build="", disk=None, debug=False, clean=None, part=None):
+def make(pkg, product, out, version="", build="", debug=False, clean=None, part=None):
     """debug: the debug build's page (specs/debug.md): web/debug.html, with figures.js at its /*FIGURES*/,
     autotest.js at its /*AUTOTEST*/, the debug part (part: its head and code, f8tracker-debug-part.bin) at its
     /*DEBUGPART*/ and its font, Iosevka Aile (webfont.py), at its /*FONTS*/, written in at <!--DEBUG-->;
-    clean (the debug page's by default): the CLEAN INSTALL switch on at first (INSTALL FIRMWARE then takes no
-    backup, erases everything the FM-1 holds and writes the demo disk)"""
+    clean (the debug page's by default): the CLEAN INSTALL switch on at first. seed.js is the debug
+    page's alone (PT/FM's protocol, which F8 Tracker's firmware does not answer)"""
     clean = debug if clean is None else clean
     out = Path(out)
     if product_of(pkg) != product:
@@ -51,15 +49,14 @@ def make(pkg, product, out, version="", build="", disk=None, debug=False, clean=
     html = (WEB / "install.html").read_text(encoding="utf-8")
     lib = strip_module((WEB / "fm1pkg.js").read_text(encoding="utf-8")) + "\n" + \
         strip_module((WEB / "fm1ota.js").read_text(encoding="utf-8"))
-    seed = (WEB / "seed.js").read_text(encoding="utf-8") if (WEB / "seed.js").exists() else ""
-    dbytes = Path(disk).read_bytes() if disk else b""
-    if dbytes and dbytes[:8] != b"PTFMDISK":
-        raise SystemExit(f"make_installer: {disk} is not an F8 Tracker disk")
+    seed = (WEB / "seed.js").read_text(encoding="utf-8") if debug else ""
+    xfer, link = ((WEB / js).read_text(encoding="utf-8") for js in ("xfer.js", "link.js"))
+    if "</script" in (xfer + link).lower():
+        raise SystemExit("make_installer: xfer.js or link.js would end its script early")
     meta = json.dumps({"product": product, "version": version, "build": build, "size": len(pkg),
                        "sha256": hashlib.sha256(pkg).hexdigest(),
-                       "disk": {"size": len(dbytes), "sha256": hashlib.sha256(dbytes).hexdigest()} if dbytes else None,
-                       "clean": bool(clean and dbytes)})
-    for mark in ("/*LIB*/", "/*SEED*/", "/*META*/", "/*PKG*/", "/*DISK*/"):
+                       "clean": bool(clean)})
+    for mark in ("/*LIB*/", "/*XFER*/", "/*LINK*/", "/*SEED*/", "/*META*/", "/*PKG*/"):
         if html.count(mark) != 1:
             raise SystemExit(f"make_installer: the template needs {mark} once")
     if html.count("<!--DEBUG-->") != 1:
@@ -79,8 +76,8 @@ def make(pkg, product, out, version="", build="", disk=None, debug=False, clean=
         if part and part[:4] != b"PTDP":
             raise SystemExit("make_installer: the debug part has no head")
         dbg = dbg.replace("/*DEBUGPART*/", f'window.F8_debug_part = "{base64.b64encode(part).decode()}";' if part else "")
-    for mark, text in (("/*LIB*/", lib), ("/*SEED*/", seed), ("/*META*/", meta),
-                       ("/*PKG*/", base64.b64encode(pkg).decode()), ("/*DISK*/", base64.b64encode(dbytes).decode()),
+    for mark, text in (("/*LIB*/", lib), ("/*XFER*/", xfer), ("/*LINK*/", link), ("/*SEED*/", seed), ("/*META*/", meta),
+                       ("/*PKG*/", base64.b64encode(pkg).decode()),
                        ("<!--DEBUG-->", dbg)):
         html = html.replace(mark, text)
     out.write_text(html, encoding="utf-8")
@@ -89,7 +86,7 @@ def make(pkg, product, out, version="", build="", disk=None, debug=False, clean=
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if a != "--clean"]
-    if len(args) not in (2, 3):
+    if len(args) != 2:
         raise SystemExit(__doc__)
     raw = Path(args[0]).read_bytes()
-    print(make(raw, product_of(raw), args[1], disk=args[2] if len(args) == 3 else None, clean="--clean" in sys.argv))
+    print(make(raw, product_of(raw), args[1], clean="--clean" in sys.argv))

@@ -1048,16 +1048,15 @@ def main():
     name = "f8tracker-bringup" if bringup else "f8tracker-debug" if debug else "f8tracker"
     pkg = fm1pkg_make.ufw(flash, ota, PRODUCT)
     (dest / f"{name}.fwsc").write_bytes(pkg)
-    demo = DIST / "demo.f8dsk"
     part = (OUT / "f8tracker-debug-part.bin").read_bytes() if debug else None
     page = make_installer.make(pkg, PRODUCT, dest / (f"{name}-install.html" if bringup else "install.html"),
-                               version=ver, build=code, disk=demo if demo.exists() else None, debug=debug, part=part)
+                               version=ver, build=code, debug=debug, part=part)
     print(f"version  {ver}  build {code}  (built {time.strftime('%Y-%m-%d %H:%M', time.localtime(t_built))}, "
           f"{time.strftime('%H:%M', time.gmtime(t_built))} UTC)")
     print(f"app      {OUT / 'f8tracker.bin'}  {len(img)} B")
     print(f"package  {dest / (name + '.fwsc')}  {len(pkg)} B, identity {PRODUCT}, "
           f"sha256 {hashlib.sha256(pkg).hexdigest()[:16]}…")
-    print(f"page     {page}" + ("" if demo.exists() else "  (no dist/firmware/demo.f8dsk yet: UPLOAD DEMO DISK is off)"))
+    print(f"page     {page}")
     if not (debug or bringup):                      # (F8 Tracker's one page, its INSTALL tab this page: make_page.py)
         make_page.make(release=release, version=ver, build=code)
     return 0

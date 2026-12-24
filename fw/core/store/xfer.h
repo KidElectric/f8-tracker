@@ -37,9 +37,12 @@
  * kept with the settings). Unlike the slots it is not refused while the player runs: it touches no flash here (the
  * settings' record goes a moment later, as for any change on the settings page). LISTED ends with its block: u8 1,
  * u32 the CRC-32 of the file now. A LISTED without it: no theme slot.
+ *   59 WIPE  "WIPE" (4 bytes: no stray message erases)  -> ACK once done (seconds): the FM-1 as new -- every project,
+ *            the bank (unclaimed), the library, the settings back to factory, the demo song open. The app's to do
+ *            (xfer_on_wipe); the install page's CLEAN INSTALL
  *   5F ABORT the write under way dropped (the slot keeps its last save)               -> ACK
  *   5E ACK   u8 the command answered, u8 result (XR_), u32 extra
- * BEGIN, CHUNK, END and ERASE are refused (BUSY) while the player runs, and a refused one drops the write under
+ * BEGIN, CHUNK, END, ERASE, CLAIM and WIPE are refused (BUSY) while the player runs, and a refused one drops the write under
  * way. A write cut short at any point leaves the slot's last save; another BEGIN starts over. Messages of this
  * prefix outside 50-5F are not the transfer's (the debug page's, the panel's) and get no answer from it. */
 #ifndef F8_XFER_H
@@ -48,7 +51,7 @@
 
 #define XFER_VERSION 1
 #define XFER_DATA 256                   /* a message's data at most: a page */
-enum { XF_LIST = 0x50, XF_LISTED, XF_READ, XF_DATA, XF_BEGIN, XF_CHUNK, XF_END, XF_ERASE, XF_CLAIM,
+enum { XF_LIST = 0x50, XF_LISTED, XF_READ, XF_DATA, XF_BEGIN, XF_CHUNK, XF_END, XF_ERASE, XF_CLAIM, XF_WIPE,
        XF_ACK = 0x5E, XF_ABORT = 0x5F };
 enum { XR_OK, XR_BAD_MSG, XR_NONE, XR_BUSY, XR_BIG, XR_BAD_FILE, XR_NOT_BEGUN, XR_FLASH, XR_FULL, XR_UNCLAIMED };
 #define XFER_BANK 0x80                  /* the slot that is the bank */
@@ -60,6 +63,7 @@ enum { XR_OK, XR_BAD_MSG, XR_NONE, XR_BUSY, XR_BIG, XR_BAD_FILE, XR_NOT_BEGUN, X
 
 /* a SysEx (F0 .. F7, whole) of F8 Tracker's prefix; flags: XFER_*; cur: the slot last loaded or saved (-1 none).
  * Main loop only (it reads and writes the flash) */
+void xfer_on_wipe(int (*fn)(void));     /* WIPE's work (app.c): 0 done, else the flash refused */
 void xfer_sysex(const uint8_t *msg, uint32_t n, uint32_t flags, int cur);
 
 #endif

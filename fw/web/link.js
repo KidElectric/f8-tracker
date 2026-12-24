@@ -15,7 +15,7 @@
 (function (root) {
 "use strict";
 const FM1_PORT = /f8 tracker|fm-1|fm-8|felucca|composite|sinco|usb-midi/i;
-const METHODS = ["list", "read", "write", "erase", "claim", "readBank", "writeBank", "eraseBank", "readLib", "writeLib", "eraseLib"];
+const METHODS = ["list", "read", "write", "erase", "claim", "wipe", "readBank", "writeBank", "eraseBank", "readLib", "writeLib", "eraseLib"];
 function page() { try { return window.parent !== window && window.parent.F8_page || null; } catch (_) { return null; } }
 function midiAccess(o) { const P = page(); if (P && P.midi) return P.midi(o); return navigator.requestMIDIAccess(o); }
 function emulator() { const P = page(); try { return P && P.emulator ? P.emulator() : null; } catch (_) { return null; } }
