@@ -10,6 +10,7 @@
 #include "seq/model.h"
 #include "seq/player.h"
 #include "snd/voice.h"
+#include "boot_blank.h"
 
 static uint32_t now_ms;
 uint32_t plat_ms(void) { return now_ms; }
@@ -1542,9 +1543,9 @@ static void bank_chords(void)
 
 int main(void)
 {
-    app_init();
+    boot_blank();
     param_hold();
-    app_init();
+    boot_blank();
     model_inst_default(&prj.insts[0], IT_WAVSYNTH);
     /* TBL in a phrase: the table's first row on the same step, after the row's other commands */
     f8_table_t *tb = &prj.tables[0x80];

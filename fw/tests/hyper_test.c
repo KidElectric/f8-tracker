@@ -21,6 +21,7 @@
 #include "seq/chord.h"
 #include "store/settings.h"
 #include "ui/ui.h"
+#include "boot_blank.h"
 
 static uint32_t now_ms;
 uint32_t plat_ms(void) { return now_ms; }
@@ -469,7 +470,7 @@ static double bench(int which, int *sounding, int nosends)   /* nosends: 1 the s
 
 int main(int argc, char **argv)
 {
-    app_init();
+    boot_blank();
     if (argc > 1 && !strcmp(argv[1], "bench")) {
         static const struct { int ct; const char *name; } T[] = {
             { 1, "HARMONICS X8" }, { 2, "MACRO HEAVY X8" }, { 3, "ENGINES MIX" }, { 4, "HYPER X8" }, { -5, "  SAW" }, { 6, "USER SMP X8" },

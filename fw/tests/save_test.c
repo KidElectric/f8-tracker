@@ -342,6 +342,25 @@ int main(void)
         CHECK(save_load(3) == SAVE_OK && !memcmp(&prj, &want, sizeof prj), "flash fill %d: not loaded back byte for byte", f);
     }
 
+    /* the demo song (what a boot with no project opens): it decodes, fills no slot, and needs no user sample */
+    {
+        ff_reset(0xFF); settings_boot(); save_scan(L);
+        CHECK(save_boot() < 0 && save_demo() == SAVE_OK, "the demo song does not decode");
+        CHECK(!strncmp(prj.name, "CHORD-MODE", 10) && save_boot() < 0, "the demo song: %s, or it filled a slot", prj.name);
+        CHECK(save_demo() == SAVE_OK, "the demo song, again");
+        int cells = 0, used = 0;
+        for (int r = 0; r < F8_SONG_ROWS; r++) for (int t = 0; t < F8_TRACKS; t++) cells += prj.song[r][t] != F8_NONE;
+        for (int i = 0; i < F8_INSTS; i++) {
+            const f8_inst_t *in = &prj.insts[i];
+            if (in->type == IT_NONE) continue;
+            used++;
+            if (getenv("DEMO")) printf("demo: inst %02X %s %.12s sample %d\n", i, f8_inst_type_name(in->type), in->name, in->type == IT_SAMPLER ? in->p[SP_SAMPLE] : -1);
+            CHECK(in->type != IT_SAMPLER || in->p[SP_SAMPLE] < SMP_BANK_FIRST, "the demo's instrument %02X plays user sample %d", i, in->p[SP_SAMPLE]);
+        }
+        CHECK(cells && used, "the demo song is empty");
+        printf("save: the demo song is %s, %d BPM, %d song cells, %d instruments, %u MIDI maps\n", prj.name, prj.tempo, cells, used, (unsigned)prj.n_maps);
+    }
+
     /* the list, the boot load (the newest) */
     ff_reset(0xFF);
     settings_boot();

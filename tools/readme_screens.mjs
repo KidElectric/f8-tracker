@@ -12,6 +12,8 @@ const tap = (b) => { ex.web_button(b, 1); run(60); ex.web_button(b, 0); run(120)
 const key = (n) => { ex.web_plain(n, 1); ex.web_note(n, 1); run(50); ex.web_note(n, 0); run(50); ex.web_plain(n, 0); run(20); };
 const shot = (name) => { const fb = new Uint16Array(ex.memory.buffer, ex.web_fb(), 57600), px = Buffer.alloc(172800); fb.forEach((p, i) => { px[3*i] = (p >> 11) * 255 / 31; px[3*i+1] = (p >> 5 & 63) * 255 / 63; px[3*i+2] = (p & 31) * 255 / 31; }); fs.writeFileSync(`${out}/${name}.ppm`, Buffer.concat([Buffer.from("P6\n240 240\n255\n"), px])); };
 run(1100); shot("splash"); run(3500);
+// (a new FM-1 opens the demo song: PROJECT's NEW first)
+tap(B.GLO); turn(K.SEL, -40); turn(K.SEL, 11); shot("new"); tap(B.SEL); run(300);
 // a track: the turns of K1 on TYPE, then its sixteen steps (-1: a rest)
 const T = [[5, [0,-1,-1,-1,7,-1,-1,-1,0,-1,0,-1,7,-1,-1,5]], [1, [0,-1,-1,0,-1,-1,7,-1,3,-1,-1,3,-1,5,-1,-1]], [2, [12,-1,15,-1,19,-1,15,-1,12,-1,14,-1,17,-1,14,-1]], [8, [7,-1,-1,-1,-1,-1,-1,-1,10,-1,-1,-1,-1,-1,-1,-1]], [4, [0,-1,0,12,-1,0,-1,10,-1,0,-1,7,-1,0,5,-1]]];
 for (let t = 0; t < T.length; t++) {

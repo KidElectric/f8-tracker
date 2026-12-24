@@ -13,6 +13,7 @@
 #include "app.h"
 #include "ui/ui.h"
 #include "ui/shortcuts.h"
+#include "boot_blank.h"
 
 static uint32_t now_ms;
 static uint16_t fb[240 * 240];
@@ -82,7 +83,7 @@ static int static_list(int v)
 int main(int argc, char **argv)
 {
     if (argc > 1) outdir = argv[1];
-    app_init();
+    boot_blank();
     run(SPLASH_MS + 50);
     shot("00-start");
     WANT(ui_view() == V_SONG, "not in the song view to start (%d)", ui_view());

@@ -43,7 +43,8 @@ firmware, running in the browser), **projects** (back up and restore) and **samp
 
 ## Quick start
 
-Your first beat, from a new song:
+A new FM-1 opens the demo song, CHORD-MODE: press **PLAY**. For an empty song, press **GLO**, move the cursor to
+**NEW** with **SELECT**, and press **SEL**. Then, your first beat:
 
 1. **SEQ** opens the SONG. The cursor is on track 1.
 2. **EDIT** makes a chain and a phrase there and opens the PHRASE.
@@ -104,7 +105,7 @@ there. The small map at the bottom right of the screen shows where you are.
 - Releases: push a `v*` tag; the workflow builds and publishes `dist/firmware/*.fwsc`.
 - `fw/tests/` holds the host test runners (`sh fw/tests/run_player.sh` and friends; 21 of them, the core
   compiled natively under the sanitizers where it matters). `fw/tools/` generates the sampler's sounds,
-  Braids' tables and the pad click.
+  Braids' tables, the pad click and the demo song (`fw/demo/`).
 
 ## Repository map
 

@@ -6,6 +6,7 @@
 #include "seq/model.h"
 #include "seq/player.h"
 #include "snd/voice.h"
+#include "boot_blank.h"
 static uint32_t now_ms;
 uint32_t plat_ms(void){return now_ms;}
 uint32_t plat_us(void){return now_ms*1000u;}
@@ -26,7 +27,7 @@ int plat_sysex_send(const uint8_t*m,uint32_t n){(void)m;(void)n;return 0;}
 int plat_battery(void){return -1;}
 void plat_fault(const char*w){fprintf(stderr,"FAULT: %s\n",w);exit(2);}
 int main(void){
-  app_init();
+  boot_blank();
   model_inst_default(&prj.insts[0],IT_DRUMSYN);
   prj.insts[0].p[0]=0;prj.insts[0].p[1]=0x80;prj.insts[0].p[2]=0x80;prj.insts[0].p[3]=0x80;prj.insts[0].p[4]=0x80;
   // preview on the keys voice, like a keyboard press

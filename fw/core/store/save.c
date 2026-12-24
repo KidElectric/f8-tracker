@@ -581,6 +581,16 @@ const uint8_t *save_prj_covered(uint32_t *n)    /* the bytes before the song the
     *n = sizeof cov;
     return cov;
 }
+/* ---- the demo song: a project's stream in the firmware (fw/tools/gen_demo.py) ---- */
+#include "store/demo_song.h"
+int save_demo(void)                     /* (read as the revision it was saved in, as a slot's save is) */
+{
+    int was = save_decode_rev;
+    save_decode_rev = DEMO_REVISION;
+    int rc = save_decode_mem(DEMO_SONG, sizeof DEMO_SONG);
+    save_decode_rev = was;
+    return rc;
+}
 /* ---- the copies ---- */
 static int8_t copy_slot[COPIES];        /* a whole copy's slot, or -1 */
 static uint32_t copy_seq[COPIES];

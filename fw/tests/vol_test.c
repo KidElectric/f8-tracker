@@ -13,6 +13,7 @@
 #include "snd/tables.h"
 #include "snd/voice.h"
 #include <math.h>
+#include "boot_blank.h"
 
 static uint32_t now_ms;
 uint32_t plat_ms(void) { return now_ms; }
@@ -272,7 +273,7 @@ static void filter_tests(void)
 
 int main(void)
 {
-    app_init();
+    boot_blank();
     model_inst_default(&prj.insts[0], IT_WAVSYNTH);
     prj.insts[0].p[WP_SHAPE] = WS_SAW; prj.insts[0].filter = FLT_LP; prj.insts[0].cutoff = 0x90; prj.insts[0].res = 0x60;
     prj.insts[0].mod[1].type = MT_AHD; prj.insts[0].mod[1].dest = MD_CUTOFF; prj.insts[0].mod[1].amt = 0x80; prj.insts[0].mod[1].c = 0x60;

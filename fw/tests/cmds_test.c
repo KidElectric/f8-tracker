@@ -21,6 +21,7 @@
 #include "app.h"
 #include "seq/model.h"
 #include "seq/player.h"
+#include "boot_blank.h"
 
 static uint32_t now_ms;
 uint32_t plat_ms(void) { return now_ms; }
@@ -49,7 +50,7 @@ static int16_t base[HALVES * PLAT_HALF * 2], out[HALVES * PLAT_HALF * 2];
  * second song row; instrument 0 of the type. on: the command itself in phrase 0 (its context is there either way) */
 static void song(int type, int cmd, int val, int on)
 {
-    app_init();
+    boot_blank();
     now_ms = 0;
     f8_inst_t *in = &prj.insts[0];
     model_inst_default(in, type);

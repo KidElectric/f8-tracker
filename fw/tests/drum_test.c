@@ -8,6 +8,7 @@
 #include "app.h"
 #include "seq/model.h"
 #include "seq/player.h"
+#include "boot_blank.h"
 
 static uint32_t now_ms;
 uint32_t plat_ms(void) { return now_ms; }
@@ -31,7 +32,7 @@ void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2);
 
 int main(void)
 {
-    app_init();
+    boot_blank();
     model_inst_default(&prj.insts[0], IT_DRUMSYN);
     prj.insts[0].p[0] = 0;             /* BASS DRUM */
     prj.insts[0].p[1] = 0x80;          /* DECAY */

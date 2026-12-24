@@ -13,6 +13,7 @@
 #include "ui/ui.h"
 #include "ui/undo.h"
 #include "ui/shortcuts.h"
+#include "boot_blank.h"
 
 static uint32_t now_ms;
 static uint16_t fb[240 * 240];
@@ -86,7 +87,7 @@ static void key(int n) { next_in.notes |= 1u << n; run(60); next_in.notes &= ~(1
 int main(int argc, char **argv)
 {
     if (argc > 1) outdir = argv[1];
-    app_init();
+    boot_blank();
     run(50);
     shot("splash");
     run(750); shot("splash-rows");      /* (the cursor part-way down the name) */

@@ -9,6 +9,7 @@
 #include "app.h"
 #include "seq/model.h"
 #include "seq/player.h"
+#include "boot_blank.h"
 
 static uint32_t now_ms;
 uint32_t plat_ms(void) { return now_ms; }
@@ -34,7 +35,7 @@ static void put_fx(f8_step_t *s, int k, int cmd, int val) { s->fx[k].cmd = (uint
 
 int main(int argc, char **argv)
 {
-    app_init();
+    boot_blank();
     /* two instruments */
     model_inst_default(&prj.insts[0], IT_WAVSYNTH);
     prj.insts[0].p[WP_SHAPE] = WS_SAW; prj.insts[0].filter = FLT_LP; prj.insts[0].cutoff = 0x90; prj.insts[0].res = 0x60;

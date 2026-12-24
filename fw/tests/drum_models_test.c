@@ -13,6 +13,7 @@
 #include "seq/player.h"
 #include "snd/voice.h"
 #include "snd/drum.h"
+#include "boot_blank.h"
 static uint32_t now_ms;
 uint32_t plat_ms(void){return now_ms;}
 uint32_t plat_us(void){return now_ms*1000u;}
@@ -34,7 +35,7 @@ int plat_battery(void){return -1;}
 void plat_fault(const char*w){fprintf(stderr,"FAULT: %s\n",w);exit(2);}
 int main(void){
   int fails=0;
-  app_init();
+  boot_blank();
   for(int m=0;m<DRUM_MODES;m++){
     model_inst_default(&prj.insts[0],IT_DRUMSYN);
     prj.insts[0].p[0]=(uint8_t)m;

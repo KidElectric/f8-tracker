@@ -50,7 +50,7 @@ void app_init(void)
     bank_init();                        /* (before the saves: a claimed bank's region is not theirs) */
     settings_boot();                    /* (the system settings: a first power-on is the defaults) -- before the
                                          * saves: the record's last_slot is the project the boot reopens */
-    save_boot();                        /* (the last project opened, else the newest save) */
+    if (save_boot() < 0) save_demo();   /* (the last project opened, else the newest save, else the demo song) */
     snd_init();
     player_init();
     ui_init();
