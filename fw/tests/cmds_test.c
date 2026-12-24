@@ -43,7 +43,7 @@ int plat_sysex_send(const uint8_t *m, uint32_t n) { (void)m; (void)n; return 0; 
 int plat_battery(void) { return -1; }
 void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2); }
 
-#define HALVES (2 * PLAT_RATE / PLAT_HALF)     /* two seconds: a phrase and some at 120 */
+#define HALVES (2 * PLAT_RATE / PLAT_HALF + 20) /* two seconds and a bit: a phrase at 120, and the start of the next */
 static int16_t base[HALVES * PLAT_HALF * 2], out[HALVES * PLAT_HALF * 2];
 
 /* the song: track 0 plays phrase 0 (the command's), tracks 1-7 phrase 1 (the same notes, an octave down); a
@@ -122,6 +122,8 @@ static void render(int16_t *buf)
         if (h % 4 == 0) app_poll();
     }
     player_stop();
+    int16_t rest[PLAT_HALF * 2];
+    app_audio(rest, PLAT_HALF);          /* (the stop, taken before the next start: it lets a command's hold go) */
 }
 
 int main(void)

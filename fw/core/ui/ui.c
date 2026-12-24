@@ -432,24 +432,23 @@ static int inst_page(int v) { return v == V_INST || v == V_MODS || v == V_INST_P
  * knobs -- and PRESETS is the track everywhere, re-deriving the one shown when it moves.) */
 static int cur_inst(void) { return inst_page(view) ? inst_num : inst_at_cursor(); }
 
-/* PERF REC (the user's call: shared lanes -- the recorded pairs share the row's three FX lanes with the
- * commands written in it, the first free one; a full row says so and drops it). The pairs replay through the
- * same mechanism the keys use: the send keys map to their own commands (max on the press; the release writes
- * the instrument's value back -- player_perf's release has already restored it), the octave pair to FX_OCT's
- * signed semitones, the rest to the commands at the enum's tail. Stopped: the cursor's phrase and row;
- * playing: the phrase the track is actually playing, at its live row. */
-/* where a performance key writes now: the phrase track t plays and its live row, else the cursor's; 0: nowhere */
-static uint8_t perf_key_p[25], perf_key_row[25];    /* where each key's press was written (F8_NONE: it was not) */
-static int perf_rec_place(int t, int *p, int *row)
-{
-    if (pv.mode != PM_STOP && pv.playing[t]) { *p = pv.phrase[t]; *row = pv.step[t]; }
-    else if (t == cur_track) { *p = cur_phrase(); *row = ph_row; }
-    else return 0;
-    return *p != F8_NONE && *p < F8_PHRASES && *row >= 0 && *row < F8_STEPS;
-}
+/* PERF REC: the performance keys' presses and releases written as commands into the row being played (the cursor's when
+ * stopped), in the FX lanes beside what is typed there. Each command says all its family holds, so keys held together
+ * are right whichever goes first. The writes wait in a queue (perf_rec_poll) and go in order, a family's one after the
+ * other, each as soon as it can: a key's off not on the row of its on (both on one row would play as neither: a tap
+ * lasts a row), and none on a row with no lane free, but on the next that has one -- an off is never dropped, as its
+ * effect would stick */
+static uint8_t perf_key_p[25][2], perf_key_row[25][2], perf_key_gen[25];   /* where each key's press was written
+                                                    * (F8_NONE: it was not): its last two, as an off may wait past the next press */
+static uint8_t perf_live_p[F8_TRACKS], perf_live_row[F8_TRACKS], perf_live_next[F8_TRACKS];   /* where each track last
+                                                    * played, and the phrase that comes after that one */
+typedef struct { uint8_t n, gen, down, fresh, live, t, cmd, val, tries, row; } perf_wait_t;
+static perf_wait_t perf_wait[48];
+static int perf_waits;
 /* fresh: a retrig or a reverse begun on the row the last one ended on: its off stays, before it, so the row starts
- * a new slice. Else the row holds one of a command, the last: more passes over a phrase do not fill its lanes */
-static void perf_rec_put(int p, int row, int cmd, int val, int fresh)
+ * a new slice. Else the row holds one of a command, the last: more passes over a phrase do not fill its lanes.
+ * 0: no lane */
+static int perf_rec_put(int p, int row, int cmd, int val, int fresh)
 {
     f8_fx_t *fx = prj.phrases[p].s[row].fx;
     int at = -1, was = -1;
@@ -463,87 +462,130 @@ static void perf_rec_put(int p, int row, int cmd, int val, int fresh)
         at = was;
         for (int k = was + 1; k < 3; k++) if (fx[k].cmd == cmd) fx[k].cmd = FX_NONE, fx[k].val = 0;
     }
-    if (at < 0) { say("ROW FULL: NO FX LANE"); return; }
+    if (at < 0) return 0;
     fx[at].cmd = (uint8_t)cmd; fx[at].val = (uint8_t)val;
     changed();                                     /* (a recorded performance is an edit: the SAVE light and the
                                                     * unsaved warnings know it) */
+    return 1;
 }
-/* A key let go on the row it was pressed on: both on one row would play as neither, so its off waits for the track's
- * next row (perf_rec_poll). A tap lasts a row */
-static struct { uint8_t on, t, p, row, cmd, val; } perf_wait[8];
+/* the command a performance key writes, and its value: all its family holds now */
+static int perf_rec_says(int n, int t, int *val)
+{
+    const uint32_t held = (uint32_t)player_perf_bits(t);
+    int v = 0, cmd = FX_NONE;
+    switch (PERF_KEYS[n].bit) {
+    case PERF_DEL: case PERF_REV: case PERF_CHO: cmd = FX_SMX; v = (int)(held & (PERF_CHO | PERF_DEL | PERF_REV)); break;
+    case PERF_OCTDN: case PERF_OCTUP: cmd = FX_OCT; v = player_oct(t) & 0xFF; break;   /* (E8 two down, 18 two up, 00 none
+                                                     * or both) */
+    case PERF_REVR: cmd = FX_RVR; v = held & PERF_REVR ? 1 : 0xFF; break;
+    case PERF_BENDUP: case PERF_BENDDN:
+        cmd = FX_BND; v = (held & PERF_BENDUP ? 1 : 0) | (held & PERF_BENDDN ? 2 : 0);
+        if (v == 3) v = 0;                           /* (both: no bend) */
+        break;
+    case PERF_SCALE: cmd = FX_SCU; v = held & PERF_SCALE ? 1 : 0; break;
+    case PERF_GATE: case PERF_CHOP:
+        cmd = FX_GTG; v = (held & PERF_GATE ? 1 : 0) | (held & PERF_CHOP ? 2 : 0);
+        if (!v) v = 0xFF;
+        break;
+    case PERF_LPF: case PERF_HPF: case PERF_WOB4: case PERF_WOB8: case PERF_WOB16:
+        cmd = FX_FLS;
+        v = (held & PERF_LPF ? 1 : held & PERF_HPF ? 2 : 0) |
+            (held & PERF_WOB16 ? 0x30 : held & PERF_WOB8 ? 0x20 : held & PERF_WOB4 ? 0x10 : 0);
+        break;
+    /* (MUTE is not recorded: a replayed hold with its release edited out would silence the track for good) */
+    default:                                       /* (a retrig: the rate sounding now, of those held. The cursor runs
+                                                    * on under it and reads its rows' commands, so its off is reached) */
+        if (PERF_KEYS[n].rt) { cmd = FX_RTG; v = player_rt(t); if (!v) v = 0xFF; }
+    }
+    *val = v;
+    return cmd;
+}
+/* the phrase track t plays after the one it is in: its chain's next, the song's next row's first (or the top of its
+ * block's), round again; itself where a phrase loops alone */
+static uint8_t perf_next_phrase(int t)
+{
+    const int c = pv.chain[t], k = pv.chain_pos[t] + 1;
+    if (pv.mode == PM_PHRASE || c >= F8_CHAINS) return pv.phrase[t];
+    if (k < F8_STEPS && prj.chains[c].phrase[k] != F8_NONE) return prj.chains[c].phrase[k];
+    if (pv.mode == PM_CHAIN) return prj.chains[c].phrase[0];
+    int r = pv.song_row[t] + 1;
+    if (r >= F8_SONG_ROWS || prj.song[r][t] == F8_NONE)
+        for (r = pv.song_row[t]; r > 0 && prj.song[r - 1][t] != F8_NONE; r--) { }
+    const int n = prj.song[r][t];
+    return n < F8_CHAINS ? prj.chains[n].phrase[0] : pv.phrase[t];
+}
+/* one write, if it can go now: 1 it is done with */
+static int perf_rec_try(perf_wait_t *w)
+{
+    const int t = w->t;
+    uint8_t *const kp = &perf_key_p[w->n][w->gen], *const kr = &perf_key_row[w->n][w->gen];
+    const int playing = pv.mode != PM_STOP && pv.playing[t];
+    int p, row;
+    if (!w->down && *kp == F8_NONE) return 1;        /* (its press was not written: nothing to let go) */
+    if (playing) { p = pv.phrase[t]; row = pv.step[t]; }
+    else if (w->live) { p = perf_live_p[t]; row = perf_live_row[t]; }   /* (stopped since: on from where it was) */
+    else if (t == cur_track) { p = cur_phrase(); row = ph_row; }
+    else { p = *kp; row = *kr; }         /* (the cursor on another track by now: from the press) */
+    if (p >= F8_PHRASES || row >= F8_STEPS) return !playing;
+    const int rows = playing || (w->down && !w->live) ? 1 : F8_STEPS;
+    for (int k = 0; k < rows; k++, row = (row + 1) & 15) {
+        if (k && !row && !playing && w->live && perf_live_next[t] < F8_PHRASES) p = perf_live_next[t];
+        if (!w->down && p == *kp && row == *kr) continue;
+        if (!perf_rec_put(p, row, w->cmd, w->val, w->fresh)) continue;
+        if (w->down) { *kp = (uint8_t)p; *kr = (uint8_t)row; }
+        return 1;
+    }
+    if (playing) {
+        if (w->row != row) { w->row = (uint8_t)row; w->tries++; }
+        if (w->tries < 34) return 0;
+    }
+    /* no lane anywhere: a press is not recorded; an off takes its on away with it */
+    if (!w->down) {
+        f8_fx_t *fx = prj.phrases[*kp].s[*kr].fx;
+        for (int k = 0; k < 3; k++) if (fx[k].cmd == w->cmd) fx[k].cmd = FX_NONE, fx[k].val = 0;
+    }
+    say("ROW FULL: NO FX LANE");
+    return 1;
+}
 static void perf_rec_poll(void)
 {
-    for (unsigned i = 0; i < 8; i++) {
-        if (!perf_wait[i].on) continue;
-        const int t = perf_wait[i].t;
-        int p = perf_wait[i].p, row = perf_wait[i].row;
-        if (pv.mode != PM_STOP && pv.playing[t] && pv.phrase[t] < F8_PHRASES) {
-            if (pv.phrase[t] == p && pv.step[t] == row) continue;
-            p = pv.phrase[t]; row = pv.step[t];
-        } else row = (row + 1) & 15;               /* (stopped: the row below) */
-        perf_wait[i].on = 0;
-        perf_rec_put(p, row, perf_wait[i].cmd, perf_wait[i].val, 0);
+    int kept = 0;
+    for (int i = 0; i < perf_waits; i++) {
+        int after = 0;
+        for (int k = 0; k < kept; k++) after |= perf_wait[k].t == perf_wait[i].t && perf_wait[k].cmd == perf_wait[i].cmd;
+        /* an off that waited, and nothing of its family after it: what is held by now. (Over a recorded pass the row it
+         * comes to may just have let go another of the family, held when the key was: that must not come back) */
+        int later = 0, now = 0;
+        for (int k = i + 1; k < perf_waits; k++) later |= perf_wait[k].t == perf_wait[i].t && perf_wait[k].cmd == perf_wait[i].cmd;
+        if (!perf_wait[i].down && !later) { perf_rec_says(perf_wait[i].n, perf_wait[i].t, &now); perf_wait[i].val = (uint8_t)now; }
+        if (after || !perf_rec_try(&perf_wait[i])) perf_wait[kept++] = perf_wait[i];
     }
+    perf_waits = kept;
+    for (int t = 0; t < F8_TRACKS; t++)
+        if (pv.mode != PM_STOP && pv.playing[t]) {
+            perf_live_p[t] = pv.phrase[t]; perf_live_row[t] = pv.step[t]; perf_live_next[t] = perf_next_phrase(t);
+        }
 }
 static void perf_rec_key(int n, int down)
 {
     if (!perf_rec || !perf_key(n)) return;
-    const uint32_t bit = PERF_KEYS[n].bit;
+    int fresh = 0;
     const int t = perf_key_tr[n];                  /* (the track the key was pressed on) */
-    const int i = model_track_inst(t);
-    const uint32_t held = (uint32_t)player_perf_bits(t);   /* (after this press or release) */
-    int cmd = FX_NONE, val = 0, fresh = 0;
-    switch (bit) {
-    case PERF_DEL: cmd = FX_DEL_SEND; val = down ? 0xFF : i >= 0 ? prj.insts[i].del : 0; break;
-    case PERF_REV: cmd = FX_REV; val = down ? 0xFF : i >= 0 ? prj.insts[i].rev : 0; break;
-    case PERF_CHO: cmd = FX_CHO; val = down ? 0xFF : i >= 0 ? prj.insts[i].cho : 0; break;
-    case PERF_OCTDN: cmd = FX_OCT; val = down ? 0xE8 : 0; break;    /* (two octaves down; 00 none) */
-    case PERF_OCTUP: cmd = FX_OCT; val = down ? 0x18 : 0; break;    /* (two up) */
-    case PERF_REVR: cmd = FX_RVR; val = down ? 1 : 0xFF; fresh = down; break;
-    case PERF_BENDUP: cmd = FX_BND; val = down ? 1 : 0; break;      /* (the bend, the filters, the scale replay through
-                                                     * the same state the keys set. MUTE is not recorded: a replayed
-                                                     * hold with its release edited out would silence the track for good) */
-    case PERF_BENDDN: cmd = FX_BND; val = down ? 2 : 0; break;
-    case PERF_SCALE: cmd = FX_SCU; val = down ? 1 : 0; break;
-    /* one command for keys that are held together: what is held now, so letting one go keeps the other */
-    case PERF_GATE: case PERF_CHOP:
-        cmd = FX_GTG; val = (held & PERF_GATE ? 1 : 0) | (held & PERF_CHOP ? 2 : 0);
-        if (!val) val = 0xFF;
-        break;
-    case PERF_LPF: case PERF_HPF: case PERF_WOB4: case PERF_WOB8: case PERF_WOB16:
-        cmd = FX_FLS;
-        val = (held & PERF_LPF ? 1 : held & PERF_HPF ? 2 : 0) |
-              (held & PERF_WOB16 ? 0x30 : held & PERF_WOB8 ? 0x20 : held & PERF_WOB4 ? 0x10 : 0);
-        break;
-    default:                                       /* (a retrig: the rate sounding now, of those held. The cursor runs
-                                                    * on under it and reads its rows' commands, so its off is reached) */
-        if (PERF_KEYS[n].rt) {
-            cmd = FX_RTG; val = player_rt(t);
-            if (!val) val = 0xFF;
-            fresh = down;
-            for (int k = 0; k < 25; k++)
-                if (k != n && PERF_KEYS[k].rt && perf_held >> k & 1 && perf_key_tr[k] == t) fresh = 0;
-        }
+    int val = 0;
+    const int cmd = perf_rec_says(n, t, &val);
+    if (PERF_KEYS[n].bit == PERF_REVR) fresh = down;
+    if (PERF_KEYS[n].rt) {
+        fresh = down;
+        for (int k = 0; k < 25; k++)
+            if (k != n && PERF_KEYS[k].rt && perf_held >> k & 1 && perf_key_tr[k] == t) fresh = 0;
     }
-    if (down) perf_key_p[n] = F8_NONE;
     if (cmd == FX_NONE) return;
-    int p, row, wait = 0;
-    for (unsigned k = 0; k < 8; k++)               /* (an off of the same command still waiting: this one's word is later) */
-        if (perf_wait[k].on && perf_wait[k].t == t && perf_wait[k].cmd == cmd) { perf_wait[k].on = 0; wait = !down; }
-    if (!perf_rec_place(t, &p, &row)) {
-        if (down || perf_key_p[n] == F8_NONE) return;
-        p = perf_key_p[n]; row = perf_key_row[n];  /* (the cursor on another track by now, stopped: the row below the press) */
-    }
-    if (down) { perf_key_p[n] = (uint8_t)p; perf_key_row[n] = (uint8_t)row; }
-    else if (wait || (perf_key_p[n] == p && perf_key_row[n] == row)) {
-        for (unsigned k = 0; k < 8; k++)
-            if (!perf_wait[k].on) {
-                perf_wait[k].t = (uint8_t)t; perf_wait[k].p = (uint8_t)p; perf_wait[k].row = (uint8_t)row;
-                perf_wait[k].cmd = (uint8_t)cmd; perf_wait[k].val = (uint8_t)val; perf_wait[k].on = 1;
-                return;
-            }
-    }
-    perf_rec_put(p, row, cmd, val, fresh);
+    if (down) { perf_key_gen[n] ^= 1; perf_key_p[n][perf_key_gen[n]] = F8_NONE; }
+    if (perf_waits == (int)(sizeof perf_wait / sizeof perf_wait[0])) return;
+    static uint8_t live[25];
+    if (down) live[n] = pv.mode != PM_STOP && pv.playing[t];
+    perf_wait[perf_waits++] = (perf_wait_t){ (uint8_t)n, perf_key_gen[n], (uint8_t)down, (uint8_t)fresh, live[n], (uint8_t)t, (uint8_t)cmd, (uint8_t)val, 0, F8_NONE };
+    perf_rec_poll();
 }
 static int cur_table(void) { return tb_num >= 0 ? tb_num : cur_inst(); }
 /* the instrument whose commands the cell takes (the FX columns and their help): in TABLE an instrument's own table

@@ -35,6 +35,8 @@ void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2);
 /* MIDI OUT: every message the firmware sends, in order */
 static uint8_t mo[4096][3];
 static int mo_n;
+static int metro_n;
+void plat_metro(uint8_t v, int accent) { (void)v; (void)accent; metro_n++; }
 static int mo_full;                     /* 1: the queue takes nothing (as a full one) */
 int plat_midi_tx(const uint8_t m[3]) { if (mo_full) return -1; if (mo_n < 4096) { memcpy(mo[mo_n], m, 3); mo_n++; } return 0; }
 static int mo_count(int a) { int n = 0; for (int i = 0; i < mo_n; i++) n += mo[i][0] == a; return n; }
@@ -383,7 +385,8 @@ static void snapshots(void)
     frames(2000);                       /* (row 0 played: the track's instrument is 4 now) */
     prj.insts[4].del = 0x40;
     player_perf(0, PERF_DEL, 1);
-    CHECK(prj.insts[4].del == 0xFF, "the held send did not go to max (%d)", prj.insts[4].del);
+    frames(256);
+    CHECK(snd_send_max_at(0) == 2 && prj.insts[4].del == 0x40, "the held send did not go to max (%d)", snd_send_max_at(0));
     player_perf(0, PERF_OCTUP, 1);
     player_perf_retrig(0, PERF_RT16, 1);
     CHECK(player_oct(0) == 24 && player_rt(0) == PERF_RT16, "the holds did not take (%d %d)",
@@ -391,9 +394,11 @@ static void snapshots(void)
     player_snap_save();
     player_perf(0, PERF_DEL | PERF_OCTUP, 0);      /* (everything let go, then recalled) */
     player_perf_retrig(0, PERF_RT16, 0);
-    CHECK(prj.insts[4].del == 0x40 && player_oct(0) == 0 && player_rt(0) == 0, "the release did not undo the holds");
+    frames(256);
+    CHECK(!snd_send_max_at(0) && player_oct(0) == 0 && player_rt(0) == 0, "the release did not undo the holds");
     CHECK(player_snap_load() == 0, "loading the effects' snapshot failed");
-    CHECK(prj.insts[4].del == 0xFF, "the recalled send is not held at max (%d)", prj.insts[4].del);
+    frames(256);
+    CHECK(snd_send_max_at(0) == 2, "the recalled send is not held at max (%d)", snd_send_max_at(0));
     CHECK(player_oct(0) == 24, "the recalled octave did not come back (%d)", player_oct(0));
     CHECK(player_rt(0) == PERF_RT16, "the recalled retrig is not sounding (%d)", player_rt(0));
     player_perf_off();                  /* (a clean save: nothing held) */
@@ -403,8 +408,9 @@ static void snapshots(void)
     player_perf(0, PERF_OCTUP, 1);
     player_perf_retrig(0, PERF_RT16, 1);
     CHECK(player_snap_load() == 0, "loading the clean snapshot failed");
-    CHECK(prj.insts[4].del == 0x40 && player_oct(0) == 0 && player_rt(0) == 0,
-          "a clean save did not recall to a clean performance (%d %d %d)", prj.insts[4].del, player_oct(0),
+    frames(256);
+    CHECK(!snd_send_max_at(0) && player_oct(0) == 0 && player_rt(0) == 0,
+          "a clean save did not recall to a clean performance (%d %d %d)", snd_send_max_at(0), player_oct(0),
           player_rt(0));
     player_stop();
     /* the retrig rates are indexes, the held keys a bit each: two held together, one let go, the other still sounds
@@ -630,38 +636,30 @@ static void perf(void)
     CHECK(mo_find(0, 0x96, 60, -1) >= 0, "both octaves held: the note is %d, not 60", 60);
     player_perf(0, PERF_OCTUP | PERF_OCTDN, 0);
 
-    /* the sends: max while held, back as they were; two tracks sharing the instrument -- the last holder
-     * restores, not the first to let go */
-    CHECK(prj.insts[2].del == 0x20, "the send's base is not 0x20 (%02X)", prj.insts[2].del);
+    /* the sends: held at max on the track alone, the instrument not touched (two tracks share it here) */
     prj.chains[0].phrase[0] = 3;
     prj.song[0][0] = prj.song[0][1] = 0;
     mo_n = 0;
     player_play_song(0);
     frames(2000);                       /* (both tracks on phrase 3: their instrument is 2) */
-    player_perf(0, PERF_DEL, 1);
-    CHECK(prj.insts[2].del == 0xFF, "the held DELAY send is not max (%02X)", prj.insts[2].del);
-    player_perf(1, PERF_DEL, 1);
-    player_perf(0, PERF_DEL, 0);        /* (track 1 still holds it) */
-    CHECK(prj.insts[2].del == 0xFF, "the send came back while a second track still holds it (%02X)",
-          prj.insts[2].del);
-    player_perf(1, PERF_DEL, 0);
-    CHECK(prj.insts[2].del == 0x20, "the last holder did not put the send back (%02X)", prj.insts[2].del);
+    player_perf(0, PERF_DEL, 1); player_perf(1, PERF_REV, 1); frames(512);
+    CHECK(snd_send_max_at(0) == 2 && snd_send_max_at(1) == 4 && prj.insts[2].del == 0x20,
+          "the held sends: %d %d, the instrument's DELAY %02X", snd_send_max_at(0), snd_send_max_at(1), prj.insts[2].del);
+    player_perf(0, PERF_DEL, 0); player_perf(1, PERF_REV, 0); frames(512);
+    CHECK(!snd_send_max_at(0) && !snd_send_max_at(1), "a send let go is still held");
     /* and off clears everything held (the mode turning off mid-hold) */
-    player_perf(0, (uint8_t)(PERF_CHO | PERF_DEL), 1);
+    player_perf(0, PERF_CHO | PERF_DEL, 1);
     player_perf(1, PERF_OCTUP, 1);
-    player_perf_off();
-    CHECK(prj.insts[2].del == 0x20, "perf_off left the DELAY send maxed (%02X)", prj.insts[2].del);
-    CHECK(prj.insts[2].cho != 0xFF, "perf_off left a send maxed (%02X)", prj.insts[2].cho);
+    player_perf_off(); frames(512);
+    CHECK(!snd_send_max_at(0) && !player_oct(1), "perf_off left a send or the octave");
     /* the stop clears what is held too: a reverse latched by a command whose off was deleted, a send a command
      * maxed -- nothing outlives the stop, and the next start runs the commands' state fresh (the user's reverse
      * that kept looping in reverse after the row's command was deleted) */
-    player_perf(0, (uint8_t)(PERF_REVR | PERF_DEL), 1);
-    CHECK(player_perf_bits(0) == (PERF_REVR | PERF_DEL) && prj.insts[2].del == 0xFF,
-          "the hold did not take (%02X %02X)", player_perf_bits(0), prj.insts[2].del);
+    player_perf(0, PERF_REVR | PERF_DEL, 1);
+    CHECK(player_perf_bits(0) == (PERF_REVR | PERF_DEL), "the hold did not take (%02X)", player_perf_bits(0));
     player_stop();
-    frames(50);                          /* (the stop is a request: let it run before reading the state) */
-    CHECK(player_perf_bits(0) == 0, "the stop left effects held (%02X)", player_perf_bits(0));
-    CHECK(prj.insts[2].del == 0x20, "the stop left the send maxed (%02X)", prj.insts[2].del);
+    frames(512);                         /* (the stop is a request: let it run before reading the state) */
+    CHECK(player_perf_bits(0) == 0 && !snd_send_max_at(0), "the stop left effects held (%02X)", player_perf_bits(0));
     /* the master filter: held, it closes low or opens high over the mix; the first holder saves what was
      * there and the last lets it back -- as the sends' bases do */
     prj.djf = 0x80;
@@ -896,6 +894,25 @@ static void perf(void)
     player_stop();
     CHECK(mo_find(0, 0x96, 62, -1) >= 0, "the release did not land on the cursor's row (row 14 silent)");
 
+    /* the rows and the metronome keep one time from the first beat on: a note every fourth row is struck in the audio
+     * half its click is (the first row was a tick short, so every beat after it came a tick before its click) */
+    {
+        const f8_phrase_t keep = prj.phrases[3];
+        for (int r = 0; r < 16; r++) { prj.phrases[3].s[r].note = r % 4 ? F8_NONE : 60; prj.phrases[3].s[r].inst = 2; for (int k = 0; k < 3; k++) prj.phrases[3].s[r].fx[k].cmd = FX_NONE; }
+        player_metronome(5);
+        player_play_phrase(0, 3);
+        int beats = 0, apart = 0;
+        for (int i = 0; i < 700; i++) {
+            mo_n = metro_n = 0;
+            frames(PLAT_HALF);
+            beats += metro_n; apart += metro_n != mo_count(0x96);
+        }
+        CHECK(beats >= 8 && !apart, "the metronome and the notes: %d clicks, %d halves with one and not the other", beats, apart);
+        player_metronome(0);
+        player_stop(); frames(1000);
+        prj.phrases[3] = keep;
+    }
+
     /* gate: the row's note struck again at a short rate with a hard cut -- several strikes inside one row */
     mo_n = 0;
     player_perf(0, PERF_GATE, 1);
@@ -905,7 +922,18 @@ static void perf(void)
     player_stop();
     int gs = 0;
     for (int i = 0; i < mo_n; i++) gs += mo[i][0] == 0x96 && mo[i][1] == 60;
-    CHECK(gs >= 3, "the gate struck the row %d times, not at least 3", gs);
+    CHECK(gs == 2, "the gate struck the row %d times, not 2 (every 1/32 of a 1/16)", gs);
+    /* pressed late, still on the row's own grid: the strike three ticks in, not three after the key */
+    mo_n = 0;
+    player_play_phrase(0, 3);
+    frames(1500);                        /* (a tick and a half in) */
+    player_perf(0, PERF_GATE, 1);
+    frames(1000);                        /* (before the third) */
+    CHECK(mo_count(0x96) == 1, "the late gate struck early (%d)", mo_count(0x96));
+    frames(1000);
+    CHECK(mo_count(0x96) == 2, "the late gate did not strike on the grid (%d)", mo_count(0x96));
+    player_perf(0, PERF_GATE, 0);
+    player_stop(); frames(500);
 
     /* the retrigs (the user's correction: "entire phrase should retrig at that point, not progress" -- the
      * point in the phrase the key was pressed at): pressed inside row 2, the held 1/32 re-strikes row 2 every

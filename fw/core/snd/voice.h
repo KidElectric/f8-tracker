@@ -43,6 +43,8 @@ void snd_vol_track(int v, int track);   /* the track whose mixer volume voice v 
                                         * the track they play for */
 void snd_wob(int track, int depth);     /* the performance wobble on the track's own filter: how far closed, 0 (open) - 256; -1 none */
 int snd_wob_at(int track);              /* (the tests: the depth set) */
+void snd_send_max(int track, int sends);   /* the track's sends held at max: 1 MOD FX, 2 DELAY, 4 REVERB (its instrument is not touched) */
+int snd_send_max_at(int track);         /* (the tests) */
 void snd_chop(uint8_t tracks);          /* the tracks silent now, a bit each (the performance chop): their voices run on */
 void snd_vol(int v, int vel, int tvel); /* the phrase's velocity (0-7F) and the table's (0-FF, FF = as is) */
 int snd_param(int v, int cmd, int val); /* an instrument / modulation / engine command on the copy: 1 taken */

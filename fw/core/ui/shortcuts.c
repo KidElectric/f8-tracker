@@ -29,9 +29,9 @@ const shortcut_t shortcut_dict[] = {
 /* --- performance mode (listed first while it is on; key names are the keys at OCT 3) --- */
 { S_Perf, "F-3 (held)", "Save snapshot", "Held half a second, it saves the snapshot (while still held); a shorter press saves nothing. OCT- + OCT+ saves too." },
 { S_Perf, "F#-3", "Recall snapshot", "Puts the saved snapshot back (the state as performance mode was entered, unless saved over)." },
-{ S_Perf, "G-3 (held)", "Delay send max", "The instrument's send to DELAY at max while held, back on release." },
-{ S_Perf, "G#-3 (held)", "Reverb send max", "The instrument's send to REVERB at max while held, back on release." },
-{ S_Perf, "A-3 (held)", "Chorus send max", "The instrument's send to CHORUS at max while held, back on release." },
+{ S_Perf, "G-3 (held)", "Delay send max", "The track's send to DELAY at max while held, back on release." },
+{ S_Perf, "G#-3 (held)", "Reverb send max", "The track's send to REVERB at max while held, back on release." },
+{ S_Perf, "A-3 (held)", "Chorus send max", "The track's send to CHORUS at max while held, back on release." },
 { S_Perf, "A#-3 (held)", "Octave down x2", "Two octaves down while held." },
 { S_Perf, "B-3 (held)", "Octave up x2", "Two octaves up while held." },
 { S_Perf, "C-4 (held)", "Bend down", "Glides the pitch down while held; it springs back on release." },

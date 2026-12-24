@@ -32,7 +32,7 @@ static const char ENGINE_NAMES[][4] = {
     "MDL", "DEC", "TON", "EXT", "LEV",
     "SHF", "SWM", "WID", "SUB",
     "ROT",
-    "RTG", "RVR", "GTG", "BND", "OCT", "SCU", "FLS",
+    "RTG", "RVR", "GTG", "BND", "OCT", "SCU", "FLS", "SMX",
 };
 _Static_assert(sizeof ENGINE_NAMES / sizeof ENGINE_NAMES[0] == FX_COUNT - FX_MOD_END,
                "ENGINE_NAMES must name FX_MOD_END .. FX_COUNT - 1");
@@ -91,7 +91,7 @@ static const char *const ENGINE_FULL[] = {
     "DRUMSYN MODEL", "DRUMSYN DECAY", "DRUMSYN TONE", "DRUMSYN EXTRA", "DRUMSYN LEVEL",
     "HYPERSYN SHIFT", "HYPERSYN SWARM", "HYPERSYN WIDTH", "HYPERSYN SUBOSC",
     "PHRASE ROTATION",
-    "RETRIG RATE", "REVERSE", "GATE", "PITCH BEND", "OCTAVE SHIFT", "SCALE UP", "FILTER SWEEP",
+    "RETRIG RATE", "REVERSE", "GATE", "PITCH BEND", "OCTAVE SHIFT", "SCALE UP", "FILTER SWEEP", "SENDS TO MAX",
 };
 _Static_assert(sizeof ENGINE_FULL / sizeof ENGINE_FULL[0] == FX_COUNT - FX_MOD_END, "ENGINE_FULL must match");
 
@@ -179,6 +179,7 @@ static const char *const ENGINE_DESC[] = {
     "01 RE-STRIKE 1/32, 02 CHOP, 03 BOTH", "BEND: 01 UP, 02 DOWN, 00 LET GO",
     "SHIFT XX SEMITONES (80-FF DOWN); 00 NONE", "PLAY THE NEXT SCALE UP WHILE 01",
     "01 LP 02 HP; WOB 1X 1/4 2X 1/8 3X 1/16",
+    "HOLD AT MAX: 01 CHO 02 DEL 04 REV",
 };
 _Static_assert(sizeof ENGINE_DESC / sizeof ENGINE_DESC[0] == FX_COUNT - FX_MOD_END, "ENGINE_DESC must match");
 
@@ -262,7 +263,7 @@ static const uint8_t SEQ_CMDS[] = {
     FX_ARP, FX_CHA, FX_DEL, FX_GRV, FX_HOP, FX_KIL, FX_RND, FX_RNL, FX_RET, FX_REP, FX_NTH, FX_PSL, FX_PBN,
     FX_PVB, FX_PVX, FX_SNG, FX_SED, FX_TBL, FX_THO, FX_TIC, FX_TBX, FX_TPO, FX_TSP, FX_OFF,
     FX_GGR, FX_RTO, FX_RMX, FX_ARC, FX_SCA, FX_SCG, FX_CHD, FX_ADD, FX_CRD, FX_ROT,
-    FX_RTG, FX_RVR, FX_GTG, FX_BND, FX_OCT, FX_SCU, FX_FLS,
+    FX_RTG, FX_RVR, FX_GTG, FX_BND, FX_OCT, FX_SCU, FX_FLS, FX_SMX,
 };
 static const uint8_t MIX_CMDS[] = {
     FX_VMV, FX_VT1, FX_VT2, FX_VT3, FX_VT4, FX_VT5, FX_VT6, FX_VT7, FX_VT8, FX_VMX, FX_VDE, FX_VRE,

@@ -113,7 +113,7 @@ there. The small map at the bottom right of the screen shows where you are.
   commit and push.
 - The pictures above: `tools/readme_screens.mjs` and `tools/readme_images.py`.
 - Releases: push a `v*` tag; the workflow builds and publishes `dist/firmware/*.fwsc`.
-- `fw/tests/` holds the host test runners (`sh fw/tests/run_player.sh` and friends; 21 of them, the core
+- `fw/tests/` holds the host test runners (`sh fw/tests/run_player.sh` and friends; 22 of them, the core
   compiled natively under the sanitizers where it matters). `fw/tools/` generates the sampler's sounds,
   Braids' tables, the pad click and the demo song (`fw/demo/`).
 

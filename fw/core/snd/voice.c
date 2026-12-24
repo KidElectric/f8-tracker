@@ -917,6 +917,7 @@ static void amp_post(int32_t *buf, int32_t g, int lim)
 }
 
 static int16_t wob_t[F8_TRACKS] = { -1, -1, -1, -1, -1, -1, -1, -1 };   /* a track's wobble (snd_wob) */
+static uint8_t send_max[F8_TRACKS];     /* a track's sends held at max (snd_send_max) */
 static uint8_t chopped;                 /* the tracks the performance chop has silent now (snd_chop) */
 static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])   /* send: its core's sends */
 {
@@ -1078,6 +1079,12 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
      * written by MFX/DEL/REV and read by nothing until here. A voice that sends nothing, which is nearly all of
      * them nearly always, costs one test. */
     int s_mo = in->cho, s_de = in->del, s_re = in->rev;
+    if (v->vt < F8_TRACKS && send_max[v->vt]) {
+        const int m = send_max[v->vt];
+        if (m & 1) s_mo = 255;
+        if (m & 2) s_de = 255;
+        if (m & 4) s_re = 255;
+    }
     int sends = s_mo | s_de | s_re;
     /* the gains reach their new values over the block, one exact ramp from the last block's (an incremental
      * divide by SND_BLOCK truncated a small move to nothing: the low end of a fader's taper, where a click moves
@@ -1268,6 +1275,8 @@ int snd_chord_kept(int vi, int8_t *steps, int *crd, int *t)
 void snd_note_set(int vi, int note) { vc[vi].note = (uint8_t)note; }
 void snd_wob(int track, int depth) { wob_t[track] = (int16_t)depth; }
 int snd_wob_at(int track) { return wob_t[track]; }
+void snd_send_max(int track, int sends) { send_max[track] = (uint8_t)sends; }
+int snd_send_max_at(int track) { return send_max[track]; }
 void snd_chop(uint8_t tracks) { chopped = tracks; }
 void snd_vol_track(int vi, int t) { vc[vi].vt = (uint8_t)(t >= 0 && t < F8_TRACKS ? t : F8_NONE); }
 void snd_vol(int vi, int vel, int tvel) { vc[vi].vel = vel; vc[vi].tvel = tvel == 0xFF ? 255 : tvel; }

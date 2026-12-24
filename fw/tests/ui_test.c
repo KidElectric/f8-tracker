@@ -1003,7 +1003,7 @@ int main(int argc, char **argv)
             const shortcut_t *e = shortcuts_entry(shortcuts_cursor());
             WANT(e && e->view == S_Perf && !strncmp(e->trigger, "G-3", 3), "a performance key under the help did not select its entry (%s)",
                  e ? e->trigger : "none");
-            WANT(prj.insts[0].del == del0, "a performance key under the help acted (DEL %02X, was %02X)", prj.insts[0].del, del0);
+            WANT(prj.insts[0].del == del0 && !snd_send_max_at(0), "a performance key under the help acted");
             next_in.notes |= 1u << 0; run(700); next_in.notes &= ~(1u << 0); run(60);   /* (the snapshot key, held under the help) */
             e = shortcuts_entry(shortcuts_cursor());
             WANT(e && !strncmp(e->trigger, "F-3", 3), "the snapshot key under the help did not select its entry");
@@ -1019,10 +1019,10 @@ int main(int argc, char **argv)
         prj.insts[0].del = 0x10;                      /* (the sends: G-3 holds the DELAY send at max while it
                                                       * is held, and the release puts it back) */
         next_in.notes |= 1u << 2; run(60);
-        WANT(prj.insts[0].del == 0xFF, "the held DELAY send is not max: %02X", prj.insts[0].del);
+        WANT(snd_send_max_at(0) == 2 && prj.insts[0].del == 0x10, "the held DELAY send is not max: %d (the instrument %02X)", snd_send_max_at(0), prj.insts[0].del);
         WANT(led[LED_NOTE(2)] == 255, "the held effect key is not lit full: %d", led[LED_NOTE(2)]);
         next_in.notes &= ~(1u << 2); run(60);
-        WANT(prj.insts[0].del == 0x10, "the released DELAY send is not back: %02X", prj.insts[0].del);
+        WANT(!snd_send_max_at(0), "the released DELAY send is still held");
         WANT(led[LED_NOTE(2)] == 64, "the free effect key is not marked dim: %d", led[LED_NOTE(2)]);
         WANT(led[LED_NOTE(21)] == 64, "an untouched effect key is not marked: %d", led[LED_NOTE(21)]);
         /* PERF REC: REC held in the mode toggles it, and a key's press and release write their command pair
@@ -1138,7 +1138,7 @@ int main(int argc, char **argv)
             if (k) { press(B_SEL); key(25); release(B_SEL); run(60); }
             else { next_in.notes |= 1u << 14; run(60); key(25); next_in.notes &= ~(1u << 14); run(60); }
             WANT(!ui_perf_on() && ui_keys_mode() == 0, "off from PHRASE (%d): performance %d, keys mode %d", k, ui_perf_on(), ui_keys_mode());
-            WANT(prj.insts[0].del == 0x10, "the mode ended with DELAY held: its send stayed at %02X", prj.insts[0].del);
+            WANT(!snd_send_max_at(0), "the mode ended with DELAY held: its send stayed");
             next_in.notes &= ~(1u << 2); run(60);
         }
         tap(B_SEQ);

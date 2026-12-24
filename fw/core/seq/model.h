@@ -310,8 +310,9 @@ enum {
     /* F8 Tracker's own: the track's live rotation (the tail: old saves keep their numbers) */
     FX_ROT,
     /* the recorded performance (2026-12-04): what performance mode's keys write into the row while REC is on.
-     * The sends need none of these -- FX_CHO / FX_DEL_SEND / FX_REV already set them. */
-    FX_RTG, FX_RVR, FX_GTG, FX_BND, FX_OCT, FX_SCU, FX_FLS,
+     * The sends have their own (SMX), a hold as the others: FX_REV and its like end at the next note that names its
+     * instrument, which the key does not. */
+    FX_RTG, FX_RVR, FX_GTG, FX_BND, FX_OCT, FX_SCU, FX_FLS, FX_SMX,
     FX_COUNT,                           /* the number of commands (the name tables' length; keep it last) */
 };
 /* (A save stores a command by its id in save.c's CMD_OF_ID, not by its place here: this enum's order is the

@@ -79,7 +79,6 @@ typedef struct {
     int8_t perf_dir;                       /* performance mode: -1 while REVERSE is held -- the rows go back */
     uint8_t perf_mute, perf_gate;          /* MUTE: held, the track is silent, its cursor runs on. GATE: the row's note
                                               * struck again at a short rate with a hard cut -- the stutter */
-    uint8_t gate_acc;                      /* ticks since the gate's last strike */
     uint8_t sync_req;                      /* SYNC asked: at the phrase's end it starts again from its top, in
                                               * time -- the same cell, the chain unbroken (a queued restart) */
     chord_out_t co;                     /* the chord sounding (empty: not a MIDI OUT track sounding a chord) */
@@ -300,6 +299,9 @@ static volatile struct { uint32_t seq, n, at_ms, per_us; } ext;
 static volatile uint8_t ext_on;         /* 1: the song follows the outside clock */
 static uint32_t ext_tick_q8;            /* a tick at the clock's tempo, Q8 (the last whole read) */
 static uint32_t play_tick_n;            /* ticks since the transport started: the player's own place */
+static uint8_t tick_start;              /* the next tick is the start's own: the clock and the metronome have it, the rows
+                                         * began with it. (They were moved on by it, so the first row was a tick short, and
+                                         * every beat after it a tick before the metronome's and the clock's) */
 static volatile uint8_t spos_on, spos_row;   /* a song position just in (player_song_pos), and its row */
 static int cue_row = -1;                /* the one RQ_CONT starts at: it came with the song stopped */
 static uint8_t pm_back;                 /* what RQ_PAUSE stopped: the mode RQ_CONT goes back to */
@@ -1114,9 +1116,7 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
         perf_to(t, PERF_GATE | PERF_CHOP, val > 3 ? 0u : (val & 1 ? PERF_GATE : 0u) | (val & 2 ? PERF_CHOP : 0u));
         break;
     case FX_BND:   /* the bend keys' gesture: 01 up, 02 down, anything else lets go (the snap back) */
-        player_perf(t, PERF_BENDUP | PERF_BENDDN, 0);
-        if (val == 1) player_perf(t, PERF_BENDUP, 1);
-        else if (val == 2) player_perf(t, PERF_BENDDN, 1);
+        perf_to(t, PERF_BENDUP | PERF_BENDDN, val == 1 ? PERF_BENDUP : val == 2 ? PERF_BENDDN : 0u);
         break;
     case FX_FLS:   /* the filter keys' gesture: 01 the low-pass sweep, 02 the high-pass, else it lets go -- the master
                     * filter's, one bar from open to the key's setting (the keys' own state, so a replay sweeps
@@ -1127,6 +1127,9 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
             perf_to(t, PERF_LPF | PERF_HPF | PERF_WOB,
                     val <= 0x32 && (val & 15) <= 2 ? SWEEP[val & 15] | WOB[val >> 4] : 0u);
         }
+        break;
+    case FX_SMX:   /* the send keys: held at max, 01 chorus, 02 delay, 04 reverb, added up; 00 lets go */
+        perf_to(t, PERF_CHO | PERF_DEL | PERF_REV, val < 8 ? (uint32_t)val : 0u);
         break;
     case FX_SCU:   /* the scale key: 01 holds the scale above, else it lets go */
         player_perf(t, PERF_SCALE, val == 1);
@@ -1381,8 +1384,9 @@ static void tick_track(int t)
     /* the performance gate: the live row's note struck again at a short rate, hard-cut each time -- the
      * stutter (1/32's three ticks: struck, cut, struck) */
     if (s->perf_gate && s->phrase != F8_NONE && s->note != F8_NONE) {
-        if (++s->gate_acc >= 3) {
-            s->gate_acc = 0;
+        /* (counted from the row's start, not the key's press, so it is on the grid however late the key is; not at the
+         * row's end, where the next row's note is due) */
+        if ((s->tick_in_step + 1) % 3 == 0 && s->tick_in_step + 1 < s->step_ticks) {
             const f8_step_t *st = &prj.phrases[s->phrase].s[s->step];
             if (st->note != F8_NONE && st->note != F8_NOTE_OFF) {
                 int n = st->note;           /* (the row's written note: trigger() adds the offsets itself -- struck from
@@ -1394,7 +1398,7 @@ static void tick_track(int t)
                 trigger(t, n, s->vel, no_chd, 0, 0);
             }
         }
-    } else s->gate_acc = 0;
+    }
     /* the step clock */
     if (++s->tick_in_step >= s->step_ticks) {
         if (s->row_only) {              /* player_play_row's row has had its step: its note ends, nothing follows */
@@ -1520,6 +1524,7 @@ static void clock_msg(int st)
 static void transport_start(void)
 {
     snd_midi_reset();                   /* (the bank, program and CC values again at the first notes) */
+    tick_start = 1;
     play_tick_n = 0;                    /* (the place the outside clock is counted from) */
     clock_msg(0xFA);
 }
@@ -1766,7 +1771,7 @@ static int snap_rec_cmd(uint8_t cmd)
 {
     return cmd == FX_CHO || cmd == FX_DEL_SEND || cmd == FX_REV || cmd == FX_OCT ||
            cmd == FX_RVR || cmd == FX_GTG || cmd == FX_BND || cmd == FX_SCU ||
-           cmd == FX_FLS || cmd == FX_RTG;
+           cmd == FX_FLS || cmd == FX_RTG || cmd == FX_SMX;
 }
 
 static int snap_inst_scan(uint8_t *id, int max)
@@ -1793,10 +1798,7 @@ static int snap_inst_scan(uint8_t *id, int max)
 
 /* ---- the performance effects: held per track, the sends held per instrument's send ---- */
 static uint32_t perf_bits[F8_TRACKS];        /* the PERF_* bits each track holds */
-static uint8_t perf_hold_inst[F8_TRACKS][3];  /* the instrument each track's send key took at its press */
-static uint8_t perf_hold[F8_INSTS][3];      /* a bit a track: holding that send maxed (0 MOD, 1 DEL, 2 REV) */
 static void filt_sync(void);                 /* (the master filter's holders, below player_perf) */
-static uint8_t perf_base[F8_INSTS][3];      /* the sends as they were, saved when the first holder took them */
 
 void player_snap_save(void)
 {
@@ -1913,32 +1915,8 @@ void player_perf(int track, uint32_t bits, int on)
         s->perf_mute = on;
         if (on) cut_req |= (uint8_t)(1u << track);
     }
-    if (bits & PERF_GATE) { s->perf_gate = on; s->gate_acc = 0; }
-    /* the sends: the track's instrument's, to max while held. The base is saved when the first track takes a
-     * send and restored when the last lets it go -- two tracks sharing an instrument cannot step on each
-     * other's restore. The voice holds a copy of the instrument: player_inst_changed refreshes the sounding
-     * notes at the block's edge. */
-    static const uint8_t SEND_BIT[3] = { PERF_CHO, PERF_DEL, PERF_REV };
-    for (int k = 0; k < 3; k++) {
-        if (!(bits & SEND_BIT[k])) continue;
-        if (on) perf_hold_inst[track][k] = s->inst;     /* (the instrument the key took: a row that changes the track's
-                                                         * instrument mid-hold cannot strand the max on the first) */
-        uint8_t i = perf_hold_inst[track][k];
-        if (i >= F8_INSTS) continue;
-        uint8_t *holders = &perf_hold[i][k];
-        uint8_t was = *holders;
-        *holders = on ? (uint8_t)(was | (1u << track)) : (uint8_t)(was & ~(1u << track));
-        if (*holders == was) continue;                 /* (already held or already gone) */
-        f8_inst_t *in = &prj.insts[i];
-        uint8_t *b = k == 0 ? &in->cho : k == 1 ? &in->del : &in->rev;
-        if (*holders) {
-            if (!was) perf_base[i][k] = *b;            /* (the first holder saves what was there) */
-            *b = 0xFF;
-        } else {
-            *b = perf_base[i][k];                      /* (the last holder puts it back) */
-        }
-        player_inst_changed(i);
-    }
+    if (bits & PERF_GATE) s->perf_gate = on;
+    /* (the sends, the wobble and the chop are the bits alone: beat_block tells the voices) */
     /* the master filter: held, the DJ filter closes low or opens high over the whole mix; the first holder
      * saves what was there and the last lets it back -- as the sends' bases do. (The filter is the master's,
      * not the track's: two tracks holding it together still leave one filter.) */
@@ -1984,6 +1962,7 @@ static void beat_block(void)
     const int shut = pos % (6u << 8) >= 3u << 8;
     for (int t = 0; t < F8_TRACKS; t++) {
         const uint32_t b = perf_bits[t], w = b & PERF_WOB16 ? 6u << 8 : b & PERF_WOB8 ? 12u << 8 : b & PERF_WOB4 ? 24u << 8 : 0;
+        snd_send_max(t, (int)(b & (PERF_CHO | PERF_DEL | PERF_REV)));
         snd_wob(t, w ? (int)(pos % w * 256u / w) : -1);
         if (shut && b & PERF_CHOP) chop |= (uint8_t)(1u << t);
     }
@@ -2076,17 +2055,15 @@ void player_snap_clear(void)             /* another project in (a load, a new so
 {
     snap_has = 0;                       /* (the snapshot is the old one's rows and instruments) */
     /* and the holds: they restore bases of the old project's instruments and filter. What a held key would put back
-     * is not in this project; what acts on the track (gate, reverse, mute, octave, bend) is let go, the sends and
-     * the filter are only forgotten */
+     * is not in this project; what acts on the track (gate, reverse, mute, octave, bend) is let go, the filter
+     * is only forgotten */
     for (int t = 0; t < F8_TRACKS; t++) {
-        uint32_t keep = PERF_CHO | PERF_DEL | PERF_REV | PERF_LPF | PERF_HPF;
+        uint32_t keep = PERF_LPF | PERF_HPF;
         if (perf_bits[t] & ~keep) player_perf(t, perf_bits[t] & ~keep, 0);
         perf_bits[t] = 0;
         tr[t].perf_oct = 0;
         player_perf_retrig(t, PERF_RT_ALL, 0);
     }
-    memset(perf_hold, 0, sizeof perf_hold);
-    memset(perf_hold_inst, 0, sizeof perf_hold_inst);
     filt_on = 0; filt_kind = 0; filt_pos = 0;
 }
 
@@ -2226,7 +2203,8 @@ void player_audio(int16_t *lr, int frames)
                 /* the metronome: every quarter (24 ticks, F8_PPQ) from the transport's start, the bar's first
                  * (every fourth) higher; into the analog out alone, never USB audio (plat_metro) */
                 if (metro_lv && play_tick_n % 24u == 0) plat_metro(metro_lv, play_tick_n % 96u == 0);
-                tick(); play_tick_n++; tick_acc_q8 += tq8;
+                if (tick_start) tick_start = 0; else tick();
+                play_tick_n++; tick_acc_q8 += tq8;
             }
             int any = 0;
             for (int t = 0; t < F8_TRACKS; t++) any |= tr[t].playing;
