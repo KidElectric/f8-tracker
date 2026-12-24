@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 F8 Tracker contributors
 """fw/core/snd/samples.h: SAMPLER's built-in samples (kept in the tree, as tables.h), synthesized here so they are
-F8 Tracker's own: a drum kit. And one loop that is not: AMEN, two bars of Dmitriy "Cyberworm" Vasilyev's
+F8 Tracker's own: a drum kit. And one loop that is not: AMEN, the three bars of Dmitriy "Cyberworm" Vasilyev's
 cw_amen_classic (fw/samples/, offered royalty free: its .txt). 8-bit mu-law, read in place from the flash.
 
     python3 -I fw/tools/gen_samples.py [OUT]      (from fm-8/; OUT defaults to fw/core/snd/samples.h)
 
 The hits lie one after another in one run of bytes; each hit is a sample of its own and KIT is the whole run, a
-slice a hit. AMEN is a slice a 16th, each at full level by its own peak. The same script gives the same bytes (a fixed seed).
+slice a hit. AMEN is a slice a drum hit, each at full level by its own peak. The same script gives the same bytes (a fixed seed).
 """
 import math
 import os
@@ -18,7 +18,12 @@ import wave
 import numpy as np
 
 KIT_RATE = 24000
-AMEN_RATE, AMEN_BPM, AMEN_STEPS = 22050, 160, 32
+AMEN_RATE, AMEN_BPM = 22050, 160
+# the 16ths of each bar where the break has a hit: its cuts. (A cut on every 16th chopped the kicks and snares in half
+# and brought what was left of their ring up to full level as slices of its own)
+AMEN_HITS = ((0, 1, 2, 4, 6, 7, 8, 9, 10, 11, 12, 14, 15),
+             (0, 1, 2, 4, 6, 7, 8, 9, 10, 11, 12, 14),
+             (0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 14))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -140,9 +145,9 @@ def hits(rate, rng):
 
 
 def amen():
-    """AMEN: the loop's first two bars at half its rate, mono, and its slices: each 16th, moved to the hit beside it (its
-    level's sharpest rise within 20 ms, where there is one), each at full level (at most 24 dB up), its last 3 ms
-    leading into the next one's level: as the SAMPLES page's PER CUT (fw/web/bank.js levelCuts)"""
+    """AMEN: the loop's three bars at half its rate, mono, and its slices: one a hit (AMEN_HITS), from the hit's first
+    sound to the next one's, so each keeps its ring; each at full level (at most 24 dB up), its last 3 ms leading into
+    the next one's level: as the SAMPLES page's PER CUT (fw/web/bank.js levelCuts)"""
     w = wave.open(os.path.join(ROOT, "fw", "samples", "cw_amen_classic.wav"))
     assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (2 * AMEN_RATE, 1, 2)
     x = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768.0
@@ -150,17 +155,23 @@ def amen():
     h = np.sinc(k * 0.46) * np.hamming(63)
     x = np.convolve(x, h / h.sum(), "same")[::2]
     step = AMEN_RATE * 60 / AMEN_BPM / 4
-    n = int(round(step * AMEN_STEPS))
+    n = int(round(step * 16 * len(AMEN_HITS)))
     x = x[:n]
     win = int(0.003 * AMEN_RATE)
     c = np.concatenate([[0.0], np.cumsum(x * x)])
-    lev = lambda a, b: math.sqrt(max(c[min(b, n)] - c[max(a, 0)], 0) / win)
-    marks = [0]
-    for s in range(1, AMEN_STEPS):
-        g, r = int(round(s * step)), int(0.02 * AMEN_RATE)
-        rise = {i: lev(i, i + win) / (lev(i - win, i) + 0.004) for i in range(g - r, g + r, 8)}
-        i = max(rise, key=rise.get)
-        marks.append(i - 16 if rise[i] > 2 else g)          # (a hair before the hit)
+    lev = lambda a, b: math.sqrt(max(c[min(b, n)] - c[max(a, 0)], 0) / (b - a))
+    marks = []
+    for s in (16 * b + s for b, bar in enumerate(AMEN_HITS) for s in bar):
+        if not s:
+            marks.append(0)
+            continue
+        g = int(round(s * step))                            # the hit: the sharpest and loudest rise by its 16th (the
+        rise = lambda i: lev(i, i + 110) / (lev(i - 220, i) + 0.006) * math.sqrt(lev(i, i + 440))   # loop lags it)
+        i = at = max(range(g - 350, g + 700, 4), key=rise)
+        quiet = lev(at - 600, at - 300)                     # and back over its pick-up, to the level before it
+        while i > at - 280 and lev(i - 33, i) > 1.8 * quiet + 0.004:
+            i -= 4
+        marks.append(i - 8)
     ends = marks[1:] + [n]
     top = np.max(np.abs(x))
     g = [min(0.97 / max(np.max(np.abs(x[a:b])), 1e-9), 16 * 0.97 / top) for a, b in zip(marks, ends)]

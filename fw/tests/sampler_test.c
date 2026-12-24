@@ -343,16 +343,21 @@ int main(int argc, char **argv)
         CHECK(SMP_INFO[i].kstep == (uint32_t)(((uint64_t)SMP_INFO[i].rate << 48) / ((uint64_t)NOTE_INC[48] * PLAT_RATE)),
               "%s kstep %u", SMP_INFO[i].name, SMP_INFO[i].kstep);
 
-    /* AMEN, 14: two bars, a slice a 16th in order, each at full level; the bank's numbers as they were */
+    /* AMEN, 14: three bars, a slice a drum hit in order, each at full level and its hit at its start; the bank's numbers as they were */
     CHECK(SMP_BANK_FIRST == 15 && snd_sample_count() == 31, "the bank's first is %d of %d", SMP_BANK_FIRST, snd_sample_count());
     {
         const smp_info_t *a = &SMP_INFO[14];
         inst(14, SM_FWD);
-        CHECK(!strcmp(snd_sample_name(14), "AMEN") && a->nslices == 32 && !snd_sample_missing(&in) && !snd_sample_id(14), "sample 14: %s, %d slices", snd_sample_name(14), a->nslices);
+        CHECK(!strcmp(snd_sample_name(14), "AMEN") && a->nslices == 36 && !snd_sample_missing(&in) && !snd_sample_id(14), "sample 14: %s, %d slices", snd_sample_name(14), a->nslices);
         for (int k = 0; k < a->nslices; k++) {
             uint32_t s0 = SMP_SLICES[a->slice0 + k], s1 = k + 1 < a->nslices ? SMP_SLICES[a->slice0 + k + 1] : a->len;
-            int top = 0;
-            for (uint32_t f = s0; f < s1 && f < a->len; f++) { int y = abs(SMP_ULAW[SMP_DATA[a->off + f]]); if (y > top) top = y; }
+            int top = 0, early = 0;       /* (early: in its first 50 ms) */
+            for (uint32_t f = s0; f < s1 && f < a->len; f++) {
+                int y = abs(SMP_ULAW[SMP_DATA[a->off + f]]);
+                if (y > top) top = y;
+                if (y > early && f < s0 + 1102) early = y;
+            }
+            CHECK(early > top * 2 / 3, "AMEN's slice %d does not start on its hit: %d of %d in its first 50 ms", k, early, top);
             CHECK(s1 > s0 + 1000 && s1 <= a->len && top > 29000, "AMEN's slice %d: %u to %u, peak %d", k, s0, s1, top);
             in.p[SP_SLICE] = 1;
             CHECK(peak_at(53 + k, 0, 4096) > 0, "AMEN's slice %d is silent", k);
