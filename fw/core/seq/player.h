@@ -126,7 +126,7 @@ enum { PERF_CHO = 1, PERF_DEL = 2, PERF_REV = 4, PERF_OCTDN = 8, PERF_OCTUP = 16
        PERF_BENDUP = 256, PERF_BENDDN = 512,                    /* the pitch bend: held, it glides up or down */
        PERF_LPF = 1024, PERF_HPF = 2048,                        /* the master filter: held, it closes low or opens high */
        PERF_SCALE = 4096,                                        /* held: the track plays the next scale up */
-       PERF_WOB4 = 8192, PERF_WOB8 = 16384, PERF_WOB16 = 32768,  /* the master filter closing over every 1/4, 1/8, 1/16 */
+       PERF_WOB4 = 8192, PERF_WOB8 = 16384, PERF_WOB16 = 32768,  /* the track's own filter closing over every 1/4, 1/8, 1/16 */
        PERF_CHOP = 65536 };                                      /* the track on and off in time, 1/16 */
 #define PERF_WOB (PERF_WOB4 | PERF_WOB8 | PERF_WOB16)
 void player_perf(int track, uint32_t bits, int on);

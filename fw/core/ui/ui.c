@@ -438,23 +438,52 @@ static int cur_inst(void) { return inst_page(view) ? inst_num : inst_at_cursor()
  * the instrument's value back -- player_perf's release has already restored it), the octave pair to FX_OCT's
  * signed semitones, the rest to the commands at the enum's tail. Stopped: the cursor's phrase and row;
  * playing: the phrase the track is actually playing, at its live row. */
-static void perf_rec_write(int cmd, int val)
+/* where a performance key writes now: the phrase track t plays and its live row, else the cursor's; 0: nowhere */
+static uint8_t perf_key_p[25], perf_key_row[25];    /* where each key's press was written (F8_NONE: it was not) */
+static int perf_rec_place(int t, int *p, int *row)
 {
-    int t = cur_track;
-    int live = pv.mode != PM_STOP && pv.playing[t];
-    int p = live ? pv.phrase[t] : cur_phrase();
-    if (p == F8_NONE || p >= F8_PHRASES) return;
-    int row = live ? pv.step[t] : ph_row;
-    if (row < 0 || row >= F8_STEPS) return;
-    f8_step_t *s = &prj.phrases[p].s[row];
-    for (int k = 0; k < 3; k++)
-        if (s->fx[k].cmd == FX_NONE) {
-            s->fx[k].cmd = (uint8_t)cmd; s->fx[k].val = (uint8_t)val;
-            changed();                                 /* (a recorded performance is an edit: the SAVE light and the
-                                                        * unsaved warnings know it) */
-            return;
-        }
-    say("ROW FULL: NO FX LANE");
+    if (pv.mode != PM_STOP && pv.playing[t]) { *p = pv.phrase[t]; *row = pv.step[t]; }
+    else if (t == cur_track) { *p = cur_phrase(); *row = ph_row; }
+    else return 0;
+    return *p != F8_NONE && *p < F8_PHRASES && *row >= 0 && *row < F8_STEPS;
+}
+/* fresh: a retrig or a reverse begun on the row the last one ended on: its off stays, before it, so the row starts
+ * a new slice. Else the row holds one of a command, the last: more passes over a phrase do not fill its lanes */
+static void perf_rec_put(int p, int row, int cmd, int val, int fresh)
+{
+    f8_fx_t *fx = prj.phrases[p].s[row].fx;
+    int at = -1, was = -1;
+    for (int k = 2; k >= 0; k--) {
+        if (fx[k].cmd == FX_NONE) at = k;
+        else if (fx[k].cmd == cmd) was = k;
+    }
+    if (was >= 0 && at >= 0 && fresh && fx[was].val == 0xFF) {
+        if (at < was) { fx[at] = fx[was]; at = was; }          /* (the off first: the lanes run in order) */
+    } else if (was >= 0) {
+        at = was;
+        for (int k = was + 1; k < 3; k++) if (fx[k].cmd == cmd) fx[k].cmd = FX_NONE, fx[k].val = 0;
+    }
+    if (at < 0) { say("ROW FULL: NO FX LANE"); return; }
+    fx[at].cmd = (uint8_t)cmd; fx[at].val = (uint8_t)val;
+    changed();                                     /* (a recorded performance is an edit: the SAVE light and the
+                                                    * unsaved warnings know it) */
+}
+/* A key let go on the row it was pressed on: both on one row would play as neither, so its off waits for the track's
+ * next row (perf_rec_poll). A tap lasts a row */
+static struct { uint8_t on, t, p, row, cmd, val; } perf_wait[8];
+static void perf_rec_poll(void)
+{
+    for (unsigned i = 0; i < 8; i++) {
+        if (!perf_wait[i].on) continue;
+        const int t = perf_wait[i].t;
+        int p = perf_wait[i].p, row = perf_wait[i].row;
+        if (pv.mode != PM_STOP && pv.playing[t] && pv.phrase[t] < F8_PHRASES) {
+            if (pv.phrase[t] == p && pv.step[t] == row) continue;
+            p = pv.phrase[t]; row = pv.step[t];
+        } else row = (row + 1) & 15;               /* (stopped: the row below) */
+        perf_wait[i].on = 0;
+        perf_rec_put(p, row, perf_wait[i].cmd, perf_wait[i].val, 0);
+    }
 }
 static void perf_rec_key(int n, int down)
 {
@@ -463,14 +492,14 @@ static void perf_rec_key(int n, int down)
     const int t = perf_key_tr[n];                  /* (the track the key was pressed on) */
     const int i = model_track_inst(t);
     const uint32_t held = (uint32_t)player_perf_bits(t);   /* (after this press or release) */
-    int cmd = FX_NONE, val = 0;
+    int cmd = FX_NONE, val = 0, fresh = 0;
     switch (bit) {
     case PERF_DEL: cmd = FX_DEL_SEND; val = down ? 0xFF : i >= 0 ? prj.insts[i].del : 0; break;
     case PERF_REV: cmd = FX_REV; val = down ? 0xFF : i >= 0 ? prj.insts[i].rev : 0; break;
     case PERF_CHO: cmd = FX_CHO; val = down ? 0xFF : i >= 0 ? prj.insts[i].cho : 0; break;
     case PERF_OCTDN: cmd = FX_OCT; val = down ? 0xE8 : 0; break;    /* (two octaves down; 00 none) */
     case PERF_OCTUP: cmd = FX_OCT; val = down ? 0x18 : 0; break;    /* (two up) */
-    case PERF_REVR: cmd = FX_RVR; val = down ? 1 : 0xFF; break;
+    case PERF_REVR: cmd = FX_RVR; val = down ? 1 : 0xFF; fresh = down; break;
     case PERF_BENDUP: cmd = FX_BND; val = down ? 1 : 0; break;      /* (the bend, the filters, the scale replay through
                                                      * the same state the keys set. MUTE is not recorded: a replayed
                                                      * hold with its release edited out would silence the track for good) */
@@ -486,11 +515,35 @@ static void perf_rec_key(int n, int down)
         val = (held & PERF_LPF ? 1 : held & PERF_HPF ? 2 : 0) |
               (held & PERF_WOB16 ? 0x30 : held & PERF_WOB8 ? 0x20 : held & PERF_WOB4 ? 0x10 : 0);
         break;
-    default: break;                          /* (the retrig keys record nothing: a recorded retrig traps the
-                                            * track -- it re-triggers its row forever, so its off could never
-                                            * play. They are the live gesture they are: hold, stutter, release) */
+    default:                                       /* (a retrig: the rate sounding now, of those held. The cursor runs
+                                                    * on under it and reads its rows' commands, so its off is reached) */
+        if (PERF_KEYS[n].rt) {
+            cmd = FX_RTG; val = player_rt(t);
+            if (!val) val = 0xFF;
+            fresh = down;
+            for (int k = 0; k < 25; k++)
+                if (k != n && PERF_KEYS[k].rt && perf_held >> k & 1 && perf_key_tr[k] == t) fresh = 0;
+        }
     }
-    if (cmd != FX_NONE) perf_rec_write(cmd, val);
+    if (down) perf_key_p[n] = F8_NONE;
+    if (cmd == FX_NONE) return;
+    int p, row, wait = 0;
+    for (unsigned k = 0; k < 8; k++)               /* (an off of the same command still waiting: this one's word is later) */
+        if (perf_wait[k].on && perf_wait[k].t == t && perf_wait[k].cmd == cmd) { perf_wait[k].on = 0; wait = !down; }
+    if (!perf_rec_place(t, &p, &row)) {
+        if (down || perf_key_p[n] == F8_NONE) return;
+        p = perf_key_p[n]; row = perf_key_row[n];  /* (the cursor on another track by now, stopped: the row below the press) */
+    }
+    if (down) { perf_key_p[n] = (uint8_t)p; perf_key_row[n] = (uint8_t)row; }
+    else if (wait || (perf_key_p[n] == p && perf_key_row[n] == row)) {
+        for (unsigned k = 0; k < 8; k++)
+            if (!perf_wait[k].on) {
+                perf_wait[k].t = (uint8_t)t; perf_wait[k].p = (uint8_t)p; perf_wait[k].row = (uint8_t)row;
+                perf_wait[k].cmd = (uint8_t)cmd; perf_wait[k].val = (uint8_t)val; perf_wait[k].on = 1;
+                return;
+            }
+    }
+    perf_rec_put(p, row, cmd, val, fresh);
 }
 static int cur_table(void) { return tb_num >= 0 ? tb_num : cur_inst(); }
 /* the instrument whose commands the cell takes (the FX columns and their help): in TABLE an instrument's own table
@@ -5283,6 +5336,7 @@ static void undo_do(int redo)
 void ui_poll(void)
 {
     uint32_t now = plat_ms();
+    perf_rec_poll();
     if ((view == V_PROJECT || view == V_SETTINGS) && now - cpu_drawn >= 250) { cpu_drawn = now; dirty = 1; }   /* (the CPU figures, live) */
     /* CHAIN REC: REC on, the chain (or the song) playing on the cursor's track, PHRASE showing its chain --
      * PHRASE follows the playing phrase down the chain (and the song down its rows), so live notes go into

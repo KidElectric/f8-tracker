@@ -1039,17 +1039,49 @@ int main(int argc, char **argv)
                     if (prj.phrases[p].s[r].fx[k].cmd == FX_OCT && prj.phrases[p].s[r].fx[k].val == 0xE8)
                         rec_found = 1;
         WANT(rec_found, "the recorded octave-down (FX_OCT E8) did not land in any row's FX lane");
-        /* the retrig keys record nothing: a recorded retrig traps the track (it re-triggers its row forever,
-         * so its off could never play) -- they are the live gesture they are */
-        next_in.notes |= 1u << 19; run(60);
-        next_in.notes |= 1u << 20; run(60);
-        next_in.notes &= ~((1u << 19) | (1u << 20)); run(60);
-        int rt_n = 0;
-        for (int p = 0; p < F8_PHRASES; p++)
-            for (int r = 0; r < F8_STEPS; r++)
-                for (int k = 0; k < 3; k++)
-                    if (prj.phrases[p].s[r].fx[k].cmd == FX_RTG) rt_n++;
-        WANT(rt_n == 0, "the retrig keys recorded (%d FX_RTG commands)", rt_n);
+        /* the retrigs record: the rate sounding after each press and release, FF when the last is let go; a tap's off
+         * on the row below its on; a new one on the row the last ended keeps that FF before it */
+        {
+            f8_step_t *s = prj.phrases[3].s;
+            while (ui_keys_mode() != 1) key(25);
+#define FXCLR() do { for (int r = 0; r < F8_STEPS; r++) for (int k = 0; k < 3; k++) s[r].fx[k] = (f8_fx_t){ FX_NONE, 0 }; } while (0)
+            FXCLR();
+            int r0 = -1, n = 0;
+            next_in.notes |= 1u << 19; run(60);
+            for (int r = 0; r < F8_STEPS; r++) if (s[r].fx[0].cmd == FX_RTG) r0 = r;
+            WANT(r0 >= 0 && s[r0].fx[0].val == 1, "the retrig key recorded no RTG 01 (row %d)", r0);
+            if (r0 >= 0) {
+                const f8_step_t *b = &s[(r0 + 1) & 15];
+                next_in.notes |= 1u << 20; run(60);
+                WANT(s[r0].fx[0].val == 2 && s[r0].fx[1].cmd == FX_NONE, "a second rate: %02X", s[r0].fx[0].val);
+                next_in.notes &= ~(1u << 20); run(60);
+                WANT(b->fx[0].cmd == FX_RTG && b->fx[0].val == 1, "the second let go: not back to 01 (%02X)", b->fx[0].val);
+                next_in.notes &= ~(1u << 19); run(60);
+                WANT(b->fx[0].val == 0xFF && s[r0].fx[0].val == 2, "a tap's off is not on the row below (%02X)", b->fx[0].val);
+                for (int r = 0; r < F8_STEPS; r++) for (int k = 0; k < 3; k++) n += s[r].fx[k].cmd != FX_NONE;
+                WANT(n == 2, "the retrig's tap left %d commands, not 2", n);
+                FXCLR();
+                s[r0].fx[1] = (f8_fx_t){ FX_RTG, 0xFF };
+                next_in.notes |= 1u << 21; run(60);
+                WANT(s[r0].fx[0].val == 0xFF && s[r0].fx[1].cmd == FX_RTG && s[r0].fx[1].val == 3,
+                     "a retrig on the row the last ended: %02X %02X, not FF then 03", s[r0].fx[0].val, s[r0].fx[1].val);
+                next_in.notes &= ~(1u << 21); run(60);
+            }
+            FXCLR();
+            next_in.notes |= 1u << 12; run(60); next_in.notes &= ~(1u << 12); run(60);
+            n = 0; for (int r = 0; r < F8_STEPS; r++) for (int k = 0; k < 3; k++) n += s[r].fx[k].cmd != FX_NONE;
+            WANT(!n, "the mute recorded (%d)", n);
+            /* playing: a tap's on and off on two rows of the live phrase, whatever row it falls in */
+            for (int r = 0; r < F8_STEPS; r += 4) { s[r].note = 60; s[r].inst = 0; }
+            tap(B_PLAY); run(700);
+            next_in.notes |= 1u << 20; run(24); next_in.notes &= ~(1u << 20); run(400);
+            int on = -1, of = -1;
+            for (int r = 0; r < F8_STEPS; r++) for (int k = 0; k < 3; k++) if (s[r].fx[k].cmd == FX_RTG) { if (s[r].fx[k].val == 2) on = r; else if (s[r].fx[k].val == 0xFF) of = r; }
+            WANT(on >= 0 && of == ((on + 1) & 15), "a tap while playing: on at row %d, off at row %d", on, of);
+            player_stop(); run(100);
+            FXCLR();
+            for (int r = 0; r < F8_STEPS; r++) s[r].note = s[r].inst = F8_NONE;
+        }
         /* the filter's keys and the chop record what is held after each press and release: HPF + the wobble, then the
          * wobble alone, then nothing; the chop is GTG 02 */
         {

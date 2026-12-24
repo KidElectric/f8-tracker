@@ -78,6 +78,8 @@ typedef struct {
     int32_t sgl, sgr;                   /* the sends' (before DRY), the same */
     int32_t fade;                       /* a kill's fade, Q15 */
     uint8_t level;
+    uint8_t wob_on;                     /* (it was in the filter the block before) */
+    int16_t wob_d;                      /* how far the performance wobble has its filter closed, 0-256 (0, none held: out of it) */
     uint8_t levl, levr;                 /* the channels' meters, 0-255: the loudest sample of the last block (the
                                          * M8's: a full-scale peak sits at 0x80, and goes on up into the clip's red) */
 } voice_t;
@@ -837,7 +839,7 @@ static void filter_zdf(int32_t *buf, int hp, int cutoff, int res, int32_t *lpp, 
     int32_t a1 = (int32_t)(0xFFFFFFFFu / den), a2 = (int32_t)(((int64_t)g * a1) >> 16), a3 = (int32_t)(((int64_t)g * a2) >> 16);
     int32_t s1 = *bpp, s2 = *lpp;
     for (int i = 0; i < SND_BLOCK; i++) {
-        int32_t x = buf[i] << 8;        /* Q8 inside */
+        int32_t x = buf[i] * 256;        /* Q8 inside */
         int32_t v3 = x - s2;
         int32_t v1 = (int32_t)(((int64_t)a1 * s1 + (int64_t)a2 * v3) >> 16);
         int32_t v2 = s2 + (int32_t)(((int64_t)a2 * s1 + (int64_t)a3 * v3) >> 16);
@@ -864,7 +866,7 @@ static void filter_block(int32_t *buf, int type, int cutoff, int res, int32_t *l
     if (type == FLT_LPHP) { q = 65536; ha = CUTOFF_F[res] * 2; if (ha > 58000) ha = 58000; }
     int32_t lp = *lpp, bp = *bpp;
     for (int i = 0; i < SND_BLOCK; i++) {
-        int32_t x = buf[i] << 8, hp = 0, o = 0;    /* Q8 inside */
+        int32_t x = buf[i] * 256, hp = 0, o = 0;    /* Q8 inside */
         for (int k = 0; k < 2; k++) {
             lp += (int32_t)(((int64_t)f * bp) >> 16);
             hp = x - lp - (int32_t)(((int64_t)q * bp) >> 16);
@@ -914,6 +916,7 @@ static void amp_post(int32_t *buf, int32_t g, int lim)
     }
 }
 
+static int16_t wob_t[F8_TRACKS] = { -1, -1, -1, -1, -1, -1, -1, -1 };   /* a track's wobble (snd_wob) */
 static uint8_t chopped;                 /* the tracks the performance chop has silent now (snd_chop) */
 static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])   /* send: its core's sends */
 {
@@ -1020,9 +1023,27 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
         amp_pre(buf, g, in->lim);
         if (stereo) amp_pre(rbuf, g, in->lim);
     }
-    if (in->filter != FLT_OFF) {
-        filter_block(buf, in->filter, cutoff, res, &v->lp, &v->bp, &v->hp1);
-        if (stereo) filter_block(rbuf, in->filter, cutoff, res, &v->lp2, &v->bp2, &v->hp12);
+    /* the performance wobble closes the track's own filter from where its cutoff stands (a low-pass down, a high-pass
+     * up); an instrument with none takes a low-pass for as long as it is held. Closing, and let go, the filter moves at
+     * most 40 a block, so a late press or a release has no click; the beat's opening is at once */
+    int flt = in->filter;
+    const int wob = v->vt < F8_TRACKS ? wob_t[v->vt] : -1;
+    if (wob >= 0 || v->wob_d) {
+        const int to = wob < 0 ? 0 : wob;
+        if (to > v->wob_d + 40) v->wob_d = (int16_t)(v->wob_d + 40);
+        else if (wob < 0 && v->wob_d > 40) v->wob_d = (int16_t)(v->wob_d - 40);
+        else v->wob_d = (int16_t)to;
+        if (flt == FLT_OFF) {
+            flt = FLT_LP; cutoff = 255; res = 0x40;
+            if (!v->wob_on) v->lp = v->bp = v->hp1 = v->lp2 = v->bp2 = v->hp12 = 0;
+        }
+        if (flt == FLT_HP || flt == FLT_ZHP) { if (cutoff < 0xC0) cutoff += (0xC0 - cutoff) * v->wob_d / 256; }
+        else cutoff -= cutoff * v->wob_d * 5 / (8 * 256);
+        v->wob_on = 1;
+    } else v->wob_on = 0;
+    if (flt != FLT_OFF) {
+        filter_block(buf, flt, cutoff, res, &v->lp, &v->bp, &v->hp1);
+        if (stereo) filter_block(rbuf, flt, cutoff, res, &v->lp2, &v->bp2, &v->hp12);
     }
     if (post && amp) {
         amp_post(buf, g, in->lim);
@@ -1144,6 +1165,7 @@ void snd_note_on(int vi, const f8_inst_t *in, int inst, int note, int vel)
     v->note = note; v->vel = vel; v->tvel = 255;
     v->pitch_q8 = note * 256;
     v->on = 1; v->killing = 0;
+    v->wob_d = vi < F8_TRACKS && wob_t[vi] > 0 ? wob_t[vi] : 0;   /* (the note starts where the wobble is, or clear of the last) */
     v->phase = 0; v->lp = v->bp = 0; v->lp2 = v->bp2 = 0; v->hp1 = v->hp12 = 0;
     memset(v->fph, 0, sizeof v->fph); memset(v->fprev, 0, sizeof v->fprev);
     v->wave_key[0] = 0xFF;              /* (rebuilt at the first block) */
@@ -1244,6 +1266,8 @@ int snd_chord_kept(int vi, int8_t *steps, int *crd, int *t)
     return vc[vi].on && vc[vi].in.type == IT_HYPERSYN ? hyper_kept(vi, steps, crd, t) : 0;
 }
 void snd_note_set(int vi, int note) { vc[vi].note = (uint8_t)note; }
+void snd_wob(int track, int depth) { wob_t[track] = (int16_t)depth; }
+int snd_wob_at(int track) { return wob_t[track]; }
 void snd_chop(uint8_t tracks) { chopped = tracks; }
 void snd_vol_track(int vi, int t) { vc[vi].vt = (uint8_t)(t >= 0 && t < F8_TRACKS ? t : F8_NONE); }
 void snd_vol(int vi, int vel, int tvel) { vc[vi].vel = vel; vc[vi].tvel = tvel == 0xFF ? 255 : tvel; }
