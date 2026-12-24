@@ -236,7 +236,7 @@ int main(int argc, char **argv)
     run(100);
     tap(B_GLO); tap(B_GLO);             /* (PROJECT, then the settings' page: the test's home now) */
     turn(K_SELECT, -20);
-    turn(K_SELECT, 8);                  /* THEME KEYS VEL OCT CLICK ERASE ABOUT VERSION CPU TEST */
+    turn(K_SELECT, 10);                 /* THEME KEYS VEL OCT CLICK LAYOUT METRONOME ERASE ABOUT VERSION CPU TEST */
     turn(K_K1, 1);
     tap(B_SEL);                         /* (it loads and plays) */
     run(600);

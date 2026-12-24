@@ -1761,6 +1761,38 @@ int main(void)
             }
         prj = keep;
     }
+    /* the rest key deletes the row's note and its instrument, REC on and off; the next note that took it has it now */
+    {
+        static f8_project_t keep;
+        keep = prj;
+        player_stop(); run(60);
+        prj.song[0][0] = 0x70; prj.chains[0x70].phrase[0] = 0x70;
+        model_inst_default(&prj.insts[0x30], IT_WAVSYNTH);
+        model_inst_default(&prj.insts[0x31], IT_WAVSYNTH);
+        tap(B_SEQ); turn(K_SELECT, -300); turn(K_ALG, -20); tap(B_EDIT);
+        WANT(ui_view() == 2, "REST: not in PHRASE (view %d)", ui_view());
+        for (int off = 0; off < 2; off++) {
+            f8_step_t *s = prj.phrases[0x70].s;
+            for (int r = 0; r < F8_STEPS; r++) { s[r].note = s[r].inst = s[r].vel = F8_NONE; memset(s[r].fx, 0, sizeof s[r].fx); }
+            s[0].note = 60; s[0].inst = 0x30; s[0].vel = 0x40; s[0].fx[0].cmd = FX_CUT; s[0].fx[0].val = 0x55;
+            s[2].note = F8_NOTE_OFF;
+            s[4].note = 62;                             /* (its instrument row 0's) */
+            s[6].note = 64; s[6].inst = 0x31;
+            if (off) { press(B_REC); run(600); release(B_REC); }
+            turn(K_SELECT, -40);
+            key(26);
+            WANT(s[0].note == F8_NONE && s[0].inst == F8_NONE && s[0].vel == 0x40 && s[0].fx[0].cmd == FX_CUT && s[0].fx[0].val == 0x55,
+                 "REST (REC off %d): row 0 note %02X inst %02X vel %02X", off, s[0].note, s[0].inst, s[0].vel);
+            WANT(s[2].inst == F8_NONE && s[4].inst == 0x30 && s[6].inst == 0x31,
+                 "REST (REC off %d): rows 2, 4, 6 on %02X %02X %02X, want FF 30 31", off, s[2].inst, s[4].inst, s[6].inst);
+            turn(K_SELECT, -40); turn(K_SELECT, 4); key(26);
+            WANT(s[4].note == F8_NONE && s[4].inst == F8_NONE && s[6].inst == 0x31, "REST (REC off %d): row 4 %02X %02X, row 6's instrument %02X",
+                 off, s[4].note, s[4].inst, s[6].inst);
+            if (off) { press(B_REC); run(600); release(B_REC); }
+        }
+        tap(B_SEQ);
+        prj = keep;
+    }
     /* PAD CLICK: none on a press that sounds -- PLAY, and SEL alone on a phrase's row; the other presses click */
     {
         static f8_project_t keep;
@@ -1778,7 +1810,21 @@ int main(void)
         WANT(ui_view() == 2, "PAD CLICK: not in PHRASE (view %d)", ui_view());
         for (int k = 0; k < 3 && ui_keys_mode() != 0; k++) key(25);
         turn(K_SELECT, -40); turn(K_ALG, -10);
-        CLICKS(0, "SEL on a phrase row", khold(P_EDIT); krel(P_EDIT); WANT(snd_active(0), "SEL on a phrase row played nothing"));
+        CLICKS(0, "SEL on a phrase row", khold(P_EDIT); WANT(snd_active(0), "SEL on a phrase row played nothing"); krel(P_EDIT));
+        run(1000);
+        /* the row at the press, the button's and the pad's; the release (a tap's, a hold's) plays nothing */
+        for (int k = 0; k < 4; k++) {
+            f8_step_t *st = &prj.phrases[0x70].s[0];
+            player_stop(); run(1500);
+            st->note = 60;
+            if (k & 1) khold(P_EDIT); else press(B_SEL);
+            WANT(snd_active(0) && snd_note(0) == 60, "%s pressed on a phrase row: not playing it", k & 1 ? "EDIT" : "SEL");
+            if (k & 2) { run(2500); WANT(!snd_active(0), "SEL held: the row still sounds"); }
+            st->note = 67;                              /* (a second play would be this one) */
+            if (k & 1) krel(P_EDIT); else release(B_SEL);
+            WANT(snd_note(0) != 67, "%s let go%s on a phrase row played it again", k & 1 ? "EDIT" : "SEL", k & 2 ? " after a hold" : "");
+        }
+        prj.phrases[0x70].s[0].note = 60;
         run(1000);
         CLICKS(1, "an arrow", key(P_DOWN));
         CLICKS(1, "SEL + an arrow", khold(P_EDIT); key(P_RIGHT); krel(P_EDIT));

@@ -2719,8 +2719,8 @@ static void knob_preview(int p, int row, int note)
     if (prj.insts[i].type == IT_NONE) return;
     player_play_row(cur_track, p, row, i, row_vel(p, row));
 }
-/* SEL in the phrase, any column, filled or not (an empty cell filled first), the song stopped:
- * the cursor's row played in place -- its note, velocity, instrument and commands, for a step -- on the track */
+/* SEL (or the pad's EDIT) pressed in the phrase, any column, filled or not, the song stopped -- at the press, never
+ * the release (the user's, 2026-12-23): the cursor's row played in place -- its note, velocity, instrument and commands, for a step -- on the track */
 static void row_play(void)
 {
     int p = cur_phrase();
@@ -2940,11 +2940,9 @@ static void insert_value(void)
     case V_CHAIN: { int c = cur_chain();
         if (c != F8_NONE && chain_col == 0 && prj.chains[c].phrase[chain_row] == F8_NONE) { prev_phrase = last_phrase; insert_new(); }
         break; }
-    case V_PHRASE: { int p = cur_phrase(); if (p == F8_NONE) return;
-        row_play();                     /* (SEL anywhere on a row plays the row, empty cell or not: it used to fill
-                                         * an empty cell with the last value -- an effect nobody chose. A cell is
+    case V_PHRASE: break;               /* (SEL anywhere on a row plays the row, at its press: row_play. It used to
+                                         * fill an empty cell with the last value -- an effect nobody chose. A cell is
                                          * filled with the knobs; SEL SEL still makes a new instrument or table) */
-        break; }
     case V_TABLE: { f8_tstep_t *s = &prj.tables[cur_table()].s[tb_row];
         if ((tb_col == 1 && s->vel == F8_NONE) || (tb_col >= 2 && !s->fx[(tb_col - 2) / 2].cmd)) edit_value(0, 0);
         break; }
@@ -3015,7 +3013,7 @@ static void insert_value(void)
         } else if (ph_col >= 3 && (ph_col - 3) % 2 == 1 && prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].cmd == FX_TBL) {
             int t = model_free_table(); if (t < 0) { say("NO FREE TABLE"); return; }
             prj.phrases[p].s[ph_row].fx[(ph_col - 3) / 2].val = (uint8_t)t; changed();
-        } else row_play();              /* (SEL SEL elsewhere: the row again, so every tap is heard) */
+        }                               /* (SEL SEL elsewhere: the row again, at the press) */
         break; }
     }
 }
@@ -3911,7 +3909,7 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
     return pad_act(a, n, down);
 }
 /* a pad press that is there to be heard: no PAD CLICK over it (the user's rule, 2026-12-23). PLAY (not OPTION + PLAY,
- * the solo), and SEL alone on a phrase's row, which plays the row at its release -- not with a key held that makes
+ * the solo), and SEL alone on a phrase's row, which plays the row as it goes down (the button too) -- not with a key held that makes
  * it a cut, a paste, a clone or the FX help, nor in selection mode or over the help */
 static int pad_sounds(int a)
 {
@@ -3934,6 +3932,7 @@ static int pad_act(int a, int n, int down)
         break;
     case PK_EDIT:                       /* (SHIFT + SEL: as REC held; held: as SEL held; UP/DOWN: FX help) */
         if (down) {
+            if (pad_sounds(PK_EDIT)) row_play();   /* (now: its release, a tap's or a hold's, plays nothing) */
             pad_edit_used = 0; pad_sel_t = plat_ms();
             /* The help's way out is its way in: EDIT takes the highlighted command. It used to adopt the open popup
              * as its own hold, whose release branch could not then run (pad_edit_used was already set), so pressing
@@ -4489,6 +4488,18 @@ static int note_inst(void)
     int i = track_inst();
     return i >= 0 && i < F8_INSTS && prj.insts[i].type != IT_NONE ? i : -1;
 }
+/* The rest key's delete: the row's note and its instrument out (its velocity and commands stay). A typed phrase names
+ * its instrument on its first note only, the rows below taking it from there: the next note that did gets the number,
+ * so what is deleted is this row and the others sound as they did. */
+static void step_rest(int p, int row)
+{
+    f8_step_t *s = prj.phrases[p].s;
+    const uint8_t inst = s[row].inst;
+    s[row].note = s[row].inst = F8_NONE;
+    if (inst == F8_NONE) return;
+    for (int r = row + 1; r < F8_STEPS && s[r].inst == F8_NONE; r++)
+        if (s[r].note < F8_NOTE_OFF) { s[r].inst = inst; return; }
+}
 static void key(int n, int down)
 {
     /* SETTINGS' PAD CLICK: the two button keys (the keyboard's switch, the rest) click as the pad's keys do:
@@ -4675,7 +4686,7 @@ static void key(int n, int down)
                                                  * never a note */
         if (p == F8_NONE) return;
         if (!rec_on) row = ph_row;
-        prj.phrases[p].s[row].note = F8_NONE;
+        step_rest(p, row);
         ph_row = live >= 0 && rec_on ? row : (ph_row + 1) & 15;
         changed();
         return;
@@ -5409,6 +5420,7 @@ void ui_poll(void)
     for (int b = 0; b < B_COUNT; b++) {
         if (pressed & (1u << b)) {
             btn_t[b] = now; btn_used[b] = 0;
+            if (b == B_SEL && pad_sounds(PK_EDIT)) row_play();   /* (PHRASE: the row, at the press) */
             if ((b == B_OCTM || b == B_OCTP) && (in.buttons >> (b == B_OCTM ? B_OCTP : B_OCTM)) & 1) {
                 btn_used[B_OCTM] = btn_used[B_OCTP] = 1;   /* (both: the keys' mode, no octave change -- or,
                                                             * in performance mode, the snapshot saved: the
