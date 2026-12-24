@@ -56,23 +56,23 @@ one press). On a chain row with no phrase, **EDIT** makes the phrase.
 | the last white key (G-6) | in the phrase view: a rest (the row's note and instrument deleted, and down a row; a later note that took its instrument from that row is given the number, so it sounds the same); on the song page: a **rest chain** (a gray chain of blank phrases in the cell, and down a row: as many phrases as the longest chain beside it on that row, 4 if none, so the track stays in step; the same chain is reused every time, and the chain page edits its length); on the chain page: the row's phrase taken out of the chain and down a row; with the pad's SHIFT held, on both: **solos** the cursor's track; lit **in both key modes**; on every other page it does nothing (it never plays a note). It and the switch key click on press (SETTINGS' PAD CLICK) while the song is stopped |
 
 **The M8 pad** (lit keys; by position, the screen's names at OCT 3; OCT does not move them). The four arrows are
-a row of four keys: **C left, D down, the black key up, E right** -- one down, not the M8's two; the key past it (F) is a note again.
-OPTION and EDIT are the black keys **OP6** and **PIT**, SHIFT and PLAY the whites under them:
+at the left end: **G-4 left, A-4 down, B-4 right**, and the black key **OP3** up. The other four are at the right end:
+OPTION and EDIT are the black keys **MONO** and **POLY**, SHIFT and PLAY the whites right of each:
 
 ```
- black:   C#5 D#5         OP6   PIT
-           ·    ^          OPT   EDIT
- white: B-4 C-5 D-5 E-5 F-5  G-5   A-5
-           ·   <   v   >   ·   SHF  PLAY
+ black:           OP3                    MONO   POLY
+                   ^                     OPT    EDIT
+ white:   G-4   A-4   B-4      ...          D-6    E-6
+           <     v     >                    SHF    PLAY
 ```
 
-(`·`: still a note -- the pad takes eight keys, not the keyboard; F-5 is a note again.)
+The keys between and around them are still notes: the pad takes eight keys, not the keyboard.
 
-**PAD LAYOUT** (SETTINGS): **DEFAULT** is the above. **WIDE** is for a smaller hand, the pad split to the two ends of the
-keybed: the arrows on the left (**UP on OP3**, with LEFT, DOWN and RIGHT on the whites G-4, A-4 and B-4 around it) and
-OPTION, SHIFT, EDIT and PLAY on **MONO** (OPTION), the white right of it (SHIFT), **POLY** (EDIT) and the white right of that
-(PLAY). The instrument column's sixteen keys then are every key the pad leaves on the left (F-4, F#-4, G#-4) and the
-middle (C-5 to C-6), with no OCT window.
+**PAD LAYOUT** (SETTINGS): **WIDE**, the default, is the above. **CENTER** has the pad together in the middle: C-5 left,
+D-5 down, E-5 right and the black key between D-5 and E-5 up; OPTION and EDIT on **OP6** and **PIT**, SHIFT and PLAY on the
+whites right of each (G-5, A-5). An FM-1 that already has settings saved keeps its layout when it is updated. With WIDE the
+instrument column's sixteen keys are every key the pad leaves on the left (F-4, F#-4, G#-4) and the middle (C-5 to C-6),
+with no OCT window.
 
 | Pad | Does |
 |---|---|
@@ -109,8 +109,9 @@ column shows each one's key; OPTION on the block's first again turns it off), an
 the kit stays on the keys whatever instrument a row names. With no block the keys follow the bank of the row's
 instrument. The footer says which (`KEYS* 10-19`, the `*` for a block). Each key writes its instrument (a row with
 no note gets the last one), plays it and moves down. The instrument keys are not lit, so the pad stays easy to see.
-- **M8 pad on:** six keys below the pad (F-4 to A#4) and four above it, with a dead key between them and the pad,
-  so the arrows and the drums work together. Ten keys: OCT- / OCT+ move them along the bank (x0-x9, x6-xF).
+- **M8 pad on:** with PAD LAYOUT WIDE, all sixteen, on the keys the pad leaves (above), so the arrows and the drums work
+  together. With CENTER, ten keys: six below the pad (F-4 to A#4) and four above it, with a dead key between them and the
+  pad; OCT- / OCT+ move them along the bank (x0-x9, x6-xF).
 - **Notes:** the first sixteen keys (F-4 up) are x0-xF side by side.
 
 **Recording on / off:** hold REC in the phrase view to switch it. Off, the keys only play -- the I column's
@@ -212,6 +213,7 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 
 - **Performance mode** is a mode, not a page: **hold the pad's SHIFT and press the keys' switch** (KEY_MODE, the last black key; anywhere but PHRASE, where that pair is REC's). The header shows `PERF`; the pair again turns it off.
 - On, the keys are performance controls -- they write no step -- and they act **where the cursor is**: navigate to the phrase or track as usual and the keys perform on it. The pad keeps working, so you can navigate mid-set. Every effect key is **lit** while the mode is on: full while its key is held, dim while free -- and the bottom line **names the effects held** (joined, so a retrig and a send read together), or the mode's help when nothing is: `PERF: OCT- OCT+ SAVE  OP1 RECALL`.
+- **The pad's keys stay the pad's**, so the effects under them wait until the pad is off: with PAD LAYOUT WIDE those are DELAY, CHORUS, both octaves and the 1/16, 1/8, 1/8T and 1/4 retrigs; with CENTER, mute, both bends and the low-pass filter. Press the keys' switch alone (to notes) and every effect key is there; press it until the pad is back to navigate.
 - **The snapshot is saved the moment the mode turns on** -- the whole set (tempo, transpose, mutes/solo, key/scale, master stage, scales, rotations, the mixer and effects, and the instruments in use with their params and modulation slots) -- so RECALL always has the state at entry to go back to. **the bottom left key, held half a second, saves** over it (it saves while still held; a press that lets go sooner saves nothing), as does **OCT- + OCT+ together** (in performance mode the octave pair saves; outside, it's the keys' switch as ever), and **OP1** (the left black key) **recalls**.
 - The rest of the keys are the held effects. **G-3** holds the instrument's send to **DELAY** at max, **G#-3** to **REVERB**, **A-3** to **CHORUS** (each back where it was on release); **A#-3 / B-3** transpose **two octaves down / up** while held; **C#-4 / F-4 / F#-4** are **reverse, gate, mute** (a momentary mute: the track goes silent while held, its cursor runs on); and the row above the pad's -- **C-5 to F-5** -- are the **retrigs**: at the rate, the phrase loops under a **time-window of that rate's length** from the row the key went down on -- a 1/4 retrig plays a quarter note's worth of rows (4 steps at the default step length), a 1/32 re-hits the row every three ticks -- striking the slice's first row again at every wrap. Pressed on a row with **no note**, a retrig **waits**: the phrase plays on as normal until it reaches a row with a note, and the slice starts there, so you can press anywhere in the gap before the note you want to repeat. A second rate pressed while one is sounding keeps the same slice and changes only the rate. The phrase's own playhead runs on underneath, silent, so the release lands where it would have been had the key never been held -- the retrig stutters over the song instead of derailing it. **Reverse** works the same way: the notes walk back through the phrase while the real playhead runs on forward, silent, so letting go lands where the song would have been. More than one effect can be held at a time (a send and an octave, say; one retrig sounds a track at a time).
 - **Commands carry over, as on the M8:** a parameter command (`REV`, `CUT`, `PAN`, `PIT`, `FIN` ...) stays on the track's later notes that have **no instrument number** in the I column; a note **with** an instrument number starts from the instrument's own settings again. So `REV FF` once is enough until a row sets it back or names the instrument.

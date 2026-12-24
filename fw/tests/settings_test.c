@@ -40,6 +40,7 @@ int main(void)
           settings.pad_click == 9 && settings.metro == 0,
           "the defaults: got %d %d %02X %d %d %d %d", settings.theme, settings.keys_on, settings.keys_vol, settings.keys_oct,
           settings.click, settings.pad_click, settings.metro);
+    CHECK(settings.pad_layout == 1, "PAD LAYOUT is WIDE by default, got %d", settings.pad_layout);
     CHECK(settings.last_slot == 0xFF, "no last slot by default, got %u", settings.last_slot);
 
     /* 2: a write and a power keep it (the record in block 0, the first of the two) */

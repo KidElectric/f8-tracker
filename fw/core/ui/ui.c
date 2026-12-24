@@ -1069,7 +1069,7 @@ static uint8_t erase_go, about_go;                  /* (triggers: nothing reads 
 static const char *theme_name(int v) { return g_theme_name(v); }
 static const char *erase_name(int v) { (void)v; return "SEL: ERASE"; }
 static const char *about_name(int v) { (void)v; return "SEL: OPEN"; }
-static const char *layout_name(int v) { return v ? "WIDE" : "DEFAULT"; }
+static const char *layout_name(int v) { return v ? "WIDE" : "CENTER"; }
 static const char *click_name(int v) { return v ? "" : "OFF"; }   /* (0: the hex 00 reads OFF; 1-0F: the level) */
 static void settings_fields(void)
 {
@@ -1079,7 +1079,7 @@ static void settings_fields(void)
     field("KEYS VEL", 4, 0, FK_HEX, &settings.keys_vol, 0x01, 0x7F, 0, 0x60);
     field("KEYS OCT", 5, 0, FK_DEC, &settings.keys_oct, 0, 7, 0, 3);
     field("PAD CLICK", 6, 0, FK_HEX, &settings.pad_click, 0, 15, click_name, 9);
-    field("PAD LAYOUT", 7, 0, FK_ENUM, &settings.pad_layout, 0, SET_PAD_LAYOUTS - 1, layout_name, 0);
+    field("PAD LAYOUT", 7, 0, FK_ENUM, &settings.pad_layout, 0, SET_PAD_LAYOUTS - 1, layout_name, 1);
     field("METRONOME", 8, 0, FK_HEX, &settings.metro, 0, 15, click_name, 0);   /* (a hit a beat while playing: the
                                                 * bar's first higher; the analog out alone, never USB audio) */
     field("ERASE DATA", 10, 0, FK_ONOFF, &erase_go, 0, 1, erase_name, 0);

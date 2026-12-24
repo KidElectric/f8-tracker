@@ -1993,13 +1993,19 @@ int main(void)
     }
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     {
-        save_wipe();
+        ui_factory_reset(); settings_write();
         /* nothing saved: the demo song opens, named on SONG, and the footer says so until something is pressed */
         app_init(); run(SPLASH_MS + 300);
         shot("demo-boot");
         WANT(ui_view() == 0 && ui_demo_hint(), "the demo at a first power-on: view %d, hint %d", ui_view(), ui_demo_hint());
         turn(K_K3, 1); run(60);
         WANT(!ui_demo_hint(), "the demo's hint stays after an input");
+        /* and its pad is WIDE's: SHIFT (21) + RIGHT (6) to CHAIN, + LEFT (2) back */
+        WANT(settings.pad_layout == 1, "a factory FM-1's PAD LAYOUT is not WIDE (%d)", settings.pad_layout);
+        khold(21); key(6); krel(21);
+        WANT(ui_view() == 1, "WIDE: SHIFT + RIGHT from SONG went to view %d", ui_view());
+        khold(21); key(2); krel(21);
+        WANT(ui_view() == 0, "WIDE: SHIFT + LEFT from CHAIN went to view %d", ui_view());
     }
     printf("flow: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

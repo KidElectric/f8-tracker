@@ -51,7 +51,7 @@ void settings_default(void)
     settings.pad_click = 9;           /* the pad click's level (0-0F; 0: none) */
     settings.metro = 0;               /* the metronome off */
     settings.last_slot = 0xFF;        /* no project yet: the boot takes the newest save, if any */
-    settings.pad_layout = 0;          /* DEFAULT */
+    settings.pad_layout = 1;          /* WIDE (0: CENTER) */
     settings.custom_set = 0;          /* the custom theme unmade: the page seeds it from DEFAULT's colors */
     memset(settings.custom, 0, sizeof settings.custom);
 }
@@ -94,7 +94,7 @@ int settings_boot(void)
     memcpy(&settings, pg, sizeof settings);
     if (settings.theme >= SET_THEMES) settings.theme = 0;           /* (a record of another build's) */
     if (settings.custom_set > 1) settings.custom_set = 0;
-    if (settings.pad_layout >= SET_PAD_LAYOUTS) settings.pad_layout = 0;
+    if (settings.pad_layout >= SET_PAD_LAYOUTS) settings.pad_layout = 1;
     if (!settings.keys_vol) settings.keys_vol = 0x60;
     if (settings.keys_oct > 7) settings.keys_oct = 3;
     if (settings.click > 8) settings.click = 8;                    /* (a record of another build's) */

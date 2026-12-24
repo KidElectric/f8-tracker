@@ -7,7 +7,7 @@
   python3 -I tools/readme_images.py SHOTS PANEL.png                   PANEL: the page's EMULATOR tab, 1500 x 963
 
 screens.png  six screens of a song playing
-panel.png    the emulator's FM-1 with the pad's keys named (PAD LAYOUT DEFAULT: QUICKSTART.md)
+panel.png    the emulator's FM-1 with the pad's keys named (PAD LAYOUT WIDE, the default: QUICKSTART.md)
 map.png      the views as SHIFT + arrows walk them (nav_view, fw/core/ui/ui.c) and the button that opens each
 """
 import sys
@@ -68,8 +68,8 @@ def panel(src):
     im.paste(crop, (0, 0))
     d = ImageDraw.Draw(im)
     # (a key's center on the page, black or white, its name, the name's row)
-    for x, black, name, row in ((651, 0, "LEFT", 0), (717, 0, "DOWN", 0), (750, 1, "UP", 1), (784, 0, "RIGHT", 0),
-                                (882, 1, "OPTION", 1), (916, 0, "SHIFT", 0), (948, 1, "EDIT", 1), (982, 0, "PLAY", 0),
+    for x, black, name, row in ((453, 0, "LEFT", 0), (519, 0, "DOWN", 0), (552, 1, "UP", 1), (585, 0, "RIGHT", 0),
+                                (1147, 1, "OPTION", 1), (1180, 0, "SHIFT", 0), (1213, 1, "EDIT", 1), (1246, 0, "PLAY", 0),
                                 (1344, 1, "KEYS / PAD", 1), (1378, 0, "REST", 0)):
         kx, top = x - x0, crop.height + 14 + row * 30
         d.line([kx, (872 if black else 922) - y0, kx, top - 2], fill=YELLOW)

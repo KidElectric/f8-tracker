@@ -6,6 +6,8 @@
 #define F8_BOOT_BLANK_H
 #include "seq/model.h"
 #include "store/save.h"
+#include "store/settings.h"
 void app_init(void);
-static void boot_blank(void) { app_init(); if (save_current() < 0) model_new(); }
+/* PAD LAYOUT CENTER: the suites' pad keys are that layout's (flow_test's own checks cover WIDE, the default) */
+static void boot_blank(void) { app_init(); settings.pad_layout = 0; if (save_current() < 0) model_new(); }
 #endif
