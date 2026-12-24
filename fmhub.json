@@ -2,7 +2,9 @@
   "what": "An M8-inspired tracker for the FM-1: songs, chains, phrases, tables and instruments on its keys, knobs and screen. Wavetable, FM, drum and Braids macro synths, a sampler and MIDI out, with FX commands, a pad mode and performance keys.",
   "author": "KidElectric",
   "kinds": ["tracker"],
+  "play": "https://kidelectric.github.io/f8-tracker/#emulator",
+  "editor": "https://kidelectric.github.io/f8-tracker/#samples",
   "image": "docs/card.png",
   "color": "#00BCD4",
-  "sounds": "licensed: Braids wavetables by Mutable Instruments, MIT. The built-in drum kit is our own, synthesized by fw/tools/gen_samples.py. The AMEN loop is cw_amen_classic by Dmitriy \"Cyberworm\" Vasilyev (rhythm-lab.com), offered royalty free"
+  "sounds": "licensed: Amen loop cw_amen_classic by Dmitriy \"Cyberworm\" Vasilyev (rhythm-lab.com), royalty free; Braids wavetables by Mutable Instruments, MIT. The drum kit is our own, synthesized in code"
 }

@@ -31,8 +31,10 @@ MIDI in and out, and a performance mode.
 2. Connect the FM-1 by USB with a data cable and switch it on.
 3. Press **INSTALL FIRMWARE**, allow MIDI (SysEx included), and keep the cable in until the page says **Done**.
 
-Updating F8 Tracker keeps your songs, samples and settings. Coming from another firmware, back up your work there
-first.
+Updating F8 Tracker keeps your songs, samples and settings.
+
+**Coming from another firmware, back up your work there first.** F8 Tracker cannot open other firmwares' projects, and
+saving in it can overwrite them. The same goes the other way: back up with the page's PROJECTS tab before you switch.
 
 - **It does not start, or the install was cut off:** switch the FM-1 off, hold **OCT-** and switch it on. The screen
   says USB RESCUE. Press INSTALL FIRMWARE again.
