@@ -33,6 +33,8 @@ typedef struct {
     uint8_t pad;                        /* the M8's pad held apart from the keys, bit PAD_*: a computer keyboard's
                                          * arrows and U I J K (the emulator); the pad in every keys mode, and no
                                          * key taken from the notes. 0 on the FM-1 (its pad is on the keys) */
+    uint32_t plain;                     /* of notes, the keys held that are only keys, never the pad: that computer
+                                         * keyboard's, whose pad is its own. 0 on the FM-1 */
 } plat_input_t;
 enum { PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_EDIT, PAD_SHIFT, PAD_OPTION, PAD_PLAY, PAD_COUNT };
 void plat_input(plat_input_t *in);

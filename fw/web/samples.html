@@ -181,6 +181,8 @@ details b { color: var(--white); font-weight: 400; }
       <li>An instrument remembers the sample it was set to: if a slot later holds another sound, the instrument plays nothing and
         its page says <b>MISSING</b>; turn SAMPLE to the sound's new slot. Renaming or re-slicing keeps a sample the same sound;
         a new rate, trim or normalize makes it a new one.</li>
+      <li><b>PER CUT</b> brings every slice to full level by its own peak, so a chopped loop's quiet hits play as loud as its
+        kick; played through, the loop loses its louds and softs. With it on, moving a slice makes a new sound too.</li>
       <li>Writing replaces the whole bank on the FM-1 (stop playback first). The first write asks to take the room from
         the old project slots 9-22 that were there; your 8 project slots are moved, never lost.</li>
       <li>Your work stays in this browser between visits; <b>SAVE BANK FILE</b> keeps it anywhere.</li>
@@ -203,10 +205,11 @@ const COLORS = ["#84E884", "#84E8E8", "#F0E074", "#E884E8", "#F87C74", "#7C8CF8"
 const DB = "f8tracker-samples";
 
 /* ---- the work: sixteen slots ----
- * a slot: { name, rate, frames, adpcm, id?, slices: [frame starts], src?, norm }
+ * a slot: { name, rate, frames, adpcm, id?, slices: [frame starts], src?, norm, cut? }
  *   adpcm and frames: the sound as the FM-1 will play it; id kept while adpcm is the bytes read (a file or the FM-1)
  *   src: what to encode again from when rate, trim or normalize change -- { kind: "file", buf (the file's bytes),
  *   fname } or { kind: "pcm", rate, data: Float32Array } -- and trim: [start, end] seconds of it (end null: its end)
+ *   cut: PER CUT, every slice normalized to its own peak (so moving a slice encodes again)
  *   (pcm, peaks: the decoded sound for the screen and the ear, made again as needed, never kept) */
 let slots = new Array(16).fill(null), sel = 0, target = "fm1";
 const known = { fm1: null, emu: null };   // the bank CRC this page last read or wrote on each
@@ -291,16 +294,23 @@ async function sourceAt(src, rate) {
   monoCache.set(src, { rate, data });
   return data;
 }
-async function encodeSlot(s) {
+// the slot's sound at its rate, trimmed, before any level
+async function shapeOf(s) {
   const x = await sourceAt(s.src, s.rate);
   const t = s.trim || [0, null];
   const a = Math.max(0, Math.min(x.length - 1, Math.round(t[0] * s.rate)));
   const b = t[1] == null ? x.length : Math.max(a + 1, Math.min(x.length, Math.round(t[1] * s.rate)));
-  let peak = 0;
-  for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(x[i]));
-  const g = s.norm && peak > 0 ? 0.98 / peak : 1;
-  const pcm = new Int16Array(b - a);
-  for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-32768, Math.min(32767, Math.round(x[a + i] * g * 32767)));
+  return x.subarray(a, b);
+}
+async function encodeSlot(s) {
+  let x = await shapeOf(s), peak = 0, g = 1;
+  if (s.cut && B.cleanSlices(s.slices, x.length).length) x = B.levelCuts(x, s.slices, s.rate);
+  else if (s.norm) {
+    for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
+    if (peak > 0) g = 0.98 / peak;
+  }
+  const pcm = new Int16Array(x.length);
+  for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-32768, Math.min(32767, Math.round(x[i] * g * 32767)));
   s.adpcm = B.encode(pcm); s.frames = pcm.length; delete s.id;
   s._peaks = null;
 }
@@ -426,6 +436,7 @@ function drawEditor() {
       <label class="k" for="ed-name">Name</label><input type="text" id="ed-name" maxlength="10" size="11" spellcheck="false" value="${esc(s.name)}">
       <label class="k" for="ed-rate">Rate</label><select id="ed-rate">${RATES.map((r) => `<option value="${r}"${r === s.rate ? " selected" : ""}>${(r / 1000).toFixed(r % 1000 ? 2 : 0)} kHz</option>`).join("")}${RATES.includes(s.rate) ? "" : `<option selected value="${s.rate}">${s.rate} Hz</option>`}</select>
       <label class="k"><input type="checkbox" id="ed-norm"${s.norm ? " checked" : ""}> Normalize</label>
+      <label class="k" title="every slice to full level by its own peak, not the whole sound by its loudest"><input type="checkbox" id="ed-cut"${s.cut ? " checked" : ""}> Per cut</label>
     </div>
     <div class="wave"><canvas id="cv" tabindex="0" aria-label="the sample's wave: click to hear, shift-click to add a slice"></canvas></div>
     <div class="ruler"><span>0</span><span id="ed-len"></span></div>
@@ -450,6 +461,11 @@ function drawEditor() {
     s.rate = r;
   }));
   $("ed-norm").addEventListener("change", (e) => reencode(s, () => { s.norm = e.target.checked; }));
+  $("ed-cut").addEventListener("change", async (e) => {
+    const on = e.target.checked;
+    await reencode(s, () => { s.cut = on; });
+    if (on && s.slices.length < 2) status("PER CUT is on: it works once the sound has slices.", "warn");
+  });
   $("ed-play").addEventListener("click", () => play(s));
   $("ed-stop").addEventListener("click", () => { stop(); drawWave(); });
   $("ed-evengo").addEventListener("click", () => {
@@ -457,11 +473,13 @@ function drawEditor() {
     s.slices = Array.from({ length: n }, (_, k) => Math.floor(s.frames * k / n));
     sliced(s);
   });
-  $("ed-auto").addEventListener("click", () => {
-    const p = pcmOf(s), x = new Float32Array(p.length);
+  $("ed-auto").addEventListener("click", async () => {
+    const p = pcmOf(s);
+    let x = new Float32Array(p.length);
     for (let i = 0; i < p.length; i++) x[i] = p[i] / 32768;
+    if (s.cut && s.src) x = await shapeOf(s);   // (PER CUT's levels are the last slices': the hits are the sound's own)
     s.slices = B.onsets(x, s.rate, +$("ed-sens").value / 100).slice(0, 64);
-    sliced(s);
+    await sliced(s);
     status(s.slices.length > 1 ? `${s.slices.length} hits found: ${s.slices.length} slices.` : "No hits found: try more sensitivity.", s.slices.length > 1 ? "done" : "warn");
   });
   $("ed-noslice").addEventListener("click", () => { s.slices = []; sliced(s); });
@@ -490,7 +508,11 @@ function facts() {
     s.src && s.src.kind === "file" ? `<span class="chip">from ${esc(s.src.fname)}</span>` : "",
   ].join("");
 }
-function sliced(s) { s.slices = B.cleanSlices(s.slices, s.frames); drawAll(); saveSoon(); }
+async function sliced(s) {
+  s.slices = B.cleanSlices(s.slices, s.frames);
+  if (s.cut) await reencode(s, () => {});       // (PER CUT: the levels follow the cuts)
+  else { drawAll(); saveSoon(); }
+}
 async function reencode(s, change) {
   lock(true);
   try {
@@ -842,7 +864,7 @@ function idb() {
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
 }
-const plain = (s) => s && { name: s.name, rate: s.rate, frames: s.frames, adpcm: s.adpcm, id: s.id, slices: s.slices, norm: s.norm,
+const plain = (s) => s && { name: s.name, rate: s.rate, frames: s.frames, adpcm: s.adpcm, id: s.id, slices: s.slices, norm: s.norm, cut: s.cut,
   trim: s.trim, src: s.src && (s.src.kind === "file" ? { kind: "file", buf: s.src.buf, fname: s.src.fname } : { kind: "pcm", rate: s.src.rate, data: s.src.data }) };
 let saveT = 0;
 function saveSoon() {

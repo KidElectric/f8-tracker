@@ -11,7 +11,7 @@
  * below, run in the worklet's scope.
  *
  * Messages in:  {t: "load", wasm, flash, master}   the WebAssembly; the kept flash (1 MiB) or null
- *               {t: "btn", id, down} {t: "note", id, down} {t: "pad", id 0-7, down} {t: "knob", id, step} {t: "master", v 0-1}
+ *               {t: "btn", id, down} {t: "note", id, down} {t: "pad", id 0-7, down} {t: "plain", id 0-26, on} {t: "knob", id, step} {t: "master", v 0-1}
  *               {t: "sysex", bytes}                 a message F0 ... F7 for the device
  *               {t: "midi", b, src}                 a MIDI message in (notes, CCs, the clock): b its bytes
  *               {t: "flash?"}                       the flash now, whatever its writes
@@ -87,6 +87,7 @@ F8.emuWorklet = function () {
                 if (m.t === "btn") ex.web_button(m.id, m.down ? 1 : 0);
                 else if (m.t === "note") ex.web_note(m.id, m.down ? 1 : 0);
                 else if (m.t === "pad") { if (ex.web_pad) ex.web_pad(m.id, m.down ? 1 : 0); }
+                else if (m.t === "plain") { if (ex.web_plain) ex.web_plain(m.id, m.on ? 1 : 0); }
                 else if (m.t === "latency" && ex.web_latency) ex.web_latency(m.frames);
                 else if (m.t === "knob") ex.web_knob(m.id, m.step);
                 else if (m.t === "master") ex.web_master(Math.round(m.v * 1023));

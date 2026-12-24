@@ -9,7 +9,11 @@
  *   1 2                      = OCT- OCT+
  *   7 8 9 0 - =              = FX SEL ENV LFO EDIT GLO
  *   O P [ ] ; '              = HOME SAVE ARP SEQ PLAY REC
- *   Z X C V B N M , . /      = the white keys F3-A4
+ *   the letters around them  = the FM-1's keys, only ever keys (the pad is W A S D and U I J K here, whatever the
+ *     keys' mode): Z X C V B N M , . / the white keys F3-A4, and the black ones on the keys the pad leaves above
+ *     them, in order: E R F = F#3 G#3 A#3, H Y = C#4 D#4, L G T = F#4 G#4 A#4 -- on the phrase's I column the first
+ *     sixteen, F3 to G#4, are the bank's instruments 0-F
+ *   Q 6                      = the rest key, the keys' mode key
  * PIANO: the FM-1's 27 keys as a piano on two tiers, the buttons as before:
  *   Z X C V B N M , . /  = F3-A4, with S D F  H J  L ; '  as the black keys between them;
  *   Q W E R T Y          = B4-G5, with 3 4  6 as the black keys between them;
@@ -34,7 +38,9 @@
         pad: { ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3 },
     };
     const M8 = {
-        notes: { KeyZ: 0, KeyX: 2, KeyC: 4, KeyV: 6, KeyB: 7, KeyN: 9, KeyM: 11, Comma: 12, Period: 14, Slash: 16 },
+        notes: { KeyZ: 0, KeyX: 2, KeyC: 4, KeyV: 6, KeyB: 7, KeyN: 9, KeyM: 11, Comma: 12, Period: 14, Slash: 16,
+                 KeyE: 1, KeyR: 3, KeyF: 5, KeyH: 8, KeyY: 10, KeyL: 13, KeyG: 15, KeyT: 17, Digit6: 25, KeyQ: 26 },
+        plain: true,
         buttons: {
             Digit1: 0, Digit2: 1,
             Digit7: 2, Digit8: 3, Digit9: 4, Digit0: 5, Minus: 6, Equal: 7,
@@ -57,7 +63,7 @@
                     BracketLeft: "[", BracketRight: "]", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→" };
     const label = code => LABEL[code] || code.replace(/^Key|^Digit/, "");
     const NOTE = ["F", "F#", "G", "G#", "A", "A#", "B", "C", "C#", "D", "D#", "E"];   /* from F3, the first key */
-    const noteName = n => NOTE[n % 12] + (3 + Math.floor((n + 5) / 12));
+    const noteName = n => n === 25 ? "MODE" : n === 26 ? "REST" : NOTE[n % 12] + (3 + Math.floor((n + 5) / 12));
     const BUTTON = ["OCT−", "OCT+", "FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC"];
     const PAD = ["UP", "DOWN", "LEFT", "RIGHT", "EDIT", "SHIFT", "OPT", "PLAY"];
     function cap(text, keyText, col, row, span, black) {
@@ -107,9 +113,10 @@
         }
     }
 
-    /* opts.pad(id, down): the M8 pad's PAD_* id pressed or let go (the emulator sends it to the firmware) */
+    /* opts.pad(id, down): the M8 pad's PAD_* id pressed or let go (the emulator sends it to the firmware)
+     * opts.plain(n, on): key n, about to be pressed or just let go, is only a key (the M8 layer's: plat.h's plain) */
     F8.attachKeyboard = function (dev, opts) {
-        const pad = (opts && opts.pad) || (() => {});
+        const pad = (opts && opts.pad) || (() => {}), plain = (opts && opts.plain) || (() => {});
         let name = "m8";
         try { if (localStorage.getItem(LAYER_KEY) === "piano") name = "piano"; } catch (_) { /* storage off */ }
         let L = LAYERS[name];
@@ -120,7 +127,7 @@
             const h = held.get(code);
             if (!h) return;
             held.delete(code);
-            if (h[0] !== "p") dev.release(h[1], "kb");
+            if (h[0] !== "p") { dev.release(h[1], "kb"); if (h[2]) plain(h[1] - dev.NOTE0, false); }
             else if (!padHeld(h[1])) pad(h[1], false);
         }
         window.addEventListener("keydown", ev => {
@@ -140,13 +147,14 @@
                 return;
             }
             const what = L.pad[ev.code] !== undefined ? ["p", L.pad[ev.code]]
-                       : L.notes[ev.code] !== undefined ? ["n", dev.NOTE0 + L.notes[ev.code]]
+                       : L.notes[ev.code] !== undefined ? ["n", dev.NOTE0 + L.notes[ev.code], !!L.plain]
                        : L.buttons[ev.code] !== undefined ? ["b", L.buttons[ev.code]] : null;
             if (!what) return;
             ev.preventDefault();
             if (held.has(ev.code)) return;
             const again = what[0] === "p" && padHeld(what[1]);
             held.set(ev.code, what);
+            if (what[2]) plain(what[1] - dev.NOTE0, true);
             if (what[0] !== "p") dev.press(what[1], "kb");
             else if (!again) pad(what[1], true);
         });

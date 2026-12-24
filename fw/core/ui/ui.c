@@ -3515,7 +3515,9 @@ static int pad_role(int n)              /* the pad key n is in the layout, the p
     }
     return PK_NONE;
 }
-static int pad_of(int n) { return pad_on() ? pad_role(n) : PK_NONE; }
+static uint32_t keys_plain;             /* the keys down (or let go this pass) that are never the pad: plat_input_t.plain */
+static int plain_key(int n) { return n >= 0 && n < 27 && (keys_plain >> n & 1); }
+static int pad_of(int n) { return pad_on() && !plain_key(n) ? pad_role(n) : PK_NONE; }
 static int pad_here(int n) { return pad_of(n) != PK_NONE; }    /* a key the pad owns right now */
 /* ---- the I column's keys: a bank's instruments ----
  * Keyboard mode: keys 0-15 are x0-xF, side by side. Pad mode: the drums stay clear of the pad, a dead key each
@@ -3528,7 +3530,7 @@ static int wide(void) { return settings.pad_layout == 1; }
 static int key_window(void) { return pad_on() && !wide() && octave > 3 ? 6 : 0; }
 static int key16(int n)
 {
-    if (!pad_on()) return n >= 0 && n < 16 ? n : -1;
+    if (!pad_on() || plain_key(n)) return n >= 0 && n < 16 ? n : -1;
     if (wide()) {                       /* WIDE: all sixteen on the keys the pad leaves: 0, 1, 3, then 7-19 */
         if (n == 0 || n == 1) return n;
         if (n == 3) return 2;
@@ -5274,6 +5276,7 @@ void ui_poll(void)
     ra_poll(now);
     memset(&in, 0, sizeof in);
     plat_input(&in);
+    keys_plain = in.plain | last.plain;
     player_view(&pv);
     if (erase_busy) erase_run();         /* (the ERASING page was out; the wipe runs here, and the page behind) */
     settings_flush();                   /* (the settings' record, if a change is due: one write a moment) */
@@ -5387,8 +5390,8 @@ void ui_poll(void)
         int note_up = 0, note_down = 0, click = pdown != 0 || ((in.notes & ~last.notes) & (1u << KEY_MODE | 1u << KEY_REST));
         if (pad_on()) {
             uint32_t kdown = in.notes & ~last.notes;
-            if (kdown & (1u << 10)) note_up = 1;
-            if (kdown & (1u << 9)) note_down = 1;
+            if ((kdown & (1u << 10)) && !plain_key(10)) note_up = 1;
+            if ((kdown & (1u << 9)) && !plain_key(9)) note_down = 1;
             for (int n = 0; n < 27; n++) if ((kdown >> n & 1) && pad_of(n)) click = 1;
             for (int n = 0; n < 27; n++)
                 if ((kdown >> n & 1) && pad_of(n) == PK_OPTION) { shortcuts_option(); dirty = 1; }
@@ -5399,8 +5402,8 @@ void ui_poll(void)
         /* held: again after 350 ms, then every 70 ms, as the pad's arrows repeat on the pages */
         static int sc_rep_dir;
         static uint32_t sc_rep_next;
-        int held_up = (in.pad >> PAD_UP & 1) || (pad_on() && (in.notes >> 10 & 1));
-        int held_down = (in.pad >> PAD_DOWN & 1) || (pad_on() && (in.notes >> 9 & 1));
+        int held_up = (in.pad >> PAD_UP & 1) || (pad_on() && !plain_key(10) && (in.notes >> 10 & 1));
+        int held_down = (in.pad >> PAD_DOWN & 1) || (pad_on() && !plain_key(9) && (in.notes >> 9 & 1));
         int dir = pad_up || note_up ? -1 : pad_down || note_down ? 1 : 0;
         if (dir) { sc_rep_dir = dir; sc_rep_next = now + 350; }
         else if ((sc_rep_dir < 0 && held_up) || (sc_rep_dir > 0 && held_down)) {

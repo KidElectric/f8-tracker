@@ -53,7 +53,7 @@ static void web_busy(uint32_t us)        /* the main loop is taken this long (dr
 }
 
 /* --------------------------------------------------------------- input --- */
-static uint32_t web_buttons, web_notes, web_pad;
+static uint32_t web_buttons, web_notes, web_pad, web_plain;
 static int32_t web_knobs[K_COUNT];
 static uint16_t web_master = 512;
 
@@ -76,6 +76,7 @@ void plat_input(plat_input_t *in)
     in->buttons = web_buttons;
     in->notes = web_notes;
     in->pad = (uint8_t)web_pad;
+    in->plain = web_plain & web_notes;
     for (k = 0; k < K_COUNT; k++) {
         in->knob[k] = web_clamp16(web_knobs[k]);
         in->knob_pre[k] = web_clamp16(web_pre_on ? web_knobs_pre[k] : web_knobs[k]);
@@ -566,6 +567,14 @@ WEB_EXPORT("web_note") void web_note(uint32_t n, uint32_t down)
     if (down && !(web_notes & 1u << n))
         web_pressed();
     web_notes = down ? web_notes | 1u << n : web_notes & ~(1u << n);
+}
+
+/* key n held from the computer keyboard's M8 layer: only a key, never the pad (plat.h's plain); said before its
+ * press, and after its release */
+WEB_EXPORT("web_plain") void web_plain_set(uint32_t n, uint32_t on)
+{
+    if (n < 27u)
+        web_plain = on ? web_plain | 1u << n : web_plain & ~(1u << n);
 }
 
 /* the M8's pad from the computer's keyboard (plat.h's PAD_*: the arrows, U I J K), apart from the keys */

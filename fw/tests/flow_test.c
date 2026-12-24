@@ -1952,6 +1952,45 @@ int main(void)
         }
         prj = keep;
     }
+    /* the computer keyboard's keys (plat.h's plain), the pad on, both layouts: only keys -- all of F-4 to A#-5 write
+     * their notes, the I column's sixteen the bank's instruments; the same key not plain is the pad's as before */
+    {
+        static f8_project_t keep;
+        keep = prj;
+        const int layout = settings.pad_layout;
+        player_stop(); run(60);
+        prj.song[0][0] = 0x70; prj.chains[0x70].phrase[0] = 0x70;
+        for (int i = 0; i < 16; i++) model_inst_default(&prj.insts[0x30 + i], IT_WAVSYNTH);
+        f8_step_t *s = prj.phrases[0x70].s;
+        while (ui_keys_mode() != 0) { next_in.buttons |= 1u << B_OCTM | 1u << B_OCTP; run(60); next_in.buttons = 0; run(60); }
+        tap(B_SEQ); turn(K_SELECT, -300); turn(K_ALG, -20); tap(B_EDIT);
+        turn(K_SELECT, -40); turn(K_ALG, -10);
+        s[0].note = F8_NONE; key(0);                    /* (REC on: a key writes) */
+        const int rec_was = s[0].note != F8_NONE;
+        if (!rec_was) { press(B_REC); run(600); release(B_REC); }
+        for (int w = 0; w < 2; w++) {
+            settings.pad_layout = (uint8_t)w;
+            for (int col = 0; col < 3; col += 2) {
+                for (int r = 0; r < F8_STEPS; r++) { s[r].note = s[r].inst = s[r].vel = F8_NONE; memset(s[r].fx, 0, sizeof s[r].fx); }
+                tap(B_SEQ); turn(K_SELECT, -300); turn(K_ALG, -20); tap(B_EDIT);
+                for (int n = 0; n < (col ? 16 : 18); n++) {
+                    turn(K_SELECT, -40); turn(K_ALG, -10); turn(K_ALG, col);
+                    s[0].note = col ? 60 : F8_NONE; s[0].inst = 0x30;
+                    next_in.plain = 1u << n; key(n); next_in.plain = 0; run(60);
+                    if (col) WANT(s[0].inst == 0x30 + n, "a plain key %d on the I column (layout %d): instrument %02X", n, w, s[0].inst);
+                    else WANT(s[0].note == key_note_of_test(n), "a plain key %d (layout %d): note %d, want %d", n, w, s[0].note, key_note_of_test(n));
+                }
+            }
+            turn(K_SELECT, -40); turn(K_ALG, -10);
+            s[0].note = F8_NONE;
+            key(w ? 4 : 9);                             /* (DOWN) */
+            WANT(s[0].note == F8_NONE, "the pad's DOWN wrote a note after the plain keys (layout %d)", w);
+        }
+        settings.pad_layout = (uint8_t)layout;
+        if (!rec_was) { press(B_REC); run(600); release(B_REC); }   /* (as it was) */
+        tap(B_SEQ);
+        prj = keep;
+    }
     printf("K1 + ENV first: 1:%02X/%02X/%02X 2:%02X/%02X/%02X\n", c0, p0, i0 & 0xFF, c1, p1, i1 & 0xFF);
     printf("flow: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

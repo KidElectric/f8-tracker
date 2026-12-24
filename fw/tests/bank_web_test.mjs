@@ -65,5 +65,22 @@ const hits = new Float32Array(44100);
 for (const at of [0, 9000, 20000, 33000]) for (let i = 0; i < 3000; i++) hits[at + i] = Math.exp(-i / 600) * Math.sin(i * 0.3);
 const o = B.onsets(hits, 44100, 0.5);
 want(o.length === 4 && o.every((v, k) => Math.abs(v - [0, 9000, 20000, 33000][k]) < 300), "onsets " + o);
+// PER CUT: every cut at full level from its first frame, a near-silent one raised 24 dB at most, no step at a cut
+{
+  const rate = 22050, len = 22050, starts = [0, 5000, 10000, 15000], amp = [0.9, 0.1, 0.3, 0.0001], x = new Float32Array(len);
+  for (let k = 0; k < 4; k++) for (let i = starts[k]; i < (starts[k + 1] || len); i++) x[i] = amp[k] * Math.cos(2 * Math.PI * 220 * (i - starts[k]) / rate);
+  const was = x.slice(), y = B.levelCuts(x, starts, rate), pk = starts.map((a, k) => { let p = 0; for (let i = a; i < (starts[k + 1] || len) - 100; i++) p = Math.max(p, Math.abs(y[i])); return p; });
+  want(pk.slice(0, 3).every((p) => Math.abs(p - 0.98) < 0.002), "per cut: peaks " + pk);
+  want(starts.slice(0, 3).every((a) => Math.abs(y[a] - 0.98) < 0.002), "per cut: a cut's first frame is not at its level");
+  want(Math.abs(pk[3] - 0.0001 * 16 * 0.98 / 0.9) < 1e-5, "per cut: a near-silent cut at " + pk[3]);
+  want(y.every((v) => Math.abs(v) <= 0.9801) && x.every((v, i) => v === was[i]), "per cut: over full level, or its input changed");
+  const flat = new Float32Array(len); for (let i = 0; i < len; i++) flat[i] = i < 10000 ? 0.05 : 0.1;
+  flat[2000] = 0.5; const z = B.levelCuts(flat, [0, 10000], rate); let step = 0;
+  for (let i = 9000; i < 9999; i++) step = Math.max(step, Math.abs(z[i + 1] - z[i]));
+  want(step < 0.02, "per cut: the gain jumps by " + step + " before a cut");
+  const one = B.levelCuts(new Float32Array([0, 0.5, -0.25]), [], rate);
+  want(Math.abs(one[1] - 0.98) < 1e-6 && Math.abs(one[2] + 0.49) < 1e-6, "per cut: no slices is not the whole normalized");
+  want(B.levelCuts(new Float32Array(100), [0, 50], rate).every((v) => v === 0), "per cut: silence");
+}
 console.log(`bank (page side): ${checks} checks, ${fails ? "FAILED" : "all passed"}`);
 process.exit(fails ? 1 : 0);

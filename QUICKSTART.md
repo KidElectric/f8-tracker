@@ -93,9 +93,11 @@ middle (C-5 to C-6), with no OCT window.
 (These last three are the M8's, in the M8's orders: the *other* order of OPTION and SHIFT enters selection mode.)
 
 With the pad on, the keys it does not own still write notes in the phrase view and still light as notes; switch
-to notes when you want them as the top of the keyboard. The rest key works in both modes. In the emulator the pad is
-**B** (left), **N** (down), **J** (up), **M** (right), **;** (OPTION), **/** (SHIFT), **'** (EDIT), **Q** (PLAY);
-the mode key is **6** and the rest key **Y**.
+to notes when you want them as the top of the keyboard. The rest key works in both modes. In the emulator the
+computer keyboard has the pad to itself, **W A S D** (or the arrows) and **U I** over **J K** (OPTION EDIT, SHIFT PLAY),
+and the letters around it are always keys: **Z** to **/** the white ones from F-4, **E R F**, **H Y**, **L G T** the
+black ones in order (on the I column, the bank's sixteen instruments), **Q** the rest key and **6** the mode key. **TAB**
+turns it into a piano of all 27 keys, the pad on them as on the FM-1 (there **Y** is the rest key), and back.
 
 **The phrase's I column: the keys are instruments.** On the I column the keys play and write a bank's instruments
 (a kit made with MAKE KIT on a DRUMSYN, or any 16 of your own) instead of notes. Which sixteen is the **KEYS block**:

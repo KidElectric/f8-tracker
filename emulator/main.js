@@ -23,7 +23,7 @@
         if (down) padHeld.add(id); else padHeld.delete(id);
         send({ t: "pad", id, down });
         if (down) askForSound();
-    } });
+    }, plain: (n, on) => send({ t: "plain", id: n, on }) });
     window.fm1 = dev;
     /* the page's frame (the sidebar, ZOOM, the status line, the sign until it is switched on) and MIDI, the real
      * FM-1 as the controller: panel/page.js's, as the playground's. MIDI's key's click switches on too, as any

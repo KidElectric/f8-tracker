@@ -14,6 +14,7 @@
 //   F8_bank.bytesFor(frames, nslices), ROOM               a slot's bytes in the bank; the bank's room for them
 //   F8_bank.cleanName(s)                                  a name as the FM-1 shows it (10 letters, its font's)
 //   F8_bank.check(file)                                   -> { ok, why }: as the FM-1's bank.c judges it
+//   F8_bank.levelCuts(Float32Array, starts, rate)      each cut at full level by its own peak (the page's PER CUT)
 //   F8_bank.onsets(Float32Array, rate, sensitivity 0..1)  frame starts of the hits found (auto slices)
 (function (root) {
 "use strict";
@@ -179,6 +180,26 @@ function parse(f) {
     return { slots, crc: c.crc, bytes: c.bytes };
 }
 
+// each cut (from one start to the next) brought to full level by its own peak: a copy. A cut is raised at most 24 dB
+// over what the whole sound would be (a near-silent tail stays a tail, not its noise at full level). The gain moves to
+// the next cut's over the last 3 ms before it, so a cut's own start, its hit, is at its level from the first frame
+function levelCuts(x, starts, rate, to = 0.98) {
+    const n = x.length, out = new Float32Array(n), sl = cleanSlices(starts, n), at = sl.length ? sl : [0];
+    const peak = (a, b) => { let p = 0; for (let i = a; i < b; i++) p = Math.max(p, Math.abs(x[i])); return p; };
+    const all = peak(0, n);
+    if (!all) return out;
+    const g = at.map((a, k) => Math.min(to / Math.max(peak(a, k + 1 < at.length ? at[k + 1] : n), 1e-9), 16 * to / all));
+    for (let k = 0; k < at.length; k++) {
+        const a = at[k], b = k + 1 < at.length ? at[k + 1] : n, next = k + 1 < at.length ? g[k + 1] : g[k];
+        const r = Math.min(Math.round(0.003 * rate), (b - a) >> 1);
+        for (let i = a; i < b; i++) {
+            const t = i < b - r ? 0 : (i - (b - r) + 1) / (r + 1);
+            out[i] = Math.max(-to, Math.min(to, x[i] * (g[k] + (next - g[k]) * t)));
+        }
+    }
+    return out;
+}
+
 // the hits in a sound: where its short-term level jumps over the level just before (sensitivity 0..1: more found)
 function onsets(x, rate, sensitivity = 0.5) {
     const hop = Math.max(64, Math.round(rate / 200)), n = Math.floor(x.length / hop), e = new Float32Array(n);
@@ -204,7 +225,7 @@ function onsets(x, rate, sensitivity = 0.5) {
     return out;
 }
 
-const api = { encode, decode, build, parse, check, bytesFor, cleanName, cleanSlices, onsets, sampleId, crc32,
+const api = { encode, decode, build, parse, check, bytesFor, cleanName, cleanSlices, levelCuts, onsets, sampleId, crc32,
     SLOTS, NAME, ROOM, BYTES, DATA, BLOCK_FRAMES, BLOCK_BYTES };
 if (typeof module === "object" && module.exports) module.exports = api;
 else root.F8_bank = api;
