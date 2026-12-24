@@ -707,6 +707,104 @@ static void perf(void)
     player_stop();
     frames(2000);
     prj.phrases[3].s[0].fx[0].cmd = FX_NONE; prj.phrases[3].s[2].fx[0].cmd = FX_NONE;
+    /* the wobble: on the transport's beat, not the press; a cycle a 1/4, 1/8, 1/16; the fastest held; with the HPF a
+     * high-pass; the release puts the filter back. (A tick at 120 is 918.75 frames; a quarter 22050) */
+    {
+        static const uint32_t WB[3] = { PERF_WOB4, PERF_WOB8, PERF_WOB16 };
+        static const uint8_t code[3] = { 0x10, 0x20, 0x32 };
+        for (int r = 0; r < 3; r++) for (int late = 0; late < 2; late++) {
+            prj.djf = 0x80;
+            player_play_phrase(0, 3);
+            int at = 0;
+            for (; at < (late ? 9984 : 1024); at += PLAT_HALF) frames(PLAT_HALF);    /* (pressed late, off the beat) */
+            player_perf(0, WB[r], 1);
+            int opens = 0, off = 0, lo = 255, was = 255;
+            const double per = 22050.0 / (1 << r);
+            while (at < 88200) {
+                frames(PLAT_HALF); at += PLAT_HALF;
+                int d = prj.djf;
+                if (d < lo) lo = d;
+                if (was < 0x50 && d > 0x70) {              /* (it opened: in the audio half the beat is in) */
+                    double ph = at / per; ph -= (int)ph; if (ph > .5) ph -= 1;
+                    opens++; if (ph * per > PLAT_HALF + 64 || ph * per < -64) off++;
+                }
+                was = d;
+            }
+            CHECK(opens >= (4 << r) - 3 && opens <= (4 << r) && !off && lo <= PERF_DJF_LPF + 6 && lo >= PERF_DJF_LPF,
+                  "wobble %d late %d: opened %d times in a bar, %d off the beat, closed to %02X", r, late, opens, off, lo);
+            player_perf(0, PERF_HPF, 1);
+            lo = 255; int hi = 0;
+            for (int k = 0; k < 100; k++) { frames(PLAT_HALF); if (prj.djf < lo) lo = prj.djf; if (prj.djf > hi) hi = prj.djf; }
+            CHECK(lo >= 0x81 && hi > 0xC0, "the wobble with the HPF held is not a high-pass (%02X-%02X)", lo, hi);
+            player_perf(0, PERF_HPF, 0);
+            player_perf(0, WB[r], 0);
+            CHECK(prj.djf == 0x80, "the wobble's release did not put the filter back (%02X)", prj.djf);
+            frames(3000);
+            CHECK(prj.djf == 0x80, "the wobble ran on after its release (%02X)", prj.djf);
+            player_stop(); frames(500);
+        }
+        /* held over a stop: let go; stopped, it stands open; another project in: its filter is not touched */
+        player_play_phrase(0, 3); frames(20000);
+        player_perf(0, PERF_WOB8, 1); frames(5000);
+        player_stop(); frames(500);
+        CHECK(player_perf_bits(0) == 0 && prj.djf == 0x80, "the stop left the wobble (%x, %02X)", player_perf_bits(0), prj.djf);
+        player_perf(0, PERF_WOB8 | PERF_CHOP, 1); frames(5000);
+        CHECK(prj.djf == 0x7F, "stopped, the held wobble does not stand open (%02X)", prj.djf);
+        player_snap_clear();
+        prj.djf = 0x66; frames(5000);
+        CHECK(prj.djf == 0x66 && player_perf_bits(0) == 0, "a held wobble wrote over a loaded project's filter (%02X)", prj.djf);
+        prj.djf = 0x80;
+        /* the snapshot keeps every bit, the chop's (past 16) too */
+        player_perf(0, PERF_CHOP | PERF_WOB16, 1); player_snap_save(); player_perf_off();
+        CHECK(prj.djf == 0x80 && player_perf_bits(0) == 0, "perf_off left the wobble or the chop");
+        player_snap_load();
+        CHECK(player_perf_bits(0) == (int)(PERF_CHOP | PERF_WOB16), "the snapshot lost the chop or the wobble (%x)", player_perf_bits(0));
+        player_perf_off();
+        prj.djf = 0x80;
+        /* recorded: FLS 1x-3x (x 2 the high-pass), GTG 02 the chop, 03 both, off again */
+        for (int r = 0; r < 3; r++) {
+            prj.phrases[3].s[0].fx[0] = (f8_fx_t){ FX_FLS, code[r] };
+            prj.phrases[3].s[0].fx[1] = (f8_fx_t){ FX_GTG, (uint8_t)(r + 1) };
+            prj.phrases[3].s[2].fx[0] = (f8_fx_t){ FX_FLS, 0 };
+            prj.phrases[3].s[2].fx[1] = (f8_fx_t){ FX_GTG, 0xFF };
+            player_play_phrase(0, 3); frames(9000);
+            int want = (int)(WB[r] | (r == 2 ? PERF_HPF : 0) | (r != 1 ? PERF_GATE : 0) | (r ? PERF_CHOP : 0));
+            CHECK(player_perf_bits(0) == want, "recorded FLS %02X GTG %02X: %x, not %x", code[r], r + 1, player_perf_bits(0), want);
+            frames(6000);
+            CHECK(player_perf_bits(0) == 0 && prj.djf == 0x80, "the recorded wobble and chop did not let go (%x, %02X)", player_perf_bits(0), prj.djf);
+            player_stop(); frames(2000);
+        }
+        for (int k = 0; k < 2; k++) prj.phrases[3].s[0].fx[k].cmd = prj.phrases[3].s[2].fx[k].cmd = FX_NONE;
+        /* the chop heard: two tracks ring one long note; the chopped one is silent about half the time, eight times
+         * a half bar, the other never; let go, it is back without a new note */
+        const f8_inst_t was = prj.insts[2];
+        const uint8_t s0 = prj.song[0][0], s1 = prj.song[0][1], c0 = prj.chains[0].phrase[0], c1 = prj.chains[0].phrase[1];
+        model_inst_default(&prj.insts[2], IT_WAVSYNTH);
+        for (int k = 1; k < 4; k++) prj.insts[2].mod[k].type = MT_OFF;
+        prj.insts[2].mod[0].type = MT_ADSR; prj.insts[2].mod[0].dest = MD_VOL; prj.insts[2].mod[0].amt = 0xFF;   /* (sustained) */
+        prj.insts[2].mod[0].a = 0; prj.insts[2].mod[0].b = 0; prj.insts[2].mod[0].c = 0xFF; prj.insts[2].mod[0].d = 0;
+        prj.chains[0].phrase[0] = 3; prj.chains[0].phrase[1] = F8_NONE;
+        prj.song[0][0] = prj.song[0][1] = 0;
+        player_play_song(0); frames(4000);
+        player_perf(0, PERF_CHOP, 1);
+        int mute0 = 0, mute1 = 0, cuts = 0, n = 0, z = 0;
+        for (int at = 0; at < 44100; at += PLAT_HALF, n++) {
+            uint8_t l, rr;
+            frames(PLAT_HALF);
+            snd_meter(1, &l, &rr); mute1 += !l && !rr;
+            snd_meter(0, &l, &rr); mute0 += !l && !rr;
+            if (!l && !z) cuts++;
+            z = !l;
+        }
+        CHECK(!mute1, "the chop silenced another track (%d of %d)", mute1, n);
+        CHECK(mute0 > n * 2 / 5 && mute0 < n * 3 / 5 && cuts >= 7 && cuts <= 9, "the chop: silent %d of %d, %d cuts", mute0, n, cuts);
+        player_perf(0, PERF_CHOP, 0); mute0 = 0;
+        for (int at = 0; at < 10000; at += PLAT_HALF) { uint8_t l, rr; frames(PLAT_HALF); snd_meter(0, &l, &rr); mute0 += !l; }
+        CHECK(!mute0, "the note did not come back after the chop (%d)", mute0);
+        player_stop(); frames(4000);
+        prj.insts[2] = was;
+        prj.song[0][0] = s0; prj.song[0][1] = s1; prj.chains[0].phrase[0] = c0; prj.chains[0].phrase[1] = c1;
+    }
     /* the bend and the scale take their bits like any held effect (the glide itself is tick()'s pbn) */
     player_perf(0, (uint16_t)(PERF_BENDUP | PERF_SCALE), 1);
     CHECK(player_perf_bits(0) == (int)(PERF_BENDUP | PERF_SCALE), "the bend/scale bits did not take (%04X)",

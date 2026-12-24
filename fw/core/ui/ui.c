@@ -107,19 +107,19 @@ static uint8_t perf_rec;                /* PERF REC (REC held in the mode): the 
                                         * their commands into the row being played -- the recorded performance */
 /* the performance keys and the effect each holds: the footer's name line reads them, and the LED pass lights
  * every one while the mode is on -- full while its key is held, dim when it is free */
-static const struct { uint8_t k; const char *nm; } PERF_KEYS[] = {
-    { 0, "SAVE" }, { 1, "RECALL" },
-    { 2, "DELAY" }, { 3, "REVERB" }, { 4, "CHORUS" }, { 5, "OCT DN" }, { 6, "OCT UP" },
-    { 8, "REVERSE" }, { 12, "GATE" }, { 13, "MUTE" },
-    { 14, "BEND +" }, { 15, "BEND -" }, { 16, "LPF" }, { 17, "HPF" }, { 18, "SCALE" },
-    { 19, "RT 1/32" }, { 20, "RT 1/16" }, { 21, "RT 1/8" }, { 22, "RT 1/8T" }, { 23, "RT 1/4" }, { 24, "RT 1/4T" },
+static const struct { const char *nm; uint32_t bit; uint8_t rt; } PERF_KEYS[25] = {      /* (by the key's number) */
+    { "SAVE", 0, 0 }, { "RECALL", 0, 0 },                                                       /* F-3, F#-3 */
+    { "DELAY", PERF_DEL, 0 }, { "REVERB", PERF_REV, 0 }, { "CHORUS", PERF_CHO, 0 },             /* G-3 .. A-3: the sends */
+    { "OCT DN", PERF_OCTDN, 0 }, { "OCT UP", PERF_OCTUP, 0 },                                   /* A#-3 .. D-4: the pitch */
+    { "BEND -", PERF_BENDDN, 0 }, { "BEND +", PERF_BENDUP, 0 }, { "SCALE", PERF_SCALE, 0 },
+    { "REVERSE", PERF_REVR, 0 }, { "GATE", PERF_GATE, 0 }, { "MUTE", PERF_MUTE, 0 },            /* D#-4 .. F-4: the track */
+    { "LPF", PERF_LPF, 0 }, { "HPF", PERF_HPF, 0 },                                             /* F#-4, G-4: the filter */
+    { "WOB 1/4", PERF_WOB4, 0 }, { "WOB 1/8", PERF_WOB8, 0 }, { "WOB 1/16", PERF_WOB16, 0 },    /* G#-4 .. B-4: on the beat */
+    { "CHOP", PERF_CHOP, 0 },
+    { "RT 1/32", 0, PERF_RT32 }, { "RT 1/16", 0, PERF_RT16 }, { "RT 1/8", 0, PERF_RT8 },        /* C-5 .. F-5: the retrigs */
+    { "RT 1/8T", 0, PERF_RT8T }, { "RT 1/4", 0, PERF_RT4 }, { "RT 1/4T", 0, PERF_RT4T },
 };
-static int perf_key(int n)
-{
-    for (unsigned i = 0; i < sizeof PERF_KEYS / sizeof PERF_KEYS[0]; i++)
-        if (PERF_KEYS[i].k == n) return 1;
-    return 0;
-}
+static int perf_key(int n) { return n >= 0 && n < 25; }
 static int keys_chord_of(int row, f8_fx_t *out);
 static int dirty = 1;
 static uint32_t last_draw;
@@ -458,42 +458,37 @@ static void perf_rec_write(int cmd, int val)
 }
 static void perf_rec_key(int n, int down)
 {
-    if (!perf_rec) return;
+    if (!perf_rec || !perf_key(n)) return;
+    const uint32_t bit = PERF_KEYS[n].bit;
+    const int t = perf_key_tr[n];                  /* (the track the key was pressed on) */
+    const int i = model_track_inst(t);
+    const uint32_t held = (uint32_t)player_perf_bits(t);   /* (after this press or release) */
     int cmd = FX_NONE, val = 0;
-    if (down) {
-        switch (n) {
-        case 2: cmd = FX_DEL_SEND; val = 0xFF; break;
-        case 3: cmd = FX_REV; val = 0xFF; break;
-        case 4: cmd = FX_CHO; val = 0xFF; break;
-        case 5: cmd = FX_OCT; val = 0xE8; break;   /* (two octaves down) */
-        case 6: cmd = FX_OCT; val = 0x18; break;   /* (two up) */
-        case 8: cmd = FX_RVR; val = 1; break;
-        case 12: cmd = FX_GTG; val = 1; break;
-        case 14: cmd = FX_BND; val = 1; break;      /* (the bend, the filters, the scale replay through the same
-                                                     * state the keys set. MUTE is not recorded: a replayed hold
-                                                     * with its release edited out would silence the track for good) */
-        case 15: cmd = FX_BND; val = 2; break;
-        case 16: cmd = FX_FLS; val = 1; break;
-        case 17: cmd = FX_FLS; val = 2; break;
-        case 18: cmd = FX_SCU; val = 1; break;
-        default: break;                          /* (the retrig keys record nothing: a recorded retrig traps the
-                                                * track -- it re-triggers its row forever, so its off could never
-                                                * play. They are the live gesture they are: hold, stutter, release) */
-        }
-    } else {
-        int i = model_track_inst(perf_key_tr[n & 31]);   /* (the track the key was pressed on) */
-        switch (n) {
-        case 2: cmd = FX_DEL_SEND; val = i >= 0 ? prj.insts[i].del : 0; break;
-        case 3: cmd = FX_REV; val = i >= 0 ? prj.insts[i].rev : 0; break;
-        case 4: cmd = FX_CHO; val = i >= 0 ? prj.insts[i].cho : 0; break;
-        case 5: case 6: cmd = FX_OCT; break;                /* (00: none) */
-        case 8: cmd = FX_RVR; val = 0xFF; break;
-        case 12: cmd = FX_GTG; val = 0xFF; break;
-        case 14: case 15: cmd = FX_BND; break;              /* (00: let go) */
-        case 16: case 17: cmd = FX_FLS; break;                   /* (00: let go -- the filter back where it was) */
-        case 18: cmd = FX_SCU; break;
-        default: break;
-        }
+    switch (bit) {
+    case PERF_DEL: cmd = FX_DEL_SEND; val = down ? 0xFF : i >= 0 ? prj.insts[i].del : 0; break;
+    case PERF_REV: cmd = FX_REV; val = down ? 0xFF : i >= 0 ? prj.insts[i].rev : 0; break;
+    case PERF_CHO: cmd = FX_CHO; val = down ? 0xFF : i >= 0 ? prj.insts[i].cho : 0; break;
+    case PERF_OCTDN: cmd = FX_OCT; val = down ? 0xE8 : 0; break;    /* (two octaves down; 00 none) */
+    case PERF_OCTUP: cmd = FX_OCT; val = down ? 0x18 : 0; break;    /* (two up) */
+    case PERF_REVR: cmd = FX_RVR; val = down ? 1 : 0xFF; break;
+    case PERF_BENDUP: cmd = FX_BND; val = down ? 1 : 0; break;      /* (the bend, the filters, the scale replay through
+                                                     * the same state the keys set. MUTE is not recorded: a replayed
+                                                     * hold with its release edited out would silence the track for good) */
+    case PERF_BENDDN: cmd = FX_BND; val = down ? 2 : 0; break;
+    case PERF_SCALE: cmd = FX_SCU; val = down ? 1 : 0; break;
+    /* one command for keys that are held together: what is held now, so letting one go keeps the other */
+    case PERF_GATE: case PERF_CHOP:
+        cmd = FX_GTG; val = (held & PERF_GATE ? 1 : 0) | (held & PERF_CHOP ? 2 : 0);
+        if (!val) val = 0xFF;
+        break;
+    case PERF_LPF: case PERF_HPF: case PERF_WOB4: case PERF_WOB8: case PERF_WOB16:
+        cmd = FX_FLS;
+        val = (held & PERF_LPF ? 1 : held & PERF_HPF ? 2 : 0) |
+              (held & PERF_WOB16 ? 0x30 : held & PERF_WOB8 ? 0x20 : held & PERF_WOB4 ? 0x10 : 0);
+        break;
+    default: break;                          /* (the retrig keys record nothing: a recorded retrig traps the
+                                            * track -- it re-triggers its row forever, so its off could never
+                                            * play. They are the live gesture they are: hold, stutter, release) */
     }
     if (cmd != FX_NONE) perf_rec_write(cmd, val);
 }
@@ -2549,7 +2544,7 @@ static void draw_footer(void)
         int room = perf_rec ? 35 : 39;               /* ("REC " leads the line while recording) */
         pb[0] = 0;
         for (unsigned i = 0; i < sizeof PERF_KEYS / sizeof PERF_KEYS[0]; i++) {
-            if (PERF_KEYS[i].k < 2 || !(perf_held >> PERF_KEYS[i].k & 1)) continue;   /* (the snapshot keys'
+            if (i < 2 || !(perf_held >> i & 1)) continue;   /* (the snapshot keys'
                                                                                           toasts say theirs) */
             int l = (int)strlen(PERF_KEYS[i].nm);
             if (c + l + (c ? 3 : 0) > room) break;
@@ -4559,27 +4554,9 @@ static void step_rest(int p, int row)
 static void perf_key_up(int n)
 {
     if (n == 0) perf_save_armed = 0;            /* (let go before the half second: nothing saved) */
-    switch (n) {
-    case 2: player_perf(perf_key_tr[n & 31], PERF_DEL, 0); break;
-    case 3: player_perf(perf_key_tr[n & 31], PERF_REV, 0); break;
-    case 4: player_perf(perf_key_tr[n & 31], PERF_CHO, 0); break;
-    case 5: player_perf(perf_key_tr[n & 31], PERF_OCTDN, 0); break;
-    case 6: player_perf(perf_key_tr[n & 31], PERF_OCTUP, 0); break;
-    case 8: player_perf(perf_key_tr[n & 31], PERF_REVR, 0); break;
-    case 12: player_perf(perf_key_tr[n & 31], PERF_GATE, 0); break;
-    case 13: player_perf(perf_key_tr[n & 31], PERF_MUTE, 0); break;
-    case 14: player_perf(perf_key_tr[n & 31], PERF_BENDUP, 0); break;
-    case 15: player_perf(perf_key_tr[n & 31], PERF_BENDDN, 0); break;
-    case 16: player_perf(perf_key_tr[n & 31], PERF_LPF, 0); break;
-    case 17: player_perf(perf_key_tr[n & 31], PERF_HPF, 0); break;
-    case 18: player_perf(perf_key_tr[n & 31], PERF_SCALE, 0); break;
-    case 19: player_perf_retrig(perf_key_tr[n & 31], PERF_RT32, 0); break;
-    case 20: player_perf_retrig(perf_key_tr[n & 31], PERF_RT16, 0); break;
-    case 21: player_perf_retrig(perf_key_tr[n & 31], PERF_RT8, 0); break;
-    case 22: player_perf_retrig(perf_key_tr[n & 31], PERF_RT8T, 0); break;
-    case 23: player_perf_retrig(perf_key_tr[n & 31], PERF_RT4, 0); break;
-    case 24: player_perf_retrig(perf_key_tr[n & 31], PERF_RT4T, 0); break;
-    }
+    if (!perf_key(n)) return;
+    if (PERF_KEYS[n].bit) player_perf(perf_key_tr[n], PERF_KEYS[n].bit, 0);
+    else if (PERF_KEYS[n].rt) player_perf_retrig(perf_key_tr[n], PERF_KEYS[n].rt, 0);
     perf_held &= ~(1u << (n & 31));
     perf_rec_key(n, 0);                             /* (PERF REC: the release -- after the effect is
                                                      * off, so a send's command carries its value back) */
@@ -4624,19 +4601,15 @@ static void key(int n, int down)
         return;
     }
     if (pad_key(n, down)) return;
-    /* PERFORMANCE mode (perf_toggle): the keys are performance controls,
-     * not notes -- the left black key (F#3) saves the snapshot, the left white key (F-3) recalls it, at the
-     * press (the user's map); G-3, G#-3, A-3 hold the instrument's send to DELAY, REVERB, CHORUS at max, and
-     * A#-3, B-3 transpose two octaves down and up, while held; and the row above the pad's -- C-5 to F-5 --
-     * are the retrigs of the live row, fastest first: 1/32, 1/16, 1/8, 1/8-triplet, 1/4, 1/4-triplet. The
-     * effects act on the track the cursor is on
-     * -- so the performer navigates as usual and the keys perform on it -- and each key's track is remembered
-     * at its press, so moving the cursor mid-hold cannot strand the effect. The pad keeps working (navigate
-     * mid-set); the other keys are the effects still to come -- until then they do nothing here. */
+    /* PERFORMANCE mode (perf_toggle): the keys are performance controls, not notes -- PERF_KEYS, in groups: the
+     * snapshot, the sends, the pitch, the track, the filter, what follows the beat, the retrigs. The effects act on
+     * the track the cursor is on (the filter's on the mix), so the performer navigates as usual and the keys perform
+     * on it -- and each key's track is remembered at its press, so moving the cursor mid-hold cannot strand the
+     * effect. */
     if (perf_on && !pad_here(n)) {
         if (down) {
-            uint16_t b = 0;
-            uint8_t rt = 0;
+            const uint32_t b = perf_key(n) ? PERF_KEYS[n].bit : 0;
+            const uint8_t rt = perf_key(n) ? PERF_KEYS[n].rt : 0;
             switch (n) {
             case 0:                                    /* the bottom left key: the snapshot SAVED, held half a
                                                        * second (ui_poll) -- a press that lets go first saves
@@ -4648,30 +4621,6 @@ static void key(int n, int down)
                 if (player_snap_has()) { player_snap_load(); changed(); say("SNAPSHOT RECALLED"); }   /* (it rewrites the song) */
                 else say("NO SNAPSHOT");
                 break;
-            case 2: b = PERF_DEL; break;
-            case 3: b = PERF_REV; break;
-            case 4: b = PERF_CHO; break;
-            case 5: b = PERF_OCTDN; break;
-            case 6: b = PERF_OCTUP; break;
-            /* reverse, gate, mute: C#-4, F-4 and F#-4 */
-            case 8: b = PERF_REVR; break;
-            case 12: b = PERF_GATE; break;
-            case 13: b = PERF_MUTE; break;
-            /* the bend, the filters and the scale: G4 and G#-4 glide the pitch up and down while held (the
-             * M8 wheel's spring on release), A4 and A#-4 hold the master's filter low and high over the mix,
-             * B4 holds the track on the scale above the one active */
-            case 14: b = PERF_BENDUP; break;
-            case 15: b = PERF_BENDDN; break;
-            case 16: b = PERF_LPF; break;
-            case 17: b = PERF_HPF; break;
-            case 18: b = PERF_SCALE; break;
-            /* the retrigs, the row above the pad's, fastest first */
-            case 19: rt = PERF_RT32; break;
-            case 20: rt = PERF_RT16; break;
-            case 21: rt = PERF_RT8; break;
-            case 22: rt = PERF_RT8T; break;
-            case 23: rt = PERF_RT4; break;
-            case 24: rt = PERF_RT4T; break;
             }
             if (b) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf(cur_track, b, 1); perf_held |= 1u << n; }
             else if (rt) { perf_key_tr[n & 31] = (uint8_t)cur_track; player_perf_retrig(cur_track, rt, 1); perf_held |= 1u << n; }

@@ -99,7 +99,7 @@ there. The small map at the bottom right of the screen shows where you are.
 - **Your samples**: up to sixteen, sliced by hand, evenly or at the hits, loaded from the page's SAMPLES tab.
 - **Mixer**: real meters; chorus, delay and reverb sends; a three-band EQ, limiter, DJ filter and OTT.
 - **Scales and chords**: sixteen editable scales, a chord bank, and a mode where each key plays a chord.
-- **Performance mode**: held effect keys (filter sweeps, retrigs, freeze, bends) that can be recorded into the
+- **Performance mode**: held effect keys (filter sweeps and beat-locked wobbles, chops, retrigs, bends) that can be recorded into the
   phrase, and a snapshot one key recalls.
 - **MIDI in and out**: clock, transport, note recording, and any controller mapped to any setting.
 - **Saves**: eight projects and 120 instruments on the FM-1, kept through updates; backups on the computer.

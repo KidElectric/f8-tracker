@@ -1088,8 +1088,12 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
         if (val >= 1 && val <= 6) player_perf_retrig(t, (uint8_t)val, 1);
         else player_perf_retrig(t, PERF_RT_ALL, 0);
         break;
-    case FX_RVR: case FX_GTG:
-        player_perf(t, cmd == FX_RVR ? PERF_REVR : PERF_GATE, val == 1);
+    case FX_RVR:
+        player_perf(t, PERF_REVR, val == 1);
+        break;
+    case FX_GTG:   /* 01 the gate, 02 the chop, 03 both, else off */
+        player_perf(t, PERF_GATE | PERF_CHOP, 0);
+        if (val >= 1 && val <= 3) player_perf(t, (val & 1 ? PERF_GATE : 0u) | (val & 2 ? PERF_CHOP : 0u), 1);
         break;
     case FX_BND:   /* the bend keys' gesture: 01 up, 02 down, anything else lets go (the snap back) */
         player_perf(t, PERF_BENDUP | PERF_BENDDN, 0);
@@ -1098,10 +1102,14 @@ static void exec_cmd(int t, int cmd, int val, int in_table)
         break;
     case FX_FLS:   /* the filter keys' gesture: 01 the low-pass sweep, 02 the high-pass, else it lets go -- the master
                     * filter's, one bar from open to the key's setting (the keys' own state, so a replay sweeps
-                    * as the live key did, on the song's clock) */
-        player_perf(t, PERF_LPF | PERF_HPF, 0);
-        if (val == 1) player_perf(t, PERF_LPF, 1);
-        else if (val == 2) player_perf(t, PERF_HPF, 1);
+                    * as the live key did, on the song's clock). The high digit the wobble: 1x every 1/4, 2x 1/8,
+                    * 3x 1/16 -- x 2 the high-pass, else the low-pass */
+        player_perf(t, PERF_LPF | PERF_HPF | PERF_WOB, 0);
+        if (val <= 0x32 && (val & 15) <= 2) {
+            static const uint32_t SWEEP[3] = { 0, PERF_LPF, PERF_HPF }, WOB[4] = { 0, PERF_WOB4, PERF_WOB8, PERF_WOB16 };
+            uint32_t b = SWEEP[val & 15] | WOB[val >> 4];
+            if (b) player_perf(t, b, 1);
+        }
         break;
     case FX_SCU:   /* the scale key: 01 holds the scale above, else it lets go */
         player_perf(t, PERF_SCALE, val == 1);
@@ -1401,6 +1409,7 @@ static int track_start_one(int t, int m, int id)
 static void track_start_song(int t, int row);
 static void clock_msg(int st);
 static void filt_tick(void);
+static void beat_block(void);
 static void tick(void)
 {
     filt_tick();                        /* (a held filter sweeps on the song's own clock) */
@@ -1749,7 +1758,7 @@ static int snap_inst_scan(uint8_t *id, int max)
 }
 
 /* ---- the performance effects: held per track, the sends held per instrument's send ---- */
-static uint16_t perf_bits[F8_TRACKS];        /* the PERF_* bits each track holds */
+static uint32_t perf_bits[F8_TRACKS];        /* the PERF_* bits each track holds */
 static uint8_t perf_hold_inst[F8_TRACKS][3];  /* the instrument each track's send key took at its press */
 static uint8_t perf_hold[F8_INSTS][3];      /* a bit a track: holding that send maxed (0 MOD, 1 DEL, 2 REV) */
 static void filt_sync(void);                 /* (the master filter's holders, below player_perf) */
@@ -1827,12 +1836,12 @@ void player_snap_save(void)
 
 int player_snap_has(void) { return snap_has; }
 
-void player_perf(int track, uint16_t bits, int on)
+void player_perf(int track, uint32_t bits, int on)
 {
     if (track < 0 || track >= F8_TRACKS) return;
     track_t *s = &tr[track];
-    uint16_t old = perf_bits[track];
-    perf_bits[track] = on ? (uint16_t)(old | bits) : (uint16_t)(old & ~bits);
+    uint32_t old = perf_bits[track];
+    perf_bits[track] = on ? old | bits : old & ~bits;
     /* the octaves: the shift from the bits' state (both held: none), through track_pitch's sum */
     if (bits & (PERF_OCTUP | PERF_OCTDN)) {
         int oct = 0;
@@ -1899,13 +1908,14 @@ void player_perf(int track, uint16_t bits, int on)
     /* the master filter: held, the DJ filter closes low or opens high over the whole mix; the first holder
      * saves what was there and the last lets it back -- as the sends' bases do. (The filter is the master's,
      * not the track's: two tracks holding it together still leave one filter.) */
-    if (bits & (PERF_LPF | PERF_HPF)) filt_sync();
+    if (bits & (PERF_LPF | PERF_HPF | PERF_WOB)) filt_sync();
 }
 
 static uint8_t filt_on;                    /* a filter hold is live (the saved base is meaningful) */
 static uint8_t filt_saved;                 /* prj.djf as it was before the first hold */
 static uint8_t filt_kind;                  /* 1 low-pass, 2 high-pass held now (0 none) */
 static uint16_t filt_pos;                  /* ticks into the held sweep */
+static volatile uint8_t filt_wob;          /* the wobble held: its length in ticks (24, 12, 6), 0 none */
 /* the held filter's cutoff, pos ticks in: it starts open (7F low-pass, 81 high-pass) and runs to its setting
  * over PERF_SWEEP_TICKS -- one bar of the song's own clock, so the sweep follows the tempo -- and stays there
  * while held. The cutoff scale is the DJ filter's own log one: a linear run here is a musical sweep. (The
@@ -1920,20 +1930,47 @@ static void filt_tick(void)
 {
     if (!filt_kind || filt_pos >= PERF_SWEEP_TICKS) return;
     filt_pos++;
-    prj.djf = filt_djf(filt_kind, filt_pos);
+    if (!filt_wob) prj.djf = filt_djf(filt_kind, filt_pos);
+}
+/* What follows the beat within a tick, a block at a time (1.5 ms): the wobble and the chop. Both are read off the
+ * transport's own place, not the key's press, so they fall on the metronome's beat however late the key is.
+ *   The wobble: the master filter open on each 1/4, 1/8 or 1/16 and closing to the held setting by the next -- the
+ * low-pass, or with the HPF held the high-pass. The fastest held is the one heard.
+ *   The chop: the track's voices silent for the second half of each 1/16. The effects' tails ring on.
+ *   Stopped, there is no beat: the filter stands open and nothing is chopped. */
+static void beat_block(void)
+{
+    uint32_t pos = 0;                      /* ticks into the bar, Q8 */
+    if (mode != PM_STOP) {
+        uint32_t tf = tick_frames_q8 ? tick_frames_q8 : 1, left = tick_acc_q8 < 0 ? 0 : (uint32_t)tick_acc_q8;
+        if (left > tf) left = tf;
+        /* (play_tick_n is the tick to come, `left` frames away) */
+        pos = (((play_tick_n % 96u) + 96u) << 8) - (uint32_t)(((uint64_t)left << 8) / tf);
+    }
+    const uint32_t w = filt_wob;
+    if (w) prj.djf = filt_djf(filt_kind == 2 ? 2 : 1, (int)((pos % (w << 8)) * PERF_SWEEP_TICKS / (w << 8)));
+    uint8_t chop = 0;
+    if (pos % (6u << 8) >= 3u << 8)
+        for (int t = 0; t < F8_TRACKS; t++) if (perf_bits[t] & PERF_CHOP) chop |= (uint8_t)(1u << t);
+    snd_chop(chop);
 }
 static void filt_sync(void)
 {
     int lpf = 0, hpf = 0;
+    uint32_t wob = 0;
     for (int t = 0; t < F8_TRACKS; t++) {
+        wob |= perf_bits[t] & PERF_WOB;
         if (perf_bits[t] & PERF_LPF) lpf = 1;
         if (perf_bits[t] & PERF_HPF) hpf = 1;
     }
-    if ((lpf | hpf) && !filt_on) { filt_on = 1; filt_saved = prj.djf; }
+    if ((lpf || hpf || wob) && !filt_on) { filt_on = 1; filt_saved = prj.djf; }
     if (!filt_on) return;
     /* the master's own scale: 00-7F low-pass (the lower, the tighter), 80 off, 80-FF high-pass */
     int kind = lpf ? 1 : hpf ? 2 : 0;
     if (kind != filt_kind) { filt_kind = (uint8_t)kind; filt_pos = 0; }   /* (a new hold: its sweep from the top) */
+    /* (the wobble's state first: let go, beat_block must not write over what comes back here) */
+    filt_wob = wob & PERF_WOB16 ? 6 : wob & PERF_WOB8 ? 12 : wob & PERF_WOB4 ? 24 : 0;
+    if (wob) return;                       /* (beat_block has the filter) */
     prj.djf = kind ? filt_djf(kind, filt_pos) : filt_saved;
     if (!kind) filt_on = 0;
 }
@@ -1941,7 +1978,7 @@ static void filt_sync(void)
 void player_perf_off(void)
 {
     for (int t = 0; t < F8_TRACKS; t++) {
-        uint16_t b = perf_bits[t];
+        uint32_t b = perf_bits[t];
         if (b) {
             player_perf(t, b, 0);                      /* (restores the sends, the octave, the bend, the scale
                                                         * and the filter the bits hold) */
@@ -2012,15 +2049,15 @@ void player_snap_clear(void)             /* another project in (a load, a new so
      * is not in this project; what acts on the track (gate, reverse, mute, octave, bend) is let go, the sends and
      * the filter are only forgotten */
     for (int t = 0; t < F8_TRACKS; t++) {
-        uint16_t keep = (uint16_t)(PERF_CHO | PERF_DEL | PERF_REV | PERF_LPF | PERF_HPF);
-        if (perf_bits[t] & ~keep) player_perf(t, (uint16_t)(perf_bits[t] & ~keep), 0);
+        uint32_t keep = PERF_CHO | PERF_DEL | PERF_REV | PERF_LPF | PERF_HPF | PERF_WOB;
+        if (perf_bits[t] & ~keep) player_perf(t, perf_bits[t] & ~keep, 0);
         perf_bits[t] = 0;
         tr[t].perf_oct = 0;
         player_perf_retrig(t, PERF_RT_ALL, 0);
     }
     memset(perf_hold, 0, sizeof perf_hold);
     memset(perf_hold_inst, 0, sizeof perf_hold_inst);
-    filt_on = 0; filt_kind = 0; filt_pos = 0;
+    filt_on = 0; filt_kind = 0; filt_pos = 0; filt_wob = 0;
 }
 
 void player_sync(int track)
@@ -2029,7 +2066,7 @@ void player_sync(int track)
     track_t *s = &tr[track];
     /* what held the track ends first: the reverse, gate, freeze, the octaves, the retrigs -- a track stuck
      * in a slice can never reach its phrase's end, and the end is where the restart lands */
-    uint16_t b = perf_bits[track];
+    uint32_t b = perf_bits[track];
     if (b) player_perf(track, b, 0);
     player_perf_retrig(track, PERF_RT_ALL, 0);
     if (!s->playing || s->phrase == F8_NONE) return;
@@ -2168,6 +2205,7 @@ void player_audio(int16_t *lr, int frames)
             tick_acc_q8 -= SND_BLOCK << 8;
             while (tick_acc_q8 <= 0 && row_t != F8_NONE) { tick_track(row_t); tick_acc_q8 += (int32_t)tick_frames_q8; }
         }
+        beat_block();
         snd_render(mix + 2 * at, SND_BLOCK);
         /* the master's stage, then MIX: the DJ filter (a low-pass below its center, a high-pass above), the
          * limiter (a soft knee: above its amount's level the mix is pressed down), then MIX and a soft ceiling; and

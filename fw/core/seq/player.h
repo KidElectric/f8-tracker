@@ -91,7 +91,8 @@ typedef struct {
     /* the live performance effects: each track's held effect bits, the retrigs' held masks, the rate sounding
      * and the row it re-triggers from. Recall undoes whatever is held now and redoes what was held at the
      * save -- a snapshot taken with nothing held recalls to a clean performance */
-    uint16_t perf[F8_TRACKS], rt_held[F8_TRACKS], rt[F8_TRACKS], rt_row[F8_TRACKS];
+    uint32_t perf[F8_TRACKS];
+    uint16_t rt_held[F8_TRACKS], rt[F8_TRACKS], rt_row[F8_TRACKS];
     /* the mixer and the effects: the volumes, the limiter's and the DJ filter's and OTT's own settings, the
      * main EQ's bands, and the three send effects' rows */
     uint8_t vol_main, vol_track[F8_TRACKS], vol_cho, vol_del, vol_rev;
@@ -124,8 +125,11 @@ enum { PERF_CHO = 1, PERF_DEL = 2, PERF_REV = 4, PERF_OCTDN = 8, PERF_OCTUP = 16
        PERF_REVR = 32, PERF_GATE = 64, PERF_MUTE = 128,     /* reverse, gate/stutter, momentary mute */
        PERF_BENDUP = 256, PERF_BENDDN = 512,                    /* the pitch bend: held, it glides up or down */
        PERF_LPF = 1024, PERF_HPF = 2048,                        /* the master filter: held, it closes low or opens high */
-       PERF_SCALE = 4096 };                                      /* held: the track plays the next scale up */
-void player_perf(int track, uint16_t bits, int on);
+       PERF_SCALE = 4096,                                        /* held: the track plays the next scale up */
+       PERF_WOB4 = 8192, PERF_WOB8 = 16384, PERF_WOB16 = 32768,  /* the master filter closing over every 1/4, 1/8, 1/16 */
+       PERF_CHOP = 65536 };                                      /* the track on and off in time, 1/16 */
+#define PERF_WOB (PERF_WOB4 | PERF_WOB8 | PERF_WOB16)
+void player_perf(int track, uint32_t bits, int on);
 /* the master filter's held settings (prj.djf's scale): LPF about 250 Hz, HPF about 1.4 kHz -- a log mirror of
  * each other around the middle, both well short of silence (LPF 10 was 47 Hz: a mute) */
 #define PERF_SWEEP_TICKS 96      /* the held filter's sweep: one bar (a quarter note is 24 ticks) from open to its setting */

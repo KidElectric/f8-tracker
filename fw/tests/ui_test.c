@@ -1050,6 +1050,35 @@ int main(int argc, char **argv)
                 for (int k = 0; k < 3; k++)
                     if (prj.phrases[p].s[r].fx[k].cmd == FX_RTG) rt_n++;
         WANT(rt_n == 0, "the retrig keys recorded (%d FX_RTG commands)", rt_n);
+        /* the filter's keys and the chop record what is held after each press and release: HPF + the wobble, then the
+         * wobble alone, then nothing; the chop is GTG 02 */
+        {
+            f8_step_t *s = &prj.phrases[3].s[0];
+            while (ui_keys_mode() != 1) key(25);          /* (the pad off: every key an effect's) */
+            for (int r = 0; r < F8_STEPS; r++) for (int k = 0; k < 3; k++) prj.phrases[3].s[r].fx[k].cmd = FX_NONE;
+            static const struct { uint8_t key, down, cmd, val; } G[] = {
+                { 14, 1, FX_FLS, 0x02 }, { 16, 1, FX_FLS, 0x22 }, { 14, 0, FX_FLS, 0x20 }, { 16, 0, FX_FLS, 0 },
+                { 18, 1, FX_GTG, 2 }, { 11, 1, FX_GTG, 3 }, { 18, 0, FX_GTG, 1 }, { 11, 0, FX_GTG, 0xFF },
+                { 7, 1, FX_BND, 2 }, { 7, 0, FX_BND, 0 }, { 9, 1, FX_SCU, 1 }, { 9, 0, FX_SCU, 0 },
+                { 10, 1, FX_RVR, 1 }, { 10, 0, FX_RVR, 0xFF } };
+            for (unsigned g = 0; g < sizeof G / sizeof G[0]; g++) {
+                if (G[g].down) next_in.notes |= 1u << G[g].key; else next_in.notes &= ~(1u << G[g].key);
+                run(60);
+                int got = 0;
+                for (int r = 0; r < F8_STEPS; r++) for (int k = 0; k < 3; k++) {
+                    f8_fx_t *f = &s[r].fx[k];
+                    if (f->cmd == G[g].cmd && f->val == G[g].val) got = 1;
+                    f->cmd = FX_NONE;
+                }
+                WANT(got, "PERF REC, key %d %s: no command %d %02X", G[g].key, G[g].down ? "down" : "up", G[g].cmd, G[g].val);
+            }
+            next_in.notes |= 1u << 15 | 1u << 18; run(60); shot("perf-wobble");
+            for (int n = 0; n < 25; n++)
+                WANT(led[LED_NOTE(n)] == (n == 15 || n == 18 ? 255 : 64), "performance key %d is lit %d", n, led[LED_NOTE(n)]);
+            next_in.notes &= ~(1u << 15 | 1u << 18); run(60);
+            while (ui_keys_mode() != 0) key(25);
+            for (int r = 0; r < F8_STEPS; r++) for (int k = 0; k < 3; k++) prj.phrases[3].s[r].fx[k].cmd = FX_NONE;
+        }
         press(B_REC); run(600); release(B_REC); run(120);   /* (off again) */
         /* the keys' switch stays the keys' switch in performance mode: a plain KEY_MODE still cycles the
          * keys (the pad's SHIFT + it is the mode's own shortcut, and nothing else touches it) */

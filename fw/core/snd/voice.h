@@ -41,6 +41,7 @@ void snd_note_set(int v, int note);     /* the note it is playing, moved under i
 void snd_vol_track(int v, int track);   /* the track whose mixer volume voice v takes: snd_note_on sets a track's
                                         * voice its own and the keys' none (0 dB); the player then gives the keys
                                         * the track they play for */
+void snd_chop(uint8_t tracks);          /* the tracks silent now, a bit each (the performance chop): their voices run on */
 void snd_vol(int v, int vel, int tvel); /* the phrase's velocity (0-7F) and the table's (0-FF, FF = as is) */
 int snd_param(int v, int cmd, int val); /* an instrument / modulation / engine command on the copy: 1 taken */
 const f8_inst_t *snd_voice_inst(int vi);   /* (tests) the instrument as voice vi plays it: commands applied */

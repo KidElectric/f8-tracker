@@ -914,6 +914,7 @@ static void amp_post(int32_t *buf, int32_t g, int lim)
     }
 }
 
+static uint8_t chopped;                 /* the tracks the performance chop has silent now (snd_chop) */
 static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])   /* send: its core's sends */
 {
     const f8_inst_t *in = &v->in;
@@ -1042,7 +1043,7 @@ static void voice_block(voice_t *v, int32_t *lr, int32_t (*send)[2 * SND_BLOCK])
      * than the same note from its track, and a fader pulled down left the keys where they were) */
     int32_t tv = v->vt < F8_TRACKS ? (int32_t)VOL_DB_Q16[prj.vol_track[v->vt]] : 65536;
     int32_t sg16 = (int32_t)(((int64_t)gain * tv) >> 8);   /* the gain with the track volume, Q16: the sends' */
-    if (v->killing) sg16 = 0;
+    if (v->killing || (v->vt < F8_TRACKS && chopped >> v->vt & 1)) sg16 = 0;   /* (the slew takes the click off) */
     int32_t tg16 = (int32_t)(((int64_t)sg16 * in->dry) / 255);   /* ... and DRY's share of it: the dry's */
     /* pan: a channel's share, Q8 -- 128 each at the middle (the gains' own scale), the far side falling to 0 at
      * either end: 00 is all left, FF all right. (It was 256 - 2 pan on the left past the middle, which went
@@ -1243,6 +1244,7 @@ int snd_chord_kept(int vi, int8_t *steps, int *crd, int *t)
     return vc[vi].on && vc[vi].in.type == IT_HYPERSYN ? hyper_kept(vi, steps, crd, t) : 0;
 }
 void snd_note_set(int vi, int note) { vc[vi].note = (uint8_t)note; }
+void snd_chop(uint8_t tracks) { chopped = tracks; }
 void snd_vol_track(int vi, int t) { vc[vi].vt = (uint8_t)(t >= 0 && t < F8_TRACKS ? t : F8_NONE); }
 void snd_vol(int vi, int vel, int tvel) { vc[vi].vel = vel; vc[vi].tvel = tvel == 0xFF ? 255 : tvel; }
 const f8_inst_t *snd_voice_inst(int vi) { return &vc[vi].in; }
