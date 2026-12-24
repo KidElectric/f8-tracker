@@ -1758,6 +1758,51 @@ int main(void)
             }
         prj = keep;
     }
+    /* The tracks' meters: a key on INST. moves its track's (the cursor's, no other's), and every bar falls to nothing
+     * once the sound is over -- a drum's or a one-shot's stood at its last block's level. The sends' tails too.
+     * (A-4: KIT's RIM, a slice that ends loud) */
+    {
+        static f8_project_t keep;
+        keep = prj;
+        player_stop(); run(4000);
+        enum { T = 6, A = 0x30 };
+        static const uint8_t TYPE[3] = { IT_WAVSYNTH, IT_SAMPLER, IT_DRUMSYN };
+        memset(prj.song, F8_NONE, sizeof prj.song);
+        prj.song[0][T] = 0x70;
+        memset(prj.chains[0x70].phrase, F8_NONE, sizeof prj.chains[0x70].phrase);
+        prj.chains[0x70].phrase[0] = 0x70;
+        for (int r = 0; r < F8_STEPS; r++) { prj.phrases[0x70].s[r].note = F8_NONE; prj.phrases[0x70].s[r].inst = F8_NONE; }
+        prj.phrases[0x70].s[0].inst = A;
+        for (int i = 0; i < 3; i++) {
+            model_inst_default(&prj.insts[A], TYPE[i]);
+            prj.insts[A].cho = prj.insts[A].del = prj.insts[A].rev = 0x80;
+            tap(B_SEQ); turn(K_SELECT, -300); turn(K_ALG, -20); turn(K_ALG, T);
+            tap(B_EDIT); tap(B_ENV);
+            if (ui_keys_mode() != 0) { key(25); if (ui_keys_mode() != 0) key(25); }
+            for (int drum = 0; drum < 2; drum++) {      /* a key on INST.; the track's own voice */
+                player_view_t v;
+                if (drum) player_preview_on_track(T, A, 57); else next_in.notes |= 1u << 4;
+                int l = 0, lv = 0, n = 0, other = 0;
+                for (int k = 0; k < 60; k++) {          /* (held past the hit's own end) */
+                    run(6); player_view(&v);
+                    if (v.levl[T] > l) l = v.levl[T];
+                    if (v.level[T] > lv) lv = v.level[T];
+                    if (v.note[T] != F8_NONE) n = v.note[T];
+                    for (int t = 0; t < F8_TRACKS; t++) if (t != T && v.levl[t] > other) other = v.levl[t];
+                }
+                if (drum) player_preview(A, 57, 0); else next_in.notes &= ~(1u << 4);
+                WANT(l > 0 && lv > 0 && n == 57 && !other, "meters, %s (own voice %d): bar %d, level %d, note %d, another track's %d",
+                     f8_inst_type_name(TYPE[i]), drum, l, lv, n, other);
+                int s = 0;
+                do { run(1000); s++; player_view(&v); } while (s < 40 && (snd_active(T) || snd_active(SND_KEYS) || v.mix_l || v.mix_r));
+                run(1500); player_view(&v);
+                WANT(!v.levl[T] && !v.levr[T] && !v.mix_l && !v.mix_r, "meters, %s (own voice %d): %d s after, the bar stands at %d / %d, the mix at %d / %d",
+                     f8_inst_type_name(TYPE[i]), drum, s, v.levl[T], v.levr[T], v.mix_l, v.mix_r);
+            }
+        }
+        tap(B_SEQ);
+        prj = keep;
+    }
     /* REC off sounds what REC on does: the instrument, the note (a sliced SAMPLER's note is its slice) and the voice.
      * Track 8 on a phrase of its own; the instrument from a row above, then none named (the last one written) */
     {

@@ -1249,7 +1249,10 @@ int snd_active(int vi) { return vc[vi].on; }
 int snd_note(int vi) { return vc[vi].on ? vc[vi].note : -1; }
 int32_t snd_pitch_q8(int vi) { return vc[vi].pitch_q8; }   /* (for player_test: the pitch a voice was set, Q8) */
 uint8_t snd_level(int vi) { return vc[vi].on ? vc[vi].level : 0; }
-void snd_meter(int vi, uint8_t *l, uint8_t *r) { *l = vc[vi].levl; *r = vc[vi].levr; }
+/* (nothing from a voice that has ended: its last block's level stays in it, as nothing renders it again -- a drum or a
+ * one-shot, which ends by playing out, left its track's bar standing at that level, the song stopped or not) */
+void snd_meter(int vi, uint8_t *l, uint8_t *r) { *l = vc[vi].on ? vc[vi].levl : 0; *r = vc[vi].on ? vc[vi].levr : 0; }
+int snd_voice_track(int vi) { return vc[vi].on && vc[vi].vt < F8_TRACKS ? vc[vi].vt : -1; }
 
 int snd_param(int vi, int cmd, int val)
 {

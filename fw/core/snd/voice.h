@@ -60,6 +60,7 @@ uint32_t snd_midi_lost(void);
 uint8_t snd_level(int v);               /* 0-255: how loud it is now (the screens' meters) */
 void snd_meter(int v, uint8_t *l, uint8_t *r);   /* the channels' meters, each 0-255 of the 16-bit scale (the
                                                  * voice's own, after pan and its track's volume: the mixer's bars) */
+int snd_voice_track(int v);             /* the track whose fader a sounding voice answers to (snd_vol_track), or -1 */
 /* a level's meter value, 0-255, by the ear's scale: 0 at -60 dBFS, 255 at full scale (the M8's bars sit high for
  * what is loud, and a mixer's usual output well up the bar). Integer only: the sample's log2, Q8, scaled */
 static inline uint8_t snd_meter_map(uint32_t a)

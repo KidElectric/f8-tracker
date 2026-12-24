@@ -2220,6 +2220,7 @@ void player_audio(int16_t *lr, int frames)
         view.tick_frac = (uint8_t)(((tf - left) >> 8) * 255u / ((tf >> 8) ? (tf >> 8) : 1));
     }
     view.tempo = prj.tempo;
+    const int kt = snd_voice_track(SND_KEYS);   /* the track the keys' voice plays for: it shows on that one */
     for (int t = 0; t < F8_TRACKS; t++) {
         /* a track's `playing` survives an outside transport's STOP (that is what CONTINUE resumes from), so
          * what the screens are told is whether it is playing NOW */
@@ -2227,11 +2228,19 @@ void player_audio(int16_t *lr, int frames)
         view.song_row[t] = tr[t].song_row; view.chain_pos[t] = tr[t].chain_pos; view.step[t] = tr[t].step;
         view.chain[t] = tr[t].chain; view.phrase[t] = tr[t].phrase;
         int n = snd_note(t);
+        if (n < 0 && t == kt) n = snd_note(SND_KEYS);
         view.note[t] = n < 0 ? F8_NONE : (uint8_t)n;
         view.level[t] = snd_level(t);
+        if (t == kt && snd_level(SND_KEYS) > view.level[t]) view.level[t] = snd_level(SND_KEYS);
         {   /* the tracks' meters, held and falling as the mix's (snd_meter reads the voice's last block) */
             uint8_t l, r;
             snd_meter(t, &l, &r);
+            if (t == kt) {              /* (a key on INST., or over the song: heard through the track's fader) */
+                uint8_t kl, kr;
+                snd_meter(SND_KEYS, &kl, &kr);
+                if (kl > l) l = kl;
+                if (kr > r) r = kr;
+            }
             view.levl[t] = l > view.levl[t] ? l : (uint8_t)(view.levl[t] ? view.levl[t] - (view.levl[t] >> 5) - 1 : 0);
             view.levr[t] = r > view.levr[t] ? r : (uint8_t)(view.levr[t] ? view.levr[t] - (view.levr[t] >> 5) - 1 : 0);
         }
