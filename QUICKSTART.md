@@ -1,6 +1,6 @@
 # F8 Tracker quick start
 
-F8 Tracker is an M8-style tracker. Notes live only in **phrases**. A **chain** is a list of phrases, and the **song** is a
+F8 Tracker is an M8-inspired tracker. Notes live only in **phrases**. A **chain** is a list of phrases, and the **song** is a
 grid of chains, one column per track. Write a phrase once and reuse it anywhere.
 
 ```
@@ -233,7 +233,7 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
 - **The metronome** (SETTINGS' **METRONOME**, 0-0F; 0: off): while the song plays, a DRUMSYN rim hit on every beat,
   the bar's first an octave higher (C-5, then C-4 three times). Like the pad click, it goes to the speaker and the
   jack after MASTER, never into USB audio.
-- **SAVE** opens the list of projects, PROJECT_001 to PROJECT_022 (`*`: filled, with its NAME; `< NOW`: the one
+- **SAVE** opens the list of projects, PROJECT_001 to PROJECT_008 (`*`: filled, with its NAME; `< NOW`: the one
   loaded). SELECT, or the pad's up and down, picks one; SEL or SAVE saves there. A filled one asks first: SEL or SAVE
   again saves over it, HOME goes back. HOME closes the list. The SAVE light is on while there are changes not
   saved. At power-on the last project opened loads (even if it was not saved since; the newest save, with none

@@ -355,7 +355,7 @@ def web_page(chs, ids):
             '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
             "<title>%s</title>\n<style>\n%s\n</style>\n</head>\n<body class=\"manual\">\n"
             '<header class="mtop"><button class="menu" type="button" aria-label="Contents">&#9776;</button>'
-            '<a class="mark" href="https://github.com/KidElectric/m-vave-fm-8" title="F8 Tracker\'s page" aria-label="F8 Tracker\'s page">%s</a>'
+            '<a class="mark" href="https://github.com/KidElectric/f8-tracker" title="F8 Tracker\'s page" aria-label="F8 Tracker\'s page">%s</a>'
             '<span class="mt">%s</span><span class="mv">for F8 Tracker %s</span>'
             '<a class="pdf" href="%s" download><span class="long">DOWNLOAD PDF MANUAL</span><span class="short">PDF'
             '</span></a></header>\n'

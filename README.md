@@ -1,56 +1,107 @@
-# F8 Tracker
+<h1 align="center">F8 Tracker</h1>
 
-An M8-style tracker for the M-VAVE FM-1 -- F8 TRACKER on the screen and the installer: songs, chains,
-phrases, tables and instruments as on the Dirtywave M8, on the FM-1's keys, knobs and 240 x 240 screen — with
-scales, chords, a mixer with real metering, MIDI in and out, and a performance mode with momentary effect keys
-and a one-press snapshot.
+<p align="center"><b>An eight-track music tracker for the M-VAVE FM-1.</b><br>
+Free and open source (GPL-3.0). Inspired by the Dirtywave M8.</p>
 
-**It runs on the hardware.** Flash it from the browser (the installer page speaks the FM-1's OTA protocol over
-WebUSB and writes only the blocks that differ); the same core runs in a browser emulator.
+<p align="center">
+<a href="https://kidelectric.github.io/f8-tracker/#install"><b>Install from the browser</b></a> ·
+<a href="https://kidelectric.github.io/f8-tracker/#emulator"><b>Try it in the browser</b></a> ·
+<a href="QUICKSTART.md">Full guide</a> ·
+<a href="../../issues">Report a bug</a>
+</p>
+
+<p align="center"><img src="docs/img/screens.png" alt="Six F8 Tracker screens: the song, a phrase, the mixer, an FM instrument, its modulation slots and a macro oscillator instrument" width="900"></p>
+
+F8 Tracker turns the FM-1 into a tracker: you write notes and effect commands in short phrases, chain the phrases,
+and arrange the chains into a song on eight tracks. It has its own synths, a drum kit, your own samples, a mixer,
+MIDI in and out, and a performance mode.
+
+> **Inspired by the M8, not an M8.** F8 Tracker borrows the M8's way of working (songs, chains, phrases, tables, and
+> moving between them), because it is a great one. It is not a clone or a port, and it is not based on the M8's
+> firmware in any way: it contains no Dirtywave code, sounds or graphics. It is written for the FM-1, on open-source
+> FM-1 work ([credits](#license-and-credits)), and it is not affiliated with Dirtywave. If you want an M8,
+> [buy an M8](https://dirtywave.com).
+
+> **Status: beta (0.1).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
+
+## Install
+
+1. Open **[the installer](https://kidelectric.github.io/f8-tracker/#install)** in **Chrome or Edge**, on a computer or
+   an Android phone. Safari and iPhones have no MIDI for web pages.
+2. Connect the FM-1 by USB with a data cable and switch it on.
+3. Press **INSTALL FIRMWARE**, allow MIDI (SysEx included), and keep the cable in until the page says **Done**.
+
+Updating F8 Tracker keeps your songs, samples and settings. Coming from another firmware, back up your work there
+first.
+
+- **It does not start, or the install was cut off:** switch the FM-1 off, hold **OCT-** and switch it on. The screen
+  says USB RESCUE. Press INSTALL FIRMWARE again.
+- **Going back:** install another FM-1 firmware with its own installer, from USB RESCUE if need be.
+
+The page is one file that works offline and sends nothing anywhere. Its other tabs are the **emulator** (this same
+firmware, running in the browser), **projects** (back up and restore) and **samples** (load your own sounds).
+
+## Quick start
+
+Your first beat, from a new song:
+
+1. **SEQ** opens the SONG. The cursor is on track 1.
+2. **EDIT** makes a chain and a phrase there and opens the PHRASE.
+3. **Play the keys that are not lit.** Each writes a note and moves down a row. The last white key writes a rest.
+4. **PLAY** loops the phrase. **PLAY** again stops it.
+5. **ENV** opens the INSTRUMENT. **K2** turns TYPE to change the synth.
+6. **SEQ**, then **PRESETS** to pick track 2, then **EDIT** again for the next part.
+7. **SEQ**, then **PLAY** plays the song. **SAVE**, then **SEL**, keeps it.
+
+The [full guide](QUICKSTART.md) has the rest: chords, scales, performance mode, MIDI and every shortcut.
+
+## Finding your way around
+
+Hold the pad's **SHIFT** and press an **arrow** to step from view to view, or press a view's button to go straight
+there. The small map at the bottom right of the screen shows where you are.
+
+<p align="center"><img src="docs/img/map.png" alt="The view map. Across: SONG (SEQ), CHAIN (ARP), PHRASE (EDIT), INST. (ENV), TABLE (FX). Above them: PROJECT (GLO), GROOVE, MODS (LFO), then MIDI, SCALE and INST. POOL. Below them: the MIXER, then EFFECTS and EQ" width="860"></p>
+
+## The controls
+
+<p align="center"><img src="docs/img/panel.png" alt="The FM-1's controls in the emulator, with the pad's keys named: left, down, up, right, OPTION, SHIFT, EDIT, PLAY, the keys / pad switch and REST" width="760"></p>
+
+| Control | Does |
+|---|---|
+| SELECT / ALGORITHM | move the cursor: rows / columns |
+| K1-K4 | on a page of settings: the setting at the cursor and the next three. In the song, chains and phrases: K1 / K2 change the value under the cursor, K3 the item, K4 the tempo |
+| PRESETS | the track, 1 to 8 |
+| SEL | insert; twice on an empty song or chain cell: the last chain or phrase again |
+| REC | clear the cell; held in a phrase: recording on or off |
+| PLAY | play what the view shows; **SEL + PLAY**: the song |
+| SAVE / SAVE held | save / load a project |
+| HOME held | the shortcuts for the screen you are on |
+| the last black key | the keys as pad, plain notes or chords |
 
 ## What's in it
 
-- **The M8's model**: the song is a grid of chains (one column per track, eight tracks), chains are lists of
-  phrases, phrases are 16 steps of note / velocity / instrument / three FX commands, and each instrument carries
-  a 16-row table that runs under every note. Grooves set the step lengths; a phrase can be rotated to loop from
-  any row.
-- **Six engines**: WAVSYNTH, FMSYNTH, SAMPLER (the built-in drum kit, `fw/core/snd/samples.h`),
-  MIDI OUT over USB-MIDI, MACROSYN (Mutable Instruments' Braids, MIT — 47 models), DRUMSYN (twelve synthesised
-  drum voices). Four modulation slots an instrument, LFOs and envelopes; a three-band master EQ, limiter,
-  bit crusher and OTT on the master; delay, reverb and chorus as sends with a mixer per track and per send.
-- **Scales and chords**: sixteen editable scales (intervals, detune in cents, per-track SCA and song-wide SCG),
-  note entry quantized at the write, and chord commands (CHD / ADD / CRD) that sound on MIDI OUT, with a bank of
-  sixteen chords and a keys mode that plays each key as a chord root.
-- **Performance mode**: a mode, not a page — held effect keys (sends to max, octave shifts, a gliding pitch
-  bend, master filter sweeps, reverse, gate, freeze, rate-windowed retrigs, a scale jump), a RAM snapshot
-  that one key recalls (including the rows a performance recording wrote), and **PERF REC**, which records the
-  keys' presses and releases into the phrase as FX commands that play back through the same mechanism.
-- **MIDI**: in and out — clock, transport and song position in; note recording; tracks as sound modules; knob
-  mappings that bind any MIDI controller to any setting.
-- **The M8's pad**: the lit keys' cluster (arrows, SHIFT, EDIT, OPTION, PLAY) with the M8's gestures —
-  selection mode, copy / cut / paste / clone, the command help, mute and solo — plus a one-page shortcuts list.
-- **Saves**: twenty-two projects and a 120-slot instrument library on the FM-1's flash, through firmware
-  updates; boot reopens the last project opened.
-
-## The controls, quickly
-
-[QUICKSTART.md](QUICKSTART.md) is the guide — the full tables, the pad's map, performance mode, scales, chords,
-saving. The shape of it: **SEQ / ARP / EDIT** open the song, chain and phrase views; **FX / ENV / LFO / GLO**
-open the table, instrument, modulation slots and project; the cursor is **SELECT / ALGORITHM**, the values are
-**K1-K4** (K1 the field at the cursor, the next three down); **SEL** inserts (twice: a new chain, phrase or
-instrument), **REC** clears; **PLAY** plays what the view shows, **SEL + PLAY** queues it. The keys' switch (the
-last black key) turns them into the M8's pad, plain notes, or chords — and with the pad's SHIFT held it turns
-performance mode on.
+- **Songs**: eight tracks, chains of 16-step phrases, three effect commands a step, a table under every instrument,
+  grooves.
+- **Seven instrument types**: WAVSYNTH, FMSYNTH, HYPERSYN (chords of detuned oscillators), MACROSYN (Mutable
+  Instruments' Braids, 47 models), DRUMSYN (twelve synthesized drums), SAMPLER, and MIDI OUT. Four modulation slots
+  each.
+- **Your samples**: up to sixteen, sliced by hand, evenly or at the hits, loaded from the page's SAMPLES tab.
+- **Mixer**: real meters; chorus, delay and reverb sends; a three-band EQ, limiter, DJ filter and OTT.
+- **Scales and chords**: sixteen editable scales, a chord bank, and a mode where each key plays a chord.
+- **Performance mode**: held effect keys (filter sweeps, retrigs, freeze, bends) that can be recorded into the
+  phrase, and a snapshot one key recalls.
+- **MIDI in and out**: clock, transport, note recording, and any controller mapped to any setting.
+- **Saves**: eight projects and 120 instruments on the FM-1, kept through updates; backups on the computer.
 
 ## Building
 
-- Device firmware and the installer: see [BUILD.md](BUILD.md) (JieLi toolchain + SDK; Docker on macOS).
-  `python3 fw/tools/build.py` writes `build/fw/f8tracker.fwsc` and the one-file installer page; the build code
-  shown on the page and in SETTINGS is the firmware's own name — the first 8 of the image's SHA-256, so an
-  identical firmware always carries an identical code.
-- Emulator: `fw/build.sh` builds it into the page's EMULATOR tab. By itself:
-  `python3 -I emulator/build.py --debug`, then open `emulator/index.html?dev` in Chrome.
-- Releases: push a `v*` tag — the workflow builds and publishes `dist/firmware/*.fwsc`.
+- `fw/build.sh` builds the firmware, the emulator and the one page of both, `build/fw/f8tracker.html`. It needs the
+  JieLi toolchain and SDK (Docker on macOS): see [BUILD.md](BUILD.md). The build code on the page and in SETTINGS is
+  the first 8 of the image's SHA-256, so an identical firmware always carries an identical code.
+- The web page: GitHub Pages serves `docs/`. After `fw/build.sh`, `cp build/fw/f8tracker.html docs/index.html`, then
+  commit and push.
+- The pictures above: `tools/readme_screens.mjs` and `tools/readme_images.py`.
+- Releases: push a `v*` tag; the workflow builds and publishes `dist/firmware/*.fwsc`.
 - `fw/tests/` holds the host test runners (`sh fw/tests/run_player.sh` and friends; 21 of them, the core
   compiled natively under the sanitizers where it matters). `fw/tools/` generates the sampler's sounds,
   Braids' tables and the pad click.
@@ -62,7 +113,7 @@ performance mode on.
   `device/`+`hal/` the FM-1's board, `stub/`+`loader/` the OTA path.
 - `emulator/`, `panel/`, `fw/web/`: the browser emulator, the panel code and the installer page, taken from
   PT/FM (below).
-- `fw/core/third_party/`: Braids (MIT) and the drum voices' provenance — see its README.
+- `fw/core/third_party/`: Braids (MIT) and the drum voices' provenance. See its README.
 
 ## License and credits
 
@@ -70,5 +121,7 @@ GPL-3.0-only. The platform layers, the emulator, the drawing code and the build 
 [PT/FM](https://github.com/hitosu/ptfm) by Vasily Kazantsev (GPL-3.0-only), which builds on Felucca / SLOOP by
 Leo Kuroshita and the second-core work of Charles Vestal, Kerem Kilic and zednaked; those files keep their
 copyright lines. DRUMSYN's drum voices (`fw/core/snd/drum_voice.c`) are Felucca's, by the same author; MACROSYN
-is Mutable Instruments' Braids (MIT). The M8 and its manual are Dirtywave's; F8 Tracker is not affiliated with
+is Mutable Instruments' Braids (MIT).
+
+M8 is Dirtywave's name and product. F8 Tracker is an independent project, not affiliated with or endorsed by
 Dirtywave or M-VAVE.
