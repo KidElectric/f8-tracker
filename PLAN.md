@@ -840,7 +840,7 @@ html then we can have fewer save slots").
      15-30 the bank's sixteen slots. `snd_sample_count()` = 15 + 16 always, so the field's range never moves;
      `snd_sample_name()` gives a bank slot as `U01 NAME`, an empty one `U03 ----` (it plays nothing, as an empty
      Felucca slot plays its sine: silence here). `snd_sample_slices()` reads the entry's markers, so SLICE and
-     SLI work on user samples as on KIT. (BREAK, 14, removed 2026-12-23: its number stays empty.)
+     SLI work on user samples as on KIT. (14, BREAK until 2026-12-23, is AMEN.)
    - **A sample's identity**: each bank entry carries a 16-bit id (the CRC of its audio). The instrument keeps
      it in a spare byte pair of its 32 (`SP_SID`, after `SP_STEPS`: `f8_inst_t` does not change size, so no
      `FORMAT`/`IFORMAT` move; 0 = a built-in or not set). When the bank is rewritten and a slot now holds other

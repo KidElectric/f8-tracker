@@ -4,5 +4,5 @@
   "kinds": ["tracker"],
   "image": "docs/card.png",
   "color": "#00BCD4",
-  "sounds": "licensed: Braids wavetables by Mutable Instruments, MIT. The built-in drum kit is our own, synthesized by fw/tools/gen_samples.py"
+  "sounds": "licensed: Braids wavetables by Mutable Instruments, MIT. The built-in drum kit is our own, synthesized by fw/tools/gen_samples.py. The AMEN loop is cw_amen_classic by Dmitriy \"Cyberworm\" Vasilyev (rhythm-lab.com), offered royalty free"
 }

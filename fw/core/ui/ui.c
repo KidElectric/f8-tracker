@@ -1308,7 +1308,6 @@ static void field_edit(field_t *f, int delta)
         v = *f->p + delta;
         if (v < f->lo) v = f->hi;
         if (v > f->hi) v = f->lo;
-        if (f->name == smp_name && v == SMP_GONE) v += delta < 0 ? -1 : 1;   /* (no sample there: stepped over) */
         *f->p = (uint8_t)v;
         break;
     default:

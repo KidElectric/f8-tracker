@@ -84,7 +84,8 @@ there. The small map at the bottom right of the screen shows where you are.
 - **Songs**: eight tracks, chains of 16-step phrases, three effect commands a step, a table under every instrument,
   grooves.
 - **Seven instrument types**: WAVSYNTH, FMSYNTH, HYPERSYN (chords of detuned oscillators), MACROSYN (Mutable
-  Instruments' Braids, 47 models), DRUMSYN (twelve synthesized drums), SAMPLER, and MIDI OUT. Four modulation slots
+  Instruments' Braids, 47 models), DRUMSYN (twelve synthesized drums), SAMPLER (a drum kit and a sliced
+  Amen loop built in), and MIDI OUT. Four modulation slots
   each.
 - **Your samples**: up to sixteen, sliced by hand, evenly or at the hits, loaded from the page's SAMPLES tab.
 - **Mixer**: real meters; chorus, delay and reverb sends; a three-band EQ, limiter, DJ filter and OTT.
@@ -122,7 +123,8 @@ GPL-3.0-only. The platform layers, the emulator, the drawing code and the build 
 [PT/FM](https://github.com/hitosu/ptfm) by Vasily Kazantsev (GPL-3.0-only), which builds on Felucca / SLOOP by
 Leo Kuroshita and the second-core work of Charles Vestal, Kerem Kilic and zednaked; those files keep their
 copyright lines. DRUMSYN's drum voices (`fw/core/snd/drum_voice.c`) are Felucca's, by the same author; MACROSYN
-is Mutable Instruments' Braids (MIT).
+is Mutable Instruments' Braids (MIT). SAMPLER's AMEN is `cw_amen_classic` by Dmitriy "Cyberworm" Vasilyev
+([rhythm-lab.com](http://www.rhythm-lab.com)), who offers it royalty free (`fw/samples/`).
 
 M8 is Dirtywave's name and product. F8 Tracker is an independent project, not affiliated with or endorsed by
 Dirtywave or M-VAVE.

@@ -370,8 +370,8 @@ Checked 2026-11-16, all three verified by grep:
   has `V_MIDI`, `fw/core/ui/ui.c:27`). A user cannot discover from paper the round trip the firmware now
   does.
 - `QUICKSTART.md:78`'s "thirteen drum hits" for SAMPLER is **correct**, incidentally, and should not be
-  "fixed": `SMP_COUNT` is 14 = thirteen single hits + `KIT` (`fw/core/snd/samples.h`; `BREAK`, a drum loop, was
-  removed 2026-12-23 and its number, 14, stays empty).
+  "fixed": `SMP_COUNT` is 15 = thirteen single hits + `KIT` + `AMEN` (`fw/core/snd/samples.h`; 14 was `BREAK`, a
+  drum loop, until 2026-12-23).
 
 These are thirty lines of prose, and they are what makes the closed gaps above visible to anyone who has
 not read this document.

@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 F8 Tracker contributors
 """fw/core/snd/samples.h: SAMPLER's built-in samples (kept in the tree, as tables.h), synthesized here so they are
-F8 Tracker's own: a drum kit, 8-bit mu-law, read in place from the flash.
+F8 Tracker's own: a drum kit. And one loop that is not: AMEN, two bars of Dmitriy "Cyberworm" Vasilyev's
+cw_amen_classic (fw/samples/, offered royalty free: its .txt). 8-bit mu-law, read in place from the flash.
 
     python3 -I fw/tools/gen_samples.py [OUT]      (from fm-8/; OUT defaults to fw/core/snd/samples.h)
 
 The hits lie one after another in one run of bytes; each hit is a sample of its own and KIT is the whole run, a
-slice a hit. The same script gives the same bytes (a fixed seed).
+slice a hit. AMEN is a slice a 16th, each at full level by its own peak. The same script gives the same bytes (a fixed seed).
 """
 import math
 import os
 import re
 import sys
+import wave
 
 import numpy as np
 
 KIT_RATE = 24000
+AMEN_RATE, AMEN_BPM, AMEN_STEPS = 22050, 160, 32
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -136,6 +139,40 @@ def hits(rate, rng):
     return res
 
 
+def amen():
+    """AMEN: the loop's first two bars at half its rate, mono, and its slices: each 16th, moved to the hit beside it (its
+    level's sharpest rise within 20 ms, where there is one), each at full level (at most 24 dB up), its last 3 ms
+    leading into the next one's level: as the SAMPLES page's PER CUT (fw/web/bank.js levelCuts)"""
+    w = wave.open(os.path.join(ROOT, "fw", "samples", "cw_amen_classic.wav"))
+    assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (2 * AMEN_RATE, 1, 2)
+    x = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768.0
+    k = np.arange(-31, 32)                                  # (a half-band low-pass, then every other frame)
+    h = np.sinc(k * 0.46) * np.hamming(63)
+    x = np.convolve(x, h / h.sum(), "same")[::2]
+    step = AMEN_RATE * 60 / AMEN_BPM / 4
+    n = int(round(step * AMEN_STEPS))
+    x = x[:n]
+    win = int(0.003 * AMEN_RATE)
+    c = np.concatenate([[0.0], np.cumsum(x * x)])
+    lev = lambda a, b: math.sqrt(max(c[min(b, n)] - c[max(a, 0)], 0) / win)
+    marks = [0]
+    for s in range(1, AMEN_STEPS):
+        g, r = int(round(s * step)), int(0.02 * AMEN_RATE)
+        rise = {i: lev(i, i + win) / (lev(i - win, i) + 0.004) for i in range(g - r, g + r, 8)}
+        i = max(rise, key=rise.get)
+        marks.append(i - 16 if rise[i] > 2 else g)          # (a hair before the hit)
+    ends = marks[1:] + [n]
+    top = np.max(np.abs(x))
+    g = [min(0.97 / max(np.max(np.abs(x[a:b])), 1e-9), 16 * 0.97 / top) for a, b in zip(marks, ends)]
+    y = np.empty(n)
+    for i, (a, b) in enumerate(zip(marks, ends)):
+        ramp = np.zeros(b - a)
+        ramp[-win:] = np.arange(1, win + 1) / (win + 1)
+        y[a:b] = x[a:b] * (g[i] + (g[(i + 1) % len(g)] - g[i]) * ramp)
+    y[-win:] *= np.linspace(1, 0, win)
+    return np.clip(y, -0.97, 0.97), marks
+
+
 def ulaw(x):
     y = np.sign(x) * np.log1p(255 * np.abs(x)) / math.log(256)
     return (np.round(y * 127).astype(int) & 0xFF).tolist()
@@ -175,6 +212,11 @@ def main():
     kit_len = len(data)
     slices += kit_slices
     samples.append(("KIT", kit_off, kit_len, KIT_RATE, 0, len(kit_slices)))
+    bar, marks = amen()
+    b = ulaw(bar)
+    samples.append(("AMEN", len(data), len(b), AMEN_RATE, len(slices), len(marks)))
+    slices += marks
+    data += b
     for name, *_ in samples:
         assert len(name) <= 9, name
     # a frame's step in the sample, Q16, is (note_inc * kstep) >> 32: rate / PLAT_RATE at C-4, the note's ratio to it

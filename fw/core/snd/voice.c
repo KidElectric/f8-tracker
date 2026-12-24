@@ -516,13 +516,12 @@ static const bank_entry_t *uentry(int u)
     if (!h || u < 0 || u >= SMP_BANK_SLOTS || u >= h->count || !h->e[u].frames) return 0;
     return &h->e[u];
 }
-_Static_assert(SMP_COUNT == SMP_GONE && SMP_GONE + 1 == SMP_BANK_FIRST, "the built-ins, the gone one, the bank");
+_Static_assert(SMP_COUNT == SMP_BANK_FIRST, "the built-ins, then the bank");
 int snd_sample_count(void) { return SMP_BANK_FIRST + SMP_BANK_SLOTS; }
 int snd_sample_builtin(int i) { return i >= 0 && i < SMP_BANK_FIRST; }
 const char *snd_sample_name(int i)
 {
     if (i >= 0 && i < SMP_COUNT) return SMP_INFO[i].name;
-    if (i == SMP_GONE) return "----";
     if (i < 0 || i >= SMP_BANK_FIRST + SMP_BANK_SLOTS) return "?";
     static char b[2][4 + BANK_NAME + 1];
     static uint8_t n;
