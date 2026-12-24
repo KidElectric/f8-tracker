@@ -6,16 +6,20 @@
  *   WIDE      a computer: SELECT, ALGORITHM, PRESETS, MASTER and OCT- / OCT+ left of the screen,
  *             K1-K4 and the 12 buttons right of it, the keys below; the screen's size is dev.zoom's;
  *   PORTRAIT  a phone held upright (or any upright window under 760 px): the screen across the top,
- *             the knobs, buttons and keys under it, sized for fingers; the keys in two rows;
- *   SIDEWAYS  a phone held sideways (or any window lying down at most 520 px high): the screen as high
- *             as the keys' row below it leaves, the knobs, MASTER and OCT left of it, K1-K4 and the
- *             buttons (as the panel has them, two rows of six) right of it.
+ *             the controls under it, sized for fingers;
+ *   SIDEWAYS  a phone held sideways (or any window lying down at most 520 px high): the screen the
+ *             window's whole height, the controls left and right of it.
+ * A phone has room for the screen and little else, so its controls come in three sets, a key going from one to the
+ * next: PAD (the first: HOME, SAVE, REC, the M8's pad, and one row of keys that are only ever keys), KEYS (every
+ * button and all 27 keys) and KNOBS (the buttons, and the knobs and MASTER in the keys' place).
  * The panel sizes itself to its container (the page's room for it), not to the window.
  *
  * const dev = F8.createDevice(container) builds it inside container and returns:
  *   dev.on(type, fn)    input events, with the firmware's ids (hal/fm1_input.h):
  *                         "button"  {id 0-13, name, down}
- *                         "note"    {note 0-26 (F3-G5), name, down}
+ *                         "note"    {note 0-26 (F3-G5), name, down, plain}: plain, the PAD set's row: the key is
+ *                                   only a key, whatever the keys' mode (plat.h's plain)
+ *                         "pad"     {id, down}: the PAD set's M8 pad, by plat.h's PAD_*
  *                         "encoder" {id 0-6, name, step +1 / -1, t}: a click, the delta (the FM-1's
  *                                   encoders are endless: no position, no range); t, from dev.turn,
  *                                   when the click came (performance.now's clock), else undefined
@@ -108,7 +112,8 @@
         });
         const area = name => el("div", "area " + name, root);
         const A = { scr: area("scr"), nav: area("nav"), mst: area("mst"), oct: area("oct"), kn: area("kn"), btn: area("btn"), kb: area("kb"),
-                    pg: area("pg") };                    /* (pg: the page's own key, SIDEWAYS only) */
+                    pg: area("pg") };                    /* (pg: the page's own key and the set's, on a phone only) */
+        Object.assign(A, { top: area("top"), arr: area("arr"), sq: area("sq"), row: area("row") });   /* (the PAD set) */
 
         /* ------------------------------------------------------------------ the screen --- */
         const fb = document.createElement("canvas");
@@ -160,14 +165,15 @@
         /* ---------------------------------------------------------- buttons and keys --- */
         function setDown(id, down) {
             const key = keys[id];
-            key.e.classList.toggle("down", down);
+            for (const e of [key.e, key.twin]) if (e) e.classList.toggle("down", down);
             if (id < NOTE0) {
                 state.buttons = down ? state.buttons | 1 << id : state.buttons & ~(1 << id);
                 emit("button", { id, name: key.name, down });
             } else {
                 const note = id - NOTE0;
                 state.notes = down ? state.notes | 1 << note : state.notes & ~(1 << note);
-                emit("note", { note, name: key.name, down });
+                if (down) key.plain = root.classList.contains("pads") && !root.classList.contains("wide");
+                emit("note", { note, name: key.name, down, plain: !!key.plain });
             }
         }
         function press(id, src) {
@@ -183,13 +189,13 @@
         }
         function latch(id, on) {
             (on ? press : release)(id, "latch");
-            keys[id].e.classList.toggle("latched", on);
+            for (const e of [keys[id].e, keys[id].twin]) if (e) e.classList.toggle("latched", on);
         }
         function releaseAll() {
             keys.forEach((key, id) => {
                 if (!key || !key.src.size) return;
                 key.src.clear();
-                key.e.classList.remove("latched");
+                for (const e of [key.e, key.twin]) if (e) e.classList.remove("latched");
                 setDown(id, false);
             });
         }
@@ -201,12 +207,14 @@
             const id = k ? +k.dataset.key : -1;
             return id >= NOTE0 ? id : -1;
         }
-        /* a button or key: pressed while a pointer holds it (Shift+click latches it); its LED lights it */
+        /* a button or key: pressed while a pointer holds it (Shift+click latches it); its LED lights it. One already
+         * made gets a twin: the PAD set's, the same key in another place */
         function addKey(id, name, e, color) {
             e.style.setProperty("--led", LED_COLOR[color]);
             e.dataset.key = id;
-            ledEls[id] = e;
-            const key = keys[id] = { e, name, src: new Set() };
+            const key = keys[id] || (keys[id] = { e, name, src: new Set() });
+            if (key.e === e) ledEls[id] = e;
+            else key.twin = e;
             e.addEventListener("pointerdown", ev => {
                 if (ev.button !== 0) return;
                 ev.preventDefault();
@@ -240,6 +248,7 @@
         }
         for (const id of [2, 8, 3, 9, 4, 10, 5, 11, 6, 12, 7, 13]) {
             const b = L.buttons[id], e = el("div", "button", A.btn, id === 12 ? "PLAY" : b.name);
+            e.style.setProperty("--id", id);             /* (SIDEWAYS: in the ids' order, four a row) */
             addKey(id, b.name, e, b.led);
         }
         /* the keys: 16 white, the 11 black ones over the gaps they sit at (named as printed: OP1 ... POLY);
@@ -260,6 +269,62 @@
             e.classList.toggle("edge", black && w === 7);          /* OP6, between the rows' halves */
             addKey(NOTE0 + k.note, name, e, "white");
         }
+
+        /* ------------------------------------------------- a phone's PAD set, and the key between the sets --- */
+        for (const id of [8, 9, 13]) addKey(id, L.buttons[id].name, el("div", "button", A.top, L.buttons[id].name), L.buttons[id].led);
+        /* the M8's pad: the arrows, and OPT EDIT over SHIFT PLAY (its own input to the firmware, by PAD_*) */
+        const padsHeld = new Map();                          /* pad id -> the pointer holding it */
+        const padEls = [];
+        function padUp(id) {
+            if (!padsHeld.delete(id)) return;
+            padEls[id].classList.remove("down");
+            emit("pad", { id, down: false });
+        }
+        for (const [id, name, cls] of [[0, "▲", "up"], [2, "◀", "left"], [1, "▼", "dn"], [3, "▶", "right"],
+                                       [6, "OPT", ""], [4, "EDIT", ""], [5, "SHIFT", ""], [7, "PLAY", ""]]) {
+            const e = padEls[id] = el("div", "button " + cls, cls ? A.arr : A.sq, name);
+            e.dataset.pad = id;
+            e.addEventListener("pointerdown", ev => {
+                if (ev.button !== 0 || padsHeld.has(id)) return;
+                ev.preventDefault();
+                capture(e, ev);
+                padsHeld.set(id, ev.pointerId);
+                e.classList.add("down");
+                emit("pad", { id, down: true });
+            });
+            for (const t of ["pointerup", "pointercancel", "lostpointercapture"])
+                e.addEventListener(t, ev => { if (padsHeld.get(id) === ev.pointerId) padUp(id); });
+        }
+        /* the row: the keys the pad leaves, F-3 to G-4 as a piano (on the phrase's I column the instruments 0 to F),
+         * then REST and the keys' mode. The notes' LEDs are not shown: the pad's lights, which is not on these */
+        [0, 2, 4, 6, 7, 9, 11, 12, 14, 26].forEach((note, w) => {
+            const e = el("div", "key white", A.row, note === 26 ? "REST" : "");
+            e.style.setProperty("--w", w);
+            addKey(NOTE0 + note, F8.noteName(note), e, "white");
+        });
+        for (const [note, w] of [[1, 0], [3, 1], [5, 2], [8, 4], [10, 5], [13, 7], [15, 8], [25, 9]]) {
+            const e = el("div", "key black" + (note === 25 ? " edge" : ""), A.row, note === 25 ? "MODE" : "");
+            e.style.setProperty("--w", w);
+            addKey(NOTE0 + note, F8.noteName(note), e, "white");
+        }
+        const SETS = ["pads", "allkeys", "knobs"], NEXT = ["MORE", "KNOBS", "PAD"];
+        let set = 0;
+        const swap = el("div", "swap", A.pg);
+        function showSet(n) {
+            set = n;
+            SETS.forEach((s, k) => root.classList.toggle(s, k === n));
+            swap.textContent = NEXT[n];
+        }
+        showSet(0);
+        swap.addEventListener("pointerdown", ev => {
+            if (ev.button !== 0) return;
+            ev.preventDefault();
+            releaseAll();                                    /* (what is held goes with its set) */
+            gliding.clear();
+            for (const id of [...padsHeld.keys()]) padUp(id);
+            showSet((set + 1) % SETS.length);
+            zoom();
+        });
 
         /* ------------------------------------------------------------------- the knobs --- */
         /* An encoder: its - and + ends step it (held: repeating, faster and faster), the wheel turns it,
@@ -376,11 +441,15 @@
 
         /* ------------------------------------------------------------------- the LEDs --- */
         function show(id) {                                  /* PLAY's green over its red, as on the panel */
-            const b = id === LED_PLAY_GREEN ? 12 : id, e = ledEls[b];
-            if (!e) return;
+            const b = id === LED_PLAY_GREEN ? 12 : id;
+            if (!ledEls[b]) return;
             const green = b === 12 ? ledLevel[LED_PLAY_GREEN] || 0 : 0;
-            e.style.setProperty("--led", LED_COLOR[green > 0 ? "green" : b < NOTE0 ? L.buttons[b].led : "white"]);
-            e.style.setProperty("--level", green > 0 ? green : ledLevel[b] || 0);
+            const twin = b === 12 ? padEls[7] : b < NOTE0 || b >= NOTE0 + 25 ? keys[b].twin : null;   /* (not the row's notes) */
+            for (const e of [ledEls[b], twin]) {
+                if (!e) continue;
+                e.style.setProperty("--led", LED_COLOR[green > 0 ? "green" : b < NOTE0 ? L.buttons[b].led : "white"]);
+                e.style.setProperty("--level", green > 0 ? green : ledLevel[b] || 0);
+            }
         }
         function led(id, level) {
             if ((ledLevel[id] || 0) === level) return;
@@ -398,16 +467,15 @@
         /* ------------------------------------------------------------ views and sizes --- */
         /* WIDE: the screen `z` CSS pixels a screen pixel, rounded to whole display pixels (sharp), or the
          * largest whole size the room holds beside the controls ("fit"); PORTRAIT: across the room, as high as
-         * the controls under it leave; SIDEWAYS: as high as the keys' row leaves, beside the controls. The
+         * the controls under it leave; SIDEWAYS: the room's height, as wide as the controls beside it leave. The
          * room is the container's (the page's place for the panel); whole display pixels a screen pixel where
          * that comes near enough, else the room filled */
         let zoomWanted = "fit";
         const MARGIN = 12;                                   /* (the room kept around the panel) */
-        const SIDE_RIGHT = 264;                              /* SIDEWAYS: the right side's width at least */
-        root.style.setProperty("--side-right", SIDE_RIGHT + "px");
+        const SIDES = [150 + 240 + 2 * 6, 172 + 248 + 4 * 6];   /* SIDEWAYS: the controls' width at least (PAD, the rest) */
         function whole(room, dpr) {
             let k = Math.max(1, Math.floor(room * dpr / P));
-            if (k * P / dpr < room * .8) k = room * dpr / P;     /* (too small for whole steps: fill) */
+            if (k * P / dpr < room * .95) k = room * dpr / P;    /* (whole steps would lose too much: fill) */
             return k;
         }
         function zoom(z) {
@@ -419,13 +487,13 @@
             root.style.setProperty("--scr", "0px");
             root.style.removeProperty("--white-h");
             root.style.removeProperty("--black-h");
+            root.style.removeProperty("--pad-h");
+            root.style.removeProperty("--row-h");
             if (v === "portrait") {                          /* the height the controls leave */
                 const controls = root.offsetHeight;
                 k = whole(Math.min(W - MARGIN, H - controls), dpr);
-            } else if (v === "sideways") {                   /* the height the keys leave, the width the sides leave (the
-                                                              * right side at least SIDE_RIGHT: its buttons, six a row) */
-                const sides = A.nav.offsetWidth + SIDE_RIGHT + 2 * 10 + MARGIN, below = A.kb.offsetHeight + 8 + MARGIN;
-                k = whole(Math.min(W - sides, H - below), dpr);
+            } else if (v === "sideways") {                   /* the room's height, or the width the sides leave */
+                k = whole(Math.min(W - SIDES[set ? 1 : 0] - MARGIN, H - MARGIN), dpr);
             } else {
                 const sides = A.nav.offsetWidth + A.kn.offsetWidth + 2 * 18 + 2 * MARGIN, below = A.kb.offsetHeight + 18 + 2 * MARGIN;
                 const fit = Math.max(1, Math.floor(Math.min(W - sides, H - below) * dpr / P));
@@ -435,14 +503,10 @@
             if (v === "portrait") {                          /* room left below the keys: they grow into it (each row half) */
                 const free = H - root.offsetHeight;
                 if (free > 0) {
-                    root.style.setProperty("--white-h", Math.min(84, 58 + free * .6 / 2) + "px");
-                    root.style.setProperty("--black-h", Math.min(60, 44 + free * .4 / 2) + "px");
-                }
-            } else if (v === "sideways") {                   /* the height the screen's whole steps leave: the keys' */
-                const free = H - MARGIN - root.offsetHeight;
-                if (free > 0) {
-                    root.style.setProperty("--white-h", Math.min(60, 40 + free * .6) + "px");
-                    root.style.setProperty("--black-h", Math.min(44, 30 + free * .4) + "px");
+                    root.style.setProperty("--pad-h", Math.min(80, 44 + free * .6 / 2) + "px");
+                    root.style.setProperty("--row-h", Math.min(130, 64 + free * .4) + "px");
+                    root.style.setProperty("--white-h", Math.min(84, 44 + free * .6 / 2) + "px");
+                    root.style.setProperty("--black-h", Math.min(60, 32 + free * .4 / 2) + "px");
                 }
             }
             snap();
@@ -468,7 +532,7 @@
         zoom();
 
         return { on, led, glass, present, zoom, view: viewNow, slot: A.pg, state, press, release, releaseAll,
-                 turn, setMaster, NOTE0, LED_PLAY_GREEN };
+                 turn, setMaster, isPlain: n => !!keys[NOTE0 + n].plain, NOTE0, LED_PLAY_GREEN };
     }
 
     F8.createDevice = createDevice;

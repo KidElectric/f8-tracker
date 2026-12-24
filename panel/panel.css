@@ -278,34 +278,183 @@ html, body, * {
 .area.btn { grid-area: btn; }
 .area.kb { grid-area: kb; }
 .area.pg { grid-area: pg; }
+.area.top { grid-area: top; }
+.area.arr { grid-area: arr; }
+.area.sq { grid-area: sq; }
+.area.row { grid-area: row; }
 
-/* the page's own key in the panel (its menu): SIDEWAYS only, where the page has no header */
-.panel:not(.sideways) .area.pg {
+/* the page's own key in the panel (its menu), the set's key and the PAD set: on a phone only, where the page has no header */
+.panel.wide :is(.pg, .top, .arr, .sq, .row),
+.panel:not(.wide):not(.pads) :is(.top, .arr, .sq, .row),
+.panel.pads:not(.wide) :is(.oct, .btn, .nav, .kn, .mst, .kb) {
     display: none;
 }
 
-/* ------------------------------------------------------- PORTRAIT: a phone held upright --- */
-/* the screen across the top (it gives up the height the rest needs); under it the knobs, OCT- over OCT+
- * beside the buttons as the panel has them (FX ... GLO over HOME ... REC), MASTER a thin bar, then the
- * keys in two rows (G4-G5 over F3-F4), big for fingers; the bottom 28 px left free for the phone's own
- * gestures (Android's bar takes a press held there) */
-.panel.portrait {
-    grid-template-columns: 1fr 6fr;
-    grid-template-areas:
-        "scr scr"
-        "nav nav"
-        "kn  kn"
-        "oct btn"
-        "mst mst"
-        "kb  kb";
+/* --------------------------------------------------------------- a phone, either way --- */
+/* the screen first; the controls in three sets (device.js): .pads, the M8's pad and a row of keys; .allkeys and
+ * .knobs, the buttons with the keys or the knobs in one place, both laid out so the screen keeps its size */
+.panel:not(.wide):not(.knobs) :is(.nav, .kn, .mst), .panel.knobs:not(.wide) .kb,
+.panel:not(.wide):not(.knobs) :is(.nav, .kn, .mst) *, .panel.knobs:not(.wide) .kb * {
+    visibility: hidden;
+}
+
+.panel:not(.wide) {
     gap: 6px;
     width: calc(100% - 12px);
+}
+
+.panel:not(.wide) .area:not(.scr) {
+    min-width: 0;
+}
+
+.panel:not(.wide) :is(.button, .knob, .master) {
+    height: auto;
+    min-height: 34px;
+}
+
+.panel:not(.wide) .knob {
+    border-radius: 17px;
+}
+
+.panel:not(.wide) .knob .step {
+    flex-basis: 32px;
+    font-size: 18px;
+}
+
+.panel:not(.wide) .area.pg {
+    grid-template-rows: 1fr 1fr;
+}
+
+.swap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: 34px;
+    border: 1px solid var(--mint);
+    border-radius: 6px;
+    color: var(--mint);
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.panel.knobs .swap {
+    background: #1f2a27;
+}
+
+.panel:not(.wide) .area.kb {
+    flex-direction: column;
+    gap: 6px;
+}
+
+.panel:not(.wide) .key.black.edge {
+    left: calc(100% - 9.5%);             /* OP6: at the lower row's end */
+}
+
+/* the PAD set */
+.panel.pads :is(.top, .sq, .arr) .button {
+    font-size: 13px;
+}
+
+.panel.pads .area.top {
+    grid-template-columns: repeat(3, 1fr);
+}
+
+.panel.pads .area.arr {
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: 1fr 1fr;
+}
+
+.panel.pads .area.arr .up { grid-area: 1 / 2; }
+.panel.pads .area.arr .left { grid-area: 2 / 1; }
+.panel.pads .area.arr .dn { grid-area: 2 / 2; }
+.panel.pads .area.arr .right { grid-area: 2 / 3; }
+
+.panel.pads .area.sq {
+    grid-template: 1fr 1fr / 1fr 1fr;
+}
+
+.panel.pads :is(.arr, .sq) .button {
+    min-height: var(--pad-h, 44px);
+}
+
+.panel.pads .area.row {
+    position: relative;
+    grid-template-columns: repeat(9, 10fr) 5fr 11fr;     /* (REST and MODE apart from the notes) */
+    gap: 3px;
+    min-height: var(--row-h, 64px);
+}
+
+.panel.pads .area.row .key {
+    font-size: 9px;
+}
+
+.panel.pads .area.row .key.white {
+    height: auto;
+    align-items: flex-end;
+    padding-bottom: 6px;
+}
+
+.panel.pads .area.row .key.black {
+    width: 7.2%;
+    left: calc((var(--w) + 1) * 9.43% - 3.6%);
+    bottom: 45%;
+}
+
+.panel.pads .area.row .key.black.edge {
+    left: auto;                          /* MODE: over REST, at the row's end */
+    right: 0;
+    width: 10.2%;
+}
+
+.panel.pads .area.row .key.white:nth-child(10) {
+    grid-column: 11;
+}
+
+.panel.portrait.pads {
+    grid-template-columns: 3fr 2fr;
+    grid-template-areas:
+        "scr scr"
+        "top pg"
+        "arr sq"
+        "row row";
+    column-gap: 14px;
+}
+
+.panel.portrait.pads .area.pg {
+    grid-template: 1fr / 1fr 1fr;
+}
+
+.panel.sideways.pads {
+    grid-template-columns: minmax(150px, .6fr) var(--scr) minmax(240px, 1fr);
+    grid-template-rows: 40px minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-areas:
+        "top scr pg"
+        "arr scr sq"
+        "arr scr row";
+}
+
+/* ------------------------------------------------------- PORTRAIT: a phone held upright --- */
+/* the screen across the top; under it OCT- over OCT+, the buttons as the panel has them (FX ... GLO over
+ * HOME ... REC), MENU over KNOBS; then the keys in two rows (G4-G5 over F3-F4), big for fingers */
+.panel.portrait {
+    grid-template-columns: 1fr 6fr 1fr;
+    grid-template-areas:
+        "scr scr scr"
+        "oct btn pg"
+        "nav nav nav"
+        "kn  kn  kn"
+        "mst mst mst";
     justify-items: center;
-    padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
 }
 
 .panel.portrait .area:not(.scr) {
     width: 100%;
+}
+
+.panel.portrait .area.kb {
+    grid-area: 3 / 1 / 6 / 4;
 }
 
 .panel.portrait .area.nav {
@@ -330,112 +479,70 @@ html, body, * {
     grid-template-rows: 1fr 1fr;
 }
 
-.panel.portrait .knob {
-    height: 36px;
-    border-radius: 18px;
-}
-
-.panel.portrait .knob .step {
-    flex-basis: 32px;
-    font-size: 18px;
-}
-
-.panel.portrait .button {
-    height: 36px;
-}
-
-.panel.portrait .master {
-    height: 24px;
-}
-
-.panel.portrait .area.kb {
-    flex-direction: column;
-    gap: 8px;
-}
-
 .panel.portrait .blacks {
-    height: var(--black-h, 44px);        /* (device.js grows the keys into the room left below) */
+    height: var(--black-h, 32px);        /* (device.js grows the keys into the room left below) */
 }
 
 .panel.portrait .key.white {
-    height: var(--white-h, 58px);
-}
-
-.panel.portrait .key.black.edge {
-    left: calc(100% - 9.5%);             /* OP6: at the lower row's end */
+    height: var(--white-h, 44px);
 }
 
 /* --------------------------------------------------- SIDEWAYS: a phone held sideways --- */
-/* the keys in one row along the bottom, the screen above them as high as they leave; left of it SELECT,
- * ALGORITHM, PRESETS, MASTER, OCT- beside OCT+ and the page's menu; right of it K1-K4 (two a row) and the 12
- * buttons as the panel has them, FX ... GLO over HOME ... REC, as big as the room there allows (a touch screen
- * held in both hands: the thumbs reach the sides) */
+/* the screen in the middle, the room's height; left of it OCT-, OCT+, MENU, KNOBS and the 12 buttons, four a
+ * row; right of it the keys in two rows (a touch screen held in both hands: the thumbs reach the sides) */
 .panel.sideways {
-    grid-template-columns: 128px var(--scr) minmax(var(--side-right, 264px), 1fr);
-    grid-template-rows: auto auto auto 1fr auto;
+    height: calc(100% - 12px);
+    grid-template-columns: minmax(83px, .55fr) minmax(83px, .55fr) var(--scr) minmax(121px, 1fr) minmax(121px, 1fr);
+    grid-template-rows: repeat(4, minmax(0, 1fr));
     grid-template-areas:
-        "nav scr kn"
-        "mst scr btn"
-        "oct scr btn"
-        "pg  scr btn"
-        "kb  kb  kb";
-    gap: 8px 10px;
-    width: calc(100% - 12px);
-    align-items: start;
+        "oct pg  scr nav kn"
+        "btn btn scr nav kn"
+        "btn btn scr nav kn"
+        "btn btn scr mst kn";
 }
 
-.panel.sideways .area.kn {
-    grid-template-columns: 1fr 1fr;
-}
-
-.panel.sideways .area.oct {
-    grid-template-columns: 1fr 1fr;
-}
-
-.panel.sideways .area.btn {
-    grid-template-rows: repeat(2, minmax(36px, 56px));
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    align-self: stretch;
-    align-content: start;
-}
-
-.panel.sideways .button {
-    height: auto;
-    min-height: 34px;
-}
-
-.panel.sideways .area.oct .button {
-    height: 34px;
-}
-
-.panel.sideways .knob {
-    height: 34px;
-    border-radius: 17px;
-}
-
-.panel.sideways .knob .step {
-    flex-basis: 30px;
-    font-size: 17px;
+.panel.sideways .area.scr {
+    align-self: center;
 }
 
 .panel.sideways .area.kb {
-    margin-top: 0;
+    grid-area: 1 / 4 / 5 / 6;
+}
+
+.panel.sideways :is(.area.oct, .area.pg) {
+    grid-template: 1fr / 1fr 1fr;
+}
+
+.panel.sideways .area.btn {
+    grid-template: repeat(3, 1fr) / repeat(4, 1fr);
+}
+
+.panel.sideways .area.btn .button {
+    order: var(--id);
+}
+
+.panel.sideways .button, .panel.sideways .swap {
+    font-size: 10px;
+    letter-spacing: 0;
 }
 
 .panel.sideways .blacks {
-    height: var(--black-h, 30px);        /* (device.js grows the keys into the room the screen leaves) */
+    flex: 2;
+}
+
+.panel.sideways .whites {
+    flex: 3;
 }
 
 .panel.sideways .key.white {
-    height: var(--white-h, 40px);
+    height: auto;
 }
 
-/* WIDE and SIDEWAYS: the two rows side by side, one keyboard (F3-F4 left, G4-G5 right) */
-.panel.wide .area.kb, .panel.sideways .area.kb {
+/* WIDE: the two rows side by side, one keyboard (F3-F4 left, G4-G5 right) */
+.panel.wide .area.kb {
     flex-direction: row-reverse;
 }
 
-.panel.wide .keyrow.high .whites, .panel.sideways .keyrow.high .whites {
+.panel.wide .keyrow.high .whites {
     padding-left: 3px;
 }

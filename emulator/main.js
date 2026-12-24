@@ -19,11 +19,12 @@
     const dev = F8.createDevice($("fm1"));
     /* the computer keyboard: the panel's keys and buttons, and the M8's pad (its own input to the firmware: plat.h PAD_*) */
     const padHeld = new Set();
-    F8.attachKeyboard(dev, { pad: (id, down) => {
+    function padKey(id, down) {
         if (down) padHeld.add(id); else padHeld.delete(id);
         send({ t: "pad", id, down });
         if (down) askForSound();
-    }, plain: (n, on) => send({ t: "plain", id: n, on }) });
+    }
+    F8.attachKeyboard(dev, { pad: padKey, plain: (n, on) => send({ t: "plain", id: n, on }) });
     window.fm1 = dev;
     /* the page's frame (the sidebar, ZOOM, the status line, the sign until it is switched on) and MIDI, the real
      * FM-1 as the controller: panel/page.js's, as the playground's. MIDI's key's click switches on too, as any
@@ -187,7 +188,10 @@
             emu.caps = { rec: !!m.rec, disk: !!m.disk };
             power();
             for (let id = 0; id < 14; id++) if (dev.state.buttons >> id & 1) send({ t: "btn", id, down: true });
-            for (let n = 0; n < 27; n++) if (dev.state.notes >> n & 1) send({ t: "note", id: n, down: true });
+            for (let n = 0; n < 27; n++) if (dev.state.notes >> n & 1) {
+                if (dev.isPlain(n)) send({ t: "plain", id: n, on: true });
+                send({ t: "note", id: n, down: true });
+            }
             for (const id of padHeld) send({ t: "pad", id, down: true });
             emu.waiting.splice(0).forEach(fn => fn());
         } else if (m.t === "fault") {
@@ -199,13 +203,29 @@
     }
 
     let starting = null;
+    /* an iPhone's ring/silent switch silences Web Audio unless the page says it plays media (the Audio Session API,
+     * Safari's alone); WebKit may refuse it inside a frame, so the page around this one says it too */
+    function playsMedia() {
+        for (const w of [window, window.parent]) {
+            try { if (w.navigator.audioSession) w.navigator.audioSession.type = "playback"; } catch (_) { /* another site's page */ }
+        }
+    }
+    /* the context, made and asked to run at once: inside the gesture itself, not after a wait for the firmware
+     * (Safari then counts it as made without one, and leaves it suspended) */
+    let made = null;
+    function context() {
+        if (made && made.state !== "closed") return made;
+        playsMedia();
+        try { made = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" }); }
+        catch (_) { made = new AudioContext({ latencyHint: "interactive" }); }
+        made.resume().catch(() => {});               /* (refused: the next gesture asks again) */
+        return made;
+    }
     function powerOn() {
         if (starting) return starting;
         starting = (async () => {
+            const ctx = context();
             await found;
-            let ctx;
-            try { ctx = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" }); }
-            catch (_) { ctx = new AudioContext({ latencyHint: "interactive" }); }
             /* the worklet from a data: URL (a page opened from file:// takes no blob: one), else a blob: one
              * (where a page's rules refuse data:, a page shown inside another site) */
             const src = F8.emuWorkletSource;
@@ -269,8 +289,8 @@
      * back, and on a slow watch besides, so a route change costs a dropout instead of a click. POWER off closes
      * the context and clears emu.ctx, so this never fights the power switch */
     function nudge() {
-        const ctx = emu.ctx;
-        if (!ctx || cycling || document.hidden) return;
+        const ctx = emu.ctx || made;                 /* (made: still switching on) */
+        if (!ctx || ctx.state === "closed" || cycling || document.hidden) return;
         if (ctx.state !== "running") ctx.resume().catch(() => {});   /* (refused: the next gesture asks again) */
     }
     function gesture() {
@@ -279,6 +299,7 @@
         powerOn();
     }
     window.addEventListener("pointerup", gesture, { capture: true });
+    window.addEventListener("touchend", gesture, { capture: true });     /* (the panel takes its touches: no click follows) */
     window.addEventListener("pointerdown", ev => { if (ev.pointerType === "mouse") gesture(); }, { capture: true });
     window.addEventListener("click", gesture, { capture: true });
     window.addEventListener("keydown", gesture, { capture: true });
@@ -328,7 +349,13 @@
 
     /* the panel's input to the firmware */
     dev.on("button", ev => { send({ t: "btn", id: ev.id, down: ev.down }); if (ev.down) askForSound(); });
-    dev.on("note", ev => { send({ t: "note", id: ev.note, down: ev.down }); if (ev.down) askForSound(); });
+    dev.on("note", ev => {
+        if (ev.plain && ev.down) send({ t: "plain", id: ev.note, on: true });
+        send({ t: "note", id: ev.note, down: ev.down });
+        if (ev.plain && !ev.down) send({ t: "plain", id: ev.note, on: false });
+        if (ev.down) askForSound();
+    });
+    dev.on("pad", ev => padKey(ev.id, ev.down));
     dev.on("encoder", ev => send({ t: "knob", id: ev.id, step: ev.step }));
     dev.on("master", ev => send({ t: "master", v: ev.value }));
 

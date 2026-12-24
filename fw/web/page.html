@@ -51,8 +51,14 @@ main > [hidden] { display: none; }
   header { gap: 8px; padding: 0 8px; }
   .mark { font-size: 24px; }
   nav button { padding: 0 8px; font-size: 12px; letter-spacing: .04em; }
-  .ver { display: none; }
+  .ver, .mark { display: none; }             /* (the four tabs take the width) */
+  header { height: 40px; justify-content: center; }
 }
+@media (max-height: 520px) {                 /* a phone held sideways: the height is the tab's */
+  header { height: 30px; }
+  .mark { font-size: 24px; }
+}
+main { margin: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 </style>
 </head>
 <body>

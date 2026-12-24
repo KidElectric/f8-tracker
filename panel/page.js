@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Vasily Kazantsev */
 /* F8 Tracker's pages around the panel (the playground, the emulator): the frame's behavior, the same on both
  * (specs/panel.md#the-page; page.css its look). const page = F8.page(dev) wires:
- *   - the sidebar as a drawer where the window is narrow: the header's MENU, or SIDEWAYS's MENU key in the
+ *   - the sidebar as a drawer where the window is narrow: the header's MENU, or a phone's MENU key in the
  *     panel (dev.slot), opens it; the scrim, CLOSE or Escape closes it;
  *   - the view on the body (body.wide, body.portrait, body.sideways), again on every resize;
  *   - ZOOM (#sizes' keys): WIDE's screen at 1x, 2x, 3x or FIT, kept in this browser;
@@ -25,7 +25,7 @@
         slotMenu.className = "pgmenu";
         slotMenu.textContent = "MENU";
         slotMenu.title = "the page's tools";
-        if (dev.slot) dev.slot.appendChild(slotMenu);
+        if (dev.slot) dev.slot.prepend(slotMenu);
         function drawer(on) {
             body.classList.toggle("drawer", on);
             for (const m of [menu, slotMenu]) if (m) m.setAttribute("aria-expanded", on);
@@ -45,12 +45,12 @@
         function view() {
             const v = dev.view();
             for (const n of ["wide", "portrait", "sideways"]) body.classList.toggle(n, n === v);
-            const sign = $("sound-off"), scr = document.querySelector(".area.scr");   /* (SIDEWAYS: the sign over the screen) */
+            const sign = $("sound-off"), scr = document.querySelector(".area.scr");   /* (a phone: the sign over the screen) */
             if (sign && scr) requestAnimationFrame(() => {
                 const r = scr.getBoundingClientRect();
-                sign.style.left = v === "sideways" ? (r.x + r.width / 2) + "px" : "";
-                sign.style.top = v === "sideways" ? (r.y + r.height / 2) + "px" : "";
-                sign.style.maxWidth = v === "sideways" ? (r.width - 16) + "px" : "";
+                sign.style.left = v !== "wide" ? (r.x + r.width / 2) + "px" : "";
+                sign.style.top = v !== "wide" ? (r.y + r.height / 2) + "px" : "";
+                sign.style.maxWidth = v !== "wide" ? (r.width - 16) + "px" : "";
             });
             sizes.forEach(b => { b.disabled = v !== "wide"; });
             if (sizeHint) sizeHint.textContent = v === "wide" ? "FIT: as big as the window holds; whole pixels at every size"
@@ -100,7 +100,7 @@
             if (ev.type === "led" || !status) return;      /* (the page's own output, not an input) */
             const lastEv = ev.type === "encoder" ? `${ev.name} ${ev.step > 0 ? "+1" : "-1"}`
                          : ev.type === "master" ? `MASTER ${Math.round(ev.value * 100)}%`
-                         : `${ev.name} ${ev.down ? "DOWN" : "UP"}`;
+                         : `${ev.type === "pad" ? "PAD" : ev.name} ${ev.down ? "DOWN" : "UP"}`;
             status.textContent = `HELD: ${held()}  ·  LAST: ${lastEv}`;
         });
 
