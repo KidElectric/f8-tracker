@@ -14,7 +14,7 @@ WebUSB and writes only the blocks that differ); the same core runs in a browser 
   phrases, phrases are 16 steps of note / velocity / instrument / three FX commands, and each instrument carries
   a 16-row table that runs under every note. Grooves set the step lengths; a phrase can be rotated to loop from
   any row.
-- **Six engines**: WAVSYNTH, FMSYNTH, SAMPLER (the built-in drum kit and break, `fw/core/snd/samples.h`),
+- **Six engines**: WAVSYNTH, FMSYNTH, SAMPLER (the built-in drum kit, `fw/core/snd/samples.h`),
   MIDI OUT over USB-MIDI, MACROSYN (Mutable Instruments' Braids, MIT — 47 models), DRUMSYN (twelve synthesised
   drum voices). Four modulation slots an instrument, LFOs and envelopes; a three-band master EQ, limiter,
   bit crusher and OTT on the master; delay, reverb and chorus as sends with a mixer per track and per send.

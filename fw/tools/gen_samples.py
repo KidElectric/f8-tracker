@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 F8 Tracker contributors
 """fw/core/snd/samples.h: SAMPLER's built-in samples (kept in the tree, as tables.h), synthesized here so they are
-F8 Tracker's own: a drum kit and a one-bar break, 8-bit mu-law, read in place from the flash.
+F8 Tracker's own: a drum kit, 8-bit mu-law, read in place from the flash.
 
     python3 -I fw/tools/gen_samples.py [OUT]      (from fm-8/; OUT defaults to fw/core/snd/samples.h)
 
 The hits lie one after another in one run of bytes; each hit is a sample of its own and KIT is the whole run, a
-slice a hit. BREAK is a bar of them at 120 BPM, a slice a step. The same script gives the same bytes (a fixed seed).
+slice a hit. The same script gives the same bytes (a fixed seed).
 """
 import math
 import os
@@ -16,7 +16,6 @@ import sys
 import numpy as np
 
 KIT_RATE = 24000
-BREAK_RATE = 16000
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -137,23 +136,6 @@ def hits(rate, rng):
     return res
 
 
-def break_bar(rng):
-    """a bar at 120 BPM of the kit's hits made at BREAK_RATE, a slice a step"""
-    h = dict(hits(BREAK_RATE, rng))
-    step = BREAK_RATE // 8                                  # a 16th at 120 BPM: 1/8 s
-    bar = np.zeros(step * 16 + BREAK_RATE // 2)
-    seq = [("KICK", 0, 1), ("CL HAT", 0, .5), ("CL HAT", 2, .4), ("KICK", 3, .6), ("SNARE", 4, 1), ("CL HAT", 4, .4),
-           ("CL HAT", 6, .5), ("SNARE", 7, .3), ("KICK", 8, .9), ("CL HAT", 8, .5), ("KICK", 10, .8),
-           ("CL HAT", 10, .4), ("SNARE", 12, 1), ("CL HAT", 12, .4), ("OP HAT", 14, .45), ("SNARE", 15, .35)]
-    for name, at, g in seq:
-        x = h[name] * g
-        bar[at * step: at * step + len(x)] += x
-    bar = bar[: step * 16]
-    fade = int(0.004 * BREAK_RATE)
-    bar[-fade:] *= np.linspace(1, 0, fade)
-    return bar / np.max(np.abs(bar)) * 0.97, [i * step for i in range(16)]
-
-
 def ulaw(x):
     y = np.sign(x) * np.log1p(255 * np.abs(x)) / math.log(256)
     return (np.round(y * 127).astype(int) & 0xFF).tolist()
@@ -193,11 +175,6 @@ def main():
     kit_len = len(data)
     slices += kit_slices
     samples.append(("KIT", kit_off, kit_len, KIT_RATE, 0, len(kit_slices)))
-    bar, marks = break_bar(rng)
-    b = ulaw(bar)
-    samples.append(("BREAK", len(data), len(b), BREAK_RATE, len(slices), len(marks)))
-    slices += marks
-    data += b
     for name, *_ in samples:
         assert len(name) <= 9, name
     # a frame's step in the sample, Q16, is (note_inc * kstep) >> 32: rate / PLAT_RATE at C-4, the note's ratio to it

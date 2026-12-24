@@ -516,16 +516,18 @@ static const bank_entry_t *uentry(int u)
     if (!h || u < 0 || u >= SMP_BANK_SLOTS || u >= h->count || !h->e[u].frames) return 0;
     return &h->e[u];
 }
-int snd_sample_count(void) { return SMP_COUNT + SMP_BANK_SLOTS; }
-int snd_sample_builtin(int i) { return i >= 0 && i < SMP_COUNT; }
+_Static_assert(SMP_COUNT == SMP_GONE && SMP_GONE + 1 == SMP_BANK_FIRST, "the built-ins, the gone one, the bank");
+int snd_sample_count(void) { return SMP_BANK_FIRST + SMP_BANK_SLOTS; }
+int snd_sample_builtin(int i) { return i >= 0 && i < SMP_BANK_FIRST; }
 const char *snd_sample_name(int i)
 {
     if (i >= 0 && i < SMP_COUNT) return SMP_INFO[i].name;
-    if (i < SMP_COUNT || i >= SMP_COUNT + SMP_BANK_SLOTS) return "?";
+    if (i == SMP_GONE) return "----";
+    if (i < 0 || i >= SMP_BANK_FIRST + SMP_BANK_SLOTS) return "?";
     static char b[2][4 + BANK_NAME + 1];
     static uint8_t n;
     char *s = b[n++ & 1];
-    int u = i - SMP_COUNT, k = 0;
+    int u = i - SMP_BANK_FIRST, k = 0;
     s[0] = 'U'; s[1] = (char)('0' + (u + 1) / 10); s[2] = (char)('0' + (u + 1) % 10); s[3] = ' ';
     const bank_entry_t *e = uentry(u);
     if (!e) { memcpy(s + 4, "----", 5); return s; }
@@ -541,19 +543,19 @@ const char *snd_sample_name(int i)
 int snd_sample_slices(int i)
 {
     if (i >= 0 && i < SMP_COUNT) return SMP_INFO[i].nslices;
-    const bank_entry_t *e = uentry(i - SMP_COUNT);
+    const bank_entry_t *e = uentry(i - SMP_BANK_FIRST);
     return e ? e->slices : 0;
 }
 uint16_t snd_sample_id(int i)
 {
-    const bank_entry_t *e = i >= SMP_COUNT ? uentry(i - SMP_COUNT) : 0;
+    const bank_entry_t *e = uentry(i - SMP_BANK_FIRST);
     return e ? e->id : 0;
 }
 int snd_sample_missing(const f8_inst_t *in)
 {
     int i = in->p[SP_SAMPLE];
     if (in->type != IT_SAMPLER || i < SMP_COUNT) return 0;
-    const bank_entry_t *e = uentry(i - SMP_COUNT);
+    const bank_entry_t *e = uentry(i - SMP_BANK_FIRST);
     uint16_t sid = (uint16_t)(in->p[SP_SID] | in->p[SP_SID + 1] << 8);
     return !e || (sid && e->id != sid);
 }
@@ -671,8 +673,8 @@ static int smp_src(voice_t *v, smp_src_t *s)
     const bank_hdr_t *h = ubank;
     const uint8_t *base = ubase;
     if (ugen != g || !h) return 0;      /* (published while read: none this block) */
-    int u = i - SMP_COUNT;
-    if (u >= SMP_BANK_SLOTS || u >= h->count) return 0;
+    int u = i - SMP_BANK_FIRST;
+    if (u < 0 || u >= SMP_BANK_SLOTS || u >= h->count) return 0;
     const bank_entry_t *e = &h->e[u];
     uint16_t sid = (uint16_t)(p[SP_SID] | p[SP_SID + 1] << 8);
     if (!e->frames || (sid && e->id != sid)) return 0;   /* (SID 0: set on an empty slot, whatever fills it) */

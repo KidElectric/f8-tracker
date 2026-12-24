@@ -4,5 +4,5 @@
   "kinds": ["tracker"],
   "image": "docs/card.png",
   "color": "#00BCD4",
-  "sounds": "licensed: Braids wavetables by Mutable Instruments, MIT. The built-in drum kit and break are our own, synthesized by fw/tools/gen_samples.py"
+  "sounds": "licensed: Braids wavetables by Mutable Instruments, MIT. The built-in drum kit is our own, synthesized by fw/tools/gen_samples.py"
 }

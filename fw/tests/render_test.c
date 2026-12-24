@@ -44,8 +44,8 @@ int main(int argc, char **argv)
     prj.insts[1].mod[0].c = 0x70;
     model_inst_default(&prj.insts[2], IT_SAMPLER);      /* the built-in KIT, a hit a key from F-4 */
     prj.insts[2].p[SP_SAMPLE] = 13; prj.insts[2].p[SP_SLICE] = 1; prj.insts[2].dry = 0xA0;
-    model_inst_default(&prj.insts[3], IT_SAMPLER);      /* BREAK locked to 16 steps */
-    prj.insts[3].p[SP_SAMPLE] = 14; prj.insts[3].p[SP_PLAY] = SM_REPBPM; prj.insts[3].p[SP_STEPS] = 16;
+    model_inst_default(&prj.insts[3], IT_SAMPLER);      /* KIT's whole run locked to 16 steps */
+    prj.insts[3].p[SP_SAMPLE] = 13; prj.insts[3].p[SP_SLICE] = 0; prj.insts[3].p[SP_PLAY] = SM_REPBPM; prj.insts[3].p[SP_STEPS] = 16;
     prj.insts[3].dry = 0x70;
     model_inst_default(&prj.insts[4], IT_MACROSYN);     /* Braids' PLUCKED, its TIMBRE swept by an LFO */
     prj.insts[4].p[XP_SHAPE] = 28; prj.insts[4].dry = 0x90;
@@ -61,7 +61,7 @@ int main(int argc, char **argv)
     p1->s[4].note = 64; p1->s[8].note = 67; p1->s[12].note = 71;
     put_fx(&p1->s[12], 0, FX_PVB, 0x48);
     /* phrase 2: drums from the kit (F-4 KICK, G-4 SNARE, A#4 CL HAT, B-4 OP HAT), a slice cued by SLI and a
-     * restart by STA; phrase 3: the break, its second half from STA 80 */
+     * restart by STA; phrase 3: the kit's run, its second half from STA 80 */
     f8_phrase_t *p2 = &prj.phrases[2], *p3 = &prj.phrases[3];
     static const int drums[16] = { 53, 58, 58, 53, 55, 58, 58, 58, 53, 58, 53, 58, 55, 58, 59, 55 };
     for (int i = 0; i < 16; i++) { p2->s[i].note = (uint8_t)drums[i]; p2->s[i].vel = (i & 1) ? 0x40 : 0x7F; }

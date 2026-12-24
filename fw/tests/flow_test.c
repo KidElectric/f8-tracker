@@ -1793,6 +1793,24 @@ int main(void)
         tap(B_SEQ);
         prj = keep;
     }
+    /* SAMPLE steps over 14 (BREAK's, once), both ways, and round its ends */
+    {
+        static f8_project_t keep;
+        keep = prj;
+        player_stop(); run(60);
+        tap(B_SEQ); tap(B_ENV); turn(K_SELECT, -40);
+        f8_inst_t *in = &prj.insts[ui_inst()];
+        model_inst_default(in, IT_SAMPLER);
+        run(60);
+        turn(K_SELECT, 4);              /* (rows: SCALE+TRP and TABLE TIC are one) */
+        WANT(ui_view() == 4 && in->p[SP_SAMPLE] == 13, "SAMPLE: view %d, sample %d", ui_view(), in->p[SP_SAMPLE]);
+        turn(K_K1, 1);  WANT(in->p[SP_SAMPLE] == SMP_BANK_FIRST, "SAMPLE up from KIT: %d, want U01", in->p[SP_SAMPLE]);
+        turn(K_K1, -1); WANT(in->p[SP_SAMPLE] == 13, "SAMPLE down from U01: %d, want KIT", in->p[SP_SAMPLE]);
+        for (int d = -1; d <= 1; d += 2)
+            for (int i = 0; i < 40; i++) { turn(K_K1, d); WANT(in->p[SP_SAMPLE] != 14, "SAMPLE stopped on 14 (turning %d)", d); }
+        tap(B_SEQ);
+        prj = keep;
+    }
     /* PAD CLICK: none on a press that sounds -- PLAY, and SEL alone on a phrase's row; the other presses click */
     {
         static f8_project_t keep;

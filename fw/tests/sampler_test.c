@@ -343,6 +343,17 @@ int main(int argc, char **argv)
         CHECK(SMP_INFO[i].kstep == (uint32_t)(((uint64_t)SMP_INFO[i].rate << 48) / ((uint64_t)NOTE_INC[48] * PLAT_RATE)),
               "%s kstep %u", SMP_INFO[i].name, SMP_INFO[i].kstep);
 
+    /* 14, BREAK's once: nothing there, MISSING, and silent; the bank's numbers as they were */
+    CHECK(SMP_BANK_FIRST == 15 && snd_sample_count() == 31, "the bank's first is %d of %d", SMP_BANK_FIRST, snd_sample_count());
+    inst(SMP_GONE, SM_FWD);
+    CHECK(!strcmp(snd_sample_name(SMP_GONE), "----") && snd_sample_missing(&in) && !snd_sample_slices(SMP_GONE) && !snd_sample_id(SMP_GONE),
+          "sample 14 is still something: %s", snd_sample_name(SMP_GONE));
+    for (int mode = 0; mode < SM_MODES; mode++)
+        for (int slice = 0; slice < 2; slice++) {
+            inst(SMP_GONE, mode); in.p[SP_SLICE] = (uint8_t)slice;
+            CHECK(peak_at(48, 0, 4096) == 0, "sample 14 sounds (mode %d, slice %d)", mode, slice);
+        }
+
     const int kick = KICK_LEN * 44100 / 24000;          /* 19,845 frames at C-4 */
     const int tol = 3 * SND_BLOCK;
 
