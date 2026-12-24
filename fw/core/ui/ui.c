@@ -5406,13 +5406,13 @@ void ui_poll(void)
             if (pdown >> b & 1) { if (b == PAD_UP) pad_up = 1; else if (b == PAD_DOWN) pad_down = 1; }
         }
         if (pdown >> PAD_OPTION & 1) { shortcuts_option(); dirty = 1; }   /* (the pad's OPTION: the explanation) */
-        /* the FM-1's keys as arrows when the pad is on: key 9 down, key 10 up
+        /* the FM-1's keys as arrows when the pad is on: the layout's own UP and DOWN (PAD LAYOUT, pad_of)
          * edge-triggered: only on the press, not while held */
         int note_up = 0, note_down = 0, click = pdown != 0 || ((in.notes & ~last.notes) & (1u << KEY_MODE | 1u << KEY_REST));
         if (pad_on()) {
             uint32_t kdown = in.notes & ~last.notes;
-            if ((kdown & (1u << 10)) && !plain_key(10)) note_up = 1;
-            if ((kdown & (1u << 9)) && !plain_key(9)) note_down = 1;
+            for (int n = 0; n < 27; n++)
+                if (kdown >> n & 1) { if (pad_of(n) == PK_UP) note_up = 1; else if (pad_of(n) == PK_DOWN) note_down = 1; }
             for (int n = 0; n < 27; n++) if ((kdown >> n & 1) && pad_of(n)) click = 1;
             for (int n = 0; n < 27; n++)
                 if ((kdown >> n & 1) && pad_of(n) == PK_OPTION) { shortcuts_option(); dirty = 1; }
@@ -5423,8 +5423,9 @@ void ui_poll(void)
         /* held: again after 350 ms, then every 70 ms, as the pad's arrows repeat on the pages */
         static int sc_rep_dir;
         static uint32_t sc_rep_next;
-        int held_up = (in.pad >> PAD_UP & 1) || (pad_on() && !plain_key(10) && (in.notes >> 10 & 1));
-        int held_down = (in.pad >> PAD_DOWN & 1) || (pad_on() && !plain_key(9) && (in.notes >> 9 & 1));
+        int held_up = in.pad >> PAD_UP & 1, held_down = in.pad >> PAD_DOWN & 1;
+        for (int n = 0; n < 27; n++)       /* (pad_of: none with the pad off) */
+            if (in.notes >> n & 1) { if (pad_of(n) == PK_UP) held_up = 1; else if (pad_of(n) == PK_DOWN) held_down = 1; }
         int dir = pad_up || note_up ? -1 : pad_down || note_down ? 1 : 0;
         if (dir) { sc_rep_dir = dir; sc_rep_next = now + 350; }
         else if ((sc_rep_dir < 0 && held_up) || (sc_rep_dir > 0 && held_down)) {

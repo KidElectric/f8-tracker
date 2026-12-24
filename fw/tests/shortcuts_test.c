@@ -190,6 +190,22 @@ int main(int argc, char **argv)
         run(100);
         for (int i = 0; i < n + 10 && shortcuts_cursor() > 0; i++) key(10);
     }
+    {   /* PAD LAYOUT WIDE (the default): its UP (5) and DOWN (4) scroll, a step and held; CENTER's (10, 9) are notes there */
+        const int layout = settings.pad_layout;
+        for (int i = 0; i < 3 && ui_keys_mode() != 0; i++) key(25);   /* (the keyboard switch above turned the pad off) */
+        for (int i = 0; i < 200 && shortcuts_cursor() > 0; i++) key(10);
+        WANT(ui_keys_mode() == 0 && shortcuts_cursor() == 0, "the pad on, the list at its top (mode %d, entry %d)", ui_keys_mode(), shortcuts_cursor());
+        settings.pad_layout = 1;
+        key(4); key(4);
+        WANT(shortcuts_cursor() == 2, "WIDE: two DOWNs should be two entries (now %d)", shortcuts_cursor());
+        key(5);
+        WANT(shortcuts_cursor() == 1, "WIDE: UP should move one entry back (now %d)", shortcuts_cursor());
+        key(9); key(10); key(9);
+        WANT(shortcuts_is_open() && shortcuts_cursor() == 1, "WIDE: CENTER's arrow keys moved the list (now %d)", shortcuts_cursor());
+        next_in.notes |= 1u << 4; run(900); next_in.notes &= ~(1u << 4); run(60);
+        WANT(shortcuts_cursor() >= 5, "WIDE: DOWN held does not repeat (now %d)", shortcuts_cursor());
+        settings.pad_layout = (uint8_t)layout;
+    }
     tap(B_EDIT);
     WANT(!shortcuts_is_open(), "a press should close the list");
     WANT(ui_view() == V_SONG, "closing moved the view (%d)", ui_view());

@@ -16,13 +16,16 @@ F8 Tracker turns the FM-1 into a tracker: you write notes and effect commands in
 and arrange the chains into a song on eight tracks. It has its own synths, a drum kit, your own samples, a mixer,
 MIDI in and out, and a performance mode.
 
+> **Lost? Hold HOME.** Hold it for half a second on any screen and F8 Tracker lists the shortcuts for that screen. The
+> arrows scroll the list, **OPTION** explains the one you are on, and any other button closes it.
+
 > **Inspired by the M8, not an M8.** F8 Tracker borrows the M8's way of working (songs, chains, phrases, tables, and
 > moving between them), because it is a great one. It is not a clone or a port, and it is not based on the M8's
 > firmware in any way: it contains no Dirtywave code, sounds or graphics. It is written for the FM-1, on open-source
 > FM-1 work ([credits](#license-and-credits)), and it is not affiliated with Dirtywave. If you want an M8,
 > [buy an M8](https://dirtywave.com).
 
-> **Status: beta (0.1.1).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
+> **Status: beta (0.1.2).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
 
 ## Install
 
@@ -47,7 +50,9 @@ firmware, running in the browser), **projects** (back up and restore) and **samp
 ## Quick start
 
 A new FM-1 opens the demo song, F8-DEMO: press **PLAY**. For an empty song, press **GLO**, move the cursor to
-**NEW** with **SELECT**, and press **SEL**. Then, your first beat:
+**NEW** with **SELECT**, and press **SEL**. **Hold HOME** at any time for the shortcuts of the screen you are on.
+
+Your first beat:
 
 1. **SEQ** opens the SONG. The cursor is on track 1.
 2. **EDIT** makes a chain and a phrase there and opens the PHRASE.
@@ -72,6 +77,7 @@ there. The small map at the bottom right of the screen shows where you are.
 
 | Control | Does |
 |---|---|
+| **HOME held** | **help: the shortcuts for the screen you are on** |
 | SELECT / ALGORITHM | move the cursor: rows / columns |
 | K1-K4 | on a page of settings: the setting at the cursor and the next three. In the song, chains and phrases: K1 / K2 change the value under the cursor, K3 the item, K4 the tempo |
 | PRESETS | the track, 1 to 8 |
@@ -79,7 +85,6 @@ there. The small map at the bottom right of the screen shows where you are.
 | REC | clear the cell; held in a phrase: recording on or off |
 | PLAY | play what the view shows; **SEL + PLAY**: the song |
 | SAVE / SAVE held | save / load a project |
-| HOME held | the shortcuts for the screen you are on |
 | the last black key | the keys as pad, plain notes or chords |
 
 ## What's in it
