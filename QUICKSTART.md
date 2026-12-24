@@ -165,9 +165,11 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   into whichever phrase sounds. Play started from the phrase page (SEL + PLAY) keeps the page on the phrase
   entered instead.
 - **MIDI IN** (PROJECT, then SHIFT + UP: the MIDI page), all off in a new song. SYNC IN follows another
-  device's CLOCK, its TRANSPORT (START / STOP / CONTINUE) and its song position (SPP), in any combination. REC NOTE
+  device's CLOCK, its TRANSPORT (START / STOP / CONTINUE) and its song position (SPP: a row a bar), in any combination. A
+  song position moves a playing song at once; a stopped one waits there for CONTINUE (TRANSPORT on). REC NOTE
   CH records the notes arriving on that channel into the phrase playing, on the step they land on (REC VELOCITY
-  keeps their velocity). Each track can also answer notes on its own channel as a sound module: TRKn sets the
+  keeps their velocity; REC DEL/KIL their timing: DEL, the ticks a note came after its step, and KIL, the ticks it was
+  held). Each track can also answer notes on its own channel as a sound module: TRKn sets the
   channel, IN the instrument it plays, PG lets a program change pick the instrument, and MD how tracks sharing a
   channel share the notes (MONO, LEGATO, or POLY: a note each). SONGROW CUE CH: a note on it cues the song row of
   its number (queued while playing).

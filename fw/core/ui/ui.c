@@ -165,7 +165,8 @@ static void fx_help_open(void);
 static void fx_help_move(int dx, int dy);
 static void fx_help_insert(void);
 static void fx_help_draw(void);
-static int live_row(int *ahead);        /* (key() records through it; the MIDI recorder does too) */
+static int live_row(int *ahead);
+static int live_at(int *ahead, int *late);   /* (key() records through it; the MIDI recorder does too) */
 
 
 uint32_t ui_unsaved(void) { return unsaved; }
@@ -4844,8 +4845,10 @@ static void key(int n, int down)
 /* Where a note played NOW lands in the phrase that is playing on the cursor's track: the player's step plus the
  * part of the step in hand, less the output's own delay, rounded to the nearest step -- so what is recorded is
  * the step the player is HEARING, not the one it has reached. -1 when nothing is playing to write into.
- * (`ahead` says the note belongs to a step the player has not reached yet.) */
-static int live_row(int *ahead)
+ * (`ahead` says the note belongs to a step the player has not reached yet.) With `late`, the step under way instead
+ * of the nearest, and in *late the ticks into it (REC DEL/KIL writes them as the DEL). */
+static int live_row(int *ahead) { return live_at(ahead, 0); }
+static int live_at(int *ahead, int *late)
 {
     int p = cur_phrase();
     *ahead = 0;
@@ -4854,16 +4857,28 @@ static int live_row(int *ahead)
     int st = pv.step_ticks[cur_track] ? pv.step_ticks[cur_track] : 1;
     uint32_t tf = pv.tick_frames_q8 ? pv.tick_frames_q8 : 256;
     int32_t lat_q8 = (int32_t)(((uint32_t)plat_out_delay() << 16) / tf);   /* ticks, Q8 */
-    int32_t rel = pv.tick_in_step[cur_track] * 256 + pv.tick_frac - lat_q8 + st * 128;   /* (+ half a step: rounds) */
+    int32_t rel = pv.tick_in_step[cur_track] * 256 + pv.tick_frac - lat_q8 + (late ? 128 : st * 128);   /* (+ half a
+                                         * step, or half a tick: rounds) */
     int32_t span = st * 256, idx = rel >= 0 ? rel / span : -((-rel + span - 1) / span);
     *ahead = idx > 0;
+    if (late) *late = (int)((rel - idx * span) >> 8);
     return (pv.step[cur_track] + idx) & 15;
 }
 
 /* MIDI IN's note recorder (app.c's poll). The M8 wants the phrase view showing the playing phrase -- which is
  * LIVE REC's own condition -- so a recorded note lands on the same row a key would, through the same helper.
  * Recording does not sound the note: the sound module already did. */
-static int rec_row = -1, rec_ms, rec_note;   /* what is being held, for RECORD DELAY/KILL */
+static int rec_row = -1, rec_phr, rec_ms, rec_note;   /* what is being held, for REC DEL/KIL */
+static void rec_fx(f8_step_t *s, int cmd, int val)   /* REC DEL/KIL: cmd in the row at val, in the column that has it or
+                                         * the first free one (none: not written); val 0: taken out */
+{
+    int at = -1;
+    for (int k = 2; k >= 0; k--) if (!s->fx[k].cmd) at = k;
+    for (int k = 2; k >= 0; k--) if (s->fx[k].cmd == cmd) at = k;
+    if (at < 0) return;
+    if (val) { s->fx[at].cmd = (uint8_t)cmd; s->fx[at].val = (uint8_t)val; }
+    else if (s->fx[at].cmd == cmd) { s->fx[at].cmd = FX_NONE; s->fx[at].val = 0; }
+}
 static void midi_record_note(int chan, int note, int vel, int on)
 {
     int ahead = 0, row;
@@ -4872,8 +4887,15 @@ static void midi_record_note(int chan, int note, int vel, int on)
     if (p == F8_NONE) return;
     if (on) {
         if (!rec_on) return;            /* (REC off: nothing writes, MIDI IN's notes no more than the keys') */
-        row = live_row(&ahead);
+        int late = 0;
+        row = prj.midi_rec_del ? live_at(&ahead, &late) : live_row(&ahead);
         if (row < 0) return;
+        if (late) {                     /* (its columns full, no DEL to be had: the nearest step, as without) */
+            const f8_fx_t *x = prj.phrases[p].s[row].fx;
+            int room = 0;
+            for (int k = 0; k < 3; k++) room |= !x[k].cmd || x[k].cmd == FX_DEL;
+            if (!room) { late = 0; row = live_row(&ahead); }
+        }
         f8_step_t *s = &prj.phrases[p].s[row];
         f8_fx_t kc[3];
         int kc_src = keys_chord_of(row, kc);   /* (KEYS: CHORD: a note in is a root, as a key's) */
@@ -4888,27 +4910,22 @@ static void midi_record_note(int chan, int note, int vel, int on)
             if (inst < 0) inst = note_inst();   /* (none above: the most recent written; none at all: none made) */
             if (inst >= 0) s->inst = (uint8_t)inst;
         }
+        if (prj.midi_rec_del) { rec_fx(s, FX_KIL, 0); rec_fx(s, FX_DEL, late); }   /* (an earlier take's go) */
         last_note = s->note;
-        rec_row = row; rec_ms = (int)plat_ms(); rec_note = note;   /* (rec_note the MIDI's: its release matches it) */
+        rec_row = row; rec_phr = p; rec_ms = (int)plat_ms(); rec_note = note;   /* (rec_note the MIDI's: its release matches it) */
         changed();
         return;
     }
-    /* the note let go: RECORD DELAY/KILL, from how long it was held. F8 Tracker's reading of DEL and KIL -- a note
-     * shorter than half its step is a KIL on its row, one held past the step's end a DEL of the ticks it
-     * lasted. (The M8 documents the two commands, not the rule it records them by.) */
-    if (!rec_note || rec_row < 0 || note != rec_note) return;
+    /* the note let go. REC DEL/KIL writes a note as it was played: DEL, the ticks it came after its step (above, as
+     * it came), and KIL, the ticks it was held -- KIL counts from the note, after the DEL. Longer than KIL can say:
+     * none, and the note rings to the next. (The M8 documents the two commands, not the rule it records them by.) */
+    if (rec_row < 0 || note != rec_note) return;
     if (prj.midi_rec_del) {
-        uint32_t tf = pv.tick_frames_q8 ? pv.tick_frames_q8 : 256;
-        int st = pv.step_ticks[cur_track] ? pv.step_ticks[cur_track] : 1;
-        int step_ms = (int)(((uint64_t)(pv.tick_frames_q8 >> 8) * 1000u / PLAT_RATE) * (uint32_t)st);
-        int held_ms = (int)plat_ms() - rec_ms;
-        f8_step_t *s = &prj.phrases[p].s[rec_row];
-        if (step_ms > 0 && held_ms < step_ms / 2) {
-            if (!s->fx[0].cmd) { s->fx[0].cmd = FX_KIL; s->fx[0].val = 0; }
-        } else if (step_ms > 0 && (int)(tf >> 8) > 0) {
-            int ticks = held_ms * PLAT_RATE / (int)(tf >> 8) / 1000;
-            if (ticks > 255) ticks = 255;
-            if (!s->fx[0].cmd && ticks > 0) { s->fx[0].cmd = FX_DEL; s->fx[0].val = (uint8_t)ticks; }
+        uint32_t tf = pv.tick_frames_q8 >> 8, held = plat_ms() - (uint32_t)rec_ms;
+        if (tf && held < 60000u) {
+            uint32_t ticks = (held * (PLAT_RATE / 100u) / 10u + tf / 2u) / tf;
+            if (!ticks) ticks = 1;
+            if (ticks <= 255u) rec_fx(&prj.phrases[rec_phr].s[rec_row], FX_KIL, (int)ticks);
         }
         changed();
     }

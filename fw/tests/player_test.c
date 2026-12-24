@@ -1896,10 +1896,26 @@ int main(void)
         mi_clear();
         prj.midi_sync_in = MS_TRANSPORT | MS_SPP;
         prj.song[4][0] = 0x30;
-        mi_push(0xF2, (uint8_t)((64 >> 7) & 0x7F), (uint8_t)(64 & 0x7F), now_ms);   /* 64 sixteenths -> row 4 */
-        for (int i = 0; i < 200; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }
-        player_view(&v);
-        CHECK(v.song_row[0] == 4, "the song position put track 1 on row %d, not 4", v.song_row[0]);
+#define SPP(n) mi_push(0xF2, (uint8_t)((n) & 0x7F), (uint8_t)(((n) >> 7) & 0x7F), now_ms)   /* (the wire's order: low bits first) */
+#define RUN(ms) do { for (int i = 0; i < (ms); i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; } player_view(&v); } while (0)
+        {
+            uint8_t s1 = prj.song[1][0], s9 = prj.song[9][0];
+            prj.song[1][0] = prj.song[9][0] = 0x30;
+            SPP(16);                            /* bar 2, stopped: silent until CONTINUE, then row 1 */
+            RUN(200);
+            CHECK(v.mode == PM_STOP, "the song position started a stopped song (mode %d)", v.mode);
+            mi_push(0xFB, 0, 0, now_ms); RUN(60);
+            CHECK(v.mode == PM_SONG && v.song_row[0] == 1, "SPP 16, CONTINUE: mode %d row %d, not row 1", v.mode, v.song_row[0]);
+            SPP(144); RUN(60);                  /* playing: there at once; and over 127, both bytes count */
+            CHECK(v.mode == PM_SONG && v.song_row[0] == 9, "SPP 144 while playing: mode %d row %d, not row 9", v.mode, v.song_row[0]);
+            mi_push(0xFC, 0, 0, now_ms); SPP(64); mi_push(0xFB, 0, 0, now_ms); RUN(60);   /* (a DAW's jump, all at once) */
+            CHECK(v.mode == PM_SONG && v.song_row[0] == 4, "STOP, SPP 64, CONTINUE: mode %d row %d, not row 4", v.mode, v.song_row[0]);
+            mi_push(0xFC, 0, 0, now_ms); SPP(16); RUN(60);
+            CHECK(v.mode == PM_STOP, "STOP, SPP: still playing (mode %d)", v.mode);
+            mi_push(0xFA, 0, 0, now_ms); RUN(60);   /* START: the start, whatever the position said */
+            CHECK(v.mode == PM_SONG && v.song_row[0] == 0, "START after SPP: mode %d row %d, not row 0", v.mode, v.song_row[0]);
+            prj.song[1][0] = s1; prj.song[9][0] = s9;
+        }
         prj.midi_sync_in = 0;
         player_stop();
         for (int i = 0; i < 60; i += 6) { app_audio(buf, PLAT_HALF); app_poll(); now_ms += 6; }

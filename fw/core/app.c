@@ -110,19 +110,23 @@ void midi_poll(void)
                     player_play_song(0);            /* the master starts the song from its start */
                 }
             } else if (st == 0xFBu) {               /* CONTINUE */
-                if (prj.midi_sync_in & MS_TRANSPORT) player_continue();
+                if (prj.midi_sync_in & MS_TRANSPORT) {
+                    clk_n = 0; clk_follow = 0; clk_lost = 0; clk_last_ms = e.ms;   /* (counted from here, as START's) */
+                    if (prj.midi_sync_in & MS_CLOCK) player_ext_clock(0, e.ms, 0);
+                    player_continue();          /* (from the song position, where one came since the stop) */
+                }
             } else if (st == 0xFCu) {               /* STOP */
                 if (prj.midi_sync_in & MS_TRANSPORT) player_pause();
             }
-        } else if (st == 0xF2u) {                   /* song position: in 1/16 notes, LSB first */
+        } else if (st == 0xF2u) {                   /* song position: in 1/16 notes, the low seven bits first */
             if (prj.midi_sync_in & MS_SPP) {
-                uint32_t spp = ((uint32_t)e.m[1] << 7) | e.m[2];
+                uint32_t spp = e.m[1] | ((uint32_t)e.m[2] << 7);
                 /* one song row is a 16-step phrase, i.e. one bar at 4/4, so 16 sixteenths. (The M8 does not
                  * publish its own mapping; this is F8 Tracker's convention, and this division is the one line to
                  * change if it should be another.) */
                 uint32_t row = spp / 16u;
                 if (row >= F8_SONG_ROWS) row = F8_SONG_ROWS - 1;
-                player_play_song((int)row);
+                player_song_pos((int)row);      /* (stopped: CONTINUE's place, and silent till then) */
             }
         } else if (st >= 0x80u && st < 0xF0u) {     /* a channel message: notes, CCs, program change */
             midi_channel_msg(e.m[0], e.m[1], e.m[2]);

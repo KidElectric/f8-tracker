@@ -300,6 +300,8 @@ static volatile struct { uint32_t seq, n, at_ms, per_us; } ext;
 static volatile uint8_t ext_on;         /* 1: the song follows the outside clock */
 static uint32_t ext_tick_q8;            /* a tick at the clock's tempo, Q8 (the last whole read) */
 static uint32_t play_tick_n;            /* ticks since the transport started: the player's own place */
+static volatile uint8_t spos_on, spos_row;   /* a song position just in (player_song_pos), and its row */
+static int cue_row = -1;                /* the one RQ_CONT starts at: it came with the song stopped */
 static uint8_t pm_back;                 /* what RQ_PAUSE stopped: the mode RQ_CONT goes back to */
 
 void player_ext_sync(int on)
@@ -359,6 +361,7 @@ void player_init(void)
      * LEGATO note would then not retrigger, and a note off for 0 would release a track that never played */
     memset(midi_hold, F8_NONE, sizeof midi_hold);
     memset(midi_age, 0, sizeof midi_age);
+    spos_on = 0; cue_row = -1;
     mode = PM_STOP;
     set_tempo(prj.tempo ? prj.tempo : 120);
     tick_acc_q8 = 0;
@@ -1490,6 +1493,16 @@ static void stop_all(void)
                    * the last phrase's; the commands that set them run again from their own phrases) */
 }
 
+static void song_start(int row)         /* the song from row, now */
+{
+    stop_all();
+    transport_start();
+    mode = PM_SONG;
+    tick_acc_q8 = 0;
+    cue_row = -1;
+    for (int t = 0; t < F8_TRACKS; t++) track_start_song(t, row);
+}
+
 static void apply_requests(void)
 {
     int r = rq;
@@ -1504,8 +1517,14 @@ static void apply_requests(void)
         if (k == ME_NOTE) midi_note(ch, a, b & 0x7Fu, (b & 0x80u) != 0);
         else midi_program(ch, a);
     }
+    if (spos_on) {                      /* the song position, before the request: a STOP or CONTINUE with it in one block
+                                         * then pauses or goes on from the new place */
+        spos_on = 0;
+        if (mode == PM_STOP) cue_row = spos_row; else song_start(spos_row);
+    }
     if (r) {
         rq = RQ_NONE;
+        if (r == RQ_CONT && mode == PM_STOP && cue_row >= 0) { r = RQ_SONG; rq_a = (uint8_t)cue_row; }
         if (r == RQ_QUEUE && mode == PM_STOP) {   /* stopped: what was queued at once, as PLAY in its view */
             r = rq_row == PM_SONG ? RQ_SONG : rq_row == PM_CHAIN ? RQ_CHAIN : RQ_PHRASE;
             if (r == RQ_SONG) rq_a = rq_b;  /* (the song's row) */
@@ -1555,13 +1574,9 @@ static void apply_requests(void)
         else if (r == RQ_CONT) {
             if (mode == PM_STOP && pm_back) { mode = pm_back; tick_acc_q8 = 0; play_tick_n = 0; }
         }
-        else if (r == RQ_SONG) {
-            stop_all();
-            transport_start();
-            mode = PM_SONG;
-            tick_acc_q8 = 0;
-            for (int t = 0; t < F8_TRACKS; t++) track_start_song(t, rq_a);
-        } else if (r == RQ_CHAIN || r == RQ_PHRASE) {
+        else if (r == RQ_SONG) song_start(rq_a);
+        else if (r == RQ_CHAIN || r == RQ_PHRASE) {
+            cue_row = -1;
             stop_all();
             transport_start();
             mode = r == RQ_CHAIN ? PM_CHAIN : PM_PHRASE;
@@ -1633,6 +1648,7 @@ void player_queue_song(int row) { player_queue(PM_SONG, 0, row); }
 void player_stop(void) { rq = RQ_STOP; }
 void player_pause(void) { rq = RQ_PAUSE; }
 void player_continue(void) { rq = RQ_CONT; }
+void player_song_pos(int row) { spos_row = (uint8_t)row; spos_on = 1; }
 void player_preview(int inst, int note, int on)
 {
     if (on && !settings.keys_on) return;   /* (the settings': the keys make no sound; a release still ends the note) */

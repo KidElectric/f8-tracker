@@ -25,7 +25,7 @@ MIDI in and out, and a performance mode.
 > FM-1 work ([credits](#license-and-credits)), and it is not affiliated with Dirtywave. If you want an M8,
 > [buy an M8](https://dirtywave.com).
 
-> **Status: beta (0.1.4).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
+> **Status: beta (0.1.5).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
 
 ## Install
 

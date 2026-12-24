@@ -194,6 +194,44 @@ int main(int argc, char **argv)
             mi_push(0x80, 69, 0x00);
             run(40);
             press(B_REC); run(600); release(B_REC); run(40);   /* REC on again */
+            /* REC DEL/KIL: the row and its DEL are where the note came (to a tick), and KIL how long it was held -- a long
+             * note is not a late one. An earlier take's DEL and KIL on the row go; a full row keeps its commands */
+            prj.midi_rec_del = 1;
+            static const int OFF[5] = { 0, 30, 60, 90, 110 }, HOLD[5] = { 30, 100, 300, 500, 60 };
+            for (int k = 0; k < 6; k++) {
+                int i = k % 5, full = k == 5;
+                for (int g = 0; g < 3000; g += 6) { run(6); player_view(&v); if (v.step[0] == 3 && v.tick_in_step[0] == 0) break; }
+                ph = v.phrase[0];
+                for (int r = 0; r < 16; r++) {
+                    f8_step_t *q = &prj.phrases[ph].s[r];
+                    q->note = F8_NONE;
+                    for (int c = 0; c < 3; c++) { q->fx[c].cmd = full ? FX_VOL : FX_NONE; q->fx[c].val = 0x33; }
+                    if (!full) { q->fx[0].cmd = FX_DEL; q->fx[1].cmd = FX_KIL; q->fx[2].cmd = FX_VOL; }
+                }
+                run(OFF[i]); player_view(&v);
+                double tick_ms = v.tick_frames_q8 / 256.0 * 1000 / PLAT_RATE;
+                double at = v.step[0] * v.step_ticks[0] + v.tick_in_step[0] + v.tick_frac / 256.0 - plat_out_delay() * 1000.0 / PLAT_RATE / tick_ms;
+                mi_push(0x90, 71, 0x6A); run(HOLD[i]);
+                mi_push(0x80, 71, 0); run(12);
+                int row = -1, del = 0, kil = 0, vols = 0;
+                for (int r = 0; r < 16; r++) if (prj.phrases[ph].s[r].note == 71) row = r;
+                WANT(row >= 0, "REC DEL/KIL %d: not recorded", k);
+                if (row < 0) continue;
+                for (int c = 0; c < 3; c++) {
+                    const f8_fx_t *x = &prj.phrases[ph].s[row].fx[c];
+                    if (x->cmd == FX_DEL) del = x->val;
+                    if (x->cmd == FX_KIL) kil = x->val;
+                    vols += x->cmd == FX_VOL && x->val == 0x33;
+                }
+                double got = row * v.step_ticks[0] + del, want_k = HOLD[i] / tick_ms;
+                WANT(del < v.step_ticks[0], "REC DEL/KIL %d: DEL %d is a step or more", k, del);
+                if (full) { WANT(vols == 3, "REC DEL/KIL: a full row's commands were written over"); continue; }
+                WANT(got - at < 1.0 && at - got < 1.0, "REC DEL/KIL %d: at tick %.2f, wrote row %d DEL %d", k, at, row, del);
+                WANT(kil >= 1 && kil - want_k < 1.5 && want_k - kil < 1.5, "REC DEL/KIL %d: held %.1f ticks, KIL %d", k, want_k, kil);
+                WANT(vols == 1, "REC DEL/KIL %d: the row's own command is gone", k);
+            }
+            prj.midi_rec_del = 0;
+            for (int r = 0; r < 16; r++) for (int c = 0; c < 3; c++) { prj.phrases[ph].s[r].fx[c].cmd = FX_NONE; prj.phrases[ph].s[r].fx[c].val = 0; }
             prj.midi_rec_chan = 0;
         }
     }
