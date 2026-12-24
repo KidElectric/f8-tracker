@@ -7,6 +7,6 @@
   "editor": "https://kidelectric.github.io/f8-tracker/#samples",
   "image": "docs/card.png",
   "color": "#00BCD4",
-  "sounds": "licensed: Amen loop cw_amen_classic by Dmitriy \"Cyberworm\" Vasilyev (rhythm-lab.com), royalty free; Braids wavetables by Mutable Instruments, MIT. The drum kit is our own, synthesized in code",
+  "sounds": "licensed: Amen loop cw_amen_classic by Dmitriy \"Cyberworm\" Vasilyev, from Rhythm Lab, royalty free; Braids wavetables by Mutable Instruments, MIT. The drum kit is our own, synthesized in code",
   "verify": "hub-160d64c5"
 }
