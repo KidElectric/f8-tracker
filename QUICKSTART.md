@@ -218,7 +218,8 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   color change is written to the flash a moment later, so a song may dip for an instant as you edit. BACK UP EVERYTHING includes the custom theme, and RESTORE puts it back.)
 - **The pad click** (SETTINGS): a pad key's press plays a short click into the speaker and the jack, at
   PAD CLICK 0-0F (0: none, 0F the loudest; default 09) -- after MASTER and LINE GAIN, so neither scales it, and
-  only while the song is stopped (a pause counts as stopped). The keyboard's switch key (the last black key) and
+  only while the song is stopped (a pause counts as stopped). PLAY, and EDIT (SEL) on a phrase's row, do not click:
+  what they play is what you hear. The keyboard's switch key (the last black key) and
   the rest key (the last white key) click too. The USB audio the computer hears never has it.
 - **The metronome** (SETTINGS' **METRONOME**, 0-0F; 0: off): while the song plays, a DRUMSYN rim hit on every beat,
   the bar's first an octave higher (C-5, then C-4 three times). Like the pad click, it goes to the speaker and the

@@ -3910,13 +3910,23 @@ static int pad_key(int n, int down)     /* 1: n is a pad key (handled) */
     }
     return pad_act(a, n, down);
 }
+/* a pad press that is there to be heard: no PAD CLICK over it (the user's rule, 2026-12-23). PLAY (not OPTION + PLAY,
+ * the solo), and SEL alone on a phrase's row, which plays the row at its release -- not with a key held that makes
+ * it a cut, a paste, a clone or the FX help, nor in selection mode or over the help */
+static int pad_sounds(int a)
+{
+    if (a == PK_PLAY) return !opt_held();
+    return a == PK_EDIT && view == V_PHRASE && cur_phrase() != F8_NONE && !sel_mode && !fx_help && !opt_held() &&
+           !pad_held[PK_SHIFT] && !pad_held[PK_UP] && !pad_held[PK_DOWN];
+}
 /* a pad function a (PK_*) pressed or let go: from key n, or from the input's own pad (n: ARROW_PAD + its bit) */
 static int pad_act(int a, int n, int down)
 {
     if (a >= PK_EDIT) pad_held[a] = (uint8_t)down;
     /* SETTINGS' PAD CLICK: a pad key's press plays the click, at the SETTINGS' level, only while the song
-     * is stopped (a click during a song would be a metronome). Pause is PM_STOP, so it clicks there too. */
-    if (down) plat_pad_click(pv.mode == PM_STOP ? settings.pad_click : 0);
+     * is stopped (a click during a song would be a metronome). Pause is PM_STOP, so it clicks there too. Not a
+     * press that makes a sound of its own (pad_sounds). */
+    if (down) plat_pad_click(pv.mode == PM_STOP && !pad_sounds(a) ? settings.pad_click : 0);
     switch (a) {
     case PK_UP: case PK_DOWN: case PK_LEFT: case PK_RIGHT:
         if (down) { pad_arrow(a, 0); arrow_key = n; arrow_next = plat_ms() + 350; }

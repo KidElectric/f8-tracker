@@ -40,6 +40,9 @@ int plat_sysex_send(const uint8_t *m, uint32_t n) { (void)m; (void)n; return 0; 
 int plat_battery(void) { return -1; }
 void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2); }
 
+static int clicks;                      /* the pad clicks heard */
+void plat_pad_click(uint8_t level) { clicks += level != 0; }
+
 static int16_t audio[PLAT_HALF * 2];
 static void run(int ms)
 {
@@ -1756,6 +1759,37 @@ int main(void)
                 WANT(!v.playing[3], "SHIFT + PLAY, row %d: track 4 plays, with no chain", R);
                 player_stop(); run(60);
             }
+        prj = keep;
+    }
+    /* PAD CLICK: none on a press that sounds -- PLAY, and SEL alone on a phrase's row; the other presses click */
+    {
+        static f8_project_t keep;
+        keep = prj;
+        player_stop(); run(60);
+        settings.pad_click = 9;
+        prj.song[0][0] = 0x70; prj.chains[0x70].phrase[0] = 0x70;
+        prj.phrases[0x70].s[0].note = 60; prj.phrases[0x70].s[0].inst = 0x30;
+        model_inst_default(&prj.insts[0x30], IT_WAVSYNTH);
+        tap(B_SEQ); turn(K_SELECT, -300); turn(K_ALG, -20);
+        for (int k = 0; k < 3 && ui_keys_mode() != 0; k++) key(25);
+        #define CLICKS(want, what, ...) do { clicks = 0; __VA_ARGS__; WANT(clicks == want, "PAD CLICK, %s: %d clicks, want %d", what, clicks, want); } while (0)
+        CLICKS(1, "SEL in SONG", key(P_EDIT));
+        tap(B_EDIT);
+        WANT(ui_view() == 2, "PAD CLICK: not in PHRASE (view %d)", ui_view());
+        for (int k = 0; k < 3 && ui_keys_mode() != 0; k++) key(25);
+        turn(K_SELECT, -40); turn(K_ALG, -10);
+        CLICKS(0, "SEL on a phrase row", khold(P_EDIT); krel(P_EDIT); WANT(snd_active(0), "SEL on a phrase row played nothing"));
+        run(1000);
+        CLICKS(1, "an arrow", key(P_DOWN));
+        CLICKS(1, "SEL + an arrow", khold(P_EDIT); key(P_RIGHT); krel(P_EDIT));
+        CLICKS(2, "SHIFT + SEL", khold(P_SHIFT); key(P_EDIT); krel(P_SHIFT));
+        CLICKS(0, "PLAY, then PLAY", key(P_PLAY); run(60); key(P_PLAY));
+        run(60);
+        CLICKS(1, "SHIFT + PLAY", khold(P_SHIFT); key(P_PLAY); krel(P_SHIFT));
+        player_stop(); run(60);
+        CLICKS(2, "OPTION + PLAY (the solo)", khold(P_OPTION); khold(P_PLAY); krel(P_PLAY); krel(P_OPTION));
+        player_all_on();
+        tap(B_SEQ);
         prj = keep;
     }
     /* The tracks' meters: a key on INST. moves its track's (the cursor's, no other's), and every bar falls to nothing
