@@ -395,7 +395,7 @@ async function dropOn(i, dt) {
 }
 // files into slot `at` and the empty ones after it (at the first empty one, if `at` is null)
 async function addFiles(files, at, overwriteFirst) {
-  files = files.filter((f) => /^audio\//.test(f.type) || /\.(wav|aiff?|mp3|flac|ogg|m4a)$/i.test(f.name));
+  files = files.filter((f) => /^audio\//.test(f.type) || /\.(wav|aiff?|mp3|flac|ogg|opus|m4a|aac|caf)$/i.test(f.name));
   if (!files.length) { status("Those are not sounds.", "err"); return; }
   const order = [];
   if (at != null && overwriteFirst) order.push(at);

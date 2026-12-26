@@ -68,3 +68,7 @@ async function connect(target) {
 }
 root.F8_link = { connect, emulator, midiAccess, serial, FM1_PORT };
 })(typeof window !== "undefined" ? window : globalThis);
+
+/* a phone's pickers take any file: the types an input names narrow what the phone's own picker offers, and may leave
+ * out whole places (Dropbox was missing from an iPhone's); every file is checked once it is picked anyway */
+if (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) for (const i of document.querySelectorAll('input[type="file"]')) i.removeAttribute("accept");

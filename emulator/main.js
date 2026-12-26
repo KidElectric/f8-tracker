@@ -571,6 +571,9 @@
     }
     emu.convertKept = convertKept;
 
+    /* a phone's pickers take any file: the types an input names narrow what the phone's own picker offers, and may leave
+     * out whole places (Dropbox was missing from an iPhone's); every file is checked once it is picked anyway */
+    if (matchMedia("(pointer: coarse)").matches) for (const i of document.querySelectorAll('input[type="file"]')) i.removeAttribute("accept");
     $("seed-file").addEventListener("click", () => $("seed-pick").click());
     $("seed-pick").addEventListener("change", async () => {
         const f = $("seed-pick").files[0];
