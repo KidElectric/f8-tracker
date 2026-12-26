@@ -60,8 +60,8 @@ label.k { color: var(--lgrey); font-size: 12px; letter-spacing: .08em; text-tran
 .room .meter.over { box-shadow: 0 0 0 1px var(--lred); }
 .room .what { display: flex; justify-content: space-between; font: 12px/1.6 var(--mono); }
 
-.main { display: grid; grid-template-columns: 330px 1fr; gap: 16px; align-items: start; }
-@media (max-width: 860px) { .main { grid-template-columns: 1fr; } }
+.main { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
 
 /* the slots: U01-U16, a sound dropped on one goes there, one dragged on another swaps them */
 .slots { border: 1px solid var(--dgrey); }
@@ -80,6 +80,11 @@ label.k { color: var(--lgrey); font-size: 12px; letter-spacing: .08em; text-tran
 .slot.drop { box-shadow: inset 0 0 0 1px var(--yellow); }
 .slot.busy .sub { color: var(--yellow); }
 .slot .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; vertical-align: middle; }
+.recdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--lred); margin-right: 7px; }
+.miclev { height: 14px; background: #1B1B1B; margin: 12px 0 6px; overflow: hidden; }
+.miclev i { display: block; height: 100%; width: 0; background: var(--green); }
+.miclev i.hot { background: var(--lred); }
+.mictime { font: 22px/1.3 var(--mono); color: var(--white); }
 .side-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .hint { color: var(--dgrey); font-size: 12px; margin: 8px 0 0; }
 .hint b { color: var(--lgrey); font-weight: 400; }
@@ -97,6 +102,7 @@ label.k { color: var(--lgrey); font-size: 12px; letter-spacing: .08em; text-tran
 .empty-ed { display: grid; place-content: center; text-align: center; min-height: 380px; gap: 12px; color: var(--lgrey); }
 .empty-ed .big { font: 600 15px/1.3 var(--sans); letter-spacing: .1em; color: var(--white); }
 .facts { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 10px; }
+.facts .chip { white-space: normal; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; }
 .status { margin-top: 10px; min-height: 1.45em; color: var(--white); overflow-wrap: anywhere; }
@@ -145,6 +151,7 @@ details b { color: var(--white); font-weight: 400; }
       <div class="slots" id="slots" role="listbox" aria-label="the sixteen bank slots"></div>
       <div class="side-actions">
         <button class="btn" id="add">ADD SOUNDS…</button>
+        <button class="btn" id="rec" title="record a sound with this computer's or phone's microphone"><span class="recdot"></span>RECORD</button>
         <button class="btn danger" id="clear" disabled>CLEAR SLOT</button>
         <input type="file" id="files" accept="audio/*,.wav,.aif,.aiff,.mp3,.flac,.ogg" multiple hidden>
       </div>
@@ -175,6 +182,8 @@ details b { color: var(--white); font-weight: 400; }
     <ul>
       <li>The FM-1 keeps <b>224 KB</b> for samples: about <b>20 s at 22 kHz</b>, 10 s at 44.1 kHz. Each slot's rate is its own;
         a lower rate holds more and sounds darker. A sample plays at its own pitch on C-4.</li>
+      <li><b>RECORD</b> takes a sound from the microphone, 20 s at most, into an empty slot. The silence around it is trimmed
+        (<b>UNTRIM</b> brings it back). The recording stays in this browser.</li>
       <li>Slices: on the instrument, <b>SLICE ON</b> and <b>F-4</b> plays slice 00, F#4 slice 01, on up; <b>SLI</b> in a
         phrase picks one. Click the wave to hear from there, <b>shift-click</b> to add a slice, drag a slice's flag to move it,
         right-click a flag (or drag it off) to remove it. Keys <b>1-9</b> play slices 1-9, <b>space</b> the whole sample.</li>
@@ -421,7 +430,8 @@ function drawEditor() {
   const ed = $("ed"), s = slots[sel];
   if (!s) {
     ed.innerHTML = `<div class="empty-ed"><div class="big">${u2(sel)} IS EMPTY</div><div>Drop a sound here or on its row, or</div>
-      <div><button class="btn" id="ed-add">CHOOSE A SOUND…</button></div></div>`;
+      <div><button class="btn" id="ed-add">CHOOSE A SOUND…</button> <button class="btn" id="ed-rec"><span class="recdot"></span>RECORD</button></div></div>`;
+    $("ed-rec").addEventListener("click", () => record(sel));
     $("ed-add").addEventListener("click", () => { pendingSlot = sel; $("files").click(); });
     ed.ondragover = (e) => e.preventDefault();
     ed.ondrop = (e) => { e.preventDefault(); e.stopPropagation(); dropOn(sel, e.dataTransfer); };
@@ -445,7 +455,7 @@ function drawEditor() {
       <span class="grp"><label class="k" for="ed-even">Even</label><input type="number" id="ed-even" min="2" max="64" value="${Math.max(2, s.slices.length || 8)}"><button class="btn" id="ed-evengo">SLICE</button></span>
       <span class="grp"><label class="k" for="ed-sens">Hits</label><input type="range" id="ed-sens" min="0" max="100" value="50"><button class="btn" id="ed-auto">FIND</button></span>
       <span class="grp"><button class="btn" id="ed-noslice"${s.slices.length ? "" : " disabled"}>NO SLICES</button></span>
-      <span class="grp"><button class="btn" id="ed-trim" title="cut the sound to the part between the two trim handles (drag them in from the wave's edges)">TRIM</button><button class="btn" id="ed-untrim"${s.src && s.src.kind === "file" && s.trim && (s.trim[0] || s.trim[1] != null) ? "" : " disabled"}>UNTRIM</button></span>
+      <span class="grp"><button class="btn" id="ed-trim" title="cut the sound to the part between the two trim handles (drag them in from the wave's edges)">TRIM</button><button class="btn" id="ed-untrim"${s.src && s.trim && (s.trim[0] || s.trim[1] != null) ? "" : " disabled"}>UNTRIM</button></span>
     </div>
     <div class="facts" id="ed-facts"></div>`;
   const name = $("ed-name");
@@ -723,7 +733,7 @@ $("connect").addEventListener("click", async () => {
 let busy = false;
 function lock(on) {
   busy = on;
-  for (const id of ["write", "load", "open", "save", "new", "connect", "add", "to-fm1", "to-emu"]) $(id).disabled = on;
+  for (const id of ["write", "load", "open", "save", "new", "connect", "add", "rec", "to-fm1", "to-emu"]) $(id).disabled = on;
   $("clear").disabled = on || !slots[sel];
   if (!on) drawRoom();
 }
@@ -818,6 +828,119 @@ $("files").addEventListener("change", async (e) => {
   e.target.value = "";
   if (f.length) await addFiles(f, pendingSlot != null ? pendingSlot : slots[sel] ? null : sel, pendingSlot != null);
 });
+
+/* ---- RECORD: the microphone into a slot, as raw samples (no codec), 20 s at most ---- */
+const MIC_MAX = 20;
+const MIC_WORKLET = `registerProcessor("f8-mic", class extends AudioWorkletProcessor {
+  constructor() { super(); this.b = new Float32Array(2048); this.n = 0; }
+  process(ins) {
+    const c = ins[0]; if (!c.length) return true;
+    for (let i = 0; i < c[0].length; i++) {
+      let v = 0; for (const ch of c) v += ch[i];
+      this.b[this.n++] = v / c.length;
+      if (this.n === this.b.length) { this.port.postMessage(this.b); this.b = new Float32Array(2048); this.n = 0; }
+    }
+    return true;
+  }
+});`;
+// an iPhone's page is for playing or for recording (the emulator asks for "playback", which has no microphone): this
+// page, the one around it and its other tabs, set for recording; the function returned puts them back as they were
+function sessionToRecord() {
+  const back = [], all = [window];
+  try { all.push(window.parent, ...[...window.parent.document.querySelectorAll("iframe")].map((f) => f.contentWindow)); } catch (_) { /* opened alone */ }
+  for (const w of new Set(all)) {
+    try {
+      const a = w.navigator.audioSession;
+      if (!a) continue;
+      const was = a.type;
+      a.type = "play-and-record";
+      back.push(() => { a.type = was; });
+    } catch (_) { /* another site's page */ }
+  }
+  return () => back.forEach((f) => { try { f(); } catch (_) { /* gone */ } });
+}
+// where the sound is in a recording, [start, end] seconds: louder than the room's own noise; the taps on the screen
+// at its two ends left out
+function soundIn(x, rate) {
+  const w = Math.round(rate * .005), n = Math.floor(x.length / w), e = new Float32Array(n);
+  for (let k = 0; k < n; k++) { let q = 0; for (let i = k * w; i < (k + 1) * w; i++) q += x[i] * x[i]; e[k] = Math.sqrt(q / w); }
+  const a = Math.min(16, n >> 2), b = n - Math.min(20, n >> 2), body = e.slice(a, b).sort();
+  const loud = body[body.length - 1], floor = body[body.length >> 3], th = Math.min(loud * .25, Math.max(loud * .03, floor * 3));
+  let s = a, t = b - 1;
+  while (s < t && e[s] < th) s++;
+  while (t > s && e[t] < th) t--;
+  return [Math.max(0, s - 1) * .005, Math.min(n, t + 13) * .005];
+}
+let recording = false;
+async function record(at) {
+  if (busy || recording) return;
+  if (at == null) at = slots[sel] ? slots.findIndex((s) => !s) : sel;
+  if (at < 0) { status("All sixteen slots are full: clear one to record.", "warn"); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { status("This browser gives this page no microphone (it needs an https:// page).", "err"); return; }
+  recording = true;
+  stop();
+  const sessionBack = sessionToRecord();
+  const c = new (window.AudioContext || window.webkitAudioContext)();   // (made in the tap itself: Safari's rule)
+  c.resume().catch(() => {});
+  let stream = null, open = true;
+  const parts = []; let got = 0, peak = 0;
+  try {
+    status("Asking for the microphone…");
+    // (as it is: no echo canceling, noise gate or leveling, which are for speech)
+    const want = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
+    let top = null;                                  // (opened as a file, a frame is refused: the page around it asks)
+    try { if (window.parent.location.protocol === "file:") top = window.parent.F8_page; } catch (_) { /* */ }
+    stream = await (top && top.mic ? top.mic(want) : navigator.mediaDevices.getUserMedia(want));
+    await c.audioWorklet.addModule("data:text/javascript;charset=utf-8," + encodeURIComponent(MIC_WORKLET));
+    if (c.state !== "running") await c.resume();
+    const node = new AudioWorkletNode(c, "f8-mic");
+    status("");
+    const go = await ask(`<h2>Recording into ${u2(at)}</h2><div class="miclev"><i id="mic-lev"></i></div><div class="mictime" id="mic-time">0.0 s</div>
+      <p>${MIC_MAX} s at most. The silence before and after the sound is trimmed.</p>`,
+      [{ label: "CANCEL", value: false }, { label: "■ STOP", value: true, kind: "go" }], (box) => {
+        const end = () => { if (open) { open = false; box.querySelector(".btns .go").click(); } };
+        let lev = 0;
+        node.port.onmessage = (e) => {
+          if (!open) return;
+          parts.push(e.data); got += e.data.length;
+          let p = 0; for (const v of e.data) p = Math.max(p, Math.abs(v));
+          peak = Math.max(peak, p); lev = Math.max(p, lev * .8);
+          const bar = box.querySelector("#mic-lev"), time = box.querySelector("#mic-time");
+          if (bar) { bar.style.width = Math.min(100, 100 * Math.sqrt(lev)) + "%"; bar.className = lev > .98 ? "hot" : ""; }
+          if (time) time.textContent = (got / c.sampleRate).toFixed(1) + " s";
+          if (got >= MIC_MAX * c.sampleRate) end();
+        };
+        stream.getAudioTracks()[0].onended = end;        // (a call, the microphone unplugged: what there is, kept)
+        c.createMediaStreamSource(stream).connect(node).connect(c.destination);   // (silent: only so that it runs)
+      });
+    open = false;
+    if (!go) { status("Nothing recorded.", ""); return; }
+    if (got < c.sampleRate * .15) { status("Too short: nothing recorded.", "warn"); return; }
+    if (peak < .001) { status("The microphone heard nothing: check that this page may use it, and that it is not muted.", "err"); return; }
+    const data = new Float32Array(got); let o = 0, dc = 0;
+    for (const p of parts) { data.set(p, o); o += p.length; }
+    for (const v of data) dc += v / got;
+    for (let i = 0; i < got; i++) data[i] -= dc;
+    const names = slots.map((s) => s && s.name); let k = 1;
+    while (names.includes("MIC " + String(k).padStart(2, "0"))) k++;
+    const s = { name: "MIC " + String(k).padStart(2, "0"), rate: 22050, slices: [], norm: true, src: { kind: "pcm", rate: c.sampleRate, data }, trim: soundIn(data, c.sampleRate) };
+    lock(true);
+    try { await encodeSlot(s); slots[at] = s; sel = at; } finally { lock(false); }
+    changed();
+    if (matchMedia("(max-width: 860px)").matches) $("ed").scrollIntoView({ block: "start" });   // (one column: the sample is below the slots)
+    status(`Recorded: ${s.name} is ${u2(at)}, ${secs(s.frames, s.rate)}.${peak > .98 ? " It was too loud and clipped: try further from the microphone." : ""}`, peak > .98 ? "warn" : "done");
+  } catch (e) {
+    status(e.name === "NotAllowedError" ? "The microphone was not allowed: allow it for this page in the browser's settings, then RECORD again."
+         : e.name === "NotFoundError" ? "No microphone found." : `Recording failed: ${e.message || e}`, "err");
+  } finally {
+    open = false;
+    if (stream) stream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+    c.close().catch(() => {});
+    sessionBack();
+    recording = false;
+  }
+}
+$("rec").addEventListener("click", () => record(null));
 $("clear").addEventListener("click", () => {
   if (!slots[sel]) return;
   const name = slots[sel].name;

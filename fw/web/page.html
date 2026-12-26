@@ -100,7 +100,7 @@ const PAGES = /*PAGES*/;
     const f = document.createElement("iframe");
     f.id = at.id; f.setAttribute("role", "tabpanel"); f.setAttribute("aria-labelledby", "t-" + tab);
     f.title = { install: "install F8 Tracker on the FM-1", samples: "the sample bank", projects: "the projects, the library and backups" }[tab] || "the FM-1, emulated";
-    f.allow = "midi; autoplay; clipboard-write";  // (Web MIDI and the emulator's sound inside the frame)
+    f.allow = "midi; autoplay; clipboard-write; microphone";  // (Web MIDI, the emulator's sound and SAMPLES' RECORD inside the frame)
     f.srcdoc = text(PAGES[tab]);
     at.replaceWith(f);
   }
@@ -136,6 +136,7 @@ const PAGES = /*PAGES*/;
       }
       return midiP;
     },
+    mic(want) { return navigator.mediaDevices.getUserMedia(want); },   // (SAMPLES' RECORD, from a file: as MIDI's)
     // one transfer at a time across the tabs (link.js runs each request through it): two tabs talking to the same
     // FM-1 would take each other's answers
     serial(fn) { const r = xferQ.then(fn, fn); xferQ = r.then(() => {}, () => {}); return r; },
