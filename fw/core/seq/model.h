@@ -126,7 +126,9 @@ enum { SP_SAMPLE, SP_START, SP_LOOP, SP_LENGTH, SP_DEGRADE, SP_PLAY, SP_SLICE, S
  * and for a slot that was empty when SAMPLE was set (it plays whatever is uploaded there).
  * (Two spare bytes of p: the instrument's size and its saves do not change.) */
 #define SP_SID SP_COUNT
-#define SMP_BANK_FIRST 15               /* (a fixed number: the songs saved with the bank's samples name them by it) */
+#define SMP_GONE 14                     /* (AMEN's, once: SAMPLE steps over it; a song that still has it is silent there) */
+#define SMP_BANK_FIRST 15               /* (14 was a drum loop, BREAK then AMEN, gone 2026-12-28: its number stays
+                                         * empty, so the bank's keep theirs in the songs saved with them) */
 #define SMP_BANK_SLOTS 16
 /* the play modes, the M8's: one-shots, loops (from LOOP ST to the end), ping-pongs, the loop region as an
  * oscillator's cycle (OSC), and the region locked to STEPS steps of the song's tempo (REP: the note still transposes,

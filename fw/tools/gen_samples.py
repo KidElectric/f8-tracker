@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 F8 Tracker contributors
 """fw/core/snd/samples.h: SAMPLER's built-in samples (kept in the tree, as tables.h), synthesized here so they are
-F8 Tracker's own: a drum kit. And one loop that is not: AMEN, the three bars of Dmitriy "Cyberworm" Vasilyev's
-cw_amen_classic (fw/samples/, offered royalty free: its .txt). 8-bit mu-law, read in place from the flash.
+F8 Tracker's own: a drum kit, 8-bit mu-law, read in place from the flash.
 
     python3 -I fw/tools/gen_samples.py [OUT]      (from fm-8/; OUT defaults to fw/core/snd/samples.h)
 
 The hits lie one after another in one run of bytes; each hit is a sample of its own and KIT is the whole run, a
-slice a hit. AMEN is a slice a drum hit, at the recording's own levels. The same script gives the same bytes (a fixed seed).
+slice a hit. The same script gives the same bytes (a fixed seed).
 """
 import math
 import os
 import re
 import sys
-import wave
 
 import numpy as np
 
 KIT_RATE = 24000
-AMEN_RATE, AMEN_BPM = 22050, 160
-# the 16ths of each bar where the break has a hit: its cuts. (A cut on every 16th chopped the kicks and snares in half
-# and brought what was left of their ring up to full level as slices of its own)
-AMEN_HITS = ((0, 1, 2, 4, 6, 7, 8, 9, 10, 11, 12, 14, 15),
-             (0, 1, 2, 4, 6, 7, 8, 9, 10, 11, 12, 14),
-             (0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 14))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -144,40 +136,6 @@ def hits(rate, rng):
     return res
 
 
-def amen():
-    """AMEN: the loop's three bars at half its rate, mono, and its slices: one a hit (AMEN_HITS), from the hit's first
-    sound to the next one's, so each keeps its ring, cut on a zero crossing. The recording as it is, no gain or fade a
-    slice: each brought to full level, as it was, brought up the noise and swells under the quiet ones"""
-    w = wave.open(os.path.join(ROOT, "fw", "samples", "cw_amen_classic.wav"))
-    assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (2 * AMEN_RATE, 1, 2)
-    x = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768.0
-    k = np.arange(-31, 32)                                  # (a half-band low-pass, then every other frame)
-    h = np.sinc(k * 0.46) * np.hamming(63)
-    x = np.convolve(x, h / h.sum(), "same")[::2]
-    step = AMEN_RATE * 60 / AMEN_BPM / 4
-    n = int(round(step * 16 * len(AMEN_HITS)))
-    x = x[:n]
-    win = int(0.003 * AMEN_RATE)
-    c = np.concatenate([[0.0], np.cumsum(x * x)])
-    lev = lambda a, b: math.sqrt(max(c[min(b, n)] - c[max(a, 0)], 0) / (b - a))
-    marks = []
-    for s in (16 * b + s for b, bar in enumerate(AMEN_HITS) for s in bar):
-        if not s:
-            marks.append(0)
-            continue
-        g = int(round(s * step))                            # the hit: the sharpest and loudest rise by its 16th (the
-        rise = lambda i: lev(i, i + 110) / (lev(i - 220, i) + 0.006) * math.sqrt(lev(i, i + 440))   # loop lags it)
-        i = at = max(range(g - 350, g + 700, 4), key=rise)
-        quiet = lev(at - 600, at - 300)                     # and back over its pick-up, to the level before it
-        i = next((q for q in range(at - 280, at, 4) if lev(q, q + 33) > 2 * quiet + 0.006), at)
-        while x[i - 1] * x[i] > 0:                          # (the zero crossing before it)
-            i -= 1
-        marks.append(i - 1 if abs(x[i - 1]) < abs(x[i]) else i)
-    y = x * 0.97 / np.max(np.abs(x))                        # (one level for the whole loop, nothing done to a slice)
-    y[-win:] *= np.linspace(1, 0, win)
-    return np.clip(y, -0.97, 0.97), marks
-
-
 def ulaw(x):
     y = np.sign(x) * np.log1p(255 * np.abs(x)) / math.log(256)
     return (np.round(y * 127).astype(int) & 0xFF).tolist()
@@ -217,11 +175,6 @@ def main():
     kit_len = len(data)
     slices += kit_slices
     samples.append(("KIT", kit_off, kit_len, KIT_RATE, 0, len(kit_slices)))
-    bar, marks = amen()
-    b = ulaw(bar)
-    samples.append(("AMEN", len(data), len(b), AMEN_RATE, len(slices), len(marks)))
-    slices += marks
-    data += b
     for name, *_ in samples:
         assert len(name) <= 9, name
     # a frame's step in the sample, Q16, is (note_inc * kstep) >> 32: rate / PLAT_RATE at C-4, the note's ratio to it

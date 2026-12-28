@@ -368,7 +368,7 @@ int main(void)
             if (in->type == IT_NONE) continue;
             used++;
             if (getenv("DEMO")) printf("demo: inst %02X %s %.12s sample %d\n", i, f8_inst_type_name(in->type), in->name, in->type == IT_SAMPLER ? in->p[SP_SAMPLE] : -1);
-            CHECK(in->type != IT_SAMPLER || in->p[SP_SAMPLE] < SMP_BANK_FIRST, "the demo's instrument %02X plays user sample %d", i, in->p[SP_SAMPLE]);
+            CHECK(in->type != IT_SAMPLER || in->p[SP_SAMPLE] < SMP_GONE, "the demo's instrument %02X plays sample %d, not a built-in", i, in->p[SP_SAMPLE]);
         }
         CHECK(cells && used, "the demo song is empty");
         printf("save: the demo song is %s, %d BPM, %d song cells, %d instruments, %u MIDI maps\n", prj.name, prj.tempo, cells, used, (unsigned)prj.n_maps);
