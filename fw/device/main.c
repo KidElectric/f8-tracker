@@ -1279,6 +1279,7 @@ int plat_flash_erase(uint32_t addr)
     audio_silence();
     rc = FL_FAR(fl_erase4k_ram)(addr, &took);
     irq_restore(f);
+    bt_breathe();
     return rc ? -1 : 0;
 }
 
@@ -1323,8 +1324,11 @@ uint32_t plat_fw_end(void)
     return end - FL_XIP(0x4000u) + 0x4000u;
 }
 
+static uint8_t sysex_bt;                 /* the message being answered came over Bluetooth: its answer goes there */
 int plat_sysex_send(const uint8_t *msg, uint32_t n)
 {
+    if (sysex_bt)
+        return bt_sysex_send(msg, n);
     if (!*(volatile uint8_t *)&usb.config || n < 2u || n > OTA_FRAME_MAX)
         return -1;
     return ota_wire_send(msg, n) ? -1 : 0;
@@ -1443,15 +1447,26 @@ static void adc_poll(void)
     }
 }
 
-/* A received SysEx: F8 Tracker's (7D 50 54 ...) to the app, whole (F0 .. F7); else the updater's */
+/* A received SysEx: F8 Tracker's (7D 50 54 ...) to the app, whole (F0 .. F7); else the updater's. Bluetooth's (bt.c lets in
+ * the transfers' alone) after USB's */
 /* (an F8 Tracker message in lcd_buf's first OTA_FRAME_MAX + 2 bytes; plat_flash_prog borrows its last 256:
  * app_sysex may program; the update path's handshake decodes into its bytes 1024 on) */
 static void sysex_route(void)
 {
     const uint8_t *p;
     uint32_t n;
-    if (!ota_frame_get(&p, &n))
+    if (!ota_frame_get(&p, &n)) {
+        if (!bsx.ready)
+            return;
+        lcd_sync();
+        n = bt_sysex_take((uint8_t *)lcd_buf);
+        if (n) {
+            sysex_bt = 1;
+            app_sysex((uint8_t *)lcd_buf, n);
+            sysex_bt = 0;
+        }
         return;
+    }
     if (n >= 3u && p[0] == 0x7Du && p[1] == 0x50u && p[2] == 0x54u) {
         uint8_t *m = (uint8_t *)lcd_buf;
         lcd_sync();                      /* the app's last rows have gone out of lcd_buf */
@@ -1469,7 +1484,7 @@ static void sysex_route(void)
     lcd_sync();                          /* (its buffers are lcd_buf's) */
     ota_service();                       /* the M-UPGRADE handshake (it takes any other frame) */
 }
-typedef char sysex_fits[OTA_FRAME_MAX + 2u <= 1024u ? 1 : -1];
+typedef char sysex_fits[OTA_FRAME_MAX + 2u <= 1024u && BTSX <= 1024u ? 1 : -1];
 
 static void enter_uboot_now(const char *why)
 {

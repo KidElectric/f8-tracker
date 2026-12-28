@@ -15,6 +15,8 @@ v.setUint32(8, 1, true); v.setUint32(12, s.length, true); v.setUint32(16, X.crc3
 f.fill(0, 24, 36); f.set([...Buffer.from("GOLDEN")], 24); v.setUint32(36, X.crc32(f, 0, 36), true);
 fs.writeFileSync("build/renamed.f8prj", X.renamed(f, "amen jam"));'
 ./build/xfer_test build/renamed.f8prj
+# which port the page takes: USB's, Bluetooth's (fw/web/link.js)
+node fw/tests/link_test.mjs
 # the page's side (fw/web/xfer.js) against the emulator's firmware, when there is a build of it
 if [ -f build/fw/web/f8tracker.wasm ] && command -v node >/dev/null; then
     node fw/tests/xfer_web_test.mjs build/fw/web/f8tracker.wasm

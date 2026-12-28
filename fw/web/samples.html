@@ -4,7 +4,7 @@
      F8 Tracker's SAMPLES page (PLAN.md, F8 TRACKER step 4): the SAMPLER's sixteen bank slots, U01-U16, made here --
      sounds dropped in (any the browser decodes: WAV, AIFF, MP3, FLAC...), mixed to mono, resampled, normalized and
      encoded as the FM-1 plays them (bank.js), named, trimmed, sliced (by hand, evenly or at the hits found), moved
-     between slots -- then written to the FM-1 over USB-MIDI or to the emulator (xfer.js), read back from either, or
+     between slots -- then written to the FM-1 over MIDI (USB or Bluetooth) or to the emulator (xfer.js), read back from either, or
      kept as a file (.f8smp). What is heard here is the encoded sound: what the FM-1 will play. The work is kept in the
      browser (IndexedDB) between visits. fw/tools/make_page.py writes xfer.js, bank.js and link.js (the way to the
      FM-1 or the emulator, shared with PROJECTS) in for the one page; opened alone (file://) it loads them from beside it. -->
@@ -134,7 +134,7 @@ details b { color: var(--white); font-weight: 400; }
 <div class="wrap">
   <div class="bar">
     <div class="seg" role="group" aria-label="where the samples go">
-      <button id="to-fm1" aria-pressed="true">FM-1 (USB)</button>
+      <button id="to-fm1" aria-pressed="true">FM-1</button>
       <button id="to-emu" aria-pressed="false">EMULATOR</button>
     </div>
     <button class="btn" id="connect">CONNECT</button>

@@ -5,6 +5,8 @@
  * supplies' sequence (fw/hal/fm1_power.h) on a fake P33:
  *   out      once to USB and once to the peer; clock ahead of notes; a peer is never held up by USB, nor USB's queue
  *            kept by a peer that has left; a note-off lost to a full ring made good
+ *   transfers  a page's messages in and their answers out, whole, at both packet sizes, clock inside and notes around them;
+ *            the updater's, the USB mode's and WIPE's go nowhere; the peer heard again after a flash erase
  *   in       MIDI only, as cable 2, with the packet's own time; the app's queue full: nothing lost
  *   loss     the link gone, or OFF: the notes the peer held end, those alone
  *   on/off   OFF touches no radio; ON while running waits for the next power-on; a failed start, a failed supply: none
@@ -68,9 +70,13 @@ static int midi_out_event(uint32_t pkt)
 }
 static uint32_t fm1_ble_crumbs;
 static void fm1_ble_crumb_boot(void) { fm1_ble_crumbs++; }
+static uint32_t feeds, feed_hears;       /* (bt_breathe's wait: the peer heard at every feed_hears-th look) */
+static void fm1_wdt_feed(void);
 static uint32_t radio_steps;
 #define FM1_BLE_FAKE_STEP(s) ((void)(s), radio_steps++, ie_in_radio |= ie_state)
 #include "../../device/bt.c"
+
+static void fm1_wdt_feed(void) { if (++feeds > 100000u) bt.connected = 0; if (feed_hears && feeds % feed_hears == 0u) ble_hw_stat.rx++; }
 
 #define MRX 48u
 static uint32_t mrx_pkt[256], mrx_n, mrx_room = 256;
@@ -95,6 +101,7 @@ static uint8_t none[PLAT_BT_KEEP];
 static void fresh(void)
 {
     memset(&bt, 0, sizeof bt);
+    memset(&bsx, 0, sizeof bsx);
     memset(&bt_keep, 0, sizeof bt_keep);
     memset(&bhs_key, 0, sizeof bhs_key);
     memset(none, 0xFF, sizeof none);
@@ -228,6 +235,169 @@ static void t_in(void)
     ble_app_midi_in(pk(0x90, 61, 100), 0, 0);
     bt_drain();
     check("in: the radio not started: nothing", !mrx_n);
+}
+
+/* ---- the transfers' SysEx: through the stack's own coder, in packets of cap octets (20: the smallest MTU's; 244) */
+static uint32_t sx_msg(uint8_t *m, uint8_t cmd, uint32_t n)      /* F0 7D 50 54 cmd ... F7, n octets */
+{
+    uint32_t i;
+    m[0] = 0xF0; m[1] = 0x7D; m[2] = 0x50; m[3] = 0x54; m[4] = cmd;
+    for (i = 5; i + 1u < n; i++) m[i] = (uint8_t)((i * 37u + n) & 0x7Fu);
+    m[n - 1u] = 0xF7;
+    return n;
+}
+static uint32_t clocks;                  /* clocks the peer has put among them */
+static void peer_sends(const uint8_t *m, uint32_t n, uint16_t cap, uint32_t clock_every)
+{
+    struct ble_midi_enc e;
+    uint8_t buf[256];
+    uint32_t i, k, x, ev = 0;
+    memset(&e, 0, sizeof e);
+    ble_midi_enc_begin(&e, buf, cap);
+    for (i = 0; i < n; i += k) {
+        uint32_t pkt;
+        k = n - i < 3u ? n - i : 3u;
+        pkt = n - i > 3u || m[n - 1u] != 0xF7u ? 4u : 4u + k;
+        for (x = 0; x < k; x++) pkt |= (uint32_t)m[i + x] << (8u + 8u * x);
+        if (clock_every && ++ev % clock_every == 0u) {
+            clocks++;
+            if (!ble_midi_enc_add(&e, pk(0xF8, 0, 0), 50)) {
+                ble_att_midi_packet(buf, ble_midi_enc_len(&e));
+                ble_midi_enc_begin(&e, buf, cap);
+                ble_midi_enc_add(&e, pk(0xF8, 0, 0), 50);
+            }
+        }
+        if (!ble_midi_enc_add(&e, pkt, 50)) {
+            ble_att_midi_packet(buf, ble_midi_enc_len(&e));
+            ble_midi_enc_begin(&e, buf, cap);
+            ble_midi_enc_add(&e, pkt, 50);
+        }
+    }
+    if (ble_midi_enc_len(&e)) ble_att_midi_packet(buf, ble_midi_enc_len(&e));
+}
+static uint8_t heard[2048];              /* what the peer's decoder makes of ours: the SysEx, and the rest in order */
+static uint32_t heard_n, others[64], others_n, others_at[64];
+static void hear(void *ctx, uint32_t pkt, uint16_t ts)
+{
+    uint32_t cin = pkt & 15u, i;
+    (void)ctx; (void)ts;
+    if (cin >= 4u && cin <= 7u) for (i = 0; i < (cin == 4u ? 3u : cin - 4u); i++) heard[heard_n++] = (uint8_t)(pkt >> (8u + 8u * i));
+    else if (others_n < 64u) { others_at[others_n] = heard_n; others[others_n++] = pkt; }
+}
+static void peer_hears(uint16_t cap, uint32_t add_at)   /* ... as att_midi_out sends it; at packet add_at notes and clock come */
+{
+    static struct ble_midi_enc e;
+    struct ble_midi_dec d;
+    uint8_t buf[256];
+    uint32_t p, t, n;
+    memset(&e, 0, sizeof e);
+    ble_midi_dec_reset(&d);
+    heard_n = others_n = 0;
+    for (n = 0; ble_app_midi_peek(&p, &t) && n < 500u; n++) {
+        if (n == add_at) {
+            bt_emit(pk(0x90, 60, 100)); bt_emit(pk(0xF8, 0, 0)); bt_emit(pk(0xF2, 1, 2)); bt_emit(pk(0xF8, 0, 0)); bt_emit(pk(0x80, 60, 0));
+        }
+        ble_midi_enc_begin(&e, buf, cap);
+        while (ble_app_midi_peek(&p, &t)) {
+            if (!ble_midi_enc_add(&e, p, t)) break;
+            ble_app_midi_pop();
+        }
+        if (ble_midi_enc_len(&e)) ble_midi_dec(&d, buf, ble_midi_enc_len(&e), hear, 0);
+        fm1_ms += 11u;
+    }
+}
+static void t_transfer(void)
+{
+    static const uint8_t UBOOT[] = {0xF0, 0x22, 0x24, 0x35, 0x7D, 0xF7}, OTA[] = {0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7},
+                         OTA2[] = {0xF0, 0x22, 0x24, 0x35, 0x7C, 0xF7}, ID[] = {0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7};
+    static const uint16_t CAP[2] = {20, 244};
+    uint8_t m[800], got[BTSX];
+    uint32_t c, n, k;
+    for (c = 0; c < 2u; c++) {
+        linked();
+        ble_midi_dec_reset(&batt.dec);
+        clocks = 0;
+        for (n = 6; n <= BTSX; n += n < 12u ? 1u : n < 600u ? 97u : 1u) {
+            sx_msg(m, 0x55, n);
+            peer_sends(m, n, CAP[c], n % 2u ? 5u : 0u);
+            k = bt_sysex_take(got);
+            if (k != n || memcmp(got, m, n)) { printf("%u octets in packets of %u: %u\n", (unsigned)n, CAP[c], (unsigned)k); check("transfer: in, whole", 0); break; }
+            while (bt.rr != bt.rw) bt_drain();
+        }
+        check("transfer: every size in", n > BTSX);
+        check("transfer: the clock inside it kept", clocks > 50u && mrx_n == clocks && mrx_pkt[0] == (pk(0xF8, 0, 0) | 0x20u));
+        mrx_n = 0;
+        sx_msg(m, 0x55, BTSX + 1u);
+        peer_sends(m, BTSX + 1u, CAP[c], 0);
+        check("transfer: too long: dropped", !bt_sysex_take(got));
+        peer_sends(UBOOT, sizeof UBOOT, CAP[c], 0);
+        peer_sends(OTA, sizeof OTA, CAP[c], 0);
+        peer_sends(OTA2, sizeof OTA2, CAP[c], 0);
+        peer_sends(ID, sizeof ID, CAP[c], 0);
+        sx_msg(m, 0x59, 14); peer_sends(m, 14, CAP[c], 0);
+        sx_msg(m, 0x35, 14); peer_sends(m, 14, CAP[c], 0);
+        bt_drain();
+        check("transfer: an update's, the USB mode's, WIPE, the debug page's: nothing", !bsx.ready && !bt_sysex_take(got) && !mrx_n && bt.rw == bt.rr);
+        sx_msg(m, 0x55, 300); peer_sends(m, 150, CAP[c], 0);     /* cut short by the next one */
+        sx_msg(m, 0x52, 20); peer_sends(m, 20, CAP[c], 0);
+        check("transfer: one cut short, then the next: the next alone", bt_sysex_take(got) == 20u && !memcmp(got, m, 20) && !bt_sysex_take(got));
+        peer_sends(m, 20, CAP[c], 0);
+        sx_msg(m, 0x55, 40); peer_sends(m, 40, CAP[c], 0);
+        check("transfer: one waits: the second dropped, the first whole", bt_sysex_take(got) == 20u && got[4] == 0x52u && !bt_sysex_take(got));
+
+        sx_msg(m, 0x51, BTSX);
+        check("transfer: an answer on its way", !bt_sysex_send(m, BTSX));
+        check("transfer: ... one at a time", bt_sysex_send(m, 20) == -1);
+        peer_sends(m, 20, CAP[c], 0);    /* (its F7 missing: cut) */
+        sx_msg(got, 0x50, 8); peer_sends(got, 8, CAP[c], 0);
+        check("transfer: ... the next question waits for it", bsx.ready && !bt_sysex_take(got));
+        peer_hears(CAP[c], 1);
+        check("transfer: out: whole", heard_n == BTSX && !memcmp(heard, m, BTSX) && !bsx.out_n);
+        check("transfer: ... the notes and the position kept, none lost", others_n == 5u);
+        for (n = k = 0; n < others_n; n++) if (((others[n] >> 8) & 255u) < 0xF8u) k += others_at[n] == BTSX;
+        check("transfer: ... after its end", k == 3u);
+        check("transfer: ... a clock inside it", ((others[0] >> 8) & 255u) == 0xF8u && others_at[0] < BTSX);
+        check("transfer: ... then the question", bt_sysex_take(got) == 8u && got[4] == 0x50u);
+
+        bt_emit(pk(0x90, 60, 100));      /* notes that wait go before an answer */
+        sx_msg(m, 0x5E, 14);
+        check("transfer: a short answer", !bt_sysex_send(m, 14));
+        peer_hears(CAP[c], 999);
+        check("transfer: ... after the notes that waited", heard_n == 14u && !memcmp(heard, m, 14) && others_n == 1u && others_at[0] == 0u);
+        for (n = 2; n < 12u; n++) {
+            sx_msg(m, 0x5E, n < 6u ? 6u : n);
+            bt_sysex_send(m, n < 6u ? 6u : n);
+            peer_hears(CAP[c], 999);
+            check("transfer: an answer of any length", heard_n == (n < 6u ? 6u : n) && !memcmp(heard, m, heard_n));
+        }
+        sx_msg(m, 0x51, 300);
+        bt_sysex_send(m, 300);
+        { uint32_t p, t; for (n = 0; n < 9u; n++) { ble_app_midi_peek(&p, &t); ble_app_midi_pop(); } }
+        sx_msg(got, 0x55, 300); peer_sends(got, 150, CAP[c], 0);
+        ble_app_state();                 /* (the stack: no link) */
+        { uint32_t p, t; check("transfer: the peer gone: nothing left of either", !bsx.out_n && !bsx.out_at && !bsx.collect && !ble_app_midi_peek(&p, &t)); }
+        check("transfer: ... and no answer taken", bt_sysex_send(m, 20) == -1 && !bsx.out_n);
+        check("transfer: the interrupts as they were", ie_state == 1u && !bt_lock_depth);
+    }
+    linked();
+    bt.on = 0;
+    ble_midi_dec_reset(&batt.dec);
+    sx_msg(m, 0x50, 8); peer_sends(m, 8, 20, 0);
+    check("transfer: OFF: nothing", !bsx.ready && bt_sysex_send(m, 8) == -1);
+
+    linked();
+    fk.tick_per_read = 240;
+    feeds = 0; feed_hears = 10;
+    bt_breathe();
+    check("an erase: until the peer is heard twice", feeds == 20u);
+    feeds = feed_hears = 0;
+    n = fk.ticks;
+    bt_breathe();
+    check("an erase: 120 ms at most", fk.ticks - n >= 120000u * FM1_TICKS_PER_US && fk.ticks - n < 121000u * FM1_TICKS_PER_US);
+    bt.connected = 0; feeds = 0;
+    bt_breathe();
+    check("an erase: nobody connected: no wait", !feeds);
+    fk.tick_per_read = 0;
 }
 
 static void t_loss(void)
@@ -403,6 +573,7 @@ int main(void)
 {
     t_out();
     t_in();
+    t_transfer();
     t_loss();
     t_start();
     t_supplies();

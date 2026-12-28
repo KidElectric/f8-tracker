@@ -189,8 +189,9 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   connection arrives (near 100% is a good one), BAD the damaged packets, LOST the connections lost since power-on. CPU TEST's RUN ALL
   shows the three on its own page too, for its run alone.
   **SEL** on PAIRING forgets the pairing: remove the FM-1 on the other side too, or it is REFUSED. Clock over Bluetooth
-  arrives later and less even than over USB: use the cable where timing matters. Firmware updates, samples and backups
-  go over USB.
+  arrives later and less even than over USB: use the cable where timing matters. The page's SAMPLES and PROJECTS tabs
+  work over it too, slower than over the cable: connect the FM-1 to the computer over Bluetooth, then CONNECT on the page
+  (Chrome or Edge). It has one connection at a time, so disconnect it from other apps and devices first. Firmware updates go over USB.
 - **LFO** opens its four modulation slots. Put the cursor on a slot's ATK and K1-K4 are ATK DEC SUS REL (an
   ADSR), or on SHAPE and they are the synth's four on INST. -- the same rule everywhere: K1 the cursor's setting,
   K2-K4 the next three down. MOD1 is an envelope on VOLUME: raise DEC for longer notes, or set the slot to ADSR ENV

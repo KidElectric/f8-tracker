@@ -4,7 +4,7 @@
 // sessions over it). A classic script: window.F8_link.
 //
 //   await F8_link.connect("fm1" | "emu")  -> { session, name }   the FM-1 is whichever MIDI port answers LIST (F8
-//                                           Tracker running on it); the emulator is the one page's EMULATOR tab.
+//                                           Tracker running on it), a USB one before a Bluetooth one; the emulator is the one page's EMULATOR tab.
 //                                           Throws an Error whose message the page can show.
 //   F8_link.emulator()                    the EMULATOR tab's emu (switched on or not), or null
 //   F8_link.midiAccess(opts)              Web MIDI, asked for at the one page's top (a frame of a page opened as a
@@ -15,6 +15,8 @@
 (function (root) {
 "use strict";
 const FM1_PORT = /f8 tracker|fm-1|fm-8|felucca|composite|sinco|usb-midi/i;
+// the FM-1 over Bluetooth is named "F8 Tracker 1A2B" (its address' end; some systems add "Bluetooth")
+const BT_PORT = /bluetooth|f8 tracker [0-9a-f]{4}\b/i;
 const METHODS = ["list", "read", "write", "erase", "claim", "wipe", "readBank", "writeBank", "eraseBank", "readLib", "writeLib", "eraseLib"];
 function page() { try { return window.parent !== window && window.parent.F8_page || null; } catch (_) { return null; } }
 function midiAccess(o) { const P = page(); if (P && P.midi) return P.midi(o); return navigator.requestMIDIAccess(o); }
@@ -50,21 +52,24 @@ async function connect(target) {
     let midi;
     try { midi = await midiAccess({ sysex: true }); }
     catch (e) { throw new Error("MIDI was not allowed: allow it for this page (with SysEx) and CONNECT again."); }
-    const ins = [...midi.inputs.values()], outs = [...midi.outputs.values()];
-    const cands = outs.filter((o) => FM1_PORT.test(o.name || "")).concat(outs.filter((o) => !FM1_PORT.test(o.name || "")));
+    const there = (p) => p.state !== "disconnected", bt = (p) => BT_PORT.test(p.name || ""), ours = (p) => FM1_PORT.test(p.name || "");
+    const ins = [...midi.inputs.values()].filter(there), outs = [...midi.outputs.values()].filter(there);
+    const rank = (o) => (ours(o) ? 0 : 2) + (bt(o) ? 1 : 0);
+    const cands = outs.map((o, i) => [rank(o), i, o]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((c) => c[2]);
     for (const out of cands) {
-        const input = ins.find((i) => i.name === out.name) || ins.find((i) => FM1_PORT.test(i.name || ""));
+        const input = ins.find((i) => i.name === out.name) || ins.find((i) => ours(i) && bt(i) === bt(out));   // (never one's output with the other's input)
         if (!input) continue;
         const t = {
             send(b) { out.send(b); },
             listen(fn) { const h = (e) => fn(e.data); input.addEventListener("midimessage", h); return () => input.removeEventListener("midimessage", h); },
         };
-        const probe = X.session(t, { timeout: 2500, tries: 1 });
+        const timeout = bt(out) ? 6000 : 2500;          // (Bluetooth: a message's way takes tenths of a second)
+        const probe = X.session(t, { timeout, tries: 1 });
         try { await serial(() => probe.list()); } catch (_) { probe.close(); continue; }   // (the FM-1 only if F8 Tracker answers)
         probe.close();
-        return { session: guarded(X.session(t, { timeout: 2500 })), name: out.name || "FM-1" };
+        return { session: guarded(X.session(t, { timeout })), name: out.name || "FM-1" };
     }
-    throw new Error("No FM-1 running F8 Tracker answered: plug it in (USB), let it start, and CONNECT again.");
+    throw new Error("No FM-1 running F8 Tracker answered: plug it in (USB), or connect it to this computer over Bluetooth, and CONNECT again.");
 }
 root.F8_link = { connect, emulator, midiAccess, serial, FM1_PORT };
 })(typeof window !== "undefined" ? window : globalThis);

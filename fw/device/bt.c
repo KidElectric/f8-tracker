@@ -4,8 +4,8 @@
  * Copyright (C) 2026 F8 Tracker contributors */
 /* Bluetooth MIDI: the FM-1 as a Bluetooth LE MIDI peripheral ("F8 Tracker 1A2B": a Mac, iPad or phone connects to it),
  * plat.h's side of it. The stack is Optimist's (ble/), the radio hal/fm1_ble.h's. Included by main.c after usb.c, the
- * MIDI rings and the flash reads. MIDI only: channel messages, clock, start / continue / stop, the song position. No
- * SysEx: an update, the chip's USB mode and the page's transfers are USB's.
+ * MIDI rings and the flash reads. Channel messages, clock, start / continue / stop, the song position, and one SysEx: the
+ * page's transfers (store/xfer.h), but for WIPE. An update, the chip's USB mode and WIPE are USB's alone.
  *
  *   in      the BLE interrupts (ble_app_midi_in) -> bt.rx -> TIMER5 (bt_drain) -> mrx, main.c's queue, with the
  *           packet's own time (the peer's time stamps: the spacing inside a packet kept), as cable 2
@@ -13,6 +13,9 @@
  *           a ring of their own, sent ahead of the notes. A ring full: the message is lost for the peer, never held
  *           back for USB; a note-off lost so is made good by its channel's ALL NOTES OFF once there is room
  *   loss    the notes the peer left on (bt.held) end with note-offs when the link goes or BLUETOOTH goes OFF
+ *   SysEx   in: a transfer's message whole in bsx.in (bt_sx_byte), taken by the main loop (bt_sysex_take); any other is
+ *           dropped. Out: its answer in bsx.out (bt_sysex_send), after the notes that wait; clock may come inside it,
+ *           notes and the song position (which would end it) wait for its F7
  *   start   only at power-on, with ON saved: the supplies as stock's (hal/fm1_power.h) before the sound, the radio as
  *           the last step before the interrupts come on (bt_start_boot: ~0.1-0.2 s, the radio measuring itself). Never
  *           while the FM-1 runs: ChoralRoot's froze so. Not after a failed start (the boot guard), nor when a supply
@@ -48,7 +51,7 @@ static struct {
     uint16_t rx_ms[BTQ];
     volatile uint32_t rw, rr, tw, tr, rtw, rtr;
     volatile uint8_t ready, connected, lost, overflow, closing;
-    uint8_t peeked_rt;
+    uint8_t peeked;                      /* what the stack looked at last: PK_* */
     volatile uint8_t on, started, dirty;
     uint8_t booted, go, failed;          /* go: the radio starts at bt_start_boot; failed: kept from it this time */
     uint8_t refused;                     /* a peer came with a pairing not ours; till one is let in */
@@ -59,6 +62,16 @@ static struct {
     uint32_t losses, ev0, rx0, bad0;     /* links lost; the driver's counts when this link came up */
     struct ble_rf_trims trims;
 } bt;
+enum { PK_TX, PK_RT, PK_SX };
+#define BTSX 640u                        /* a transfer's message at most, F0 to F7 (xfer.c's own) */
+static struct {
+    uint8_t in[BTSX], out[BTSX];
+    uint16_t in_n;                       /* octets of the one coming in (the BLE interrupts) */
+    uint8_t collect;
+    volatile uint8_t ready;              /* in: whole, the main loop's until it has taken it */
+    uint16_t out_at;                     /* octets of out sent */
+    volatile uint16_t out_n;             /* out's length: the BLE interrupts' until it is sent (0) */
+} bsx;
 
 /* the BLE interrupts held (TIMER5 may come in between) */
 static uint32_t bt_lock_depth;
@@ -82,34 +95,84 @@ static void bt_unlock(void)
 /* ---- the stack's calls (the BLE interrupts) ---- */
 static int ble_app_midi_peek(uint32_t *pkt, uint32_t *ms)
 {
-    bt.peeked_rt = bt.rtr != bt.rtw;
-    if (bt.peeked_rt) {
+    uint32_t i, k, inside = bsx.out_at != 0u;   /* (inside a SysEx: only what may come there) */
+    if (bt.rtr != bt.rtw) {
         RING_PUBLISH();
-        *pkt = bt.rt[bt.rtr % BTRT];
-        *ms = bt.rt_ms[bt.rtr % BTRT];
+        if (!inside || ((bt.rt[bt.rtr % BTRT] >> 8) & 255u) >= 0xF8u) {
+            bt.peeked = PK_RT;
+            *pkt = bt.rt[bt.rtr % BTRT];
+            *ms = bt.rt_ms[bt.rtr % BTRT];
+            return 1;
+        }
+    }
+    if (!inside && bt.tr != bt.tw) {
+        RING_PUBLISH();
+        bt.peeked = PK_TX;
+        *pkt = bt.tx[bt.tr % BTQ];
+        *ms = bt.tx_ms[bt.tr % BTQ];
         return 1;
     }
-    if (bt.tr == bt.tw)
+    if (!bsx.out_n)
         return 0;
     RING_PUBLISH();
-    *pkt = bt.tx[bt.tr % BTQ];
-    *ms = bt.tx_ms[bt.tr % BTQ];
+    bt.peeked = PK_SX;
+    k = bsx.out_n - bsx.out_at;
+    *pkt = k > 3u ? 4u : 4u + k;         /* (CIN 4 goes on, 5 / 6 / 7 the end) */
+    for (i = 0; i < k && i < 3u; i++)
+        *pkt |= (uint32_t)bsx.out[bsx.out_at + i] << (8u + 8u * i);
+    *ms = fm1_ms;
     return 1;
 }
 static void ble_app_midi_pop(void)
 {
     RING_PUBLISH();
-    if (bt.peeked_rt)
+    if (bt.peeked == PK_RT)
         bt.rtr++;
-    else
+    else if (bt.peeked == PK_TX)
         bt.tr++;
+    else if (bsx.out_n - bsx.out_at > 3)
+        bsx.out_at = (uint16_t)(bsx.out_at + 3u);
+    else
+        bsx.out_at = bsx.out_n = 0;
+}
+/* a SysEx's octet in. Kept: a transfer's message (F0 7D 50 54, 50 .. 5F), begun while none waits; not WIPE (59), which
+ * the install page sends over USB. Never the updater's or the chip's USB mode's */
+static void bt_sx_byte(uint8_t b)
+{
+    if (b == 0xF0u) {
+        bsx.collect = !bsx.ready;
+        if (bsx.collect)
+            bsx.in_n = 0;                /* (else the one that waits keeps its own) */
+    } else if ((b & 0x80u) && b != 0xF7u) {
+        bsx.collect = 0;
+    }
+    if (!bsx.collect)
+        return;
+    if (bsx.in_n >= BTSX) {
+        bsx.collect = 0;
+        return;
+    }
+    bsx.in[bsx.in_n++] = b;
+    if (b != 0xF7u)
+        return;
+    bsx.collect = 0;
+    if (bsx.in_n < 6u || bsx.in[1] != 0x7Du || bsx.in[2] != 0x50u || bsx.in[3] != 0x54u || (bsx.in[4] & 0xF0u) != 0x50u ||
+        bsx.in[4] == 0x59u)
+        return;
+    RING_PUBLISH();
+    bsx.ready = 1;
 }
 static void ble_app_midi_in(uint32_t pkt, uint16_t ts, uint16_t last)
 {
-    uint32_t st = (pkt >> 8) & 255u, back, ms;
+    uint32_t st = (pkt >> 8) & 255u, cin = pkt & 15u, back, ms;
+    if (cin >= 4u && cin <= 7u) {        /* SysEx (its later octets are no status) */
+        for (ms = 0; ms < (cin == 4u ? 3u : cin - 4u) && bt.on && !bt.closing; ms++)
+            bt_sx_byte((uint8_t)(pkt >> (8u + 8u * ms)));
+        return;
+    }
     if (!bt.on || bt.closing || !((st >= 0x80u && st < 0xF0u) || st == 0xF2u || st == 0xF8u || st == 0xFAu ||
                                   st == 0xFBu || st == 0xFCu))
-        return;                          /* (no SysEx: see above) */
+        return;
     if (bt.rw - bt.rr >= BTQ) {
         bt.overflow = 1;
         return;
@@ -144,6 +207,8 @@ static void ble_app_state(void)
     if (!ready) {                        /* nothing kept for a peer that is gone */
         bt.tr = bt.tw;
         bt.rtr = bt.rtw;
+        bsx.out_at = bsx.out_n = 0;
+        bsx.collect = 0;
     }
 }
 static void ble_app_bond(const uint8_t rand[8], uint16_t ediv, const uint8_t ltk[16])
@@ -202,6 +267,48 @@ static int midi_out_both(uint32_t pkt)
 }
 /* somewhere to send to: USB configured, or a Bluetooth peer listening */
 static int midi_out_open(void) { return *(volatile uint8_t *)&usb.config || bt_ready(); }
+
+/* ---- the transfers (the main loop) ---- */
+/* a message that came in, F0 to F7, into m (BTSX octets): its length, 0 none. None while an answer is still on its way:
+ * the next one would find no room */
+static uint32_t bt_sysex_take(uint8_t *m)
+{
+    uint32_t n;
+    if (!bsx.ready || bsx.out_n)
+        return 0;
+    RING_PUBLISH();
+    n = bsx.in_n;
+    memcpy(m, bsx.in, n);
+    RING_PUBLISH();
+    bsx.ready = 0;
+    return n;
+}
+static int bt_sysex_send(const uint8_t *m, uint32_t n)   /* 0 on its way; -1 not (nobody there, or one still going) */
+{
+    int rc = -1;
+    if (n < 2u || n > BTSX || bsx.out_n)
+        return -1;
+    memcpy(bsx.out, m, n);
+    bt_lock();
+    if (bt_ready()) {
+        bsx.out_at = 0;
+        bsx.out_n = (uint16_t)n;
+        rc = 0;
+    }
+    bt_unlock();
+    return rc;
+}
+/* after a flash erase (the interrupts off for tens of ms, the radio's too): the peer heard twice before the next one,
+ * so that a row of them (a sample bank's 50 and more) never lasts as long as the peer waits before it gives us up */
+static void bt_breathe(void)
+{
+    volatile uint32_t *rx = &ble_hw_stat.rx, *again = &ble_hw_stat.rx_repeat;
+    uint32_t t0 = fm1_ticks(), had = *rx + *again;
+    if (!bt.started)
+        return;
+    while (*(volatile uint8_t *)&bt.connected && *rx + *again - had < 2u && fm1_ticks() - t0 < 120000u * FM1_TICKS_PER_US)
+        fm1_wdt_feed();
+}
 
 /* ---- in (TIMER5) ---- */
 static int mrx_put(uint32_t pkt, uint16_t ts);   /* main.c: into the app's queue; 0 full */
