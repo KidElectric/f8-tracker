@@ -43,6 +43,24 @@ void plat_fault(const char *why) { fprintf(stderr, "FAULT: %s\n", why); exit(2);
 static int clicks;                      /* the pad clicks heard */
 void plat_pad_click(uint8_t level) { clicks += level != 0; }
 
+/* Bluetooth (plat.h), scripted: none of it until a test says so */
+static struct { plat_bt_t s; int runs, boots, on, forgets, due; uint8_t keep[PLAT_BT_KEEP]; } fbt;
+void plat_bt_boot(int on, const uint8_t kept[PLAT_BT_KEEP]) { fbt.boots++; fbt.on = on; memcpy(fbt.keep, kept, PLAT_BT_KEEP); }
+int plat_bt_kept(uint8_t kept[PLAT_BT_KEEP])
+{
+    if (!fbt.due) return 0;
+    fbt.due = 0;
+    memcpy(kept, fbt.keep, PLAT_BT_KEEP);
+    return 1;
+}
+void plat_bt_set(int on)
+{
+    fbt.on = on;
+    if (fbt.s.state != PLAT_BT_NONE) fbt.s.state = !on ? PLAT_BT_OFF : fbt.runs ? PLAT_BT_VISIBLE : PLAT_BT_NEXT;
+}
+void plat_bt_forget(void) { fbt.forgets++; fbt.s.paired = 0; memset(fbt.keep + 8, 0, 28); fbt.due = fbt.s.state != PLAT_BT_NONE; }
+void plat_bt(plat_bt_t *s) { *s = fbt.s; }
+
 static int16_t audio[PLAT_HALF * 2];
 static void run(int ms)
 {
@@ -2044,6 +2062,61 @@ int main(void)
         WANT(ui_view() == 1, "WIDE: SHIFT + RIGHT from SONG went to view %d", ui_view());
         khold(21); key(2); krel(21);
         WANT(ui_view() == 0, "WIDE: SHIFT + LEFT from CHAIN went to view %d", ui_view());
+    }
+    {   /* BLUETOOTH and PAIRING, under CPU TEST: on a platform that has it (above: none, and no row of it) */
+        memset(&fbt, 0, sizeof fbt);
+        fbt.s.state = PLAT_BT_OFF;
+        app_init(); run(SPLASH_MS + 300);
+        player_view_t dv;
+        WANT(!fbt.on && settings.bt_on == 0, "Bluetooth is on by itself");
+        tap(B_GLO); tap(B_GLO); turn(K_SELECT, 11);     /* BLUETOOTH */
+        shot("bt-off");
+        turn(K_K1, 1);
+        WANT(settings.bt_on == 1 && fbt.on == 1 && fbt.s.state == PLAT_BT_NEXT, "K1: BLUETOOTH %d, the platform's %d", settings.bt_on, fbt.on);
+        shot("bt-next");
+        run(500);
+        fbt.runs = 1; fbt.s.state = PLAT_BT_VISIBLE;     /* the next power-on */
+        strcpy(fbt.s.name, "F8 Tracker 1A2B");
+        fbt.on = 0;
+        app_init(); run(SPLASH_MS + 300);
+        WANT(settings.bt_on == 1 && fbt.on == 1, "BLUETOOTH not kept over a power-on");
+        tap(B_GLO); tap(B_GLO); turn(K_SELECT, 11);
+        run(3000);
+        shot("bt-waiting");
+        memset(fbt.keep, 0x5A, sizeof fbt.keep);         /* someone pairs, the song playing */
+        prj.song[0][0] = 0; prj.chains[0].phrase[0] = 0; prj.phrases[0].s[0].note = 60; prj.phrases[0].s[0].inst = 0;
+        tap(B_PLAY); run(200);
+        player_view(&dv);
+        WANT(dv.mode != PM_STOP, "PLAY on SETTINGS plays nothing");
+        fbt.s.state = PLAT_BT_READY; fbt.s.paired = 1; fbt.due = 1;
+        fbt.s.events = 100000000u; fbt.s.heard = 98700000u; fbt.s.bad = 1234567; fbt.s.lost = 2;
+        run(500);
+        shot("bt-connected");
+        WANT(fbt.due, "the pairing written while the song plays");
+        tap(B_PLAY); run(3000);
+        WANT(!fbt.due && settings.bt[0] == 0x5A && settings.bt[PLAT_BT_KEEP - 1] == 0x5A, "the pairing not taken once stopped");
+        shot("bt-figures");
+        memset(fbt.keep, 0, sizeof fbt.keep);
+        app_init(); run(SPLASH_MS + 300);
+        WANT(fbt.keep[0] == 0x5A && fbt.keep[PLAT_BT_KEEP - 1] == 0x5A, "the pairing not kept over a power-on");
+        tap(B_GLO); tap(B_GLO); turn(K_SELECT, 12);     /* PAIRING */
+        turn(K_K1, 1); tap(B_REC);
+        WANT(!fbt.forgets && fbt.s.paired, "PAIRING is not SEL's alone");
+        fbt.s.state = PLAT_BT_REFUSED;
+        run(300);
+        shot("bt-refused");
+        tap(B_SEL);
+        WANT(fbt.forgets == 1 && !fbt.s.paired, "SEL on PAIRING: forgotten %d times", fbt.forgets);
+        run(600);
+        WANT(settings.bt[0] == 0x5A && settings.bt[8] == 0, "the pairing still kept after it was forgotten");
+        tap(B_SEL);
+        WANT(fbt.forgets == 1, "SEL with nothing paired forgets again");
+        settings.bt_on = 1; fbt.on = 1; fbt.s.paired = 1; fbt.keep[8] = 0xB5;
+        ui_factory_reset();
+        WANT(!settings.bt_on && !fbt.on && !fbt.s.paired && settings.bt[0] == 0x5A && settings.bt[8] == 0,
+             "ERASE DATA: Bluetooth %d %d, paired %d, kept %02X %02X", settings.bt_on, fbt.on, fbt.s.paired, settings.bt[0], settings.bt[8]);
+        WANT(ui_fields_dropped() == 0, "a page past its fields");
+        fbt.s.state = PLAT_BT_NONE;
     }
     printf("flow: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

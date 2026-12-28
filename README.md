@@ -25,7 +25,7 @@ MIDI in and out, and a performance mode.
 > FM-1 work ([credits](#license-and-credits)), and it is not affiliated with Dirtywave. If you want an M8,
 > [buy an M8](https://dirtywave.com).
 
-> **Status: beta (0.1.5).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
+> **Status: beta (0.1.6).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
 
 ## Install
 
@@ -101,7 +101,7 @@ there. The small map at the bottom right of the screen shows where you are.
 - **Scales and chords**: sixteen editable scales, a chord bank, and a mode where each key plays a chord.
 - **Performance mode**: held effect keys (filter sweeps and beat-locked wobbles, chops, retrigs, bends) that can be recorded into the
   phrase, and a snapshot one key recalls.
-- **MIDI in and out**: clock, transport, note recording, and any controller mapped to any setting.
+- **MIDI in and out**, over USB and Bluetooth: clock, transport, note recording, and any controller mapped to any setting.
 - **Saves**: eight projects and 120 instruments on the FM-1, kept through updates; backups on the computer.
 
 ## Building
@@ -113,7 +113,7 @@ there. The small map at the bottom right of the screen shows where you are.
   commit and push.
 - The pictures above: `tools/readme_screens.mjs` and `tools/readme_images.py`.
 - Releases: push a `v*` tag; the workflow builds and publishes `dist/firmware/*.fwsc`.
-- `fw/tests/` holds the host test runners (`sh fw/tests/run_player.sh` and friends; 22 of them, the core
+- `fw/tests/` holds the host test runners (`sh fw/tests/run_player.sh` and friends; 23 of them, the core
   compiled natively under the sanitizers where it matters). `fw/tools/` generates the sampler's sounds,
   Braids' tables, the pad click and the demo song (`fw/demo/`).
 
@@ -125,6 +125,7 @@ there. The small map at the bottom right of the screen shows where you are.
 - `emulator/`, `panel/`, `fw/web/`: the browser emulator, the panel code and the installer page, taken from
   PT/FM (below).
 - `fw/core/third_party/`: Braids (MIT) and the drum voices' provenance. See its README.
+- `fw/device/ble/`: the Bluetooth stack. See its README.
 
 ## License and credits
 
@@ -133,6 +134,12 @@ GPL-3.0-only. The platform layers, the emulator, the drawing code and the build 
 Leo Kuroshita and the second-core work of Charles Vestal, Kerem Kilic and zednaked; those files keep their
 copyright lines. DRUMSYN's drum voices (`fw/core/snd/drum_voice.c`) are Felucca's, by the same author; MACROSYN
 is Mutable Instruments' Braids (MIT).
+
+Bluetooth MIDI is [Optimist](https://github.com/w0ts/optimist)'s open Bluetooth LE stack and radio driver by Henri David,
+as [Melodee](https://github.com/keremimo/melodee) by Kerem Kilic (Ellic Studio) and
+[ChoralRoot](https://github.com/Quixotic7/ChoralRootFM1) carry it (GPL-3.0-only). The radio's calibration is JieLi's, in C by
+Charles Vestal, and its start-up values are the stock firmware's, by JieLi and M-VAVE (both
+[Apache-2.0](LICENSES/Apache-2.0.txt)). What came from where: [fw/device/ble/README.md](fw/device/ble/README.md).
 
 M8 is Dirtywave's name and product. F8 Tracker is an independent project, not affiliated with or endorsed by
 Dirtywave or M-VAVE.

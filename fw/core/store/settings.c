@@ -50,6 +50,8 @@ void settings_default(void)
     settings.click = 2;               /* (the old scale's 2: pad_click's 09, the same loudness) */
     settings.pad_click = 9;           /* the pad click's level (0-0F; 0: none) */
     settings.metro = 0;               /* the metronome off */
+    settings.bt_on = 0;               /* Bluetooth off, nothing kept of it */
+    memset(settings.bt, 0xFF, sizeof settings.bt);
     settings.last_slot = 0xFF;        /* no project yet: the boot takes the newest save, if any */
     settings.pad_layout = 1;          /* WIDE (0: CENTER) */
     settings.custom_set = 0;          /* the custom theme unmade: the page seeds it from DEFAULT's colors */
@@ -106,6 +108,7 @@ int settings_boot(void)
     } else if (settings.pad_click > 15) settings.pad_click = 15;
     if (settings.metro == 0xFF) settings.metro = 0;                /* (from before it: off) */
     else if (settings.metro > 15) settings.metro = 15;
+    if (settings.bt_on != 1) settings.bt_on = 0;                   /* (from before it, 0xFF: off) */
     if (settings.last_slot >= 0x16u) settings.last_slot = 0xFF;    /* (save.h's SAVE_SLOTS_ALL is 22; wide: none) */
     return 1;
 }

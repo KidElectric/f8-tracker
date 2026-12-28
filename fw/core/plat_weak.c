@@ -25,6 +25,11 @@ __attribute__((weak)) int plat_midi_tx(const uint8_t m[3]) { (void)m; return -1;
  * unit never runs there) */
 __attribute__((weak)) int plat_midi_tx_at(const uint8_t m[3], int frame) { (void)frame; return plat_midi_tx(m); }
 __attribute__((weak)) void plat_master_set(uint16_t v) { (void)v; }
+__attribute__((weak)) void plat_bt_boot(int on, const uint8_t kept[PLAT_BT_KEEP]) { (void)on; (void)kept; }
+__attribute__((weak)) int plat_bt_kept(uint8_t kept[PLAT_BT_KEEP]) { (void)kept; return 0; }
+__attribute__((weak)) void plat_bt_set(int on) { (void)on; }
+__attribute__((weak)) void plat_bt_forget(void) {}
+__attribute__((weak)) void plat_bt(plat_bt_t *s) { s->state = PLAT_BT_NONE; }
 __attribute__((weak)) void plat_pad_click(uint8_t v) { (void)v; }
 __attribute__((weak)) void plat_metro(uint8_t v, int accent) { (void)v; (void)accent; }
 __attribute__((weak)) int plat_out_delay(void) { return 2 * PLAT_HALF; }

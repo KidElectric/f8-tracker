@@ -85,21 +85,33 @@ static volatile uint8_t half_par;        /* which of the two the half being made
 #define FRAME2_TICKS (2u * FM1_TICKS_PER_US * 1000000u / 44100u)   /* (two frames) */
 static volatile uint8_t in_audio;        /* app_audio runs (the ALNK0 interrupt) */
 
+#include "fm1_power.h"                   /* the supplies a start with Bluetooth sets (bt.c) */
+static int st_read(uint32_t off, void *dst, uint32_t n);
+static uint8_t flash_ok;                 /* the JEDEC id matched at boot */
+#include "plat.h"
+#include "bt.c"                          /* Bluetooth MIDI */
+
+static int mrx_put(uint32_t pkt, uint16_t ts)   /* TIMER5 */
+{
+    if (mrx_w - mrx_r >= MRX)
+        return 0;
+    mrx_pkt[mrx_w % MRX] = pkt;
+    mrx_ts[mrx_w % MRX] = ts;
+    RING_PUBLISH();
+    mrx_w++;
+    return 1;
+}
+
 static void midi_in_move(void)           /* TIMER5 */
 {
     while (mi_r != mi_w) {
         uint32_t pkt = midi_in_q[mi_r % MQ];
         RING_PUBLISH();
         mi_r++;
-        if (mrx_w - mrx_r < MRX) {
-            mrx_pkt[mrx_w % MRX] = pkt;
-            mrx_ts[mrx_w % MRX] = (uint16_t)fm1_ms;
-            RING_PUBLISH();
-            mrx_w++;
-        } else {
+        if (!mrx_put(pkt, (uint16_t)fm1_ms))
             mrx_lost++;
-        }
     }
+    bt_drain();                          /* (Bluetooth's, with their own times; none while its radio is off) */
 }
 
 static uint32_t midi_cin(uint32_t st)    /* USB-MIDI's code index for a status (0: not sent) */
@@ -109,7 +121,7 @@ static uint32_t midi_cin(uint32_t st)    /* USB-MIDI's code index for a status (
 
 static void midi_out_move(void)          /* TIMER5 */
 {
-    while (mtx_r != mtx_w && midi_out_event(mtx_q[mtx_r % MTX])) {
+    while (mtx_r != mtx_w && midi_out_both(mtx_q[mtx_r % MTX])) {
         RING_PUBLISH();
         mtx_r++;
     }
@@ -118,14 +130,13 @@ static void midi_out_move(void)          /* TIMER5 */
         uint32_t due = half_at[tm >> 7] + (tm & 127u) * FRAME2_TICKS;
         if ((int32_t)(fm1_ticks() - due) < 0)
             break;
-        if (!midi_out_event(cin | st << 8 | (cin == 0xFu ? 0u : (e & 0xFFFF00u) << 8)))
+        if (!midi_out_both(cin | st << 8 | (cin == 0xFu ? 0u : (e & 0xFFFF00u) << 8)))
             break;
         RING_PUBLISH();
         mta_r++;
     }
 }
 
-#include "plat.h"
 #include "app.h"
 /* (F8 Tracker has no store or seeding yet, as the bring-up app: an update never waits for either. F8 Tracker's were
  * store/store.h, store/seed.h, and store/crc.h for the debug build's debug part, which F8 Tracker does not build yet) */
@@ -295,7 +306,6 @@ _Static_assert(FL_NO_BLOCK(0x0000u, 0x1000u) && FL_NO_BLOCK(0x1000u, 0x2000u) &&
                FL_NO_BLOCK(0x3000u, 0x4000u), "the firmware may write the flash's head (blocks 0-3)");
 _Static_assert(FL_NO_BLOCK(0x4000u, 0x93000u) && FL_USER1_LO >= 0x93000u,
                "the firmware may write its own slot (0x4000-0x93000)");
-static uint8_t flash_ok;                 /* the JEDEC id matched at boot */
 static uint8_t loader_kept = 0xFFu;      /* the staging at this start: 1 F8 Tracker's loader kept, 0 none, 0xFF not read */
 #ifdef F8_DEBUG
 static uint8_t dbg_part_ok;              /* the debug part checked out (dbg_part_check) */
@@ -864,6 +874,7 @@ static void dma_quiet(void)
 {
     fm1_audio_stop();
     fm1_uart1_off();
+    bt_quiet();                          /* (and Bluetooth's engine) */
 }
 static void ota_commit(const uint8_t *parm)
 {
@@ -1337,7 +1348,7 @@ int plat_midi_rx(plat_midi_t *e)
     e->m[0] = (uint8_t)st;
     e->m[1] = st >= 0xF8u ? 0 : (uint8_t)(pkt >> 16);
     e->m[2] = st >= 0xF8u || (st & 0xE0u) == 0xC0u ? 0 : (uint8_t)(pkt >> 24);
-    e->src = (pkt & 0xF0u) ? PLAT_MIDI_JACK : PLAT_MIDI_USB;   /* (the jack's: cable 1, midi_uart.c) */
+    e->src = (uint8_t)(pkt >> 4 & 15u);  /* (the cable: 0 USB, 1 the jack (midi_uart.c), 2 Bluetooth (bt.c)) */
     e->ms = now - (uint16_t)((uint16_t)now - ts);
     return 1;
 }
@@ -1347,7 +1358,7 @@ int plat_midi_rx(plat_midi_t *e)
 static int midi_tx_audio(const uint8_t m[3], int frame)   /* the audio context's ring */
 {
     uint32_t cin = midi_cin(m[0]), f;
-    if (!*(volatile uint8_t *)&usb.config || mta_w - mta_r >= MTA || m[0] < 0x80u || !cin)
+    if (!midi_out_open() || mta_w - mta_r >= MTA || m[0] < 0x80u || !cin)
         return -1;                       /* (other system common: not sent) */
     f = frame < 0 ? 0u : frame > 255 ? 255u : (uint32_t)frame;
     mta_q[mta_w % MTA] = (uint32_t)m[0] | (uint32_t)m[1] << 8 | (uint32_t)m[2] << 16 |
@@ -1360,7 +1371,7 @@ static int midi_tx_audio(const uint8_t m[3], int frame)   /* the audio context's
 static int midi_tx_main(const uint8_t m[3])   /* the main loop's ring */
 {
     uint32_t cin = midi_cin(m[0]);
-    if (!*(volatile uint8_t *)&usb.config || mtx_w - mtx_r >= MTX || m[0] < 0x80u || !cin)
+    if (!midi_out_open() || mtx_w - mtx_r >= MTX || m[0] < 0x80u || !cin)
         return -1;                       /* (other system common: not sent) */
     mtx_q[mtx_w % MTX] = cin | (uint32_t)m[0] << 8 |
                          (cin == 0xFu ? 0u : (uint32_t)m[1] << 16 | (uint32_t)m[2] << 24);
@@ -1426,7 +1437,7 @@ static void adc_poll(void)
     }
     if (now - t_batt >= 2000u || !t_batt) {
         t_batt = now | 1u;
-        a = fm1_adc_read(FM1_ADC_BATT);  /* 501-621 as 0-100 %: the bars from 513 / 542 / 582; the voltage is not known */
+        a = bt_batt(fm1_adc_read(FM1_ADC_BATT));   /* 501-621 as 0-100 %: the bars from 513 / 542 / 582; the voltage is not known */
         if (a >= 0)
             battery_pct = a <= 501 ? 0 : a >= 621 ? 100 : (a - 501) * 100 / 120;
     }
@@ -1514,12 +1525,16 @@ static void f8_main(void)
     app_audio_out(out_block);            /* the sound into the DMA's half a block at a time */
     app_audio_usb(usb_block);            /* and the mix to USB audio */
     audio_silence();
+    bt_supplies();                       /* BLUETOOTH on: the supplies as the stock firmware's, before the sound */
     fm1_audio_init_muted(abuf, HALF_WORDS, isr_alnk0, 3);   /* (PC6, the data line, low until the clocks have run: a softer click) */
     uac_fir_fill();                      /* USB audio's resampler table into RAM, before USB can start a stream */
     usb_start();
     ticking = 1;
     fm1_timer5_start(isr_timer5, 4);     /* above ALNK0 (3) */
+    bt_attach();                         /* (its two vectors, while the table is open) */
     fm1_guard_lock_top();
+    fm1_wdt_feed();
+    bt_start_boot();                     /* BLUETOOTH on: the radio, last (~0.1-0.2 s) */
     fm1_irq_enable_all();
 
     healthy_since = fm1_ms;

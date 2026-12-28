@@ -4,8 +4,9 @@
 core 2's jobs' stack's apart.
 
 build.py runs it on the image's disassembly (objdump -d): each function's frame (what it pushes and the room
-it makes: `[--sp] = {...}`, `sp += -N`) and its deepest call, for the audio interrupt (isr_alnk0), TIMER5's on
-top of it (isr_timer5: it interrupts the audio's) and the fault handler on top of both (fm1_fatal_common, entered
+it makes: `[--sp] = {...}`, `sp += -N`) and its deepest call, for the deeper of Bluetooth's two interrupts (one
+priority: never nested in each other), the audio interrupt's on top of it (isr_alnk0), TIMER5's on
+top of that (isr_timer5: it interrupts the audio's) and the fault handler on top of both (fm1_fatal_common, entered
 from a stub that has pushed one word: the exception interrupts anything). Every frame is counted whole wherever
 the function calls, and a tail call (`goto f`) as a call, so the result is an upper bound, never a guess low.
 Core 2's jobs' stack holds its loop (fm1_c1_loop) and the jobs it runs; its exceptions' stack only a fault's frames
@@ -88,9 +89,10 @@ DELIBERATE = {
     "prove_dive": "the debug build's deliberate stack overflow (PROVE): it recurses until the stack check fires",
 }
 
-ROOTS = (("the audio interrupt", "isr_alnk0", 0),
-         ("TIMER5, over the audio's", "isr_timer5", 0),
-         ("the fault handler, over both", "fm1_fatal_common", 4))   # (its stub pushed rets first)
+ROOTS = (("Bluetooth's (the deeper of 2)", ("isr_ble_event", "isr_ble_rx"), 0),
+         ("the audio interrupt, over it", ("isr_alnk0",), 0),
+         ("TIMER5, over the audio's", ("isr_timer5",), 0),
+         ("the fault handler, over all", ("fm1_fatal_common",), 4))   # (its stub pushed rets first)
 C2_ROOT = ("core 2's loop and its jobs", "fm1_c1_loop", 0)         # (on its jobs' stack, entered by a return)
 C2_FAULT = ("fm1_fatal_common", "fm1_fault_c", "fm1_c1_park")      # a fault on core 2, on its exceptions' stack
 
@@ -219,15 +221,16 @@ def analyze(dis, room=None):
 
     total = 0
     lines.append("  the interrupts' stack, worst case (bytes; each frame whole, the deepest call; fw/tools/stackdepth.py)")
-    for what, name, extra in ROOTS:
-        if name not in by_name:
-            errors.append(f"stack: {name} ({what}) is not in the image")
+    for what, names, extra in ROOTS:
+        missing = [n for n in names if n not in by_name]
+        if missing:
+            errors.append(f"stack: {', '.join(missing)} ({what}) is not in the image")
             continue
-        d, path = depth(by_name[name][0])
+        d, path = max((depth(by_name[n][0]) for n in names), key=lambda x: x[0])
         d += extra
         total += d
         lines.append(f"    {what:<30} {d:>6}   {' > '.join(path[:12])}{' > ...' if len(path) > 12 else ''}")
-    lines.append(f"    {'all three at once':<30} {total:>6}")
+    lines.append(f"    {'all at once':<30} {total:>6}")
     c2, c2_exc = 0, 0
     what, name, extra = C2_ROOT
     if name not in by_name:

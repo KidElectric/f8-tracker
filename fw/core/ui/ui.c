@@ -1162,7 +1162,10 @@ static void fx_fields(void)
  * the page says so rather than offer a control that would.)
  * The tools' rows are triggers, as PROJECT's NEW and the instrument page's KIT: their bytes nothing reads, and
  * SEL acts where the name says. */
-static uint8_t erase_go, about_go;                  /* (triggers: nothing reads them) */
+static uint8_t erase_go, about_go, bt_go;           /* (triggers: nothing reads them) */
+static int settings_trigger(const field_t *f) { return f->p == &erase_go || f->p == &about_go || f->p == &bt_go; }
+static plat_bt_t bts;                               /* Bluetooth as bt_poll read it last */
+static const char *bt_pair_name(int v) { (void)v; return bts.paired ? "SEL: FORGET" : "NONE"; }
 static const char *theme_name(int v) { return g_theme_name(v); }
 static const char *erase_name(int v) { (void)v; return "SEL: ERASE"; }
 static const char *about_name(int v) { (void)v; return "SEL: OPEN"; }
@@ -1185,6 +1188,11 @@ static void settings_fields(void)
     field_name_only();                        /* (the firmware's own version and build, read-only: ABOUT's short form) */
     field("CPU TEST", 13, 0, FK_ENUM, &cpu_test, 0, CT_COUNT - 1, cpu_test_name, 0);   /* (PROJECT's, moved: the
                                                 * page of load figures and the runs belong with the settings) */
+    if (bts.state != PLAT_BT_NONE) {          /* (under the CPU's figures, left of the mini-map; draw_fields' bt_draw
+                                               * says how it stands beside and below them) */
+        field("BLUETOOTH", 15, 0, FK_ONOFF, &settings.bt_on, 0, 1, onoff_name, 0);
+        field("PAIRING", 16, 0, FK_ONOFF, &bt_go, 0, 1, bt_pair_name, 0);
+    }
 }
 
 /* A settings' change: step it (held at its ends, as a hex's: no wrap -- a theme a step at a time through the
@@ -1200,11 +1208,52 @@ static void settings_apply(field_t *f)
         settings.click = OLD[settings.pad_click & 15];
         plat_pad_click(settings.pad_click);
     } else if (f->p == &settings.metro) player_metronome(settings.metro);
+    else if (f->p == &settings.bt_on) {       /* (OFF at once; ON for the next power-on, unless the radio runs) */
+        plat_bt_set(settings.bt_on);
+        plat_bt(&bts);
+        if (bts.state == PLAT_BT_NEXT) say("ON AT THE NEXT POWER-ON");
+    }
     settings_dirty();
     dirty = 1;
 }
+/* Bluetooth, watched from the main loop (plat.h's plat_bt): who came and went, said once; and what the platform wants
+ * kept (a pairing, the radio's trims) into the settings' record, the song stopped: a write holds the sound a moment */
+static void bt_poll(uint32_t now)
+{
+    static uint32_t at;
+    static uint8_t was;
+    if (now - at < 100u && at) return;
+    at = now | 1u;
+    plat_bt(&bts);
+    if (bts.state != was) {
+        if (bts.state == PLAT_BT_READY) say("BLUETOOTH CONNECTED");
+        else if (was == PLAT_BT_READY && bts.state != PLAT_BT_OFF) say("BLUETOOTH LOST");
+        was = bts.state;
+        dirty = 1;
+    }
+    if (pv.mode == PM_STOP && plat_bt_kept(settings.bt)) settings_dirty();
+}
+static void bt_draw(void)
+{
+    static const char *const ST[] = { "", "", "NOT YET", "NOT STARTED", "WAITING", "JOINING", "CONNECTED", "REFUSED" };
+    if (bts.state <= PLAT_BT_OFF || bts.state > PLAT_BT_REFUSED) return;
+    put(17, 15, ST[bts.state], bts.state == PLAT_BT_READY ? C_LGREEN : C_LCYAN);
+    if (bts.state == PLAT_BT_NEXT) put(0, 17, "SWITCH THE FM-1 OFF AND ON", C_LGREY);
+    else if (bts.state == PLAT_BT_FAILED) put(0, 17, "SWITCH THE FM-1 OFF AND ON AGAIN", C_LGREY);
+    else if (bts.state == PLAT_BT_REFUSED) put(0, 17, "FORGET THE FM-1 ON THE OTHER SIDE", C_LGREY);
+    else if (bts.state == PLAT_BT_VISIBLE) put(0, 17, bts.name, C_LGREY);
+    else {                              /* the link: how many of its turns were heard, the packets that came damaged,
+                                         * the connections lost since power-on */
+        uint32_t q = !bts.events || bts.heard >= bts.events ? 100u : bts.events > 40000000u ?
+                     bts.heard / (bts.events / 100u) : bts.heard * 100u / bts.events;
+        put(0, 17, "HEARD", C_DGREY); put(6, 17, dec((int)q), C_LGREY); put(6 + (int)strlen(dec((int)q)), 17, "%", C_DGREY);
+        put(12, 17, "BAD", C_DGREY); put(16, 17, dec((int)(bts.bad > 99999u ? 99999u : bts.bad)), C_LGREY);
+        put(23, 17, "LOST", C_DGREY); put(28, 17, dec((int)(bts.lost > 9999u ? 9999u : bts.lost)), C_LGREY);
+    }
+}
 static void settings_edit(field_t *f, int d)
 {
+    if (settings_trigger(f)) return;    /* (SEL's alone) */
     int v = *f->p + d;
     if (v < f->lo) v = f->lo;
     if (v > f->hi) v = f->hi;
@@ -2045,7 +2094,7 @@ static int knob_field(int ki)
     for (int k = 0; k < ki && f >= 0; k++)
         do f = field_step(f, 1);        /* (a trigger -- KIT, NEW, ERASE, ABOUT -- is SEL's, not a knob's: past it) */
         while (f >= 0 && (fields[f].p == &kit_go || fields[f].p == &new_go || fields[f].p == &erase_go ||
-                          fields[f].p == &about_go));
+                          fields[f].p == &about_go || fields[f].p == &bt_go));
     return f;
 }
 /* a knob's field's name, for the footer: its label, or what the page draws for it where it has none */
@@ -2128,6 +2177,7 @@ static void draw_fields(void)
             put(35, 14, c.c2_state == PLAT_C2_STARTING ? "..." : c.c2_state == PLAT_C2_OFF ? "OFF" :
                        c.c2_why < 6 ? WHY[c.c2_why] : "STOP", C_LCYAN);
         }
+        bt_draw();
     }
     if (view == V_INST && prj.insts[cur_inst()].type == IT_MIDIOUT) {
         put(8, 9, "NUM VAL", C_DGREY); put(29, 9, "NUM VAL", C_DGREY);
@@ -2589,6 +2639,9 @@ void ui_factory_reset(void)
     save_wipe();
     inst_lib_wipe();
     settings_default();
+    plat_bt_set(0);                     /* (Bluetooth off and its pairing gone; the radio's own trims stay kept) */
+    plat_bt_forget();
+    plat_bt_kept(settings.bt);
     settings_dirty();
     model_new();
     snd_bank_bench(0);
@@ -2955,7 +3008,7 @@ static void edit_value(int delta, int coarse)
         int *fc = field_cursor();
         if (*fc < nfields) {
             field_t *f = &fields[*fc];
-            if (f->p == &erase_go || f->p == &about_go) return;   /* (the tools' triggers: K1 and K2 leave them be)
+            if (settings_trigger(f)) return;   /* (the tools' triggers: K1 and K2 leave them be)
                                                                   *  (SEL acts on them, in insert_value) */
             int d = delta;
             if (coarse) d *= f->kind == FK_HEX ? 16 : 1;
@@ -3009,7 +3062,7 @@ static void clear_value(void)
         int *fc = field_cursor();
         if (*fc < nfields) {
             field_t *f = &fields[*fc];
-            if (f->p == &erase_go || f->p == &about_go) return;   /* (the tools' triggers: REC leaves them be) */
+            if (settings_trigger(f)) return;   /* (the tools' triggers: REC leaves them be) */
             *f->p = (uint8_t)f->def;
             settings_apply(f);
         }
@@ -3085,6 +3138,10 @@ static void insert_value(void)
         if (fields[*fc].p == &settings.theme) { go(V_THEME); return; }   /* (the THEME row: its page) */
         if (fields[*fc].p == &erase_go) { erase_open = 1; about_open = 0; dirty = 1; return; }
         if (fields[*fc].p == &about_go) { about_open = 1; erase_open = 0; dirty = 1; return; }
+        if (fields[*fc].p == &bt_go) {             /* (the other side keeps its half: it has to forget the FM-1 too) */
+            if (bts.paired) { plat_bt_forget(); plat_bt(&bts); say("PAIRING FORGOTTEN"); }
+            return;
+        }
         if (fields[*fc].p == &cpu_test) {          /* (PROJECT's SEL, moved with the field) */
             if (cpu_test == CT_RUN_ALL) ra_start(0);
             else if (cpu_test) cpu_test_load(cpu_test);
@@ -5410,6 +5467,7 @@ void ui_poll(void)
     player_view(&pv);
     if (shortcuts_is_open()) welcome = 0;       /* (the help is found) */
     if (erase_busy) ui_factory_reset();         /* (the ERASING page was out; the wipe runs here, and the page behind) */
+    bt_poll(now);
     settings_flush();                   /* (the settings' record, if a change is due: one write a moment) */
     {   /* a custom theme the transfer put in (xfer.c): its colors into the palette, the theme shown, the screen */
         static uint32_t seen_loaded;

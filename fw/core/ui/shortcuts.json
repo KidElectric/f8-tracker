@@ -1137,6 +1137,12 @@
       "trigger": "SEL on ABOUT",
       "action": "About page",
       "detail": "Opens the about page."
+    },
+    {
+      "view": "settings",
+      "trigger": "SEL on PAIRING",
+      "action": "Forget pairing",
+      "detail": "Forgets the computer or phone paired over Bluetooth. Remove the FM-1 on its side too."
     }
   ],
   "groove": [

@@ -162,7 +162,8 @@ DMA_FLOOR = 0x01C08000
 DMA_BUFFERS = ("ep0buf", "ep1tx", "ep1rx", "ep4tx",         # USB (device/usb.c)
                "lcd_buf", "lcd_small",                      # the screen's line buffer, its commands (main.c, lcd.c)
                "um_ring",                                   # MIDI IN's ring (device/midi_uart.c)
-               "abuf")                                      # the sound's two halves (main.c)
+               "abuf",                                      # the sound's two halves (main.c)
+               "bb", "fm1_ble_pll_tbl")                     # Bluetooth's packets and links, its radio's table (ble/, hal/)
 
 
 def toolchain():

@@ -180,6 +180,16 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   saved with the song.
 - **CLOCK OUT** (PROJECT, ON at first): MIDI clock (24 a quarter), START and STOP over USB-MIDI while F8 Tracker plays, so
   other gear can follow its tempo.
+- **BLUETOOTH** (SETTINGS; off at first): MIDI without the cable, both ways, to a Mac, iPad, iPhone or anything else that
+  connects to Bluetooth MIDI devices. Everything above works over it: notes, CCs, mappings, clock and transport, MIDI OUT.
+  Turn it ON, then switch the FM-1 off and on: the radio starts only at power-on. The row then says WAITING, with the name
+  to look for, F8 TRACKER and four characters. Connect from the music side, not the system's Bluetooth settings: on a Mac,
+  Audio MIDI Setup > MIDI Studio > the Bluetooth button; on an iPad or iPhone, the app's own Bluetooth MIDI list. The first
+  time the two pair, without a code; after that they know each other. While connected, HEARD is how much of the
+  connection arrives (near 100% is a good one), BAD the damaged packets, LOST the connections lost since power-on.
+  **SEL** on PAIRING forgets the pairing: remove the FM-1 on the other side too, or it is REFUSED. Clock over Bluetooth
+  arrives later and less even than over USB: use the cable where timing matters. Firmware updates, samples and backups
+  go over USB.
 - **LFO** opens its four modulation slots. Put the cursor on a slot's ATK and K1-K4 are ATK DEC SUS REL (an
   ADSR), or on SHAPE and they are the synth's four on INST. -- the same rule everywhere: K1 the cursor's setting,
   K2-K4 the next three down. MOD1 is an envelope on VOLUME: raise DEC for longer notes, or set the slot to ADSR ENV

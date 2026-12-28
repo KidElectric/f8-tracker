@@ -7,6 +7,7 @@
 #ifndef F8_SETTINGS_H
 #define F8_SETTINGS_H
 #include <stdint.h>
+#include "plat.h"
 
 #define SET_PAD_LAYOUTS 2             /* the pad layouts (ui.c pad_of): 0 DEFAULT, 1 WIDE */
 #define SET_THEMES 17                 /* a theme's number: gfx.h's G_THEMES presets, then CUSTOM (G_THEME_CUSTOM) */
@@ -26,6 +27,9 @@ typedef struct {
     /* (appended: a record from before them reads 0xFF here, the page's erased rest, and the boot fills them in) */
     uint8_t pad_click;                /* 0-0F: the pad key's click (SETTINGS' PAD CLICK, clicks.h's CLICK_GAIN); 0: none */
     uint8_t metro;                    /* 0-0F: SETTINGS' METRONOME, a hit every beat while playing; 0: off */
+    uint8_t bt_on;                    /* 1: BLUETOOTH starts at power-on (off unless it is 1) */
+    uint8_t bt[PLAT_BT_KEEP];         /* what the platform keeps of it (plat.h's plat_bt_kept): the address, the
+                                       * pairing's key, the radio's trims. Never sent anywhere */
 } f8_settings_t;
 _Static_assert(sizeof(f8_settings_t) <= 256, "the settings fit the record's data page");
 

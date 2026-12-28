@@ -151,23 +151,23 @@ uint32_t plat_fw_end(void);             /* where the firmware's image ends (ROM'
  * plat_sysex_send() returns 0 once the message is queued, -1 if busy (try again next pass). */
 int plat_sysex_send(const uint8_t *msg, uint32_t n);
 
-/* ---- MIDI: USB and the MIDI IN jack (specs/connections.md) ----
- * plat_midi_rx: the next message in, oldest first, from either port: a channel message (m[0] 0x80-0xEF,
+/* ---- MIDI: USB, the MIDI IN jack and Bluetooth (specs/connections.md) ----
+ * plat_midi_rx: the next message in, oldest first, from any of them: a channel message (m[0] 0x80-0xEF,
  * its data bytes after it, 0 where it has none), the song position (F2, its two data bytes), or a realtime
  * byte alone (F8 clock, FA START, FB CONTINUE, FC STOP). SysEx never comes here (app_sysex). ms: when it
  * came (a realtime message: as it arrived, for the clock's tempo; others: about now). 1 a message, 0 none.
  * Main loop only.
- * plat_midi_tx: a message out over USB-MIDI, as plat_midi_rx gives them: 0 queued, -1 not (USB down, the
- * queue full). From the main loop and the audio context alike (the audio context's: as plat_midi_tx_at's frame 0).
+ * plat_midi_tx: a message out over USB-MIDI and to the Bluetooth peer, as plat_midi_rx gives them: 0 queued, -1
+ * not (USB down and no peer, the queue full). From the main loop and the audio context alike (the audio context's: as plat_midi_tx_at's frame 0).
  * plat_midi_tx_at: from the audio context, a message sent when frame `frame` (0-255) of the half being made is
  * heard (the clock out, the tracks' notes: specs/connections.md#clock); elsewhere, or a platform that does not
  * time them (the emulator), at once.
  * plat_master_set: MASTER from a MIDI knob learned onto it, 0..1023: the sound follows it until MASTER
  * itself moves. */
-enum { PLAT_MIDI_USB, PLAT_MIDI_JACK };
+enum { PLAT_MIDI_USB, PLAT_MIDI_JACK, PLAT_MIDI_BT };
 typedef struct {
     uint8_t m[3];
-    uint8_t src;                        /* PLAT_MIDI_USB or PLAT_MIDI_JACK */
+    uint8_t src;                        /* PLAT_MIDI_* */
     uint32_t ms;
 } plat_midi_t;
 int plat_midi_rx(plat_midi_t *e);
@@ -178,6 +178,33 @@ int plat_midi_tx_at(const uint8_t m[3], int frame);
  * browser's */
 int plat_out_delay(void);
 void plat_master_set(uint16_t v);
+/* ---- Bluetooth MIDI (SETTINGS' BLUETOOTH; the FM-1's device/bt.c): a Mac, iPad or phone connects to the FM-1. The
+ * radio starts at power-on alone, and only with ON saved; ON while the FM-1 runs is for the next power-on (unless the
+ * radio already runs), OFF at once. All from the main loop.
+ * plat_bt_boot: once, in app_init: the setting, and what plat_bt_kept gave last (0xFF or 0 throughout: nothing).
+ * plat_bt_kept: 1 and the bytes to keep when they changed since the last call (the address, the pairing, the radio's
+ *   trims); 0 nothing new.
+ * plat_bt_set: ON or OFF. plat_bt_forget: the pairing goes; the other side has to forget the FM-1 too.
+ * plat_bt: its state. A platform without one leaves these out: PLAT_BT_NONE, and SETTINGS shows no row of it */
+#define PLAT_BT_KEEP 136
+enum { PLAT_BT_NONE, PLAT_BT_OFF,
+       PLAT_BT_NEXT,                    /* ON, for the next power-on */
+       PLAT_BT_FAILED,                  /* ON, and kept from starting: the last start failed, or a supply */
+       PLAT_BT_VISIBLE,                 /* waiting for someone to connect */
+       PLAT_BT_JOINING,                 /* connected, no MIDI asked for yet */
+       PLAT_BT_READY,                   /* connected: MIDI goes both ways */
+       PLAT_BT_REFUSED };               /* it came with a pairing the FM-1 does not have */
+typedef struct {
+    uint8_t state, paired;
+    char name[26];                      /* as the other side's list shows it: "F8 Tracker 1A2B" */
+    uint32_t lost;                      /* connections lost since power-on */
+    uint32_t events, heard, bad;        /* this connection: its turns, the packets heard, those that came damaged */
+} plat_bt_t;
+void plat_bt_boot(int on, const uint8_t kept[PLAT_BT_KEEP]);
+int plat_bt_kept(uint8_t kept[PLAT_BT_KEEP]);
+void plat_bt_set(int on);
+void plat_bt_forget(void);
+void plat_bt(plat_bt_t *s);
 /* USB bus resets since power-on (unplugged, the computer restarting): MIRROR and the debug build's test tone
  * end at one (specs/connections.md#mirror-the-panel-from-a-page). A platform without USB: 0 (plat_weak.c's
  * default). Main loop only. */

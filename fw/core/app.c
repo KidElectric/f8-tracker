@@ -60,6 +60,7 @@ void app_init(void)
     bank_init();                        /* (before the saves: a claimed bank's region is not theirs) */
     settings_boot();                    /* (the system settings: a first power-on is the defaults) -- before the
                                          * saves: the record's last_slot is the project the boot reopens */
+    plat_bt_boot(settings.bt_on, settings.bt);   /* (before the saves: it may read what one would write over) */
     int first = save_boot() < 0;        /* (the last project opened, else the newest save, else a new song) */
     snd_init();
     player_init();

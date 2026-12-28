@@ -246,6 +246,7 @@ const shortcut_t shortcut_dict[] = {
 { V_SETTINGS, "SEL on THEME", "Theme page", "Opens the theme page: the presets, a live swatch a color, and the custom theme." },
 { V_SETTINGS, "SEL on ERASE", "Erase page", "Opens the erase page. SEL or REC there erases; HOME backs out." },
 { V_SETTINGS, "SEL on ABOUT", "About page", "Opens the about page." },
+{ V_SETTINGS, "SEL on PAIRING", "Forget pairing", "Forgets the computer or phone paired over Bluetooth. Remove the FM-1 on its side too." },
 
 /* --- groove --- */
 { V_GROOVE, "EDIT", "Phrase", "Back to the phrase page." },

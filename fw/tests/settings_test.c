@@ -210,6 +210,22 @@ int main(void)
               "old click %d: want %d, got %d (metronome %d)", OLD[k][0], OLD[k][1], settings.pad_click, settings.metro);
     }
 
+    /* 11: a record from before Bluetooth (0xFF there): off, nothing kept; then what is kept there and back */
+    ff_reset(0xFF);
+    settings_default();
+    settings.bt_on = 0xFF;
+    memset(settings.bt, 0xFF, sizeof settings.bt);
+    CHECK(settings_write() == 0, "a record from before Bluetooth");
+    CHECK(settings_boot() == 1 && settings.bt_on == 0 && settings.bt[0] == 0xFF, "from before Bluetooth: %d %02X", settings.bt_on, settings.bt[0]);
+    settings.bt_on = 1;
+    for (unsigned i = 0; i < sizeof settings.bt; i++) settings.bt[i] = (uint8_t)(i * 7u);
+    CHECK(settings_write() == 0, "Bluetooth's write");
+    settings_default();
+    CHECK(settings.bt_on == 0 && settings.bt[1] == 0xFF, "the default: %d %02X", settings.bt_on, settings.bt[1]);
+    int same = settings_boot() == 1 && settings.bt_on == 1;
+    for (unsigned i = 0; i < sizeof settings.bt; i++) same &= settings.bt[i] == (uint8_t)(i * 7u);
+    CHECK(same, "Bluetooth's bytes do not round-trip");
+
     if (fails) printf("settings: %d FAILED\n", fails);
     else printf("settings: all passed\n");
     return fails ? 1 : 0;
