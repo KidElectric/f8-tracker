@@ -8,7 +8,7 @@ let checks = 0, fails = 0;
 const want = (c, what) => { checks++; if (!c) { fails++; console.log("FAIL: " + what); } };
 
 // ports: [name, answers, state]: an output and an input of the name; one that answers is F8 Tracker's, on its own input
-async function connect(ports, crossed) {
+async function connect(ports, opts) {
   const sent = [], inputs = new Map(), outputs = new Map();
   ports.forEach(([name, answers, state = "connected", side = "both"], i) => {
     const fns = new Set();
@@ -28,7 +28,7 @@ async function connect(ports, crossed) {
   ctx.window = ctx; ctx.parent = ctx;
   vm.createContext(ctx);
   vm.runInContext(src("xfer.js"), ctx); vm.runInContext(src("link.js"), ctx);
-  try { const c = await ctx.F8_link.connect("fm1"); await c.session.list(); return { name: c.name, sent }; } catch (e) { return { error: e.message, sent }; }
+  try { const c = await ctx.F8_link.connect("fm1", opts); await c.session.list(); return { name: c.name, sent }; } catch (e) { return { error: e.message, sent }; }
 }
 const USB = "F8 Tracker", BT = "F8 Tracker 7265";
 let r = await connect([["IAC Bus 1", false], [USB, true]]);
@@ -45,6 +45,8 @@ r = await connect([[BT, true, "connected", "out"], [USB, true, "connected", "in"
 want(r.error && !r.sent.length, "Bluetooth's output with USB's input: never: " + JSON.stringify(r));
 r = await connect([["FM-8 MIDI Out", true, "connected", "out"], ["FM-8 MIDI In", true, "connected", "in"]]);
 want(r.sent.includes("FM-8 MIDI Out"), "two names for one USB device: still tried: " + JSON.stringify(r));
+r = await connect([[BT, true]], { usb: true });
+want(r.error && !r.sent.length, "the clean install's erase: not over Bluetooth: " + JSON.stringify(r));
 r = await connect([["IAC Bus 1", false]]);
 want(r.error && /Bluetooth/.test(r.error), "none: " + JSON.stringify(r));
 console.log(`link: ${checks} checks, ${fails ? "FAILED" : "all passed"}`);

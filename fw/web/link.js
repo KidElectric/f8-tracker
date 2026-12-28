@@ -4,7 +4,8 @@
 // sessions over it). A classic script: window.F8_link.
 //
 //   await F8_link.connect("fm1" | "emu")  -> { session, name }   the FM-1 is whichever MIDI port answers LIST (F8
-//                                           Tracker running on it), a USB one before a Bluetooth one; the emulator is the one page's EMULATOR tab.
+//                                           Tracker running on it), a USB one before a Bluetooth one
+//                                           (connect("fm1", { usb: true }): USB's alone, for wipe()); the emulator is the one page's EMULATOR tab.
 //                                           Throws an Error whose message the page can show.
 //   F8_link.emulator()                    the EMULATOR tab's emu (switched on or not), or null
 //   F8_link.midiAccess(opts)              Web MIDI, asked for at the one page's top (a frame of a page opened as a
@@ -34,7 +35,7 @@ function guarded(s) {
     for (const m of METHODS) if (s[m]) g[m] = (...a) => serial(() => s[m](...a));
     return g;
 }
-async function connect(target) {
+async function connect(target, opts = {}) {
     const X = root.F8_xfer;
     if (target === "emu") {
         const emu = emulator();
@@ -55,7 +56,7 @@ async function connect(target) {
     const there = (p) => p.state !== "disconnected", bt = (p) => BT_PORT.test(p.name || ""), ours = (p) => FM1_PORT.test(p.name || "");
     const ins = [...midi.inputs.values()].filter(there), outs = [...midi.outputs.values()].filter(there);
     const rank = (o) => (ours(o) ? 0 : 2) + (bt(o) ? 1 : 0);
-    const cands = outs.map((o, i) => [rank(o), i, o]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((c) => c[2]);
+    const cands = outs.filter((o) => !(opts.usb && bt(o))).map((o, i) => [rank(o), i, o]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((c) => c[2]);
     for (const out of cands) {
         const input = ins.find((i) => i.name === out.name) || ins.find((i) => ours(i) && bt(i) === bt(out));   // (never one's output with the other's input)
         if (!input) continue;

@@ -351,7 +351,7 @@ footer { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line);
     let c = null;
     for (let tries = 0; tries < 8 && !c; tries++) {
       await new Promise((r) => setTimeout(r, tries ? 1500 : 500));
-      try { c = await F8_link.connect("fm1"); } catch (e) { console.log(e.message); }
+      try { c = await F8_link.connect("fm1", { usb: true }); } catch (e) { console.log(e.message); }
     }
     if (!c) { status("Installed, but F8 Tracker did not answer, so nothing was erased." + byHand, "err"); return; }
     try {
