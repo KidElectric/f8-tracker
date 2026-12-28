@@ -125,26 +125,51 @@ static void saw_block(uint32_t *php, int32_t *nxp, uint32_t inc, int32_t cl, int
     *php = ph; *nxp = nx;
 }
 
-/* one oscillator's block of a SHAPE's wave (a cycle read between its points) into l and r, weighted cl and cr (Q14);
- * r null: l alone. The version with the most harmonics that fit under half the rate, or fold back only just under
- * it. The phase is the saw's, and the saw's next sample is kept with it: SHAPE turned on a held note runs on */
-static void wave_block(uint32_t *php, int32_t *nxp, uint32_t inc, int shape, int32_t cl, int32_t cr, int32_t *l, int32_t *r)
+/* a tone's two oscillators' block of a SHAPE's wave (a cycle read between its points) into l and r: the first weighted
+ * ca to the left and cb to the right, the second the other way round (Q14); r null: l alone, both at ca. One loop for the
+ * two, as their sum and their difference: a multiply a channel fewer each and half the mix's reads and writes (HYPER X8
+ * with a wave went past the FM-1's half, 2026-12-28). The version with the most harmonics that fit under half the
+ * rate, or fold back only just under it, by the higher of the two. The phase is the saw's, and the saw's next sample is
+ * kept with it: SHAPE turned on a held note runs on */
+static inline __attribute__((always_inline)) void wave_loop(uint32_t *ph, uint32_t ia, uint32_t ib, const int16_t *w, const int bits,
+                                                            const int st, int32_t cm, int32_t cd, int32_t *l, int32_t *r)
+{                                       /* (bits and st, stereo, known at each call: the shifts constants, no test a
+                                         * sample; the FM-1's registers run out otherwise) */
+    uint32_t pa = ph[0], pb = ph[1];
+    const int si = 32 - bits, sf = si - 15;
+    const int32_t *end = l + SND_BLOCK;
+    while (l != end) {
+        const int16_t *q;
+        pa += ia;
+        q = w + (pa >> si);
+        int32_t x = q[0] + (((q[1] - q[0]) * (int32_t)((pa >> sf) & 0x7FFF)) >> 15);
+        pb += ib;
+        q = w + (pb >> si);
+        int32_t y = q[0] + (((q[1] - q[0]) * (int32_t)((pb >> sf) & 0x7FFF)) >> 15);
+        int32_t m = (x + y) * cm;
+        if (st) {
+            int32_t d = (x - y) * cd;
+            *l++ += (m + d) >> 14;
+            *r++ += (m - d) >> 14;
+        } else
+            *l++ += m >> 14;
+    }
+    ph[0] = pa; ph[1] = pb;
+}
+static void wave_pair(uint32_t *ph, int32_t *nx, uint32_t ia, uint32_t ib, int shape, int32_t ca, int32_t cb, int32_t *l, int32_t *r)
 {
     const uint32_t top = 0x80000000u / 4 * 5;           /* (half the rate, and a quarter over) */
-    int bits = 8;
-    const int16_t *w = HYPER_W2[shape - 1];
-    if (inc < top / 32) { w = HYPER_W0[shape - 1]; bits = 9; }
-    else if (inc < top / 10) w = HYPER_W1[shape - 1];
-    uint32_t ph = *php;
-    const int si = 32 - bits, sf = si - 15;
-    for (int i = 0; i < SND_BLOCK; i++) {
-        ph += inc;
-        const int16_t *a = w + (ph >> si);
-        int32_t s = a[0] + (((a[1] - a[0]) * (int32_t)((ph >> sf) & 0x7FFF)) >> 15);
-        l[i] += (s * cl) >> 14;
-        if (r) r[i] += (s * cr) >> 14;
+    const uint32_t hi = ia > ib ? ia : ib;
+    const int32_t cm = r ? (ca + cb) / 2 : ca, cd = (ca - cb) / 2;
+    if (hi < top / 32) {
+        if (r) wave_loop(ph, ia, ib, HYPER_W0[shape - 1], 9, 1, cm, cd, l, r);
+        else wave_loop(ph, ia, ib, HYPER_W0[shape - 1], 9, 0, cm, 0, l, 0);
+    } else {
+        const int16_t *w = hi < top / 10 ? HYPER_W1[shape - 1] : HYPER_W2[shape - 1];
+        if (r) wave_loop(ph, ia, ib, w, 8, 1, cm, cd, l, r);
+        else wave_loop(ph, ia, ib, w, 8, 0, cm, 0, l, 0);
     }
-    *php = ph; *nxp = (int32_t)(ph >> 17);
+    nx[0] = (int32_t)(ph[0] >> 17); nx[1] = (int32_t)(ph[1] >> 17);
 }
 
 void hyper_render(int v, int32_t pq, int shape, int shift, int swarm, int width, int sub, int32_t *l, int32_t *r)
@@ -176,8 +201,7 @@ void hyper_render(int v, int32_t pq, int shape, int shift, int swarm, int width,
              * pitch, their phases wherever they started, could cancel for good; a jump would click where a
              * modulation takes SWARM to 0 on a held note) */
             int32_t pull = det ? 0 : (int32_t)(h->ph[k][1] - h->ph[k][0]) / (4 * SND_BLOCK);
-            wave_block(&h->ph[k][0], &h->nx[k][0], inc - det, shape, r ? ca : g / 2, cb, l, r);
-            wave_block(&h->ph[k][1], &h->nx[k][1], inc + det - (uint32_t)pull, shape, r ? cb : g / 2, ca, l, r);
+            wave_pair(h->ph[k], h->nx[k], inc - det, inc + det - (uint32_t)pull, shape, r ? ca : g / 2, cb, l, r);
         } else if (r) {
             saw_block(&h->ph[k][0], &h->nx[k][0], inc - det, ca, cb, l, r);
             saw_block(&h->ph[k][1], &h->nx[k][1], inc + det, cb, ca, l, r);
