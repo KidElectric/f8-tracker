@@ -903,10 +903,13 @@ static void mods_fields(f8_inst_t *in)
  * RUN ALL, every test in turn (they replace the project). ---- */
 static uint8_t cpu_pick;                /* 0 RESET MAX, 1 RUN ALL */
 static uint32_t cpu_drawn, cpu_reset_at;   /* (cpu_reset_at: MAX reset once the test has played half a second) */
-enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HYPER, CT_HARM_FX, CT_USER, CT_COUNT };
+enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HYPER, CT_HARM_FX, CT_USER, CT_HYPER4, CT_COUNT };
 static const char *cpu_pick_name(int t) { return t ? "SEL: RUN ALL" : "SEL: RESET MAX"; }
 static void cpu_test_load(int which)
 {
+    /* HYPER TRK1-4: HYPER X8's first four tracks alone, a song all on one side: the cores share it (snd_split) */
+    const int four = which == CT_HYPER4;
+    if (four) which = CT_HYPER;
     /* MACRO HEAVY: the eight costliest MACROSYN models on the host (PLAN.md): HARMONICS, SQR X3, SIN/TRI, CYMBAL,
      * WAVE X4, PLUCKED, VOW FOF (the deepest stack), SAW SWARM */
     static const uint8_t HEAVY[8] = { 24, 10, 3, 35, 40, 28, 23, 14 };
@@ -921,7 +924,7 @@ static void cpu_test_load(int which)
         static const int8_t SIX[F8_CHORD_N] = { 2, 4, 6, 8, 10, 12 };
         memcpy(prj.chords[0x0F], SIX, sizeof SIX);
     }
-    for (int t = 0; t < F8_TRACKS; t++) {
+    for (int t = 0; t < (four ? 4 : F8_TRACKS); t++) {
         f8_inst_t *in = &prj.insts[t];
         int type = which == CT_HYPER ? IT_HYPERSYN : which == CT_USER ? IT_SAMPLER : which != CT_ENGINES ? IT_MACROSYN :
                    t < 3 ? IT_SAMPLER : t < 5 ? IT_FMSYNTH : t < 7 ? IT_WAVSYNTH : IT_MACROSYN;
@@ -976,8 +979,9 @@ void ui_cpu_test(int which)             /* (ui.h: for the tests) */
 /* RUN ALL: stopped, then each test, RA_MS apiece (MAX reset half a second in, as one alone), the figures kept;
  * then a page of them all (any key closes it). One flash, one look. */
 #define RA_MS 8000u
-#define RA_N 7
-static const uint8_t RA_TEST[RA_N] = { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HARM_FX, CT_HYPER, CT_USER };
+#define RA_N 8
+static const uint8_t RA_TEST[RA_N] = { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HARM_FX, CT_HYPER,
+                                       CT_HYPER4, CT_USER };
 static uint8_t ra_step, ra_show;        /* ra_step: 1 + the test running (0: none) */
 static uint32_t ra_t;
 static struct { uint16_t max, c2, late; uint8_t c2_on; uint16_t st[5]; } ra_res[RA_N];
@@ -992,7 +996,7 @@ static void ra_start(int i)
         cpu_reset_at = plat_ms() + 500u;
         if (!cpu_reset_at) cpu_reset_at = 1;
     } else cpu_test_load(RA_TEST[i]);
-    say("RUN ALL: WAIT ~50 S");
+    say("RUN ALL: WAIT ~65 S");
 }
 static void ra_poll(uint32_t now)
 {
@@ -1037,7 +1041,7 @@ static void draw_runall(void)
     put(20, 0, "BUILD " F8_BUILD, C_DGREY);
     put(0, 2, "TEST          MAX C2  LATE VO FX", C_DGREY);
     static const char *N[RA_N] = { "STOPPED", "HARMONICS X8", "MACRO HEAVY", "ENGINES MIX", "HARM+FX X8", "HYPER X8",
-                                   "USER SMP X8" };
+                                   "HYPER TRK1-4", "USER SMP X8" };
     for (int i = 0; i < RA_N; i++) {
         int r = 3 + i * 2;
         put(0, r, N[i], C_LGREY);
@@ -1047,8 +1051,7 @@ static void draw_runall(void)
         put(27, r, dec(ra_res[i].st[0]), C_LGREY);
         put(30, r, dec(ra_res[i].st[1]), C_LGREY);
     }
-    put(0, 16, "MAX, VO, FX: CORE 1. C2: CORE 2.", C_DGREY);
-    put(0, 17, "% OF A HALF; THE WORST HALF.", C_DGREY);
+    put(0, 1, "WORST HALF, %. C2: CORE 2", C_DGREY);
     if (ra_bt.state >= PLAT_BT_JOINING && ra_bt.state <= PLAT_BT_READY) {   /* (one photo has it all) */
         put(0, 18, "BT", C_LGREEN);
         bt_figures(3, 18, &ra_bt);

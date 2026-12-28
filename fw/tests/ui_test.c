@@ -285,7 +285,7 @@ int main(int argc, char **argv)
     printf("cpu test: %s, %d of %d tracks sounding, instrument 0 %s shape %d\n", prj.name, sounding, F8_TRACKS,
            f8_inst_type_name(prj.insts[0].type), prj.insts[0].p[XP_SHAPE]);
     if (sounding != F8_TRACKS) return 1;
-    run(50000);                         /* the rest of the run, its page, and back */
+    run(58000);                         /* the rest of the run, its page, and back */
     shot("cpu-run-all");
     tap(B_SEL);
     ui_cpu_test(1);

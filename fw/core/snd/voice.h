@@ -52,6 +52,11 @@ const f8_inst_t *snd_voice_inst(int vi);   /* (tests) the instrument as voice vi
 int snd_active(int v);                  /* it sounds */
 int snd_note(int v);                    /* the note it plays (MIDI), or -1 */
 void snd_render(int32_t *lr, int frames);   /* frames (a multiple of SND_BLOCK) added into lr, stereo interleaved */
+/* which tracks core 2 renders, a bit each, by what each costs (cost[track]; any unit, keys and lag in the same): on, the
+ * tracks sounding; keys, the keys' voice, always core 1's; lag, how much later core 2 starts; was, the split now, kept
+ * unless another ends clearly sooner */
+uint32_t snd_split(const uint32_t *cost, uint32_t on, uint32_t keys, uint32_t lag, uint32_t was);
+extern int snd_split_test;              /* (the tests) the split to use, 00-FF; -1: its own */
 extern uint32_t snd_us_voices, snd_us_fx;   /* (the CPU readout's split) the voices' and the send effects' time
                                          * (plat_us), added up by snd_render; the player clears them each half */
 /* MIDI out (the audio context only): a message at the frame snd_midi_frame set (kept and sent later if the

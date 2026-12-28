@@ -95,7 +95,8 @@ void plat_metro(uint8_t level, int accent);
  * taken (core 2 stopped meanwhile) runs at once on core 1. plat_c2_wait: core 1 waits for every job handed over. */
 int plat_c2_half(void);
 void plat_c2_post(void (*job)(uint32_t), uint32_t j);
-#define PLAT_C2_VOICE_JOB 0x100u        /* a voice job's j (no block's number): the platform may tell them apart */
+#define PLAT_C2_VOICE_JOB 0x100u        /* in a voice job's j (no block's number; its low 8 bits the tracks to render): the
+                                         * platform may tell them apart */
 void plat_c2_enable(int on);            /* SETTINGS' SECOND CORE (main loop): from the next half */
 void plat_c2_wait(void);                /* core 1 (audio context): until core 2 has finished what it was handed */
 enum { PLAT_C2_STARTING, PLAT_C2_ON, PLAT_C2_OFF, PLAT_C2_STOPPED };      /* plat_cpu_t's c2_state */

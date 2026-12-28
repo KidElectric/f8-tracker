@@ -2101,13 +2101,13 @@ int main(void)
             turn(K_SELECT, -1); turn(K_K1, 1); tap(B_SEL);      /* CPU TEST: RUN ALL */
             run(1000);
             fbt.s.events += 5000u; fbt.s.heard += 4950u; fbt.s.bad += 12;
-            run(58000);
+            run(66000);
             shot("runall-bt");
             tap(B_SEL); run(200);
             fbt.s.state = PLAT_BT_VISIBLE; fbt.s.lost = 2;
             tap(B_SEL); run(1000);
             fbt.s.lost = 3;
-            run(58000);
+            run(66000);
             shot("runall-bt-lost");
             tap(B_SEL); run(200);
             fbt.s.state = PLAT_BT_READY;

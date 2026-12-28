@@ -183,7 +183,7 @@ void plat_c2_post(void (*job)(uint32_t), uint32_t j)
     if (taken) {
         c2_pend = c2_used = 1;
 #ifdef F8_DEBUG
-        c2_win.blocks += j != PLAT_C2_VOICE_JOB;   /* (the blocks: their effects' jobs; the voice jobs the player's) */
+        c2_win.blocks += !(j & PLAT_C2_VOICE_JOB);   /* (the blocks: their effects' jobs; the voice jobs the player's) */
 #endif
         return;
     }

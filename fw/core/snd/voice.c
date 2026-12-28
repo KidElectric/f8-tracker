@@ -1385,20 +1385,99 @@ int snd_param(int vi, int cmd, int val)
     return 0;
 }
 
-/* The voices are split between the cores (plat.h: the voice job): core 2 renders tracks V2_FIRST.. into its own
- * mix and sends while core 1 renders the rest, then core 1 adds them in. Run from the image (core 2 may run this
- * one job from the flash). A voice's state is its own and its engine's per-voice state too; what the engines share
- * is read-only, but Braids' noise (stmlib's one Random), which two cores step at once only to more noise. */
-#define V2_FIRST 4                      /* tracks 5-8 on core 2; 1-4 and the keys on core 1 */
+/* The voices are split between the cores (plat.h: the voice job): core 2 renders some of the tracks into its own mix
+ * and sends while core 1 renders the rest and the keys, then core 1 waits and adds them in. Run from the image (core 2
+ * may run this one job from the flash). A voice's state is its own and its engine's per-voice state too; what the
+ * engines share is read-only, but Braids' noise (stmlib's one Random), which two cores step at once only to more noise.
+ * So a track may change cores from one block to the next: its job is always waited for before the next split.
+ *
+ * Which tracks: by what each one's block took to render (voice_us, by the core that rendered it), so that the later of
+ * the two cores is done soonest. What core 1 does after the voices (the effects, the master) waits for both and is no
+ * part of it; that core 2 may start late, on the reverb of the block before, is (v2_lag). The split stands until
+ * another is clearly better. With no times to go by (a host's timer stands still in a half): tracks 5-8 on core 2. */
+#define V2_FIXED 0xF0u                  /* tracks 5-8 */
+#define COST_NEW (100u << 4)            /* a voice not timed yet, us << 4: anything but nothing, so that new ones spread */
 static int32_t v2_mix[2 * SND_BLOCK] PLAT_C2_BSS;
 static int32_t v2_send[FXE_COUNT][2 * SND_BLOCK] PLAT_C2_BSS;
-static void pl_v2_job(uint32_t j)
+static uint32_t voice_us[SND_VOICES];   /* the last block's, written by the core that rendered the voice */
+static uint32_t v2_began;               /* when core 2 came to its voices */
+static uint32_t v_cost[SND_VOICES], type_cost[IT_COUNT];   /* smoothed, us << 4 (core 1's alone; 0: not timed yet) */
+static uint8_t v_type[SND_VOICES];      /* the type v_cost was timed on */
+static uint32_t v2_lag;                 /* us << 4, smoothed */
+static uint8_t v2_now = V2_FIXED, v2_timed;
+int snd_split_test = -1;
+
+static void pl_v2_job(uint32_t j)       /* j: PLAT_C2_VOICE_JOB and the tracks, a bit each */
 {
-    (void)j;
     memset(v2_mix, 0, sizeof v2_mix);
     memset(v2_send, 0, sizeof v2_send);
-    for (int i = V2_FIRST; i < F8_TRACKS; i++)
-        if (vc[i].on) voice_block(&vc[i], v2_mix, v2_send);
+    uint32_t t = PLAT_FAR(plat_c2_us)();
+    v2_began = t;
+    for (int i = 0; i < F8_TRACKS; i++)
+        if (j >> i & 1u) {
+            voice_block(&vc[i], v2_mix, v2_send);
+            const uint32_t n = PLAT_FAR(plat_c2_us)();
+            voice_us[i] = n - t;
+            t = n;
+        }
+}
+
+/* the later core's time with the tracks of m on core 2 */
+static uint32_t split_end(const uint32_t *cost, uint32_t on, uint32_t m, uint32_t keys, uint32_t lag)
+{
+    uint32_t a = keys, b = lag;
+    for (int i = 0; i < F8_TRACKS; i++)
+        if (on >> i & 1u) { if (m >> i & 1u) b += cost[i]; else a += cost[i]; }
+    return a > b ? a : b;
+}
+uint32_t snd_split(const uint32_t *cost, uint32_t on, uint32_t keys, uint32_t lag, uint32_t was)
+{
+    uint32_t left = on, m = 0, a = keys, b = lag;
+    while (left) {                      /* the dearest first, each to the core that is free sooner */
+        int k = -1;
+        for (int i = 0; i < F8_TRACKS; i++)
+            if ((left >> i & 1u) && (k < 0 || cost[i] > cost[k])) k = i;
+        left &= ~(1u << k);
+        if (b < a) { b += cost[k]; m |= 1u << k; } else a += cost[k];
+    }
+    const uint32_t end = a > b ? a : b, old = split_end(cost, on, was, keys, lag);
+    if (end + old / 16u >= old) return was;
+    return (was & ~on) | m;             /* (a silent track keeps its place) */
+}
+static uint32_t split_now(uint32_t on)
+{
+    if (snd_split_test >= 0) return (uint32_t)snd_split_test & 0xFFu;
+    if (!v2_timed) return V2_FIXED;
+    uint32_t cost[SND_VOICES];
+    for (int i = 0; i < SND_VOICES; i++) {
+        const int ty = vc[i].in.type < IT_COUNT ? vc[i].in.type : 0;
+        cost[i] = v_cost[i] && v_type[i] == ty ? v_cost[i] : type_cost[ty] ? type_cost[ty] : COST_NEW;
+    }
+    v2_now = (uint8_t)snd_split(cost, on, vc[SND_KEYS].on ? cost[SND_KEYS] : 0, v2_lag, v2_now);
+    return v2_now;
+}
+static uint32_t smooth(uint32_t was, uint32_t us)   /* (a quarter of the way: an interrupt in one block's time passes) */
+{
+    us = (us > 4000u ? 4000u : us) << 4;
+    const uint32_t c = was ? was + us / 4u - was / 4u : us;
+    return c ? c : 1u;
+}
+static void split_times(uint32_t did, uint32_t c2, uint32_t posted)   /* the block's times, both cores done */
+{
+    uint32_t sum = 0;
+    for (int i = 0; i < SND_VOICES; i++) if (did >> i & 1u) sum += voice_us[i];
+    if (!sum) return;                   /* (a timer that stands still) */
+    v2_timed = 1;
+    for (int i = 0; i < SND_VOICES; i++) {
+        if (!(did >> i & 1u)) continue;
+        const int ty = vc[i].in.type < IT_COUNT ? vc[i].in.type : 0;
+        v_cost[i] = smooth(v_type[i] == ty ? v_cost[i] : 0, voice_us[i]);
+        v_type[i] = (uint8_t)ty;
+        type_cost[ty] = v_cost[i];
+    }
+    if (c2) v2_lag = smooth(v2_lag, v2_began - posted);
+    else v2_lag -= (v2_lag + 31u) / 32u;   /* (not seen with nothing handed over: forgotten bit by bit, so that a late
+                                         * spell does not leave core 2 out for good) */
 }
 
 uint32_t snd_us_voices, snd_us_fx;
@@ -1410,19 +1489,32 @@ void snd_render(int32_t *lr, int frames)
     for (int at = 0; at + SND_BLOCK <= frames; at += SND_BLOCK) {
         uint32_t t0 = plat_us();
         fx_send_clear();
-        int v2 = 0;
-        for (int i = V2_FIRST; i < F8_TRACKS; i++) v2 |= vc[i].on;
-        if (v2) plat_c2_post(pl_v2_job, PLAT_C2_VOICE_JOB);   /* (core 1 runs it at once when core 2 is not taking
-                                                              * the half: the same sound either way) */
+        uint32_t on = 0;
+        for (int i = 0; i < SND_VOICES; i++) if (vc[i].on) on |= 1u << i;
+        const uint32_t tracks = on & ((1u << F8_TRACKS) - 1u);
+        const uint32_t v2 = tracks ? tracks & split_now(tracks) : 0;   /* (set once a block: both cores go by it) */
+        uint32_t t = plat_us();
+        const uint32_t posted = t;
+        if (v2) {                       /* (core 1 runs it at once when core 2 is not taking the half: the same sound
+                                         * either way) */
+            plat_c2_post(pl_v2_job, PLAT_C2_VOICE_JOB | v2);
+            t = plat_us();
+        }
         for (int i = 0; i < SND_VOICES; i++)
-            if (vc[i].on && (i < V2_FIRST || i >= F8_TRACKS)) voice_block(&vc[i], lr + 2 * at, fx_send);
-        if (v2) {                       /* core 2's half of the voices: done, and into the mix and the sends */
+            if ((on & ~v2) >> i & 1u) {
+                voice_block(&vc[i], lr + 2 * at, fx_send);
+                const uint32_t n = plat_us();
+                voice_us[i] = n - t;
+                t = n;
+            }
+        if (v2) {                       /* core 2's share of the voices: done, and into the mix and the sends */
             plat_c2_wait();
             int32_t *o = lr + 2 * at;
             for (int i = 0; i < 2 * SND_BLOCK; i++) o[i] += v2_mix[i];
             for (int e = 0; e < FXE_COUNT; e++)
                 for (int i = 0; i < 2 * SND_BLOCK; i++) fx_send[e][i] += v2_send[e][i];
         }
+        if (on) split_times(on, v2, posted);
         uint32_t t1 = plat_us();
         fx_run(lr + 2 * at);
         snd_us_voices += t1 - t0;
