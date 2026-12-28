@@ -270,20 +270,26 @@ int main(int argc, char **argv)
         prj.insts[ui_inst()] = keep; run(20);
     }
     printf("playing: mode %d track0 step %d note %d\n", v.mode, v.step[0], v.note[0]);
-    /* the CPU test: SETTINGS, CPU TEST: HARMONICS X8, SEL loads it; PLAY: every track sounds */
+    /* the CPU test: SETTINGS, CPU TEST: RUN ALL, SEL: 8 s stopped, then HARMONICS X8: every track sounds */
     tap(B_PLAY);
     run(100);
     tap(B_GLO); tap(B_GLO);             /* (PROJECT, then the settings' page: the test's home now) */
     turn(K_SELECT, -20);
     turn(K_SELECT, 10);                 /* THEME KEYS VEL OCT CLICK LAYOUT METRONOME ERASE ABOUT VERSION CPU TEST */
     turn(K_K1, 1);
-    tap(B_SEL);                         /* (it loads and plays) */
-    run(600);
+    tap(B_SEL);
+    run(8600);
     shot("cpu-test");
     int sounding = 0;
     for (int t = 0; t < F8_TRACKS; t++) sounding += snd_active(t);
     printf("cpu test: %s, %d of %d tracks sounding, instrument 0 %s shape %d\n", prj.name, sounding, F8_TRACKS,
            f8_inst_type_name(prj.insts[0].type), prj.insts[0].p[XP_SHAPE]);
+    if (sounding != F8_TRACKS) return 1;
+    run(50000);                         /* the rest of the run, its page, and back */
+    shot("cpu-run-all");
+    tap(B_SEL);
+    ui_cpu_test(1);
+    run(600);
     printf("mini-map: the views' places %s\n", ui_minimap_ok() ? "match their moves" : "DO NOT MATCH");
     if (!ui_minimap_ok()) return 1;
     /* The FX command help must fit the 20-row screen for every instrument, or a command is drawn off it (its

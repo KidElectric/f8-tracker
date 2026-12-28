@@ -954,7 +954,7 @@
       "view": "project",
       "trigger": "SEL on CPU TEST",
       "action": "Run it",
-      "detail": "Run the chosen CPU test (or reset CPU MAX)"
+      "detail": "RUN ALL the CPU tests (or reset CPU MAX)"
     }
   ],
   "midi": [

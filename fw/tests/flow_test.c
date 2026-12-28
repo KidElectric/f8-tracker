@@ -2098,7 +2098,7 @@ int main(void)
         shot("bt-figures");
         {   /* RUN ALL has Bluetooth's figures on its own page, the run's part of them alone */
             fbt.s.events = 100000u; fbt.s.heard = 90000u; fbt.s.bad = 500; fbt.s.lost = 2;
-            turn(K_SELECT, -1); turn(K_K1, 7); tap(B_SEL);      /* CPU TEST: RUN ALL */
+            turn(K_SELECT, -1); turn(K_K1, 1); tap(B_SEL);      /* CPU TEST: RUN ALL */
             run(1000);
             fbt.s.events += 5000u; fbt.s.heard += 4950u; fbt.s.bad += 12;
             run(58000);

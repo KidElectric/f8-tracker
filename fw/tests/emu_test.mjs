@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The emulator's firmware (build/fw/web/f8tracker.wasm) driven headless, as a user does: SETTINGS, CPU TEST: HARMONICS
-// X8, SEL (it loads and plays): sound must come out; and the transfer answers a LIST.   node fw/tests/emu_test.mjs build/fw/web/f8tracker.wasm OUTDIR
+// The emulator's firmware (build/fw/web/f8tracker.wasm) driven headless, as a user does: SETTINGS, CPU TEST: RUN ALL,
+// SEL (8 s stopped, then HARMONICS X8 plays): sound must come out; and the transfer answers a LIST.   node fw/tests/emu_test.mjs build/fw/web/f8tracker.wasm OUTDIR
 import fs from "fs";
 const [wasmPath, outDir] = process.argv.slice(2);
 const t0 = process.hrtime.bigint();
@@ -39,7 +39,7 @@ const xferOk = listed.length > 6 && listed[4] === 0x51 && listed[listed.length -
 console.log(`emulator: transfer LIST -> ${xferOk ? "LISTED, " + listed.length + " bytes" : "no answer"}`);
 tap(B.GLO); tap(B.GLO); turn(K.SELECT, -20); turn(K.SELECT, 10);   // (SETTINGS, its last field)
  turn(K.K1, 1); shot("emu-1-picked");
-tap(B.SEL); peak = 0; shot("emu-2-loaded");
+tap(B.SEL); shot("emu-2-loaded"); run(8600);   // (RUN ALL: STOPPED first)
 peak = 0; run(3000); shot("emu-3-playing");
 const fault = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ex.web_fault(), 64)).replace(/\0.*$/s, "");
 console.log(`emulator: CPU test peak ${peak} (24-bit scale)${fault ? ", FAULT " + fault : ""}`);

@@ -899,17 +899,12 @@ static void mods_fields(f8_inst_t *in)
 }
 
 /* ---- the CPU test (PROJECT): the audio interrupt's load (the platform's figures: app_audio's time against a
- * half's 5.8 ms), and projects that load it. A test is picked with K1 and loaded with SEL (it replaces the project);
- * SEL on "-" resets MAX. ---- */
-static uint8_t cpu_test;
+ * half's 5.8 ms), and projects that load it. SEL on the row runs what K1 picked: MAX reset (to read an own song's), or
+ * RUN ALL, every test in turn (they replace the project). ---- */
+static uint8_t cpu_pick;                /* 0 RESET MAX, 1 RUN ALL */
 static uint32_t cpu_drawn, cpu_reset_at;   /* (cpu_reset_at: MAX reset once the test has played half a second) */
-enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HYPER, CT_HARM_FX, CT_USER, CT_RUN_ALL, CT_COUNT };
-static const char *cpu_test_name(int t)
-{
-    static const char *N[CT_COUNT] = { "SEL: RESET MAX", "HARMONICS X8", "MACRO HEAVY X8", "ENGINES MIX",
-                                       "HYPER X8", "HARM+FX X8", "USER SMP X8", "RUN ALL" };
-    return t >= 0 && t < CT_COUNT ? N[t] : "?";
-}
+enum { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT_ENGINES, CT_HYPER, CT_HARM_FX, CT_USER, CT_COUNT };
+static const char *cpu_pick_name(int t) { return t ? "SEL: RUN ALL" : "SEL: RESET MAX"; }
 static void cpu_test_load(int which)
 {
     /* MACRO HEAVY: the eight costliest MACROSYN models on the host (PLAN.md): HARMONICS, SQR X3, SIN/TRI, CYMBAL,
@@ -972,11 +967,10 @@ static void cpu_test_load(int which)
     player_play_song(0);                /* (it plays at once; MAX starts over once it is under way) */
     cpu_reset_at = plat_ms() + 500u;
     if (!cpu_reset_at) cpu_reset_at = 1;
-    say("CPU TEST PLAYING: READ MAX");
 }
 void ui_cpu_test(int which)             /* (ui.h: for the tests) */
 {
-    if (which > CT_NONE && which < CT_RUN_ALL) cpu_test_load(which);
+    if (which > CT_NONE && which < CT_COUNT) cpu_test_load(which);
 }
 
 /* RUN ALL: stopped, then each test, RA_MS apiece (MAX reset half a second in, as one alone), the figures kept;
@@ -1212,7 +1206,7 @@ static void settings_fields(void)
     field("ABOUT", 11, 0, FK_ONOFF, &about_go, 0, 1, about_name, 0);
     field("VERSION", 12, 0, FK_ONOFF, &ver_go, 0, 0, version_name, 0);
     field_name_only();                        /* (the firmware's own version and build, read-only: ABOUT's short form) */
-    field("CPU TEST", 13, 0, FK_ENUM, &cpu_test, 0, CT_COUNT - 1, cpu_test_name, 0);   /* (PROJECT's, moved: the
+    field("CPU TEST", 13, 0, FK_ENUM, &cpu_pick, 0, 1, cpu_pick_name, 0);   /* (PROJECT's, moved: the
                                                 * page of load figures and the runs belong with the settings) */
     if (bts.state != PLAT_BT_NONE) {          /* (under the CPU's figures, left of the mini-map; draw_fields' bt_draw
                                                * says how it stands beside and below them) */
@@ -3164,9 +3158,8 @@ static void insert_value(void)
             if (bts.paired) { plat_bt_forget(); plat_bt(&bts); say("PAIRING FORGOTTEN"); }
             return;
         }
-        if (fields[*fc].p == &cpu_test) {          /* (PROJECT's SEL, moved with the field) */
-            if (cpu_test == CT_RUN_ALL) ra_start(0);
-            else if (cpu_test) cpu_test_load(cpu_test);
+        if (fields[*fc].p == &cpu_pick) {          /* (PROJECT's SEL, moved with the field) */
+            if (cpu_pick) ra_start(0);
             else { plat_cpu_t c; plat_cpu(&c, 1); player_cpu_reset(); say("CPU MAX RESET"); }
             return;
         }

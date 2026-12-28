@@ -209,7 +209,7 @@ const shortcut_t shortcut_dict[] = {
 { V_PROJECT, "SEL on NEW", "New song (no ask)", "A new song at once, without asking; the undo history is cleared too (save first)" },
 { V_PROJECT, "SEL on SCALE", "Scale page", "Opens the scale page." },
 { V_PROJECT, "SEL on CHORDS", "Chords page", "Opens the chords page." },
-{ V_PROJECT, "SEL on CPU TEST", "Run it", "Run the chosen CPU test (or reset CPU MAX)" },
+{ V_PROJECT, "SEL on CPU TEST", "Run it", "RUN ALL the CPU tests (or reset CPU MAX)" },
 
 /* --- midi --- */
 { V_MIDI, "K1-K4", "Field + next 3", "The four knobs edit the cursor's field and the three after it." },
