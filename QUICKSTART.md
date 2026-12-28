@@ -186,7 +186,8 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   to look for, F8 TRACKER and four characters. Connect from the music side, not the system's Bluetooth settings: on a Mac,
   Audio MIDI Setup > MIDI Studio > the Bluetooth button; on an iPad or iPhone, the app's own Bluetooth MIDI list. The first
   time the two pair, without a code; after that they know each other. While connected, HEARD is how much of the
-  connection arrives (near 100% is a good one), BAD the damaged packets, LOST the connections lost since power-on.
+  connection arrives (near 100% is a good one), BAD the damaged packets, LOST the connections lost since power-on. CPU TEST's RUN ALL
+  shows the three on its own page too, for its run alone.
   **SEL** on PAIRING forgets the pairing: remove the FM-1 on the other side too, or it is REFUSED. Clock over Bluetooth
   arrives later and less even than over USB: use the cable where timing matters. Firmware updates, samples and backups
   go over USB.

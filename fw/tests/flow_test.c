@@ -2096,6 +2096,22 @@ int main(void)
         tap(B_PLAY); run(3000);
         WANT(!fbt.due && settings.bt[0] == 0x5A && settings.bt[PLAT_BT_KEEP - 1] == 0x5A, "the pairing not taken once stopped");
         shot("bt-figures");
+        {   /* RUN ALL has Bluetooth's figures on its own page, the run's part of them alone */
+            fbt.s.events = 100000u; fbt.s.heard = 90000u; fbt.s.bad = 500; fbt.s.lost = 2;
+            turn(K_SELECT, -1); turn(K_K1, 7); tap(B_SEL);      /* CPU TEST: RUN ALL */
+            run(1000);
+            fbt.s.events += 5000u; fbt.s.heard += 4950u; fbt.s.bad += 12;
+            run(58000);
+            shot("runall-bt");
+            tap(B_SEL); run(200);
+            fbt.s.state = PLAT_BT_VISIBLE; fbt.s.lost = 2;
+            tap(B_SEL); run(1000);
+            fbt.s.lost = 3;
+            run(58000);
+            shot("runall-bt-lost");
+            tap(B_SEL); run(200);
+            fbt.s.state = PLAT_BT_READY;
+        }
         memset(fbt.keep, 0, sizeof fbt.keep);
         app_init(); run(SPLASH_MS + 300);
         WANT(fbt.keep[0] == 0x5A && fbt.keep[PLAT_BT_KEEP - 1] == 0x5A, "the pairing not kept over a power-on");

@@ -987,8 +987,10 @@ static const uint8_t RA_TEST[RA_N] = { CT_NONE, CT_HARMONICS, CT_MACRO_HEAVY, CT
 static uint8_t ra_step, ra_show;        /* ra_step: 1 + the test running (0: none) */
 static uint32_t ra_t;
 static struct { uint16_t max, c2, late; uint8_t c2_on; uint16_t st[5]; } ra_res[RA_N];
+static plat_bt_t ra_bt;                 /* Bluetooth over the whole run (at its start, until it ends) */
 static void ra_start(int i)
 {
+    if (!i) plat_bt(&ra_bt);
     ra_step = (uint8_t)(i + 1);
     ra_t = plat_ms();
     if (RA_TEST[i] == CT_NONE) {        /* stopped: what runs with nothing playing */
@@ -1016,12 +1018,29 @@ static void ra_poll(uint32_t now)
     ra_step = 0;
     player_stop();
     snd_bank_bench(0);                  /* (the last test's stand-in bank: the real one again) */
+    plat_bt_t b;
+    plat_bt(&b);
+    if (b.lost == ra_bt.lost && b.events >= ra_bt.events) {   /* (the same connection: the run's part of its figures) */
+        b.events -= ra_bt.events; b.heard -= ra_bt.heard; b.bad -= ra_bt.bad;
+    }
+    b.lost -= ra_bt.lost;
+    ra_bt = b;
     ra_show = 1;
     dirty = 1;
+}
+/* a connection: how many of its turns were heard, the packets that came damaged, the connections lost */
+static void bt_figures(int x, int y, const plat_bt_t *b)
+{
+    uint32_t q = !b->events || b->heard >= b->events ? 100u : b->events > 40000000u ?
+                 b->heard / (b->events / 100u) : b->heard * 100u / b->events;
+    put(x, y, "HEARD", C_DGREY); put(x + 6, y, dec((int)q), C_LGREY); put(x + 6 + (int)strlen(dec((int)q)), y, "%", C_DGREY);
+    put(x + 12, y, "BAD", C_DGREY); put(x + 16, y, dec((int)(b->bad > 99999u ? 99999u : b->bad)), C_LGREY);
+    put(x + 23, y, "LOST", C_DGREY); put(x + 28, y, dec((int)(b->lost > 9999u ? 9999u : b->lost)), C_LGREY);
 }
 static void draw_runall(void)
 {
     put(0, 0, "CPU: RUN ALL", C_WHITE);
+    put(20, 0, "BUILD " F8_BUILD, C_DGREY);
     put(0, 2, "TEST          MAX C2  LATE VO FX", C_DGREY);
     static const char *N[RA_N] = { "STOPPED", "HARMONICS X8", "MACRO HEAVY", "ENGINES MIX", "HARM+FX X8", "HYPER X8",
                                    "USER SMP X8" };
@@ -1036,6 +1055,13 @@ static void draw_runall(void)
     }
     put(0, 16, "MAX, VO, FX: CORE 1. C2: CORE 2.", C_DGREY);
     put(0, 17, "% OF A HALF; THE WORST HALF.", C_DGREY);
+    if (ra_bt.state >= PLAT_BT_JOINING && ra_bt.state <= PLAT_BT_READY) {   /* (one photo has it all) */
+        put(0, 18, "BT", C_LGREEN);
+        bt_figures(3, 18, &ra_bt);
+    } else if (ra_bt.state != PLAT_BT_NONE) {
+        put(0, 18, ra_bt.state <= PLAT_BT_FAILED ? "BLUETOOTH OFF" : "BLUETOOTH NOT CONNECTED", C_LGREY);
+        if (ra_bt.lost) { put(26, 18, "LOST", C_DGREY); put(31, 18, dec((int)(ra_bt.lost > 9999u ? 9999u : ra_bt.lost)), C_LGREY); }
+    }
     put(0, 19, "ANY KEY: BACK", C_LGREEN);
 }
 
@@ -1244,11 +1270,7 @@ static void bt_draw(void)
     else if (bts.state == PLAT_BT_VISIBLE) put(0, 17, bts.name, C_LGREY);
     else {                              /* the link: how many of its turns were heard, the packets that came damaged,
                                          * the connections lost since power-on */
-        uint32_t q = !bts.events || bts.heard >= bts.events ? 100u : bts.events > 40000000u ?
-                     bts.heard / (bts.events / 100u) : bts.heard * 100u / bts.events;
-        put(0, 17, "HEARD", C_DGREY); put(6, 17, dec((int)q), C_LGREY); put(6 + (int)strlen(dec((int)q)), 17, "%", C_DGREY);
-        put(12, 17, "BAD", C_DGREY); put(16, 17, dec((int)(bts.bad > 99999u ? 99999u : bts.bad)), C_LGREY);
-        put(23, 17, "LOST", C_DGREY); put(28, 17, dec((int)(bts.lost > 9999u ? 9999u : bts.lost)), C_LGREY);
+        bt_figures(0, 17, &bts);
     }
 }
 static void settings_edit(field_t *f, int d)
