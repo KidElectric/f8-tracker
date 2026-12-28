@@ -8,6 +8,7 @@ A Bluetooth LE peripheral with one service, MIDI over Bluetooth LE, on the FM-1'
 | Files | From | License |
 |---|---|---|
 | this folder; `fw/hal/fm1_ble.h`, `fm1_ble_rf.h`; `fw/tests/ble/ble_*`, `fake/` | [Optimist](https://github.com/w0ts/optimist) 498a3ae4 (Henri David), with the changes of [Melodee](https://github.com/keremimo/melodee) 3fe570d (Kerem Kilic, Ellic Studio) and [ChoralRoot](https://github.com/Quixotic7/ChoralRootFM1) 0.41 | GPL-3.0-only |
+| in `ble_hw_wl82.c`: the receive window and the widening's floor | Charles Vestal's [fm1-base](https://github.com/charlesvestal/fm1-base) 0eec3478, through ChoralRoot 0.47 (its PR 77, by geekbleek) | GPL-3.0-only |
 | `../bt.c`, `fw/tests/ble/bt_test.c` | after ChoralRoot's `cr_ble.c` and its test, themselves after Melodee's `midi_ble.c` | GPL-3.0-only |
 | `fw/hal/fm1_power.h` | Melodee, through ChoralRoot; the registers after JieLi's AC79 SDK | GPL-3.0-only |
 | `fw/hal/fm1_vco_pick.h` | ChoralRoot | GPL-3.0-only |
