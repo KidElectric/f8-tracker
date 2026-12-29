@@ -10,6 +10,7 @@
 //   F8_link.emulator()                    the EMULATOR tab's emu (switched on or not), or null
 //   F8_link.midiAccess(opts)              Web MIDI, asked for at the one page's top (a frame of a page opened as a
 //                                           file is refused without the browser asking)
+//   F8_link.hasMidi()                     there is MIDI: the one page's, or this frame's own
 //   F8_link.serial(fn)                    fn run when no other transfer is under way, in any tab
 // A session from connect() runs each of its requests through serial(): two tabs on the same MIDI port would
 // otherwise take each other's answers (a session takes any answer of the kind it waits for).
@@ -20,7 +21,28 @@ const FM1_PORT = /f8 tracker|fm-1|fm-8|felucca|composite|sinco|usb-midi/i;
 const BT_PORT = /bluetooth|f8 tracker [0-9a-f]{4}\b/i;
 const METHODS = ["list", "read", "write", "erase", "claim", "wipe", "readBank", "writeBank", "eraseBank", "readLib", "writeLib", "eraseLib"];
 function page() { try { return window.parent !== window && window.parent.F8_page || null; } catch (_) { return null; } }
-function midiAccess(o) { const P = page(); if (P && P.midi) return P.midi(o); return navigator.requestMIDIAccess(o); }
+function pageMidi() { const P = page(); return !!(P && P.midi && P.hasMidi()); }
+function hasMidi() { return pageMidi() || !!navigator.requestMIDIAccess; }
+function midiAccess(o) { return pageMidi() ? page().midi(o) : navigator.requestMIDIAccess(o); }
+// an input's messages to fn, both ways an input may give them: an app's own MIDI may know onmidimessage only. The handler
+// already there (the emulator's MIDI IN on the same port) goes on getting its own, and is back after
+function listen(input, fn) {
+    let on = true, last = null, data = null;
+    const take = (e) => {
+        if (!on || (e === last && e.data === data)) return;      // (one message, come both ways)
+        last = e; data = e.data;
+        fn(Uint8Array.from(e.data));
+    };
+    const both = typeof input.addEventListener === "function", was = input.onmidimessage;
+    const own = (e) => { if (typeof was === "function") was.call(input, e); take(e); };
+    if (both) input.addEventListener("midimessage", take);
+    input.onmidimessage = own;
+    return () => {
+        on = false;
+        if (both) input.removeEventListener("midimessage", take);
+        if (input.onmidimessage === own) input.onmidimessage = was || null;
+    };
+}
 function emulator() { const P = page(); try { return P && P.emulator ? P.emulator() : null; } catch (_) { return null; } }
 let queue = Promise.resolve();
 function serial(fn) {
@@ -49,7 +71,7 @@ async function connect(target, opts = {}) {
         await s.list();
         return { session: s, name: "EMULATOR" };
     }
-    if (!navigator.requestMIDIAccess) throw new Error("This browser has no MIDI for web pages: use Chrome or Edge.");
+    if (!hasMidi()) throw new Error("This browser has no MIDI for web pages: use Chrome or Edge.");
     let midi;
     try { midi = await midiAccess({ sysex: true }); }
     catch (e) { throw new Error("MIDI was not allowed: allow it for this page (with SysEx) and CONNECT again."); }
@@ -61,8 +83,8 @@ async function connect(target, opts = {}) {
         const input = ins.find((i) => i.name === out.name) || ins.find((i) => ours(i) && bt(i) === bt(out));   // (never one's output with the other's input)
         if (!input) continue;
         const t = {
-            send(b) { out.send(b); },
-            listen(fn) { const h = (e) => fn(e.data); input.addEventListener("midimessage", h); return () => input.removeEventListener("midimessage", h); },
+            send(b) { out.send(Array.from(b)); },
+            listen(fn) { return listen(input, fn); },
         };
         const timeout = bt(out) ? 6000 : 2500;          // (Bluetooth: a message's way takes tenths of a second)
         const probe = X.session(t, { timeout, tries: 1 });
@@ -72,7 +94,7 @@ async function connect(target, opts = {}) {
     }
     throw new Error("No FM-1 running F8 Tracker answered: plug it in (USB), or connect it to this computer over Bluetooth, and CONNECT again.");
 }
-root.F8_link = { connect, emulator, midiAccess, serial, FM1_PORT };
+root.F8_link = { connect, emulator, hasMidi, midiAccess, serial, FM1_PORT };
 })(typeof window !== "undefined" ? window : globalThis);
 
 /* a phone's pickers take any file: the types an input names narrow what the phone's own picker offers, and may leave

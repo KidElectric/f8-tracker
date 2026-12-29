@@ -254,9 +254,10 @@ footer { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line);
 
 /* MIDI from the one page when this runs in its frame (F8_page.midi: the browser asks there, at the top -- a
    * frame's own request is refused unasked when the page is a file), else from the browser as alone */
-  const midiAccess = (o) => { try { const P = window.parent !== window && window.parent.F8_page; if (P && P.midi) return P.midi(o); } catch (_) { /* */ } return navigator.requestMIDIAccess(o); };
+  const pageMidi = () => { try { const P = window.parent !== window && window.parent.F8_page; return P && P.hasMidi() ? P : null; } catch (_) { return null; } };
+  const midiAccess = (o) => { const P = pageMidi(); return P ? P.midi(o) : navigator.requestMIDIAccess(o); };
   async function checkPackage() {
-    if (!navigator.requestMIDIAccess) { status("This browser has no MIDI for web pages: open this page in Chrome or Edge.", "err"); return; }
+    if (!pageMidi() && !navigator.requestMIDIAccess) { status("This browser has no MIDI for web pages: open this page in Chrome or Edge.", "err"); return; }
     try {
       const pkg = b64(PKG), sha = await sha256hex(pkg);
       fact(`<b>${Math.round(pkg.length / 1024)} KB</b> firmware`);

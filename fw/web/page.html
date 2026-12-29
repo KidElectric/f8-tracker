@@ -127,6 +127,7 @@ const PAGES = /*PAGES*/;
   // page opened as a file it says no without asking). One access for all: SysEx's once given, it serves the rest.
   let midiP = null, midiSysex = false, xferQ = Promise.resolve();
   window.F8_page = {
+    hasMidi() { return !!navigator.requestMIDIAccess; },   // (an app may give MIDI to this page alone, not to its frames)
     midi(o) {
       const sx = !!(o && o.sysex);
       if (!midiP || (sx && !midiSysex)) {

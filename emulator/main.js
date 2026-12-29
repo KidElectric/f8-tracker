@@ -364,7 +364,11 @@
      * output picked. The ports picked are remembered in this browser. */
     (function ports() {
         const selIn = $("midi-in"), selOut = $("midi-out");
-        if (!navigator.requestMIDIAccess) { selIn.disabled = selOut.disabled = true; return; }
+        /* MIDI from the one page when this runs in its frame (F8_page.midi: the browser asks there, at the top -- a
+         * frame's own request is refused unasked when the page is a file), else from the browser as alone */
+        const pageMidi = () => { try { const P = window.parent !== window && window.parent.F8_page; return P && P.hasMidi() ? P : null; } catch (_) { return null; } };
+        const midiAccess = (o) => { const P = pageMidi(); return P ? P.midi(o) : navigator.requestMIDIAccess(o); };
+        if (!pageMidi() && !navigator.requestMIDIAccess) { selIn.disabled = selOut.disabled = true; return; }
         const saved = k => { try { return localStorage.getItem("f8tracker-emu-" + k) || localStorage.getItem("ptfm-emu-" + k) || ""; } catch (_) { return ""; } };
         const save = (k, v) => { try { localStorage.setItem("f8tracker-emu-" + k, v); } catch (_) { /* not kept */ } };
         let access = null, input = null, output = null;
@@ -395,9 +399,6 @@
         /* MIDI is asked for when a list is first opened, not at load (the browser's question comes when the user
          * wants MIDI); a browser that allows it already fills the lists at once */
         let asked = false;
-        /* MIDI from the one page when this runs in its frame (F8_page.midi: the browser asks there, at the top -- a
-         * frame's own request is refused unasked when the page is a file), else from the browser as alone */
-        const midiAccess = (o) => { try { const P = window.parent !== window && window.parent.F8_page; if (P && P.midi) return P.midi(o); } catch (_) { /* */ } return navigator.requestMIDIAccess(o); };
         function ask() {
             if (asked) return;
             asked = true;

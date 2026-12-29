@@ -37,8 +37,10 @@
 
     F8.attachMidi = function (dev, opts = {}) {
         const onState = opts.onState || (() => {});
-        const request = opts.requestMIDIAccess ||
-            (typeof navigator !== "undefined" && navigator.requestMIDIAccess ? o => navigator.requestMIDIAccess(o) : null);
+        /* the browser's MIDI: this frame's, else the page's around it (an app may give it to that one alone) */
+        const nav = typeof navigator === "undefined" ? null : [() => navigator, () => window.parent.navigator]
+            .map(f => { try { return f(); } catch (_) { return null; } }).find(n => n && n.requestMIDIAccess);
+        const request = opts.requestMIDIAccess || (nav ? o => nav.requestMIDIAccess(o) : null);
         const storage = opts.storage || (() => { try { return localStorage; } catch (_) { return null; } })();
         const LEDS = dev.LED_PLAY_GREEN + 1;                 /* buttons, keys, PLAY's green */
         let access = null, input = null, output = null, mode = -1, ch = 15, state = "off", why = "", askTimer = 0;
