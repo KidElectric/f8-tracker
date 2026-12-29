@@ -109,8 +109,9 @@ there. The small map at the bottom right of the screen shows where you are.
 - `fw/build.sh` builds the firmware, the emulator and the one page of both, `build/fw/f8tracker.html`. It needs the
   JieLi toolchain and SDK (Docker on macOS): see [BUILD.md](BUILD.md). The build code on the page and in SETTINGS is
   the first 8 of the image's SHA-256, so an identical firmware always carries an identical code.
-- The web page: GitHub Pages serves `docs/`. After `fw/build.sh`, `cp build/fw/f8tracker.html docs/index.html`, then
-  commit and push.
+- The web page: GitHub Pages serves `docs/`, and it installs the released version. After `fw/build.sh --release` and
+  `python3 emulator/build.py --release` (for the EMULATOR tab), `cp dist/f8tracker.html docs/index.html`, then commit
+  and push. Not `build/fw/f8tracker.html`: that is the development build (its version says DEV).
 - The pictures above: `tools/readme_screens.mjs` and `tools/readme_images.py`.
 - Releases: push a `v*` tag; the workflow builds and publishes `dist/firmware/*.fwsc`.
 - `fw/tests/` holds the host test runners (`sh fw/tests/run_player.sh` and friends; 23 of them, the core
