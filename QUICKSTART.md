@@ -80,7 +80,7 @@ with no OCT window.
 | SHIFT + arrows | the views, as the M8's map: SONG, CHAIN, PHRASE, INST., TABLE across; PROJECT above SONG and CHAIN, GROOVE (then SCALE) above PHRASE, MODS (then the INST. POOL) above INST.; the MIXER below every one of them (up again goes back where you were), the EFFECTS below the mixer, EQ right of the effects. PLAY on the mixer, effects and PROJECT pages plays the song |
 | EDIT | as SEL (in PHRASE, stopped: the row plays as you press; twice: as SEL twice); EDIT + arrows: the value, left/right 1, up/down 16; EDIT + ALG: the value by 1, EDIT + SELECT: by 16 |
 | SHIFT + OPTION | **selection mode** (SONG, CHAIN, PHRASE, TABLE): the arrows widen it; SHIFT + OPTION again: whole columns, then everything; HOME leaves it |
-| PHRASE selection mode, every row selected | **rotation**: EDIT + UP/DOWN (or K1) rotates the selected columns in place, row 0 going round to 15 (up) or 15 to 0 (down); select every column to rotate the whole phrase, notes and effects together |
+| PHRASE selection mode, every row selected | **rotation**: EDIT + UP/DOWN (or K1) rotates the selected columns in place, row 0 going round to 15 (up) or 15 to 0 (down); select every column (SHIFT + OPTION a third time) to rotate the whole phrase, notes and effects together. Played a phrase in late? Rotate it up until its first note is on row 0 |
 | OPTION in selection mode | **copy** the selection |
 | EDIT + OPTION | **cut**: in selection mode the selection; else the value under the cursor (an empty note: a note-off) |
 | SHIFT + EDIT | **paste** at the cursor (in the columns it came from when the cursor's do not hold the same kind) |
@@ -191,7 +191,7 @@ cursor, INSTRUMENT the instrument of the step under the phrase cursor.
   **SEL** on PAIRING forgets the pairing: remove the FM-1 on the other side too, or it is REFUSED. Clock over Bluetooth
   arrives later and less even than over USB: use the cable where timing matters. The page's SAMPLES and PROJECTS tabs
   work over it too, slower than over the cable: connect the FM-1 to the computer over Bluetooth, then CONNECT on the page
-  (Chrome or Edge). It has one connection at a time, so disconnect it from other apps and devices first. Firmware updates go over USB.
+  (Chrome or Edge; on an iPhone the Web MIDI Browser app, connected to the FM-1 in the app). It has one connection at a time, so disconnect it from other apps and devices first. Firmware updates go over USB.
 - **LFO** opens its four modulation slots. Put the cursor on a slot's ATK and K1-K4 are ATK DEC SUS REL (an
   ADSR), or on SHAPE and they are the synth's four on INST. -- the same rule everywhere: K1 the cursor's setting,
   K2-K4 the next three down. MOD1 is an envelope on VOLUME: raise DEC for longer notes, or set the slot to ADSR ENV

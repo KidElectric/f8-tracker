@@ -2,6 +2,7 @@ name: release
 
 # A pushed tag (v0.2) builds the firmware package on GitHub with The Firmware Hub's shared build workflow, signs it,
 # and publishes the release the hub lists. The tag's number is the firmware's version (below 1.0: a beta).
+# Then the release's notes become that version's section of CHANGELOG.md (the hub's "what's new" opens them).
 on:
   push:
     tags: ["v*"]
@@ -17,3 +18,19 @@ jobs:
       build: JIELI_DOCKER=0 ./fw/build.sh --release "${GITHUB_REF_NAME#v}"
       packages: dist/firmware/*.fwsc
       # test: sh fw/tests/run_player.sh
+
+  notes:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - name: The version's section of CHANGELOG.md as the release's notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 fw/tools/notes.py "${GITHUB_REF_NAME#v}" > notes.md
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes.md

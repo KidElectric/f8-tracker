@@ -7,6 +7,7 @@ Free and open source (GPL-3.0). Inspired by the Dirtywave M8.</p>
 <a href="https://kidelectric.github.io/f8-tracker/#install"><b>Install from the browser</b></a> ·
 <a href="https://kidelectric.github.io/f8-tracker/#emulator"><b>Try it in the browser</b></a> ·
 <a href="QUICKSTART.md">Full guide</a> ·
+<a href="CHANGELOG.md">Version history</a> ·
 <a href="../../issues">Report a bug</a>
 </p>
 
@@ -25,12 +26,13 @@ MIDI in and out, and a performance mode.
 > FM-1 work ([credits](#license-and-credits)), and it is not affiliated with Dirtywave. If you want an M8,
 > [buy an M8](https://dirtywave.com).
 
-> **Status: beta (0.1.6).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
+> **Status: beta (0.1.7).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
+> What each version adds and fixes is in the [version history](CHANGELOG.md).
 
 ## Install
 
 1. Open **[the installer](https://kidelectric.github.io/f8-tracker/#install)** in **Chrome or Edge**, on a computer or
-   an Android phone. Safari and iPhones have no MIDI for web pages.
+   an Android phone. Safari has no MIDI for web pages, so install from one of those, not from an iPhone.
 2. Connect the FM-1 by USB with a data cable and switch it on.
 3. Press **INSTALL FIRMWARE**, allow MIDI (SysEx included), and keep the cable in until the page says **Done**.
    For a fresh start, switch **CLEAN INSTALL** on first: it erases your projects, instruments, samples and settings.
@@ -47,6 +49,40 @@ saving in it can overwrite them. The same goes the other way: back up with the p
 The page is one file that works offline and sends nothing anywhere. Its other tabs are the **emulator** (this same
 firmware, running in the browser), **projects** (back up and restore) and **samples** (load your own sounds).
 
+## Samples and backups, by cable or Bluetooth
+
+The page's **[SAMPLES](https://kidelectric.github.io/f8-tracker/#samples)** and
+**[PROJECTS](https://kidelectric.github.io/f8-tracker/#projects)** tabs talk to the FM-1 while F8 Tracker runs on it.
+
+| From | Over | Open the page in |
+|---|---|---|
+| A computer | USB or Bluetooth | Chrome or Edge |
+| An Android phone | USB | Chrome |
+| An iPhone | Bluetooth | the free [Web MIDI Browser](https://apps.apple.com/app/web-midi-browser/id953846217) app (Safari has no MIDI) |
+
+**Connect over USB:** plug the FM-1 in, open the tab and press **CONNECT**. Allow MIDI, SysEx included.
+
+**Connect over Bluetooth:**
+
+1. On the FM-1, open **SETTINGS**, turn **BLUETOOTH** on, then switch the FM-1 off and on. The row says WAITING and shows
+   the name to look for: F8 TRACKER and four characters.
+2. Connect to that name from the music side, **not** from the system's Bluetooth settings. On a Mac: Audio MIDI Setup,
+   MIDI Studio, the Bluetooth button. On an iPhone: in the app.
+3. Open the tab and press **CONNECT**. Allow MIDI, SysEx included.
+
+The FM-1 has one Bluetooth connection at a time, so disconnect it from other apps first. Bluetooth is slower than the
+cable, and installing firmware always needs the cable.
+
+**Load your own samples:** in **SAMPLES**, add sound files or record from the microphone, trim them and cut them into
+slices, then stop the song and press **WRITE TO FM-1**. Later writes send only what changed. On the FM-1, open an
+instrument, set TYPE to SAMPLER and pick yours under SAMPLE.
+
+**Back up and restore:** **PROJECTS** downloads your songs, instruments and samples to files, one by one or all at once,
+and puts them back.
+
+**It will not connect?** The line under the buttons says what the page is waiting for, and which MIDI ports it tried.
+Close other pages and apps that use the FM-1's MIDI port, then press CONNECT again.
+
 ## Quick start
 
 A new FM-1 opens an empty song. **Hold HOME** for the shortcuts of the page you are on. To hear the demo song, hold
@@ -62,6 +98,34 @@ Your first beat:
 5. **ENV** opens the INSTRUMENT. **K2** turns TYPE to change the synth.
 6. **SEQ**, then **PRESETS** to pick track 2, then **EDIT** again for the next part.
 7. **SEQ**, then **PLAY** plays the song. **SAVE**, then **SEL**, keeps it.
+
+## Play it live, then rotate it into place
+
+Record a phrase by ear without waiting for the downbeat. If it comes out in the wrong place, **rotate** the phrase until
+its first note is on step 0. Nothing is lost: a step that leaves the top comes back in at the bottom.
+
+1. In the PHRASE view, press **PLAY** and play the keys. Each note lands on the step you hear. (The REC light is on while
+   recording is; **SHIFT + REC** switches it.)
+2. Hold the pad's **SHIFT** and press **OPTION** three times: the whole phrase is selected, notes and effects together.
+3. Turn **K1** left, or hold **EDIT** and press **UP**, once for each step the phrase is late. The other way moves it down.
+   You can do it while the phrase plays.
+4. **HOME** leaves the selection.
+
+```
+ recorded 3 steps late        rotated up 3
+ 0  ---                       0  C-4   <- the phrase starts here
+ 1  ---                       1  ---
+ 2  ---                       2  E-4
+ 3  C-4                       3  ---
+ 4  ---                       4  G-4
+ 5  E-4                       ...
+ 6  ---                       D  ---
+ 7  G-4                       E  ---
+ ...                          F  ---
+```
+
+Press **OPTION** only twice, and only the column under the cursor rotates (move across to take in more): turn the notes
+against their effects, or a drum part against the beat, for a new groove from the same phrase.
 
 The [full guide](QUICKSTART.md) has the rest: chords, scales, performance mode, MIDI and every shortcut.
 
@@ -83,13 +147,15 @@ there. The small map at the bottom right of the screen shows where you are.
 | K1-K4 | on a page of settings: the setting at the cursor and the next three. In the song, chains and phrases: K1 / K2 change the value under the cursor, K3 the item, K4 the tempo |
 | PRESETS | the track, 1 to 8 |
 | SEL | insert; twice on an empty song or chain cell: the last chain or phrase again |
-| REC | clear the cell; held in a phrase: recording on or off |
+| REC | clear the cell; **SHIFT + REC**, or REC held in a phrase: recording on or off |
 | PLAY | play what the view shows; **SEL + PLAY**: the song |
 | SAVE / SAVE held | save / load a project |
-| the last black key | the keys as pad, plain notes or chords |
+| the last black key | the keys as pad, plain notes or chords; with **SHIFT** or **SEL** held: performance mode |
 
 ## What's in it
 
+- **Live recording**: play the keys or a MIDI keyboard into a running phrase, then
+  [rotate it into place](#play-it-live-then-rotate-it-into-place).
 - **Songs**: eight tracks, chains of 16-step phrases, three effect commands a step, a table under every instrument,
   grooves.
 - **Seven instrument types**: WAVSYNTH, FMSYNTH, HYPERSYN (chords of detuned oscillators), MACROSYN (Mutable
@@ -113,7 +179,8 @@ there. The small map at the bottom right of the screen shows where you are.
   `python3 emulator/build.py --release` (for the EMULATOR tab), `cp dist/f8tracker.html docs/index.html`, then commit
   and push. Not `build/fw/f8tracker.html`: that is the development build (its version says DEV).
 - The pictures above: `tools/readme_screens.mjs` and `tools/readme_images.py`.
-- Releases: push a `v*` tag; the workflow builds and publishes `dist/firmware/*.fwsc`.
+- Releases: write the version's section in [CHANGELOG.md](CHANGELOG.md), then push a `v*` tag; the workflow builds and
+  publishes `dist/firmware/*.fwsc`, with that section as the release's notes (the hub's "what's new" opens them).
 - `fw/tests/` holds the host test runners (`sh fw/tests/run_player.sh` and friends; 23 of them, the core
   compiled natively under the sanitizers where it matters). `fw/tools/` generates the sampler's sounds,
   Braids' tables, the pad click and the demo song (`fw/demo/`).

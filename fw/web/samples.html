@@ -270,12 +270,23 @@ function pcmOf(s) {
   return s._pcm;
 }
 let actx = null, playing = null;
-function ctx() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); return actx; }
+// an iPhone's ring/silent switch silences a page's sounds unless it says it plays media (as the emulator does: the page
+// around this one says it too, WebKit may refuse it inside a frame); RECORD sets its own and puts this back
+function playsMedia() {
+  for (const w of [window, window.parent]) {
+    try { if (w.navigator.audioSession) w.navigator.audioSession.type = "playback"; } catch (_) { /* another site's page */ }
+  }
+}
+// (not running: "suspended", or an iPhone's "interrupted", after a call, the lock or another app's sound)
+function awake() { if (actx && actx.state !== "running" && actx.state !== "closed") actx.resume().catch(() => {}); }
+function ctx() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); awake(); return actx; }
+for (const g of ["touchend", "click"]) document.addEventListener(g, () => { if (playing) awake(); });   // (a sound asked for at a touch the phone does not count)
 function stop() { if (playing) { try { playing.src.stop(); } catch (_) { /* */ } playing = null; } }
 // slot s from frame a to frame b (the encoded sound, at its rate: what the FM-1 plays at C-4)
 function play(s, a = 0, b = s.frames) {
   stop();
   if (!s || b <= a) return;
+  playsMedia();
   const c = ctx(), pcm = pcmOf(s), n = b - a, buf = c.createBuffer(1, n, s.rate), d = buf.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = pcm[a + i] / 32768;
   const src = c.createBufferSource();
@@ -669,7 +680,7 @@ function drawWave() {
   });
   // the play position
   if (playing && playing.slot === s) {
-    const f = playing.a + (ctx().currentTime - playing.t0) * s.rate;
+    const f = playing.a + (actx.currentTime - playing.t0) * s.rate;
     if (f < playing.b) { g.fillStyle = "#F4F4EC"; g.fillRect(X0(f), FLAG, 1, H - FLAG); }
   }
 }
