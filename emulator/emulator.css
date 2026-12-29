@@ -136,6 +136,10 @@ body.dropping::after {
 #rec-save[hidden] { display: none; }
 #rec-chip::before { color: var(--lred); }
 
+/* in the one page's EMULATOR tab, under its header: no second logo, nor the tab's name again */
+body.tab .brand .logo, body.tab .hlogo, body.tab .hbar .scr { display: none; }
+body.tab .brand { flex: none; }
+
 /* the logos lead to F8 Tracker's page */
 .brand .logo a.home, a.hlogo { color: inherit; text-decoration: none; }
 .brand .logo a.home:hover, .brand .logo a.home:focus-visible, a.hlogo:hover, a.hlogo:focus-visible {
