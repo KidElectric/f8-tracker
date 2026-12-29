@@ -72,7 +72,19 @@
       "view": "all",
       "trigger": "last black key (F#6)",
       "action": "Keys mode",
-      "detail": "Keys mode: pad / notes / chord (chord only on an instrument that can sound one). In PHRASE with SEL or the pad's SHIFT held: REC on / off instead"
+      "detail": "Keys mode: pad / notes / chord (chord only on an instrument that can sound one). With SEL or the pad's SHIFT held: performance mode on / off"
+    },
+    {
+      "view": "all",
+      "trigger": "SEL/SHIFT + F#6",
+      "action": "Performance on / off",
+      "detail": "Performance mode on or off, from any page: SEL + the last black key, or the pad's SHIFT + it (SHIFT is a key only while the keys are the pad; the emulator's J in any mode)"
+    },
+    {
+      "view": "all",
+      "trigger": "SHIFT + REC",
+      "action": "Rec on / off",
+      "detail": "REC on / off from any page: keys and MIDI IN write into the phrase, or only play. In performance mode: the effects' recording. (SHIFT: the pad's. SEL + REC mutes)"
     },
     {
       "view": "all",
@@ -308,7 +320,7 @@
       "view": "performance",
       "trigger": "REC held",
       "action": "Perf REC on / off",
-      "detail": "The keys' presses and releases write their commands into the row being played."
+      "detail": "SHIFT + REC too. The keys' presses and releases write their commands into the row being played."
     },
     {
       "view": "performance",
@@ -584,13 +596,7 @@
       "view": "phrase",
       "trigger": "REC held",
       "action": "Rec on / off",
-      "detail": "REC on / off: keys and MIDI IN write into the phrase, or only play. (Emptying the phrase is the pad's SHIFT + EDIT held, as REC held elsewhere)"
-    },
-    {
-      "view": "phrase",
-      "trigger": "SEL/SHIFT + F#6",
-      "action": "Rec on / off",
-      "detail": "REC on / off without the hold: SEL + the mode key, or the pad's SHIFT + it (SHIFT is a key only while the keys are the pad; the emulator's J in any mode)"
+      "detail": "REC on / off: keys and MIDI IN write into the phrase, or only play. SHIFT + REC does it too, on any page. (Emptying the phrase is the pad's SHIFT + EDIT held, as REC held elsewhere)"
     },
     {
       "view": "phrase",

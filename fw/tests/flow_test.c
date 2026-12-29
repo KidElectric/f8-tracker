@@ -1230,27 +1230,27 @@ int main(void)
         key(26);
         press(B_REC); run(600); release(B_REC);          /* (on again) */
         WANT(s[5].note == F8_NONE, "REC off: the rest key did not clear row 5 (%02X)", s[5].note);
-        /* SEL + the keys' mode switch (key 25): REC off and on without the hold, the keys' mode left alone, SEL's own
-         * release not acting; the pad's SHIFT (key 16) + the switch, the same (2026-12-01) */
+        /* the pad's SHIFT + REC: REC off and on without the hold, the cell not cleared, the keys' mode left alone; from
+         * another page too (2026-12-28) */
         {
-            int mode0 = ui_keys_mode();
-            f8_step_t r6 = s[6];
-            /* (the cursor on row 6: the rest key walked it down) */
-            press(B_SEL); key(25); release(B_SEL); run(200);
-            WANT(ui_keys_mode() == mode0, "SEL + the mode switch changed the keys' mode (%d, was %d)", ui_keys_mode(), mode0);
-            key(0);
-            WANT(!memcmp(&r6, &s[6], sizeof r6), "SEL + the mode switch: REC not off (row 6 written %02X)", s[6].note);
-            press(B_SEL); key(25); release(B_SEL); run(200);
-            key(0);
-            WANT(s[6].note != F8_NONE && s[6].note < F8_NOTE_OFF, "SEL + the mode switch again: REC not on (row 6 %02X)", s[6].note);
-            if (ui_keys_mode() != 0) { key(25); if (ui_keys_mode() != 0) key(25); }   /* (the pad: its SHIFT is key 14) */
-            turn(K_SELECT, -1);
-            f8_step_t r6b = s[6];
-            next_in.notes |= 1u << P_SHIFT; run(60); key(25); next_in.notes &= ~(1u << P_SHIFT); run(60);
-            WANT(ui_keys_mode() == 0, "SHIFT + the mode switch changed the keys' mode (%d)", ui_keys_mode());
-            key(0);
-            WANT(!memcmp(&r6b, &s[6], sizeof r6b), "SHIFT + the mode switch: REC not off");
-            next_in.notes |= 1u << 16; run(60); key(25); next_in.notes &= ~(1u << 16); run(60);   /* (on again) */
+            f8_step_t r6;
+            for (int k = 0; k < 3 && ui_keys_mode() != 0; k++) key(25);
+            #define SHIFT_REC() do { next_in.notes |= 1u << P_SHIFT; run(60); tap(B_REC); next_in.notes &= ~(1u << P_SHIFT); run(60); } while (0)
+            for (int k = 0; k < 2; k++) {                /* (k: switched from SONG) */
+                key(0); turn(K_SELECT, -1);              /* (a note there, to be kept) */
+                r6 = s[6];
+                WANT(r6.note != F8_NONE, "SHIFT + REC %d: no note on row 6 to begin with", k);
+                if (k) tap(B_SEQ);
+                SHIFT_REC();
+                WANT(ui_keys_mode() == 0 && ui_view() == (k ? 0 : 2) && !ui_perf_on(), "SHIFT + REC %d: keys mode %d, view %d, performance %d", k, ui_keys_mode(), ui_view(), ui_perf_on());
+                if (k) tap(B_EDIT);
+                WANT(!memcmp(&r6, &s[6], sizeof r6), "SHIFT + REC %d: row 6 changed", k);
+                key(3);
+                WANT(!memcmp(&r6, &s[6], sizeof r6), "SHIFT + REC %d: REC not off (row 6 written %02X)", k, s[6].note);
+                SHIFT_REC();
+                key(3); turn(K_SELECT, -1);
+                WANT(s[6].note != r6.note, "SHIFT + REC %d again: REC not on (row 6 %02X)", k, s[6].note);
+            }
         }
         memcpy(prj.insts, insts_keep, sizeof insts_keep);
         memcpy(prj.phrases, phrases_keep, sizeof phrases_keep);
@@ -1942,6 +1942,7 @@ int main(void)
         tap(B_EDIT);
         WANT(ui_view() == 2, "REC off = on: not in PHRASE (view %d)", ui_view());
         static const uint8_t KEYS[4] = { 0, 1, 3, 5 };
+        turn(K_SELECT, -40); turn(K_ALG, -10);
         s[0] = blank; key(0);                           /* (REC on to start with, whatever the session left) */
         if (s[0].note == F8_NONE) { press(B_REC); run(600); release(B_REC); }
         for (int cs = 0; cs < 4; cs++) {                /* bit 0: TRANSP and a transpose; bit 1: no instrument named */

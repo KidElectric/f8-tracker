@@ -4753,20 +4753,35 @@ static void perf_toggle(void)
     arrow_key = -1;
     say(perf_on ? "PERFORMANCE ON" : "PERFORMANCE OFF");
 }
+/* the pad's SHIFT held. (PERFORMANCE mode has the pad off: SHIFT is then its place on the keys, so the pairs that
+ * work outside it work in it) */
+static int shift_held(void)
+{
+    int shift = pad_held[PK_SHIFT];
+    if (perf_on) for (int k = 0; k < 25; k++) shift |= (in.notes >> k & 1) && pad_role(k) == PK_SHIFT;
+    return shift;
+}
+/* SHIFT + REC on any page, and REC held in PHRASE or the mode: recording on / off -- the effects' in PERFORMANCE mode,
+ * else the keys' and MIDI IN's */
+static void rec_switch(void)
+{
+    if (!perf_on) { rec_toggle(); return; }
+    perf_rec = !perf_rec;
+    say(perf_rec ? "PERF REC: EFFECTS WRITE TO THE ROW" : "PERF REC OFF");
+    dirty = 1;
+}
 static void key(int n, int down)
 {
     /* SETTINGS' PAD CLICK: the two button keys (the keyboard's switch, the rest) click as the pad's keys do:
      * at the SETTINGS' level, only while the song is stopped (a click in the music would be a metronome). */
     if (down && (n == KEY_MODE || n == KEY_REST)) plat_pad_click(pv.mode == PM_STOP ? settings.pad_click : 0);
     if (n == KEY_MODE) {                /* (always: never a note) */
-        /* SHIFT (the pad's) or SEL held: in PHRASE, REC on / off, as REC held -- without the hold (the user's ask,
-         * 2026-12-01); elsewhere PERFORMANCE mode on, and from any page off. (The mode has the pad off: SHIFT is then
-         * its place on the keys, so the pair that began the mode ends it.) SEL then does not act on its release */
-        int sel = (in.buttons >> B_SEL) & 1, shift = pad_held[PK_SHIFT];
-        if (perf_on) for (int k = 0; k < 25; k++) shift |= (in.notes >> k & 1) && pad_role(k) == PK_SHIFT;
-        if (down && (shift || sel)) {
+        /* SHIFT (the pad's) or SEL held: PERFORMANCE mode on / off, on every page (the user's ask, 2026-12-28: in PHRASE
+         * it was REC's, now SHIFT + REC). SEL then does not act on its release */
+        int sel = (in.buttons >> B_SEL) & 1;
+        if (down && (shift_held() || sel)) {
             if (sel) btn_used[B_SEL] = 1;
-            if (view == V_PHRASE && !perf_on) rec_toggle(); else perf_toggle();
+            perf_toggle();
         }
         else if (down) pad_switch();
         return;
@@ -5663,6 +5678,9 @@ void ui_poll(void)
                 if (in.buttons >> B_OPTION & 1) btn_used[B_OPTION] = 1;
                 if (pad_held[PK_OPTION]) pad_option_used = 1;
                 undo_do(b == B_SEL);
+            } else if (b == B_REC && !sel_held && shift_held()) {   /* SHIFT + REC: recording on / off (SEL + REC mutes) */
+                btn_used[B_REC] = 1;
+                rec_switch();
             } else if (b == B_PLAY && opt_held()) {   /* OPTION (the button or the pad's) + PLAY: solo; + SHIFT: all on */
                 btn_used[B_PLAY] = 1;
                 if (in.buttons >> B_OPTION & 1) btn_used[B_OPTION] = 1;
@@ -5707,13 +5725,8 @@ void ui_poll(void)
         btn_used[b] = 1; dirty = 1;
         undo_begin(); undo_watch_view();          /* (no input changed this pass: the undo's step opens here) */
         if (b == B_SEL) sel_held_act();
-        else if (perf_on) {                      /* REC held in the mode: PERF REC -- in PHRASE too: the mode's
-                                                  * recording comes first, wherever the cursor is */
-            perf_rec = !perf_rec;
-            say(perf_rec ? "PERF REC: EFFECTS WRITE TO THE ROW" : "PERF REC OFF");
-        }
-        else if (view == V_PHRASE) rec_toggle();   /* REC held in PHRASE: recording on / off (emptying the phrase
-                                                  * stays the pad's SHIFT + EDIT) */
+        else if (perf_on || view == V_PHRASE) rec_switch();   /* REC held in the mode (any page) or in PHRASE: recording
+                                                  * on / off (emptying the phrase stays the pad's SHIFT + EDIT) */
         else rec_held_act();
     }
     /* the pad's EDIT held half a second: as SEL held, while still held (a chord it is part of, or selection mode's

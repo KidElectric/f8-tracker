@@ -1118,6 +1118,15 @@ int main(int argc, char **argv)
             for (int r = 0; r < F8_STEPS; r++) for (int k = 0; k < 3; k++) prj.phrases[3].s[r].fx[k].cmd = FX_NONE;
         }
         press(B_REC); run(600); release(B_REC); run(120);   /* (off again) */
+        /* SHIFT's place + REC: PERF REC on and off without the hold; its own effect, held from before, records no release */
+        for (int k = 0; k < 2; k++) {
+            next_in.notes |= 1u << 14; run(60);
+            static f8_project_t was; was = prj;
+            tap(B_REC); run(60);
+            WANT(led[B_REC] == (k ? 16 : 255) && ui_perf_on(), "SHIFT + REC in the mode, press %d: REC's light %d", k + 1, led[B_REC]);
+            next_in.notes &= ~(1u << 14); run(200);
+            if (!k) WANT(!memcmp(was.phrases, prj.phrases, sizeof was.phrases), "SHIFT + REC wrote into a phrase");
+        }
         /* the keys' switch stays the keys' switch in performance mode: a plain KEY_MODE still cycles the
          * keys (the pad's SHIFT + it is the mode's own shortcut, and nothing else touches it) */
         int km0 = ui_keys_mode();
@@ -1130,6 +1139,13 @@ int main(int argc, char **argv)
         next_in.notes |= 1u << 25; run(60); next_in.notes &= ~(1u << 25); run(60);
         next_in.notes &= ~(1u << 14); run(60);
         WANT(!ui_perf_on() && ui_keys_mode() == 0, "the pair again: performance %d, keys mode %d", ui_perf_on(), ui_keys_mode());
+        /* ... and on and off in PHRASE itself, by either pair; REC as it was */
+        tap(B_EDIT);
+        for (int k = 0; k < 4; k++) {
+            if (k & 2) { next_in.notes |= 1u << 14; run(60); key(25); next_in.notes &= ~(1u << 14); run(60); }
+            else { press(B_SEL); key(25); release(B_SEL); run(60); }
+            WANT(ui_view() == 2 && ui_perf_on() == !(k & 1) && (k & 1 ? led[B_REC] == 255 : 1), "PHRASE, the pair %d: performance %d, view %d, REC's light %d", k, ui_perf_on(), ui_view(), led[B_REC]);
+        }
         /* SEL + the switch does it too; the pad stays off over every page, PHRASE and back; and off, from PHRASE and with
          * the pad off, by either pair -- an effect still held let go, the pad back */
         for (int k = 0; k < 2; k++) {
