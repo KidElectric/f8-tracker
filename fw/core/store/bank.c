@@ -10,7 +10,7 @@
 static bank_hdr_t hdr;                  /* the header as the flash holds it (claimed: whole and right) */
 static uint8_t claimed, usable;
 static uint8_t pg[256];
-static struct { uint8_t on; uint32_t total; } wr;   /* the file being written */
+static struct { uint8_t on, map[BANK_MAP]; uint32_t total; } wr;   /* the file being written */
 static void (*on_change)(const bank_hdr_t *h);
 void bank_on_change(void (*fn)(const bank_hdr_t *h)) { on_change = fn; }
 void bank_drop(void) { if (on_change) on_change(0); }
@@ -122,13 +122,35 @@ uint32_t bank_file_total(uint32_t *crc)
     *crc = hdr.crc;
     return hdr.total;
 }
+uint32_t bank_hcrc(void) { return claimed ? hdr.hcrc : 0; }
+int bank_file_sums(uint32_t total, uint32_t out[BANK_BLOCKS])
+{
+    int n = 0;
+    if (!claimed) return BANK_E_UNCLAIMED;
+    if (total < BANK_DATA || total > BANK_BYTES) return BANK_E_BAD;
+    for (uint32_t at = BANK_DATA; at < total; n++) {
+        uint32_t c = 0, end = total - at < 0x1000u ? total : at + 0x1000u;
+        for (; at < end; at += 256u) {
+            uint32_t k = end - at < 256u ? end - at : 256u;
+            if (plat_flash_read(BANK_AT + at, pg, k)) return BANK_E_FLASH;
+            c = bank_crc32(c, pg, k);
+        }
+        out[n] = c;
+    }
+    return n;
+}
 int bank_file_read(uint32_t off, uint8_t *out, uint32_t n)
 {
     if (!claimed) return BANK_E_UNCLAIMED;
     if (off > hdr.total || n > hdr.total - off) return BANK_E_BAD;
     return plat_flash_read(BANK_AT + off, out, n) ? BANK_E_FLASH : BANK_OK;
 }
-int bank_file_begin(uint32_t total)
+static int mapped(uint32_t off)         /* off's block is one this write erased */
+{
+    uint32_t i = (off - BANK_DATA) >> 12;
+    return wr.map[i >> 3] >> (i & 7u) & 1;
+}
+int bank_file_begin(uint32_t total, const uint8_t *map)
 {
     wr.on = 0;
     if (!claimed) return BANK_E_UNCLAIMED;
@@ -138,15 +160,17 @@ int bank_file_begin(uint32_t total)
     empty(&h);
     int rc = put_hdr(&h);
     if (rc != BANK_OK) return rc;
-    for (uint32_t a = BANK_AT + BANK_DATA; a < BANK_AT + total; a += 0x1000u)
-        if (plat_flash_erase(a)) return BANK_E_FLASH;
+    if (map) memcpy(wr.map, map, sizeof wr.map);
+    else memset(wr.map, 0xFF, sizeof wr.map);
+    for (uint32_t off = BANK_DATA; off < total; off += 0x1000u)
+        if (mapped(off) && plat_flash_erase(BANK_AT + off)) return BANK_E_FLASH;
     wr.on = 1; wr.total = total;
     return BANK_OK;
 }
 int bank_file_page(uint32_t off, const uint8_t *data, uint32_t n)
 {
     if (!wr.on) return BANK_E_NONE;
-    if (off < BANK_DATA || (off & 255u) || n == 0 || n > 256u || off >= wr.total || n > wr.total - off) return BANK_E_BAD;
+    if (off < BANK_DATA || (off & 255u) || n == 0 || n > 256u || off >= wr.total || n > wr.total - off || !mapped(off)) return BANK_E_BAD;
     memcpy(pg, data, n);
     return plat_flash_prog(BANK_AT + off, pg, n) ? BANK_E_FLASH : BANK_OK;
 }

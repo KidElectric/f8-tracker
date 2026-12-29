@@ -42,7 +42,7 @@ static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v
 /* The buffers are on the main loop's stack, not static: RAM is the FM-1's scarcest thing, and a message is handled
  * whole in one call. BODY_MAX: the largest payload either way -- LISTED's, 19 + 21 a slot, or the bank's header in its END -- and a reply on the wire,
  * the device's frame (640) at most */
-#define LIST_MAX (19u + SAVE_SLOTS_ALL * (9u + F8_NAME) + 6u + 5u)
+#define LIST_MAX (19u + SAVE_SLOTS_ALL * (9u + F8_NAME) + 6u + 5u + 4u)
 #define BODY_MAX (LIST_MAX > sizeof(bank_hdr_t) ? LIST_MAX : sizeof(bank_hdr_t))   /* (END of the bank: its header) */
 typedef char body_fits[BODY_MAX >= 5u + XFER_DATA && 6u + (BODY_MAX + 6u) / 7u * 8u <= 640u ? 1 : -1];
 
@@ -154,6 +154,7 @@ static void list(uint32_t flags, int cur)
         b[n++] = 1;
         wr32(b + n, rd32(f + 56)); n += 4;
     }
+    wr32(b + n, bank_hcrc()); n += 4;
     send(XF_LISTED, b, n);
 }
 
@@ -230,14 +231,14 @@ void xfer_sysex(const uint8_t *m, uint32_t n, uint32_t flags, int cur)
         abort_all();
         writing = body[0] == XFER_BANK ? 1 : body[0] == XFER_LIB ? 2 : 0;
         if (writing == 2) ack(cmd, result_of(inst_lib_file_begin(rd32(body + 1))), 0);
-        else if (writing) ack(cmd, bank_result(bank_file_begin(rd32(body + 1))), 0);
+        else if (writing) ack(cmd, bank_result(bank_file_begin(rd32(body + 1), k >= 5u + BANK_MAP ? body + 5 : 0)), 0);
         else ack(cmd, result_of(save_file_begin(body[0], rd32(body + 1))), 0);
         return;
     case XF_CHUNK: {                    /* u32 offset, the bytes */
         if (k < 5u) { ack(cmd, XR_BAD_MSG, 0); return; }
         uint32_t off = rd32(body);
         if (writing == 3) {             /* the theme's file: it fits one chunk, at offset 0 */
-            if (off + (k - 4u) > XFER_THEME_BYTES) { ack(cmd, XR_BIG, off); return; }
+            if (off > XFER_THEME_BYTES || k - 4u > XFER_THEME_BYTES - off) { ack(cmd, XR_BIG, off); return; }
             memcpy(theme_buf + off, body + 4, k - 4u);
             if (off + (k - 4u) > theme_got) theme_got = off + (k - 4u);
             ack(cmd, XR_OK, off);
@@ -273,6 +274,15 @@ void xfer_sysex(const uint8_t *m, uint32_t n, uint32_t flags, int cur)
         if (body[0] >= SAVE_SLOTS_ALL) { ack(cmd, XR_NONE, 0); return; }
         ack(cmd, result_of(save_delete(body[0])), 0);
         return;
+    case XF_SUMS: {                     /* u8 slot (the bank), u32 total */
+        uint32_t sum[BANK_BLOCKS];
+        if (k < 5u || body[0] != XFER_BANK) { ack(cmd, XR_BAD_MSG, 0); return; }
+        if (busy) { ack(cmd, XR_BUSY, 0); return; }
+        int c = bank_file_sums(rd32(body + 1), sum);
+        if (c < 0) { ack(cmd, bank_result(c), 0); return; }
+        for (int i = 0; i < c; i++) wr32(body + 4 * i, sum[i]);
+        send(XF_SUMMED, body, 4u * (uint32_t)c);
+        return; }
     case XF_CLAIM:                      /* the bank's region from the projects (bank.h) */
         if (busy) { ack(cmd, XR_BUSY, 0); return; }
         ack(cmd, bank_result(bank_claim()), 0);

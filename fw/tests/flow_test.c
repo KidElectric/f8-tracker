@@ -1719,7 +1719,7 @@ int main(void)
         h->crc = bank_crc32(0, bk + BANK_DATA, sizeof bk - BANK_DATA);
         h->hcrc = bank_crc32(0, bk, offsetof(bank_hdr_t, hcrc));
         player_stop(); run(60);
-        WANT(bank_claim() == BANK_OK && bank_file_begin(sizeof bk) == BANK_OK, "bank: CLAIM or BEGIN refused");
+        WANT(bank_claim() == BANK_OK && bank_file_begin(sizeof bk, 0) == BANK_OK, "bank: CLAIM or BEGIN refused");
         for (uint32_t a = BANK_DATA; a < sizeof bk; a += 256)
             WANT(bank_file_page(a, bk + a, sizeof bk - a < 256 ? sizeof bk - a : 256) == BANK_OK, "bank: page %X", a);
         WANT(bank_file_end(bk, sizeof(bank_hdr_t)) == BANK_OK && bank_usable(), "bank: END refused");

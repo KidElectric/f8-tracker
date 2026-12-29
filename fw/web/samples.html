@@ -183,16 +183,21 @@ details b { color: var(--white); font-weight: 400; }
       <li>The FM-1 keeps <b>224 KB</b> for samples: about <b>20 s at 22 kHz</b>, 10 s at 44.1 kHz. Each slot's rate is its own;
         a lower rate holds more and sounds darker. A sample plays at its own pitch on C-4.</li>
       <li><b>RECORD</b> takes a sound from the microphone, 20 s at most, into an empty slot. The silence around it is trimmed
-        (<b>UNTRIM</b> brings it back). The recording stays in this browser.</li>
+        (<b>UNDO TRIM</b> brings it back). The recording stays in this browser.</li>
       <li>Slices: on the instrument, <b>SLICE ON</b> and <b>F-4</b> plays slice 00, F#4 slice 01, on up; <b>SLI</b> in a
-        phrase picks one. Click the wave to hear from there, <b>shift-click</b> to add a slice, drag a slice's flag to move it,
-        right-click a flag (or drag it off) to remove it. Keys <b>1-9</b> play slices 1-9, <b>space</b> the whole sample.</li>
+        phrase picks one. Click a slice on the wave to hear and pick it, <b>shift-click</b> to add one, drag its flag to move it;
+        <b>DELETE SLICE</b> (or the Delete key) removes the one picked, and those after it move up a number. Slice 00 is like
+        the others: move or delete it to leave a noise before the first hit out. Keys <b>1-9</b> play the first nine slices,
+        <b>space</b> the whole sample.</li>
+      <li><b>TRIM</b>: drag the wave's <b>START</b> and <b>STOP</b> handles in, or drag across the part to keep; <b>PLAY</b> plays it.
+        TRIM then keeps only that part and frees the rest's room in the bank; <b>UNDO TRIM</b> brings the whole sound back.</li>
       <li>An instrument remembers the sample it was set to: if a slot later holds another sound, the instrument plays nothing and
         its page says <b>MISSING</b>; turn SAMPLE to the sound's new slot. Renaming or re-slicing keeps a sample the same sound;
         a new rate, trim or normalize makes it a new one.</li>
       <li><b>PER CUT</b> brings every slice to full level by its own peak, so a chopped loop's quiet hits play as loud as its
         kick; played through, the loop loses its louds and softs. With it on, moving a slice makes a new sound too.</li>
-      <li>Writing replaces the whole bank on the FM-1 (stop playback first). The first write asks to take the room from
+      <li>Writing makes the FM-1's bank the same as the slots here (stop playback first). Only what changed is sent: a new name
+        or a slice is done at once (firmware 0.1.7 on; an earlier one is sent all of it). The first write asks to take the room from
         the old project slots 9-22 that were there; your 8 project slots are moved, never lost.</li>
       <li>Your work stays in this browser between visits; <b>SAVE BANK FILE</b> keeps it anywhere.</li>
     </ul>
@@ -222,6 +227,8 @@ const DB = "f8tracker-samples";
  *   (pcm, peaks: the decoded sound for the screen and the ear, made again as needed, never kept) */
 let slots = new Array(16).fill(null), sel = 0, target = "fm1";
 const known = { fm1: null, emu: null };   // the bank CRC this page last read or wrote on each
+const base = { fm1: null, emu: null };    // ... and that bank as a file: the next one keeps its sounds where they are in it
+let cur = -1;                             // the slice picked in the editor (the one heard last), -1 none
 
 /* ---- small things ---- */
 const kb = (n) => (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB";
@@ -388,7 +395,7 @@ function box_keys() {
     if (e.key === "Delete" || e.key === "Backspace") { if (slots[sel]) $("clear").click(); e.preventDefault(); }
   });
 }
-function pick(i) { sel = i; stop(); drawAll(); }
+function pick(i) { sel = i; cur = -1; stop(); drawAll(); }
 async function dropOn(i, dt) {
   const from = dt.getData("text/x-f8slot");
   if (from !== "") {                    // a slot onto another: swapped
@@ -448,15 +455,16 @@ function drawEditor() {
       <label class="k"><input type="checkbox" id="ed-norm"${s.norm ? " checked" : ""}> Normalize</label>
       <label class="k" title="every slice to full level by its own peak, not the whole sound by its loudest"><input type="checkbox" id="ed-cut"${s.cut ? " checked" : ""}> Per cut</label>
     </div>
-    <div class="wave"><canvas id="cv" tabindex="0" aria-label="the sample's wave: click to hear, shift-click to add a slice"></canvas></div>
-    <div class="ruler"><span>0</span><span id="ed-len"></span></div>
+    <div class="wave"><canvas id="cv" tabindex="0" aria-label="the sample's wave: click to hear, drag to select, shift-click to add a slice"></canvas></div>
+    <div class="ruler"><span>0</span><span id="ed-sel"></span><span id="ed-len"></span></div>
     <div class="tools">
       <span class="grp"><button class="btn" id="ed-play">▶ PLAY</button><button class="btn" id="ed-stop">■</button></span>
       <span class="grp"><label class="k" for="ed-even">Even</label><input type="number" id="ed-even" min="2" max="64" value="${Math.max(2, s.slices.length || 8)}"><button class="btn" id="ed-evengo">SLICE</button></span>
       <span class="grp"><label class="k" for="ed-sens">Hits</label><input type="range" id="ed-sens" min="0" max="100" value="50"><button class="btn" id="ed-auto">FIND</button></span>
-      <span class="grp"><button class="btn" id="ed-noslice"${s.slices.length ? "" : " disabled"}>NO SLICES</button></span>
-      <span class="grp"><button class="btn" id="ed-trim" title="cut the sound to the part between the two trim handles (drag them in from the wave's edges)">TRIM</button><button class="btn" id="ed-untrim"${s.src && s.trim && (s.trim[0] || s.trim[1] != null) ? "" : " disabled"}>UNTRIM</button></span>
+      <span class="grp"><button class="btn" id="ed-del" title="the slice picked (click it on the wave); the Delete key does the same">DELETE SLICE</button><button class="btn" id="ed-noslice"${s.slices.length ? "" : " disabled"}>NO SLICES</button></span>
+      <span class="grp"><button class="btn" id="ed-trim" title="keep only the part between the START and STOP handles">TRIM</button><button class="btn" id="ed-untrim"${s.src && s.trim && (s.trim[0] || s.trim[1] != null) ? "" : " disabled"}>UNDO TRIM</button></span>
     </div>
+    <p class="hint"><b>Click</b> the wave to hear it or a slice, <b>drag</b> across it (or drag START and STOP) to select a part, <b>shift-click</b> to add a slice. Drag a slice's flag to move it.</p>
     <div class="facts" id="ed-facts"></div>`;
   const name = $("ed-name");
   name.addEventListener("input", () => {
@@ -476,10 +484,12 @@ function drawEditor() {
     await reencode(s, () => { s.cut = on; });
     if (on && s.slices.length < 2) status("PER CUT is on: it works once the sound has slices.", "warn");
   });
-  $("ed-play").addEventListener("click", () => play(s));
+  $("ed-play").addEventListener("click", () => playAll(s));
+  $("ed-del").addEventListener("click", () => removeSlice(s, cur));
   $("ed-stop").addEventListener("click", () => { stop(); drawWave(); });
   $("ed-evengo").addEventListener("click", () => {
     const n = Math.max(2, Math.min(64, Math.round(+$("ed-even").value) || 8));
+    cur = -1;
     s.slices = Array.from({ length: n }, (_, k) => Math.floor(s.frames * k / n));
     sliced(s);
   });
@@ -488,11 +498,12 @@ function drawEditor() {
     let x = new Float32Array(p.length);
     for (let i = 0; i < p.length; i++) x[i] = p[i] / 32768;
     if (s.cut && s.src) x = await shapeOf(s);   // (PER CUT's levels are the last slices': the hits are the sound's own)
+    cur = -1;
     s.slices = B.onsets(x, s.rate, +$("ed-sens").value / 100).slice(0, 64);
     await sliced(s);
     status(s.slices.length > 1 ? `${s.slices.length} hits found: ${s.slices.length} slices.` : "No hits found: try more sensitivity.", s.slices.length > 1 ? "done" : "warn");
   });
-  $("ed-noslice").addEventListener("click", () => { s.slices = []; sliced(s); });
+  $("ed-noslice").addEventListener("click", () => { cur = -1; s.slices = []; sliced(s); });
   $("ed-trim").addEventListener("click", () => applyTrim(s));
   $("ed-untrim").addEventListener("click", () => reencode(s, () => {
     const off = Math.round(s.trim[0] * s.rate);
@@ -500,8 +511,10 @@ function drawEditor() {
     s.trim = [0, null];
   }));
   const cv = $("cv");
-  view = { cv, drag: null, trim: null, hover: -1 };
+  view = { cv, s, n: s.frames, drag: null, sel: view && view.s === s && view.n === s.frames ? view.sel : null, hover: -1 };
+  if (cur >= s.slices.length) cur = -1;
   hookCanvas(s, cv);
+  tools();
   facts();
   requestAnimationFrame(drawWave);
 }
@@ -537,18 +550,52 @@ async function reencode(s, change) {
   changed();
 }
 async function applyTrim(s) {
-  if (!view || !view.trim) { status("Drag the trim handles in from the wave's left and right edges first, then TRIM.", "warn"); return; }
-  const [a, b] = view.trim;
-  if (b - a < 16) { status("That leaves nothing.", "err"); return; }
+  flashTrim();
+  if (!view || !view.sel) { status("Nothing to trim yet: drag the START and STOP handles in, or drag across the part to keep, then TRIM.", "warn"); return; }
+  const [a, b] = view.sel;
+  cur = -1;
   await reencode(s, () => {
-    const t0 = (s.trim ? s.trim[0] : 0);
+    const t0 = (s.trim ? s.trim[0] : 0), cut = s.slices.some((v) => v < a);   // (the slice the cut falls in starts at it)
     s.trim = [t0 + a / s.rate, t0 + b / s.rate];
     s.slices = s.slices.filter((v) => v >= a && v < b).map((v) => v - a);
+    if (cut && s.slices.length) s.slices.unshift(0);
   });
-  view = view && { ...view, trim: null };
+  flashTrim();
+}
+// the two handles bold for a moment
+function flashTrim() {
+  if (!view) return;
+  view.flash = performance.now() + 450;
+  drawWave();
+  setTimeout(drawWave, 470);
+}
+// the selection's and the picked slice's buttons
+function tools() {
+  const s = slots[sel];
+  if (!s || !view || !$("ed-trim")) return;
+  const q = view.sel, k = s.slices.length > 1 ? cur : -1;
+  $("ed-del").disabled = k < 0; $("ed-del").textContent = k < 0 ? "DELETE SLICE" : "DELETE SLICE " + String(k).padStart(2, "0");
+  $("ed-sel").textContent = q ? `selected ${secs(q[0], s.rate)} to ${secs(q[1], s.rate)} (${secs(q[1] - q[0], s.rate)})` : "";
+}
+function playAll(s) { if (view && view.sel) play(s, view.sel[0], view.sel[1]); else play(s); }
+// slice k heard and picked; -1: the sound before the first
+function hear(s, k) {
+  cur = k;
+  play(s, k < 0 ? 0 : s.slices[k], k + 1 < s.slices.length ? s.slices[k + 1] : s.frames);
+  tools();
+}
+async function removeSlice(s, k) {
+  if (k < 0 || k >= s.slices.length || s.slices.length < 2 || busy) return;
+  s.slices.splice(k, 1);
+  const n = s.slices.length;
+  cur = n > 1 ? Math.min(k, n - 1) : -1;
+  await sliced(s);
+  const two = (i) => String(i).padStart(2, "0");
+  status(n < 2 ? "One slice left is no slices: the note plays the whole sound." :
+    `Slice ${two(k)} deleted${k < n ? "; those after it moved up a number" : ""}.${k === 0 ? " The sound before the new 00 is in no slice now." : ""}`, "done");
 }
 
-/* the wave: min/max a pixel; the slices as flags along the top; trim handles at the edges; the play position */
+/* the wave: min/max a pixel; the slices as flags along the top; the trim's START and STOP; the play position */
 function peaks(s, w) {
   if (s._peaks && s._peaks.w === w && s._peaksOf === s.adpcm) return s._peaks;
   const p = pcmOf(s), mn = new Float32Array(w), mx = new Float32Array(w);
@@ -577,6 +624,7 @@ function drawWave() {
     const a = X0(sl[k]), b = X0(k + 1 < sl.length ? sl[k + 1] : s.frames);
     if (k % 2) { g.fillStyle = "#141414"; g.fillRect(a, FLAG, b - a, H - FLAG); }
   }
+  if (cur >= 0 && cur < sl.length) { const a = X0(sl[cur]); g.fillStyle = "#2A2710"; g.fillRect(a, FLAG, X0(cur + 1 < sl.length ? sl[cur + 1] : s.frames) - a, H - FLAG); }
   g.strokeStyle = "#2E2E2E"; g.beginPath(); g.moveTo(0, mid + .5); g.lineTo(W, mid + .5); g.stroke();
   const pk = peaks(s, Math.max(1, Math.round(W)));
   g.fillStyle = COLORS[sel % COLORS.length];
@@ -588,7 +636,7 @@ function drawWave() {
   g.font = "10px ui-monospace, Menlo, Consolas, monospace"; g.textBaseline = "middle";
   let room = -1e9;                      // (a flag's number where it fits; crowded ones a line and a tick, the one under the pointer always)
   for (let k = 0; k < sl.length; k++) {
-    const x = Math.round(X0(sl[k])) + .5, hot = view.drag && view.drag.k === k || view.hover === k;
+    const x = Math.round(X0(sl[k])) + .5, hot = view.drag && view.drag.k === k || view.hover === k || cur === k;
     g.strokeStyle = hot ? "#F4F4EC" : "#F0E074"; g.beginPath(); g.moveTo(x, FLAG); g.lineTo(x, H); g.stroke();
     g.fillStyle = hot ? "#F4F4EC" : "#F0E074";
     if (!hot && x < room) { g.fillRect(x - .5, FLAG - 6, 2, 4); continue; }
@@ -596,12 +644,26 @@ function drawWave() {
     g.fillRect(x - .5, 0, 20, FLAG - 2);
     g.fillStyle = "#000"; g.fillText(String(k).padStart(2, "0"), x + 3, (FLAG - 2) / 2 + .5);
   }
-  // trim: the parts outside dimmed, handles at the edges
-  const t = view.trim || [0, s.frames];
-  g.fillStyle = "rgba(0,0,0,.65)";
-  g.fillRect(0, FLAG, X0(t[0]), H - FLAG); g.fillRect(X0(t[1]), FLAG, W - X0(t[1]), H - FLAG);
-  g.fillStyle = view.trim ? "#F87C74" : "#5C5C5C";
-  g.fillRect(X0(t[0]), H - 14, 6, 14); g.fillRect(X0(t[1]) - 6, H - 14, 6, 14);
+  if (sl.length && sl[0] > 0) { g.fillStyle = "rgba(0,0,0,.6)"; g.fillRect(0, FLAG, X0(sl[0]), H - FLAG); }   // (in no slice)
+  // the trim's two handles, at the wave's ends until moved: what is outside dimmed, each with its time
+  const q = view.sel || [0, s.frames], bold = view.flash > performance.now(), hc = bold ? "#F4F4EC" : view.sel ? "#84E8E8" : "#4FA3A3";
+  if (view.sel) { g.fillStyle = "rgba(0,0,0,.72)"; g.fillRect(0, FLAG, X0(q[0]), H - FLAG); g.fillRect(X0(q[1]), FLAG, W - X0(q[1]), H - FLAG); }
+  g.font = "11px ui-monospace, Menlo, Consolas, monospace";
+  q.forEach((f, i) => {
+    const w = bold ? 6 : 3, gw = bold ? 16 : 12, x = X0(f);
+    g.fillStyle = hc;
+    g.fillRect(i ? x - w : x, FLAG, w, H - FLAG);
+    g.fillRect(i ? x - gw : x, H - 44, gw, 44);          // (its grip)
+    g.fillStyle = "#000";
+    for (const d of [4, 7]) g.fillRect(i ? x - gw + d : x + d, H - 30, 1, 16);
+    const label = (i ? "STOP " : "START ") + (f / s.rate).toFixed(3) + " s", tw = g.measureText(label).width + 8;
+    let lx = i ? x - gw - tw - 2 : x + gw + 2;           // inside; outside when the two are too close for it
+    if (X0(q[1]) - X0(q[0]) < 2 * (tw + gw) + 8) lx = i ? x + 3 : x - tw - 3;
+    lx = Math.max(0, Math.min(W - tw, lx));
+    const ly = H - 20 - (i && X0(q[1]) - X0(q[0]) < 2 * (tw + gw) + 8 ? 19 : 0);
+    g.fillStyle = bold ? "#F4F4EC" : "rgba(0,0,0,.8)"; g.fillRect(lx, ly, tw, 17);
+    g.fillStyle = bold ? "#000" : hc; g.fillText(label, lx + 4, ly + 9);
+  });
   // the play position
   if (playing && playing.slot === s) {
     const f = playing.a + (ctx().currentTime - playing.t0) * s.rate;
@@ -609,74 +671,73 @@ function drawWave() {
   }
 }
 function hookCanvas(s, cv) {
-  const frameAt = (e) => { const r = cv.getBoundingClientRect(); return Math.max(0, Math.min(s.frames - 1, Math.round((e.clientX - r.left) / r.width * s.frames))); };
+  const frameAt = (e) => { const r = cv.getBoundingClientRect(); return Math.max(0, Math.min(s.frames, Math.round((e.clientX - r.left) / r.width * s.frames))); };
   const pxOf = (f) => f / s.frames * cv.getBoundingClientRect().width;
   const flagAt = (e) => {
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     if (y > FLAG + 4 || s.slices.length < 2) return -1;
-    for (let k = s.slices.length - 1; k >= 1; k--) if (x >= pxOf(s.slices[k]) - 3 && x <= pxOf(s.slices[k]) + 20) return k;
+    for (let k = s.slices.length - 1; k >= 0; k--) if (x >= pxOf(s.slices[k]) - 3 && x <= pxOf(s.slices[k]) + 20) return k;
     return -1;
   };
-  const trimAt = (e) => {
-    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, t = view.trim || [0, s.frames];
-    if (y < r.height - 22) return -1;
-    if (Math.abs(x - pxOf(t[0])) < 12) return 0;
-    if (Math.abs(x - pxOf(t[1])) < 12) return 1;
-    return -1;
+  const edgeAt = (e) => {               // a trim handle: 0 the start's, 1 the stop's, -1 neither
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left;
+    if (e.clientY - r.top <= FLAG) return -1;
+    const q = view.sel || [0, s.frames], a = x - pxOf(q[0]), b = pxOf(q[1]) - x, grip = e.clientY - r.top > r.height - 46 ? 14 : 7;
+    return a > -7 && a < grip && a <= b ? 0 : b > -7 && b < grip ? 1 : -1;
   };
   cv.addEventListener("pointerdown", (e) => {
-    if (e.button === 2) return;
-    const k = flagAt(e), tr = trimAt(e);
+    if (e.button === 2 || busy) return;
+    const k = flagAt(e), ed = edgeAt(e), f = frameAt(e);
     cv.setPointerCapture(e.pointerId);
-    if (k >= 1) { view.drag = { k, kind: "flag" }; return; }
-    if (tr >= 0) { if (!view.trim) view.trim = [0, s.frames]; view.drag = { kind: "trim", side: tr }; return; }
-    const f = frameAt(e);
+    if (k >= 0) { view.drag = { k, kind: "flag", x: e.clientX, moved: false }; return; }
     if (e.shiftKey) {                   // a slice here
       s.slices = B.cleanSlices([...(s.slices.length ? s.slices : [0]), f], s.frames);
+      cur = s.slices.indexOf(Math.min(f, s.frames - 1));
       sliced(s);
       return;
     }
-    // hear: the slice under the click from its start, or (no slices) from here
-    if (s.slices.length > 1) {
-      let k2 = 0;
-      while (k2 + 1 < s.slices.length && s.slices[k2 + 1] <= f) k2++;
-      play(s, s.slices[k2], k2 + 1 < s.slices.length ? s.slices[k2 + 1] : s.frames);
-    } else play(s, f);
+    if (ed >= 0) { view.drag = { kind: "press", x: e.clientX, from: (view.sel || [0, s.frames])[1 - ed], at: f, edge: true }; return; }
+    view.drag = { kind: "press", x: e.clientX, from: f };      // (let go here: heard; moved: a selection)
   });
   cv.addEventListener("pointermove", (e) => {
-    if (!view.drag) {
-      const k = flagAt(e), tr = trimAt(e);
+    const d = view.drag;
+    if (!d) {
+      const k = flagAt(e);
       if (k !== view.hover) { view.hover = k; drawWave(); }
-      cv.style.cursor = k >= 1 || tr >= 0 ? "ew-resize" : "crosshair";
+      cv.style.cursor = k >= 0 || edgeAt(e) >= 0 ? "ew-resize" : "crosshair";
       return;
     }
     const f = frameAt(e);
-    if (view.drag.kind === "flag") {
-      const k = view.drag.k, lo = s.slices[k - 1] + 1, hi = k + 1 < s.slices.length ? s.slices[k + 1] - 1 : s.frames - 1;
+    if (d.kind === "flag") {
+      if (!d.moved && Math.abs(e.clientX - d.x) < 4) return;
+      d.moved = true;
+      const k = d.k, lo = k ? s.slices[k - 1] + 1 : 0, hi = k + 1 < s.slices.length ? s.slices[k + 1] - 1 : s.frames - 1;
       s.slices[k] = Math.max(lo, Math.min(hi, f));
-      const r = cv.getBoundingClientRect();
-      view.drag.off = e.clientY < r.top - 30 || e.clientY > r.bottom + 30;   // (dragged well off: removed on release)
     } else {
-      const t = view.trim;
-      if (view.drag.side === 0) t[0] = Math.min(f, t[1] - 16); else t[1] = Math.max(f, t[0] + 16);
+      if (d.kind === "press") { if (Math.abs(e.clientX - d.x) < 4) return; d.kind = "sel"; stop(); }
+      const a = Math.min(d.from, f), b = Math.max(d.from, f);
+      view.sel = b - a < 16 || a <= 0 && b >= s.frames ? null : [a, b];
+      tools();
     }
     drawWave();
   });
-  cv.addEventListener("pointerup", () => {
-    if (view.drag && view.drag.kind === "flag") {
-      if (view.drag.off) s.slices.splice(view.drag.k, 1);
-      view.drag = null; sliced(s); return;
-    }
-    if (view.drag && view.drag.kind === "trim") {
-      const t = view.trim;
-      if (t[0] <= 0 && t[1] >= s.frames) view.trim = null;
-      else status(`Trim: ${secs(t[1] - t[0], s.rate)} kept of ${secs(s.frames, s.rate)}. Press TRIM to cut it.`, "warn");
-    }
-    view.drag = null; drawWave();
+  cv.addEventListener("pointerup", (e) => {
+    const d = view.drag;
+    view.drag = null;
+    if (!d) return;
+    if (d.kind === "flag") { cur = d.k; if (d.moved) sliced(s); else { hear(s, d.k); drawWave(); } return; }
+    if (d.edge && d.kind === "press") { flashTrim(); return; }
+    if (d.kind === "press") {           // hear: the slice under the click from its start, or (no slices) from here
+      view.sel = null;
+      if (s.slices.length > 1) { let k = -1; while (k + 1 < s.slices.length && s.slices[k + 1] <= d.from) k++; hear(s, k); }
+      else { cur = -1; play(s, d.from); tools(); }
+    } else if (view.sel) status(`${secs(view.sel[1] - view.sel[0], s.rate)} selected: PLAY to hear it, TRIM to keep only it.`);
+    drawWave();
   });
+  cv.addEventListener("pointercancel", () => { view.drag = null; drawWave(); });
   cv.addEventListener("contextmenu", (e) => {
     const k = flagAt(e);
-    if (k >= 1) { e.preventDefault(); s.slices.splice(k, 1); sliced(s); }
+    if (k >= 0) { e.preventDefault(); removeSlice(s, k); }
   });
 }
 
@@ -684,10 +745,12 @@ function hookCanvas(s, cv) {
 document.addEventListener("keydown", (e) => {
   if (!$("ask").hidden || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   const s = slots[sel];
-  if (e.key === " " && s) { e.preventDefault(); if (playing) { stop(); drawWave(); } else play(s); }
+  if (e.key === " " && s) { e.preventDefault(); if (playing) { stop(); drawWave(); } else playAll(s); }
+  if (e.key === "Escape" && view && view.sel) { view.sel = null; tools(); drawWave(); }
+  if ((e.key === "Delete" || e.key === "Backspace") && s && cur >= 0 && !e.target.closest("#slots")) { e.preventDefault(); removeSlice(s, cur); }
   if (/^[0-9]$/.test(e.key) && s && s.slices.length > 1) {
     const k = e.key === "0" ? 9 : +e.key - 1;
-    if (k < s.slices.length) play(s, s.slices[k], k + 1 < s.slices.length ? s.slices[k + 1] : s.frames);
+    if (k < s.slices.length) hear(s, k);
   }
 });
 
@@ -766,31 +829,35 @@ async function claimRoom(l) {
 $("write").addEventListener("click", async () => {
   if (busy) return;
   lock(true);
+  const was = base[target];
   try {
-    let file;
-    try { file = B.build(slots); } catch (e) { throw new Error(e.message); }
     let l = await session();
     if (l.playing) throw new Error("It is playing: stop it, then WRITE again.");
     if (!l.bank.claimed) { if (!(await claimRoom(l))) { status("Nothing written.", ""); lock(false); return; } l = await session(); }
-    if (l.bank.usable && l.bank.count && l.bank.crc !== known[target] && l.bank.crc !== B.check(file).crc) {
+    const file = B.build(slots, was);
+    if (l.bank.usable && l.bank.count && !(was ? X.sameBank(l.bank, was) : l.bank.crc === known[target]) && !X.sameBank(l.bank, file)) {
       const go = await ask(`<h2>Replace its samples?</h2><p>It holds <b>${l.bank.count} sample(s)</b> this page has not loaded. Writing replaces
         the whole bank with the ${slots.filter(Boolean).length} here.</p>`,
         [{ label: "CANCEL", value: 0 }, { label: "LOAD THEM INSTEAD", value: 1 }, { label: "REPLACE THEM", value: 2, kind: "danger" }]);
       if (go === 1) { lock(false); $("load").click(); return; }
       if (go !== 2) { status("Nothing written.", ""); lock(false); return; }
     }
-    status(`Writing ${kb(file.length - B.DATA)} (the first part erases: a few seconds)…`);
-    progress(0, file.length);
-    await sess.writeBank(file, (d, t) => { progress(d, t); status(`Writing… ${Math.round(100 * d / t)} %`); });
+    status(`Looking for what changed…`);
+    base[target] = file;                // (before it: a write cut short goes on from there)
+    const sent = await sess.writeBank(file, (d, t) => {
+      progress(d, t);
+      status(t < 2 ? "Writing the names and slices…" : d ? `Writing ${kb(t)}… ${Math.round(100 * d / t)} %` : `Writing ${kb(t)} (erasing first: a moment)…`);
+    });
     known[target] = B.check(file).crc;
     progress(0, 0);
-    const n = slots.filter(Boolean).length;
-    status(`Written: ${n} sample${n === 1 ? "" : "s"}, ${kb(file.length - B.DATA)}. On the FM-1: INST., TYPE SAMPLER, SAMPLE 0F-1E.`, "done");
+    const n = slots.filter(Boolean).length, all = sent >= file.length - B.DATA;
+    saveSoon();
+    status(`Written: ${n} sample${n === 1 ? "" : "s"}, ${kb(used())}${all ? "" : sent ? ` (${kb(sent)} sent, the rest was there)` : " (the sounds were there already)"}. On the FM-1: INST., TYPE SAMPLER, SAMPLE 0F-1E.`, "done");
     await session();
   } catch (e) {
     progress(0, 0);
     let after = "";
-    try { const l = sess && await sess.list(); if (l && l.bank.claimed && !l.bank.usable) after = " Its bank is empty now; your samples are all still here: WRITE again."; if (l) drawLink(l.bank); } catch (_) { /* */ }
+    try { const l = sess && await sess.list(); if (l && l.bank.count && was && X.sameBank(l.bank, was)) base[target] = was; if (l && l.bank.claimed && !l.bank.usable) after = " Its bank is empty now; your samples are all still here: WRITE again."; if (l) drawLink(l.bank); } catch (_) { /* */ }
     status((e.message || String(e)) + after, "err");
   }
   lock(false);
@@ -812,7 +879,7 @@ $("load").addEventListener("click", async () => {
     const f = await sess.readBank((d, t) => { progress(d, t); status(`Reading… ${Math.round(100 * d / t)} %`); });
     progress(0, 0);
     slots = B.parse(f).slots;
-    known[target] = B.check(f).crc;
+    known[target] = B.check(f).crc; base[target] = f; cur = -1;
     sel = Math.max(0, slots.findIndex(Boolean));
     changed();
     status(`Loaded ${slots.filter(Boolean).length} sample(s).`, "done");
@@ -993,7 +1060,7 @@ let saveT = 0;
 function saveSoon() {
   clearTimeout(saveT);
   saveT = setTimeout(async () => {
-    try { const d = await idb(); d.transaction("work", "readwrite").objectStore("work").put({ slots: slots.map(plain), sel, known }, "bank"); }
+    try { const d = await idb(); d.transaction("work", "readwrite").objectStore("work").put({ slots: slots.map(plain), sel, known, base }, "bank"); }
     catch (_) { /* (a private window: the work lasts the visit) */ }
   }, 400);
 }
@@ -1005,6 +1072,7 @@ async function restore() {
       slots = v.slots.map((s) => s && { ...s, slices: s.slices || [] });
       sel = v.sel || 0;
       if (v.known) Object.assign(known, v.known);
+      if (v.base) Object.assign(base, v.base);
     }
   } catch (_) { /* */ }
 }
@@ -1012,7 +1080,7 @@ async function restore() {
 function changed() { drawAll(); saveSoon(); }
 function drawAll() { drawSlots(); drawEditor(); drawRoom(); }
 window.addEventListener("resize", () => requestAnimationFrame(drawWave));
-window.F8_samples = { get slots() { return slots; }, set slots(v) { slots = v; changed(); }, build: () => B.build(slots), select: pick };   // (tests)
+window.F8_samples = { get view() { return { sel: view && view.sel, cur }; }, get slots() { return slots; }, set slots(v) { slots = v; changed(); }, build: () => B.build(slots), select: pick };   // (tests)
 restore().then(() => { drawAll(); if (slots.some(Boolean)) status(`${slots.filter(Boolean).length} sample(s) from your last visit.`, ""); });
 })();
 </script>

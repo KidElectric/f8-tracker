@@ -59,7 +59,7 @@ static int acked(uint8_t cmd) { return rx_cmd == XF_ACK && rx_n >= 6 && rx[0] ==
 
 typedef struct { int state, in_region; uint32_t total, crc; char name[F8_NAME + 1]; } slot_t;
 static slot_t L[SAVE_SLOTS_ALL];
-static struct { int claimed, usable, count; uint32_t total, crc, room; } B;
+static struct { int claimed, usable, count; uint32_t total, crc, room, hcrc; } B;
 static struct { int has, entries; uint32_t crc; } LB;   /* the library, as LIST has it */
 static struct { int has; uint32_t crc; } TH;            /* the theme, as LIST has it */
 static int list(void)
@@ -67,8 +67,8 @@ static int list(void)
     msg(XF_LIST, 0, 0);
     if (rx_cmd != XF_LISTED || rx_n < 19 || rx[0] != XFER_VERSION || rx[4] != SAVE_SLOTS) return 0;
     int n = rx[3];
-    if (rx_n != 19u + (uint32_t)n * 21u + 6u + 5u) return 0;
-    { const uint8_t *e = rx + 19 + n * 21; LB.has = e[0]; LB.entries = e[1]; LB.crc = r32(e + 2); TH.has = e[6]; TH.crc = r32(e + 7); }
+    if (rx_n != 19u + (uint32_t)n * 21u + 6u + 5u + 4u) return 0;
+    { const uint8_t *e = rx + 19 + n * 21; LB.has = e[0]; LB.entries = e[1]; LB.crc = r32(e + 2); TH.has = e[6]; TH.crc = r32(e + 7); B.hcrc = r32(e + 11); }
     B.claimed = rx[5] & 1; B.usable = (rx[5] >> 1) & 1; B.count = rx[6];
     B.total = r32(rx + 7); B.crc = r32(rx + 11); B.room = r32(rx + 15);
     for (int s = 0; s < n && s < SAVE_SLOTS_ALL; s++) {
@@ -184,6 +184,106 @@ static int write_bank(const uint8_t *f, uint32_t total)   /* END's result, or -1
     msg(XF_END, f, sizeof(bank_hdr_t));
     return acked(XF_END);
 }
+/* a bank written as the page does now: SUMS, then the blocks that differ alone. END's result, -1 earlier; *sent its CHUNKs */
+static int patch_bank(const uint8_t *f, uint32_t total, uint32_t *sent)
+{
+    uint8_t q[5 + 256] = { XFER_BANK }, map[BANK_MAP] = { 0 };
+    *sent = 0;
+    w32(q + 1, total);
+    msg(XF_SUMS, q, 5);
+    uint32_t n = (total - BANK_DATA + 4095u) / 4096u;
+    if (rx_cmd != XF_SUMMED || rx_n != 4u * n) return -1;
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t at = BANK_DATA + i * 4096u, k = total - at < 4096u ? total - at : 4096u;
+        if (r32(rx + 4 * i) != crc32b(0, f + at, k)) map[i / 8] |= (uint8_t)(1u << (i % 8));
+    }
+    q[0] = XFER_BANK; w32(q + 1, total); memcpy(q + 5, map, sizeof map);
+    msg(XF_BEGIN, q, 5 + sizeof map);
+    if (acked(XF_BEGIN) != XR_OK) return -1;
+    for (uint32_t off = BANK_DATA; off < total; off += 256) {
+        uint32_t i = (off - BANK_DATA) / 4096u, k = total - off < 256 ? total - off : 256;
+        if (!(map[i / 8] >> (i % 8) & 1)) continue;
+        w32(q, off); memcpy(q + 4, f + off, k);
+        msg(XF_CHUNK, q, 4 + k);
+        if (acked(XF_CHUNK) != XR_OK) return -1;
+        ++*sent;
+    }
+    msg(XF_END, f, sizeof(bank_hdr_t));
+    return acked(XF_END);
+}
+static void rehead(uint8_t *f)           /* a bank file's CRCs made again */
+{
+    bank_hdr_t h;
+    memcpy(&h, f, sizeof h);
+    h.crc = crc32b(0, f + BANK_DATA, h.total - BANK_DATA);
+    h.hcrc = crc32b(0, (const uint8_t *)&h, offsetof(bank_hdr_t, hcrc));
+    memcpy(f, &h, sizeof h);
+}
+static void patch_tests(void)            /* (claimed, the bank empty) */
+{
+    static uint8_t a[BANK_BYTES], b[BANK_BYTES];
+    uint32_t bt = make_bank(16, 3), sent, full;
+    memcpy(a, bankf, bt); memcpy(b, bankf, bt);
+    WANT(patch_bank(a, bt, &full) == XR_OK && full == (bt - BANK_DATA + 255u) / 256u, "patch: a first bank: %u chunks of %u", full, (bt - BANK_DATA + 255u) / 256u);
+    WANT(patch_bank(a, bt, &sent) == XR_OK && sent == 0 && list() && B.count == 16, "patch: the same again: %u chunks", sent);
+    uint32_t h0 = B.hcrc, c0 = B.crc;
+    memcpy(b + 16 + 32, "OTHER", 5); rehead(b);          /* renamed: the header alone, told apart by its own CRC */
+    WANT(patch_bank(b, bt, &sent) == XR_OK && sent == 0 && list() && B.hcrc != h0 && B.crc == c0, "patch: a rename: %u chunks", sent);
+    WANT(!memcmp(bank_usable()->e[1].name, "OTHER", 5) && r32(b + offsetof(bank_hdr_t, hcrc)) == B.hcrc, "patch: the name or LIST's mark");
+    b[BANK_DATA + 0x3000 + 5] ^= 1; rehead(b);           /* a byte: its block */
+    WANT(patch_bank(b, bt, &sent) == XR_OK && sent == 16 && list() && B.count == 16, "patch: one block: %u chunks", sent);
+    WANT(!memcmp(ff_mem + BANK_AT, b, sizeof(bank_hdr_t)) && !memcmp(ff_mem + BANK_AT + BANK_DATA, b + BANK_DATA, bt - BANK_DATA), "patch: the flash is not the file");
+    {   /* shorter by its last sample: what is past its end in the last block does not count */
+        bank_hdr_t h;
+        memcpy(&h, b, sizeof h);
+        h.count = 15; h.total = h.e[15].off; memset(&h.e[15], 0, sizeof h.e[15]);
+        memcpy(a, b, bt); memcpy(a, &h, sizeof h); rehead(a);
+        WANT((h.total & 4095u) != 0 && patch_bank(a, h.total, &sent) == XR_OK && sent == 0 && list() && B.count == 15, "patch: the last sample out: %u chunks", sent);
+        WANT(patch_bank(b, bt, &sent) == XR_OK && sent == 0, "patch: and back, its bytes still there: %u chunks", sent);
+    }
+    /* a CHUNK in a block BEGIN did not name; a map that leaves out a changed block: END says no, the bank empty */
+    uint8_t q[5 + 256] = { XFER_BANK };
+    uint32_t w0;
+    w32(q + 1, bt); memset(q + 5, 0, BANK_MAP); q[5] = 2;
+    msg(XF_BEGIN, q, 5 + BANK_MAP);
+    WANT(acked(XF_BEGIN) == XR_OK, "patch: BEGIN with a map: %d", acked(XF_BEGIN));
+    w0 = ff_writes; w32(q, BANK_DATA); memset(q + 4, 0, 256);
+    msg(XF_CHUNK, q, 260);
+    WANT(acked(XF_CHUNK) == XR_BAD_FILE && ff_writes == w0, "patch: a CHUNK in a kept block: %d", acked(XF_CHUNK));
+    msg(XF_END, b, sizeof(bank_hdr_t));
+    WANT(acked(XF_END) == XR_BAD_FILE && list() && B.claimed && !B.count, "patch: an erased block left empty passed: %d", acked(XF_END));
+    WANT(patch_bank(b, bt, &sent) == XR_OK && sent == 16, "patch: only what is missing after it: %u chunks", sent);
+    /* SUMS: nothing written; refused while playing, for another slot, past the region */
+    w0 = ff_writes; q[0] = XFER_BANK; w32(q + 1, BANK_BYTES + 1u);
+    msg(XF_SUMS, q, 5); WANT(acked(XF_SUMS) == XR_BAD_FILE, "SUMS past the region: %d", acked(XF_SUMS));
+    w32(q + 1, BANK_BYTES); msg(XF_SUMS, q, 5); WANT(rx_cmd == XF_SUMMED && rx_n == 4u * BANK_BLOCKS, "SUMS of the whole region: %u", rx_n);
+    w32(q + 1, BANK_DATA); msg(XF_SUMS, q, 5); WANT(rx_cmd == XF_SUMMED && rx_n == 0, "SUMS of an empty bank: %u", rx_n);
+    q[0] = 0; msg(XF_SUMS, q, 5); WANT(acked(XF_SUMS) == XR_BAD_MSG && ff_writes == w0, "SUMS of a project slot: %d", acked(XF_SUMS));
+    /* the power cut at every write of a patch: the bank empty or whole; the next goes through, no more than a full one */
+    bt = make_bank(16, 3); memcpy(a, bankf, bt);
+    w0 = ff_writes;
+    WANT(patch_bank(a, bt, &sent) == XR_OK, "patch: before the cuts");
+    uint32_t writes = ff_writes - w0, bad = 0, unclaimed = 0;
+    for (uint32_t cut = 0; cut <= writes; cut++) {
+        const uint8_t *to = cut & 1 ? a : b, *from = cut & 1 ? b : a;
+        if (patch_bank(from, bt, &sent) != XR_OK) bad++;
+        ff_fail_after = (int)cut;
+        patch_bank(to, bt, &sent);
+        ff_fail_after = -1;
+        msg(XF_ABORT, 0, 0);
+        bank_init();
+        const bank_hdr_t *h = bank_usable();
+        if (h && h->count && h->count != 16) bad++;
+        if (!bank_claimed()) {           /* (cut between the header block's erase and its new header: claimed again, as the page does) */
+            unclaimed++;
+            msg(XF_CLAIM, 0, 0);
+            if (acked(XF_CLAIM) != XR_OK || patch_bank(to, bt, &sent) != XR_OK) bad++;
+            continue;
+        }
+        if (patch_bank(to, bt, &sent) != XR_OK || sent > 32u || memcmp(ff_mem + BANK_AT + BANK_DATA, to + BANK_DATA, bt - BANK_DATA)) bad++;
+    }
+    WANT(!bad && writes > 20u && unclaimed <= 6u, "a power cut in a patch: %u bad, %u unclaimed of %u", bad, unclaimed, writes);
+}
 static void bank_tests(void)
 {
     ff_reset(0xFF); bank_init(); model_new();
@@ -272,6 +372,9 @@ static void bank_tests(void)
     }
     WANT(bad_cuts == 0, "a power cut in a bank's upload left it broken %u times", bad_cuts);
     WANT(write_bank(bankf, bt) == XR_OK, "the bank after the cuts");
+    q[0] = XFER_BANK; msg(XF_ERASE, q, 1);
+    patch_tests();
+    bt = make_bank(3, 11);
     /* ERASE: an empty bank, still claimed */
     q[0] = XFER_BANK;
     msg(XF_ERASE, q, 1);
@@ -535,6 +638,12 @@ static void theme_tests(void)
     /* refused when not whole: a bad CRC, a bad magic, short, wrong total -- and nothing changes */
     uint8_t keep[16][3];
     memcpy(keep, settings.custom, sizeof keep);
+    {   /* an offset that wraps round: refused, nothing written before the buffer (the sanitizer watches) */
+        uint8_t w[4 + 32] = { 0 };
+        q[0] = XFER_THEME; w32(q + 1, XFER_THEME_BYTES); msg(XF_BEGIN, q, 5);
+        w32(w, 0xFFFFFFF0u); msg(XF_CHUNK, w, sizeof w);
+        WANT(acked(XF_CHUNK) == XR_BIG, "a theme CHUNK at a wrapping offset: %d", acked(XF_CHUNK));
+    }
     uint8_t bad[XFER_THEME_BYTES];
     memcpy(bad, f, sizeof bad); bad[8] ^= 0x55;
     WANT(theme_in(bad, XFER_THEME_BYTES, XFER_THEME_BYTES) == XR_BAD_FILE, "a theme with a wrong CRC was taken");

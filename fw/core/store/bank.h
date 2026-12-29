@@ -60,8 +60,16 @@ int bank_claim(void);                   /* BANK_OK, BANK_E_FULL (no room outside
 /* the bank as a file (the transfer's): bank_file_total (0: unclaimed), read, and written as save.h's are: begin
  * (an empty bank written, the data's blocks erased), the data's pages (offsets BANK_DATA on), end with the header */
 uint32_t bank_file_total(uint32_t *crc);
+uint32_t bank_hcrc(void);               /* its header's own CRC (0: unclaimed): the data's alone does not tell two banks
+                                         * apart, as a renamed or deleted sample leaves the data as it was */
+/* what is in the flash now, whatever the header says (after an upload cut short it says nothing): out[i] the CRC-32 of
+ * the 4 KB block at BANK_DATA + i * 4 KB, the last one's up to total only. Their number, or BANK_E_* */
+#define BANK_BLOCKS ((BANK_BYTES - BANK_DATA) / 0x1000u)
+int bank_file_sums(uint32_t total, uint32_t out[BANK_BLOCKS]);
 int bank_file_read(uint32_t off, uint8_t *out, uint32_t n);
-int bank_file_begin(uint32_t total);
+#define BANK_MAP ((BANK_BLOCKS + 7u) / 8u)
+int bank_file_begin(uint32_t total, const uint8_t *map);   /* map: BANK_MAP bytes, bit i the data's block i, to be erased and
+                                         * written again; the others stay as they are, and take no page. Null: all */
 int bank_file_page(uint32_t off, const uint8_t *data, uint32_t n);
 int bank_file_end(const uint8_t *head, uint32_t n);
 void bank_file_abort(void);

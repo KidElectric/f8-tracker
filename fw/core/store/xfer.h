@@ -36,13 +36,19 @@
  * 0, and END (its payload unread: the file is checked whole, then it is the custom theme, shown at once and
  * kept with the settings). Unlike the slots it is not refused while the player runs: it touches no flash here (the
  * settings' record goes a moment later, as for any change on the settings page). LISTED ends with its block: u8 1,
- * u32 the CRC-32 of the file now. A LISTED without it: no theme slot.
+ * u32 the CRC-32 of the file now. A LISTED without it: no theme slot. After it (2026-12-28 on) u32 the CRC-32 of the
+ * bank's header (0 unclaimed): the bank's own mark, as its data's CRC stays when a sample is renamed or taken out.
  *   59 WIPE  "WIPE" (4 bytes: no stray message erases)  -> ACK once done (seconds): the FM-1 as new -- every project,
  *            the bank (unclaimed), the library, the settings back to factory, a new song open. The app's to do
  *            (xfer_on_wipe); the install page's CLEAN INSTALL
+ *   5A SUMS  u8 slot (80, the bank), u32 the bytes of the file to be written (2026-12-28 on; before: BAD_MSG)
+ *                            -> 5B SUMMED: u32 a block, the CRC-32 of each 4 KB of the bank's region from its data on as the
+ *                               flash has it, the last up to those bytes only; or an ACK
+ *            A BEGIN of the bank may then name the blocks to write: 7 bytes after its total, bit i the i-th of them.
+ *            Only those are erased, and take CHUNKs; END checks the whole bank as ever
  *   5F ABORT the write under way dropped (the slot keeps its last save)               -> ACK
  *   5E ACK   u8 the command answered, u8 result (XR_), u32 extra
- * BEGIN, CHUNK, END, ERASE, CLAIM and WIPE are refused (BUSY) while the player runs, and a refused one drops the write under
+ * BEGIN, CHUNK, END, ERASE, CLAIM, WIPE and SUMS are refused (BUSY) while the player runs, and a refused one drops the write under
  * way. A write cut short at any point leaves the slot's last save; another BEGIN starts over. Messages of this
  * prefix outside 50-5F are not the transfer's (the debug page's, the panel's) and get no answer from it. */
 #ifndef F8_XFER_H
@@ -52,6 +58,7 @@
 #define XFER_VERSION 1
 #define XFER_DATA 256                   /* a message's data at most: a page */
 enum { XF_LIST = 0x50, XF_LISTED, XF_READ, XF_DATA, XF_BEGIN, XF_CHUNK, XF_END, XF_ERASE, XF_CLAIM, XF_WIPE,
+       XF_SUMS, XF_SUMMED,
        XF_ACK = 0x5E, XF_ABORT = 0x5F };
 enum { XR_OK, XR_BAD_MSG, XR_NONE, XR_BUSY, XR_BIG, XR_BAD_FILE, XR_NOT_BEGUN, XR_FLASH, XR_FULL, XR_UNCLAIMED };
 #define XFER_BANK 0x80                  /* the slot that is the bank */

@@ -19,7 +19,10 @@
 //                              givingUp, an array of slot numbers; any it does not name and claim() refuses
 //                              ("unconfirmed"), sending nothing
 //   await s.wipe()             the FM-1 as new: every project, the samples, the library, the settings; checked by LIST after
-//   await s.readBank(p?), s.writeBank(file, p?), s.eraseBank()   the sample bank as a file (fw/core/store/bank.h)
+//   await s.readBank(p?), s.writeBank(file, p?), s.eraseBank()   the sample bank as a file (fw/core/store/bank.h).
+//                              writeBank sends only the 4 KB blocks the FM-1 does not have already (firmware 0.1.7 on; an
+//                              earlier one: all of it) and returns the bytes of samples sent; its p counts those
+//   F8_xfer.sameBank(l.bank, file)    the FM-1's bank (LIST's) is this file
 //   await s.readLib(p?), s.writeLib(file, p?), s.eraseLib()      the instruments' library as a file (save.h: 32 KB,
 //                              its 8 groups' blocks); list().library null when the firmware has no library slot
 //   await s.readTheme(p?), s.writeTheme(file, p?)    the custom theme as a file (60 bytes: "F8TH", 1, 16, 0, 0, sixteen
@@ -45,9 +48,9 @@
 
 const PREFIX = [0xF0, 0x7D, 0x50, 0x54];
 const CMD = { LIST: 0x50, LISTED: 0x51, READ: 0x52, DATA: 0x53, BEGIN: 0x54, CHUNK: 0x55, END: 0x56, ERASE: 0x57,
-    CLAIM: 0x58, WIPE: 0x59, ACK: 0x5E, ABORT: 0x5F };
+    CLAIM: 0x58, WIPE: 0x59, SUMS: 0x5A, SUMMED: 0x5B, ACK: 0x5E, ABORT: 0x5F };
 const CODE = ["ok", "badmsg", "none", "busy", "big", "badfile", "notbegun", "flash", "full", "unclaimed"];
-const BANK = 0x80, BANK_DATA = 0x1000, BANK_BYTES = 0x38000, BANK_HDR = 16 + 16 * 32 + 4;
+const BANK = 0x80, BANK_DATA = 0x1000, BANK_BYTES = 0x38000, BANK_HDR = 16 + 16 * 32 + 4, BLOCK = 4096;
 const LIB = 0x81, LIB_BYTES = 8 * 4096;
 const THEME = 0x82, THEME_BYTES = 60;
 // the library's check, as LIST gives it: its entry pages (each 4 KB group's 15 after its header page: the headers'
@@ -158,6 +161,13 @@ function checkBank(f) {
     return { ok: true, count: f[5], bytes: f.length, crc: r32(f, 12) };
 }
 
+// LIST's bank is this file: its bytes, its data's CRC and its header's own (the data's stays when a sample is renamed or
+// taken out). A firmware from before the header's mark: the first two alone, or no answer to sure
+function sameBank(b, f, sure = false) {
+    if (!b.claimed || !b.usable || b.bytes !== f.length || b.crc !== r32(f, 12)) return false;
+    return b.hcrc === undefined ? !sure : b.hcrc === r32(f, BANK_HDR - 4);
+}
+
 function session(transport, opts = {}) {
     const timeout = opts.timeout || 2000, tries = opts.tries || 3;
     let waiting = null;
@@ -206,6 +216,7 @@ function session(transport, opts = {}) {
         const lo = 19 + n * 21;             // (the library: firmware of 2026-12-01 on)
         const library = b.length >= lo + 6 && b[lo] === 1 ? { entries: b[lo + 1], crc: r32(b, lo + 2), bytes: LIB_BYTES } : null;
         const theme = b.length >= lo + 11 && b[lo + 6] === 1 ? { crc: r32(b, lo + 7), bytes: THEME_BYTES } : null;   // (the custom theme: firmware of 2026-12-07 on)
+        if (b.length >= lo + 15) bank.hcrc = r32(b, lo + 11);      // (its header's own CRC: firmware of 2026-12-28 on)
         return { version: b[0], playing: !!(b[1] & 1), unsaved: !!(b[1] & 2), current: b[2] === 0xFF ? -1 : b[2], writable, bank, library, theme, slots };
     }
     // a file read out page by page: its bytes and the CRC of its part from `from` on
@@ -235,18 +246,43 @@ function session(transport, opts = {}) {
         if (!b.claimed) throw fail("unclaimed");
         return readOut(BANK, b.bytes, b.crc, BANK_DATA, progress);
     }
-    // a file written in: BEGIN, its pages from `from` on, END with its first page(s) (the header)
-    async function writeIn(slot, f, from, head, progress) {
-        unwrap(await ask(CMD.BEGIN, [slot, ...w32(f.length)], guard(acked(CMD.BEGIN)), true, slot === BANK ? LONG : timeout));
+    // which 4 KB blocks of the bank's data the FM-1 does not have as f has them: a Set of their numbers, from 0; null:
+    // a firmware from before SUMS (it answers that it does not know the message), which takes a bank whole
+    async function changedBlocks(f) {
+        let b;
         try {
-            for (let off = from; off < f.length; off += PAGE) {   // (a page twice is the same page: a retry is safe)
+            b = unwrap(await ask(CMD.SUMS, [BANK, ...w32(f.length)], guard((c, p) => (c === CMD.SUMMED ? p : acked(CMD.SUMS)(c, p))), true, LONG));
+        } catch (e) { if (e.code === "badmsg") return null; throw e; }
+        const n = Math.ceil((f.length - BANK_DATA) / BLOCK), out = new Set();
+        if (!(b instanceof Uint8Array) || b.length !== 4 * n) throw fail("badmsg", "the blocks' sums");
+        for (let i = 0; i < n; i++) {
+            const at = BANK_DATA + i * BLOCK;
+            if (crc32(f, at, Math.min(at + BLOCK, f.length)) !== r32(b, 4 * i)) out.add(i);
+        }
+        return out;
+    }
+    // a file written in: BEGIN, its pages from `from` on, END with its first page(s) (the header)
+    // only: (the bank's) the blocks to write, changedBlocks' Set; null: all
+    async function writeIn(slot, f, from, head, progress, only = null) {
+        const map = only ? new Uint8Array(7) : [], pages = [];
+        if (only) for (const i of only) map[i >> 3] |= 1 << (i & 7);
+        for (let off = from; off < f.length; off += PAGE) if (!only || only.has(Math.floor((off - from) / BLOCK))) pages.push(off);
+        const total = pages.reduce((n, off) => n + Math.min(PAGE, f.length - off), 0);
+        let done = 0;
+        if (progress) progress(0, total || 1);
+        unwrap(await ask(CMD.BEGIN, [slot, ...w32(f.length), ...map], guard(acked(CMD.BEGIN)), true, slot === BANK ? LONG : timeout));
+        try {
+            for (const off of pages) {   // (a page twice is the same page: a retry is safe)
                 unwrap(await ask(CMD.CHUNK, [...w32(off), ...f.subarray(off, Math.min(off + PAGE, f.length))],
                     guard(acked(CMD.CHUNK))));
-                if (progress) progress(Math.min(off + PAGE, f.length), f.length);
+                done += Math.min(PAGE, f.length - off);
+                if (progress) progress(done, total);
             }
             // END once only: a second after a first that worked would find nothing begun -- LIST says what happened
             try { unwrap(await ask(CMD.END, [...f.subarray(0, head)], guard(acked(CMD.END)), false)); }
             catch (e) { if (e.code !== "timeout" && e.code !== "notbegun") throw e; }
+            if (progress && !total) progress(1, 1);
+            return total;
         } catch (e) {
             try { await once(CMD.ABORT, [], (cc, b) => (cc === CMD.ACK && b[0] === CMD.ABORT ? 0 : undefined)); } catch (_) { /* */ }
             throw e;
@@ -263,9 +299,10 @@ function session(transport, opts = {}) {
     async function writeBank(f, progress) {
         const c = checkBank(f);
         if (!c.ok) throw Object.assign(new Error(c.why), { code: "badfile" });
-        await writeIn(BANK, f, BANK_DATA, BANK_HDR, progress);
-        const b = (await list()).bank;
-        if (!b.usable || b.crc !== c.crc || b.bytes !== f.length) throw fail("badfile", "the bank is not there after the write");
+        if (sameBank((await list()).bank, f, true)) return 0;       // (there already)
+        const sent = await writeIn(BANK, f, BANK_DATA, BANK_HDR, progress, await changedBlocks(f));
+        if (!sameBank((await list()).bank, f)) throw fail("badfile", "the bank is not there after the write");
+        return sent;
     }
     async function readLib(progress) {
         const lb = (await list()).library;
@@ -383,7 +420,7 @@ function restorePlan(l, b, opt = {}) {
     for (const p of b.projects) if (p.slot >= l.slots.length) plan.push({ what: "skip", slot: p.slot, name: p.name, why: "no such slot on this FM-1" });
     if (b.bank) {
         if (!l.bank.claimed) plan.push({ what: "claim" });
-        if (l.bank.claimed && l.bank.usable && l.bank.crc === r32(b.bank, 12) && l.bank.bytes === b.bank.length) plan.push({ what: "same", slot: BANK, name: "the sample bank" });
+        if (sameBank(l.bank, b.bank, true)) plan.push({ what: "same", slot: BANK, name: "the sample bank" });
         else plan.push({ what: "bank", name: "the sample bank" });
     }
     if (b.library) {
@@ -429,7 +466,7 @@ function checkTheme(f) {
     for (let k = 0; k < 16; k++) colors.push([f[8 + k * 3], f[9 + k * 3], f[10 + k * 3]]);
     return { ok: true, colors };
 }
-const api = { session, check, checkBank, checkTheme, THEME_BYTES, crc32, pack7, unpack7, CMD, BANK_DATA, BANK_BYTES, LIB_BYTES,
+const api = { session, check, checkBank, sameBank, checkTheme, THEME_BYTES, crc32, pack7, unpack7, CMD, BANK_DATA, BANK_BYTES, LIB_BYTES,
     packBackup, unpackBackup, backup, restorePlan, restore, libCrc, renamed, cleanName, showName };
 if (typeof module === "object" && module.exports) module.exports = api;
 else root.F8_xfer = api;

@@ -20,10 +20,12 @@ let checks = 0, fails = 0;
 const want = (c, what) => { checks++; if (!c) { fails++; console.log("FAIL: " + what); } };
 
 // the transport: a message staged and pushed, the main loop run, what came out handed to the listener
-let listener = null, sent = 0;
+let listener = null, sent = 0, old = false;   // (old: a firmware from before SUMS)
+const count = {};                        // the messages sent, by command
 const transport = {
   send(m) {
-    sent++;
+    sent++; count[m[4]] = (count[m[4]] || 0) + 1;
+    if (old && m[4] === 0x5A) { queueMicrotask(() => listener(Uint8Array.from([0xF0, 0x7D, 0x50, 0x54, 0x5E, ...X.pack7([0x5A, 1, 0, 0, 0, 0]), 0xF7]))); return; }
     new Uint8Array(ex.memory.buffer, ex.web_sysex_stage(), m.length).set(m);
     ex.web_sysex_out_clear(); ex.web_sysex_push(m.length);
     // the emulator runs until its answer is out (a CLAIM's erases take the main loop a while of the FM-1's time)
@@ -117,6 +119,26 @@ try {
   want(Buffer.compare(Buffer.from(pb), Buffer.from(pf)) === 0, "readBank of the page's bank: not the bank written");
   const pp = BK.parse(pb);
   want(pp.slots[0].name === "TONE" && !pp.slots[1] && pp.slots[2].slices.length === 4, "the page's bank parsed back");
+  // only what changed: the CHUNKs counted
+  const wrote = async (f) => { const c0 = count[0x55] || 0, n = await s.writeBank(f); const got = await s.readBank(); want(Buffer.compare(Buffer.from(got), Buffer.from(f)) === 0, "a partial write: not the bank read back"); return [(count[0x55] || 0) - c0, n]; };
+  const one = { name: "new", rate: 22050, frames: 9000, adpcm: BK.encode(saw(9000).map((v) => v >> 1)), slices: [] };
+  let r = await wrote(pf);
+  want(r[0] === 0 && r[1] === 0, "the same bank again: " + r);
+  sl[0] = { ...sl[0], name: "renamed" };
+  const f1 = BK.build(sl, pf); r = await wrote(f1);
+  want(r[0] === 0 && !X.sameBank((await s.list()).bank, pf) && X.sameBank((await s.list()).bank, f1), "a rename: chunks " + r);
+  sl[9] = one; const f2 = BK.build(sl, f1); r = await wrote(f2);
+  want(r[0] > 0 && r[0] <= 16 * (Math.ceil(one.adpcm.length / 4096) + 1) && r[1] > 0, "a sample added: chunks " + r);
+  const gone = sl[0]; sl[0] = null; const f3 = BK.build(sl, f2); r = await wrote(f3);
+  want(r[0] === 0 && f3.length === f2.length && X.checkBank(f3).crc === X.checkBank(f2).crc, "a sample taken out: chunks " + r);
+  // ... which the data's CRC does not show: a restore of the bank before it still writes it
+  want(X.restorePlan(await s.list(), { projects: [], bank: f2 }).some((a) => a.what === "bank"), "a restore after a sample was taken out: 'same'");
+  want(X.restorePlan(await s.list(), { projects: [], bank: f3 }).every((a) => a.what === "same"), "a restore of the bank there: not 'same'");
+  sl[0] = gone; await s.eraseBank(); r = await wrote(f2);
+  want(r[0] === 0, "the index erased, the sounds still there: chunks " + r);
+  old = true; sl[9] = { ...one, name: "again" }; const f4 = BK.build(sl, f2); r = await wrote(f4);
+  want(r[0] === Math.ceil((f4.length - X.BANK_DATA) / 256), "a firmware without SUMS: chunks " + r + " of the whole");
+  old = false;
   await s.eraseBank();
   b = (await s.list()).bank;
   want(b.claimed && b.count === 0, "after eraseBank: " + JSON.stringify(b));
