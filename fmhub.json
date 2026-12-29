@@ -1,6 +1,6 @@
 {
   "displayname": "F8 Tracker",
-  "what": "An M8-inspired tracker for the FM-1: songs, chains, phrases, tables and instruments on its keyboard, knobs and screen. Live keyboard recording, performance mode, wavetable, FM, drum and chord synths, sampler playback, and MIDI over USB and Bluetooth, with MIDI out for full 8 track sequencing of hardware gear.",
+  "what": "An M8-inspired tracker for the FM-1: songs, chains, phrases, tables and instruments on its keyboard, knobs and screen. Live keyboard recording, performance mode, wavetable, FM, drum and chord synths, sampler playback, and MIDI over USB and Bluetooth, with 8 track sequencing of hardware gear.",
   "author": "KidElectric",
   "kinds": ["tracker"],
   "play": "https://kidelectric.github.io/f8-tracker/#emulator",
