@@ -192,10 +192,10 @@ details b { color: var(--white); font-weight: 400; }
       <li><b>TRIM</b>: drag the wave's <b>START</b> and <b>STOP</b> handles in, or drag across the part to keep; <b>PLAY</b> plays it.
         TRIM then keeps only that part and frees the rest's room in the bank; <b>UNDO TRIM</b> brings the whole sound back.</li>
       <li>An instrument remembers the sample it was set to: if a slot later holds another sound, the instrument plays nothing and
-        its page says <b>MISSING</b>; turn SAMPLE to the sound's new slot. Renaming or re-slicing keeps a sample the same sound;
-        a new rate, trim or normalize makes it a new one.</li>
+        its page says <b>MISSING</b>; turn SAMPLE to the sound's new slot. Renaming, re-slicing, trimming or leveling keeps a sample the same sound,
+        and so does a new rate; another file or recording in the slot is a new one.</li>
       <li><b>PER CUT</b> brings every slice to full level by its own peak, so a chopped loop's quiet hits play as loud as its
-        kick; played through, the loop loses its louds and softs. With it on, moving a slice makes a new sound too.</li>
+        kick; played through, the loop loses its louds and softs.</li>
       <li>Writing makes the FM-1's bank the same as the slots here (stop playback first). Only what changed is sent: a new name
         or a slice is done at once (firmware 0.1.7 on; an earlier one is sent all of it). The first write asks to take the room from
         the old project slots 9-22 that were there; your 8 project slots are moved, never lost.</li>
@@ -327,7 +327,10 @@ async function encodeSlot(s) {
   }
   const pcm = new Int16Array(x.length);
   for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-32768, Math.min(32767, Math.round(x[i] * g * 32767)));
-  s.adpcm = B.encode(pcm); s.frames = pcm.length; delete s.id;
+  // (its id stays through every edit -- the trim, the level, the rate, the cuts --, so an instrument set to it still
+  // finds it; another sound in the slot is another object, with an id of its own)
+  if (s.adpcm && !s.id) s.id = B.sampleId(s.adpcm);
+  s.adpcm = B.encode(pcm); s.frames = pcm.length;
   s._peaks = null;
 }
 // a slot read back (no src): its decoded sound becomes the src to encode again from

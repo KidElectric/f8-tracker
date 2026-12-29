@@ -445,6 +445,11 @@ static uint8_t perf_live_p[F8_TRACKS], perf_live_row[F8_TRACKS], perf_live_next[
 typedef struct { uint8_t n, gen, down, fresh, live, t, cmd, val, tries, row; } perf_wait_t;
 static perf_wait_t perf_wait[48];
 static int perf_waits;
+enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_OPTION, PK_PLAY, PK_COUNT };   /* (EDIT: SEL; from it on, held keys;
+                                         * PK_x is plat.h's PAD_x + 1: the input's own pad, bit by bit) */
+static int pad_role(int n);
+static struct { uint8_t p, row; f8_fx_t had[3], put[3]; } perf_shift_put;   /* the last press recorded of the key in
+                                                    * SHIFT's place: its row's lanes before and after (perf_rec_drop) */
 /* fresh: a retrig or a reverse begun on the row the last one ended on: its off stays, before it, so the row starts
  * a new slice. Else the row holds one of a command, the last: more passes over a phrase do not fill its lanes.
  * 0: no lane */
@@ -531,7 +536,14 @@ static int perf_rec_try(perf_wait_t *w)
     for (int k = 0; k < rows; k++, row = (row + 1) & 15) {
         if (k && !row && !playing && w->live && perf_live_next[t] < F8_PHRASES) p = perf_live_next[t];
         if (!w->down && p == *kp && row == *kr) continue;
+        f8_fx_t had[3];
+        memcpy(had, prj.phrases[p].s[row].fx, sizeof had);
         if (!perf_rec_put(p, row, w->cmd, w->val, w->fresh)) continue;
+        if (w->down && pad_role(w->n) == PK_SHIFT) {
+            perf_shift_put.p = (uint8_t)p; perf_shift_put.row = (uint8_t)row;
+            memcpy(perf_shift_put.had, had, sizeof had);
+            memcpy(perf_shift_put.put, prj.phrases[p].s[row].fx, sizeof had);
+        }
         if (w->down) { *kp = (uint8_t)p; *kr = (uint8_t)row; }
         return 1;
     }
@@ -568,7 +580,10 @@ static void perf_rec_poll(void)
 }
 static void perf_rec_key(int n, int down)
 {
-    if (!perf_rec || !perf_key(n)) return;
+    if (!perf_key(n)) return;
+    if (down) { perf_key_gen[n] ^= 1; perf_key_p[n][perf_key_gen[n]] = F8_NONE; }   /* (with the recording off too: a
+                                                     * key held as it starts has no press to let go of) */
+    if (!perf_rec) return;
     int fresh = 0;
     const int t = perf_key_tr[n];                  /* (the track the key was pressed on) */
     int val = 0;
@@ -580,12 +595,29 @@ static void perf_rec_key(int n, int down)
             if (k != n && PERF_KEYS[k].rt && perf_held >> k & 1 && perf_key_tr[k] == t) fresh = 0;
     }
     if (cmd == FX_NONE) return;
-    if (down) { perf_key_gen[n] ^= 1; perf_key_p[n][perf_key_gen[n]] = F8_NONE; }
     if (perf_waits == (int)(sizeof perf_wait / sizeof perf_wait[0])) return;
     static uint8_t live[25];
     if (down) live[n] = pv.mode != PM_STOP && pv.playing[t];
     perf_wait[perf_waits++] = (perf_wait_t){ (uint8_t)n, perf_key_gen[n], (uint8_t)down, (uint8_t)fresh, live[n], (uint8_t)t, (uint8_t)cmd, (uint8_t)val, 0, F8_NONE };
     perf_rec_poll();
+}
+/* the key in SHIFT's place turned out to be SHIFT (SHIFT + REC, SHIFT + the keys' switch): its press out of the take,
+ * the row's lanes as they were, and its release writes nothing */
+static void perf_rec_drop(int n)
+{
+    if (!(perf_held >> n & 1)) return;
+    uint8_t *const kp = &perf_key_p[n][perf_key_gen[n]];
+    int kept = 0;
+    for (int i = 0; i < perf_waits; i++)
+        if (perf_wait[i].n != n || perf_wait[i].gen != perf_key_gen[n]) perf_wait[kept++] = perf_wait[i];
+    perf_waits = kept;
+    if (*kp == perf_shift_put.p && *kp < F8_PHRASES && perf_key_row[n][perf_key_gen[n]] == perf_shift_put.row) {
+        f8_fx_t *fx = prj.phrases[*kp].s[perf_shift_put.row].fx;
+        for (int k = 0; k < 3; k++)              /* (lane by lane: another key's, written since, stays) */
+            if (fx[k].cmd == perf_shift_put.put[k].cmd && fx[k].val == perf_shift_put.put[k].val) fx[k] = perf_shift_put.had[k];
+        changed();
+    }
+    *kp = F8_NONE;
 }
 static int cur_table(void) { return tb_num >= 0 ? tb_num : cur_inst(); }
 /* the instrument whose commands the cell takes (the FX columns and their help): in TABLE an instrument's own table
@@ -3676,8 +3708,6 @@ static int key_note(int n) { return clampi(53 + n + (octave - 3) * 12, 0, 127); 
  *   black key (KEY_MODE, always lit) or OCT- and OCT+ together. With the pad on, the keys that are not the pad
  *   still write notes and still light as notes, so the pad costs eight keys rather than the keyboard; switch it off
  *   to have those eight back as the top of the keyboard. The rest key works in both modes. ---- */
-enum { PK_NONE, PK_UP, PK_DOWN, PK_LEFT, PK_RIGHT, PK_EDIT, PK_SHIFT, PK_OPTION, PK_PLAY, PK_COUNT };   /* (EDIT: SEL; from it on, held keys;
-                                         * PK_x is plat.h's PAD_x + 1: the input's own pad, bit by bit) */
 #define ARROW_PAD 32                    /* arrow_key past the keys: the input's own pad's arrow (ARROW_PAD + PAD_x) */
 /* The keys' mode, one switch through three (KEY_MODE, or OCT- + OCT+): the M8's pad, plain notes, and KEYS: CHORD
  * -- notes too, but each key a root that plays the chord in force on the cursor's track (keys_chord_of). */
@@ -4761,6 +4791,11 @@ static int shift_held(void)
     if (perf_on) for (int k = 0; k < 25; k++) shift |= (in.notes >> k & 1) && pad_role(k) == PK_SHIFT;
     return shift;
 }
+/* ... and it is SHIFT, not its effect: nothing of it in the take */
+static void shift_used(void)
+{
+    if (perf_on) for (int k = 0; k < 25; k++) if ((in.notes >> k & 1) && pad_role(k) == PK_SHIFT) perf_rec_drop(k);
+}
 /* SHIFT + REC on any page, and REC held in PHRASE or the mode: recording on / off -- the effects' in PERFORMANCE mode,
  * else the keys' and MIDI IN's */
 static void rec_switch(void)
@@ -4780,7 +4815,7 @@ static void key(int n, int down)
          * it was REC's, now SHIFT + REC). SEL then does not act on its release */
         int sel = (in.buttons >> B_SEL) & 1;
         if (down && (shift_held() || sel)) {
-            if (sel) btn_used[B_SEL] = 1;
+            if (sel) btn_used[B_SEL] = 1; else shift_used();
             perf_toggle();
         }
         else if (down) pad_switch();
@@ -5680,6 +5715,7 @@ void ui_poll(void)
                 undo_do(b == B_SEL);
             } else if (b == B_REC && !sel_held && shift_held()) {   /* SHIFT + REC: recording on / off (SEL + REC mutes) */
                 btn_used[B_REC] = 1;
+                shift_used();
                 rec_switch();
             } else if (b == B_PLAY && opt_held()) {   /* OPTION (the button or the pad's) + PLAY: solo; + SHIFT: all on */
                 btn_used[B_PLAY] = 1;

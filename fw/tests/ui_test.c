@@ -1127,6 +1127,40 @@ int main(int argc, char **argv)
             next_in.notes &= ~(1u << 14); run(200);
             if (!k) WANT(!memcmp(was.phrases, prj.phrases, sizeof was.phrases), "SHIFT + REC wrote into a phrase");
         }
+        /* ... with the pad off, SHIFT's place is an effect's key too (HPF; WIDE: RT 1/8): SHIFT + REC and SHIFT + the
+         * keys' switch leave nothing of it in the take, and what the row had stays -- stopped and playing, after a take
+         * that did record that key, on a row with that very command */
+        for (int w = 0; w < 8; w++) {
+            const int wide = w & 1, play = w >> 1 & 1, out = w >> 2, sh = wide ? 21 : 14, layout = settings.pad_layout;
+            static f8_project_t was;
+            settings.pad_layout = (uint8_t)wide;
+            while (ui_keys_mode() != 1) key(25);
+            for (int r = 0; r < F8_STEPS; r++) for (int k = 0; k < 3; k++) prj.phrases[3].s[r].fx[k] = (f8_fx_t){ FX_NONE, 0 };
+            press(B_REC); run(600); release(B_REC); run(120);              /* (a take with the key as an effect) */
+            next_in.notes |= 1u << sh; run(60); next_in.notes &= ~(1u << sh); run(60);
+            int took = 0;
+            for (int r = 0; r < F8_STEPS; r++) for (int k = 0; k < 3; k++) took |= prj.phrases[3].s[r].fx[k].cmd == (wide ? FX_RTG : FX_FLS);
+            WANT(took, "SHIFT's place, %d: its effect alone is not recorded", w);
+            press(B_REC); run(600); release(B_REC); run(120);
+            for (int r = 0; r < F8_STEPS; r++) {
+                prj.phrases[3].s[r].fx[0] = (f8_fx_t){ (uint8_t)(wide ? FX_RTG : FX_FLS), 1 };
+                prj.phrases[3].s[r].fx[1] = prj.phrases[3].s[r].fx[2] = (f8_fx_t){ FX_NONE, 0 };
+            }
+            if (play) { player_play_phrase(0, 3); run(100); }
+            was = prj;
+            for (int k = 0; k < 2; k++) {                /* (on, then off -- or, out, the mode left recording) */
+                next_in.notes |= 1u << sh; run(60);
+                if (k && out) key(25); else tap(B_REC);
+                run(60); next_in.notes &= ~(1u << sh); run(300);
+                WANT(!memcmp(was.phrases, prj.phrases, sizeof was.phrases), "SHIFT + %s, case %d, press %d: its effect is in the take", k && out ? "the switch" : "REC", w, k + 1);
+            }
+            WANT(ui_perf_on() == !out, "SHIFT's place, %d: performance %d", w, ui_perf_on());
+            if (play) { player_stop(); run(100); }
+            if (out) { press(B_SEL); key(25); release(B_SEL); run(60); }
+            settings.pad_layout = (uint8_t)layout;
+        }
+        for (int r = 0; r < F8_STEPS; r++) for (int k = 0; k < 3; k++) prj.phrases[3].s[r].fx[k] = (f8_fx_t){ FX_NONE, 0 };
+        while (ui_keys_mode() != 0) key(25);
         /* the keys' switch stays the keys' switch in performance mode: a plain KEY_MODE still cycles the
          * keys (the pad's SHIFT + it is the mode's own shortcut, and nothing else touches it) */
         int km0 = ui_keys_mode();
