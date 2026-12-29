@@ -778,7 +778,7 @@ function drawLink(bank) {
   l.innerHTML = `<b>${esc(linkName)}</b>` + (bank ? (bank.claimed ? (bank.usable ? ` · ${bank.count ? "its bank: U01-" + u2(bank.count - 1) + ", " + kb(bank.bytes - B.DATA) : "its bank empty"}` : " · its bank empty") : " · no bank yet") : "");
 }
 async function connect() {
-  const c = await window.F8_link.connect(target);   // (link.js: the FM-1 or the emulator, shared with the PROJECTS tab)
+  const c = await window.F8_link.connect(target, { say: status });   // (link.js: the FM-1 or the emulator, shared with the PROJECTS tab)
   sess = c.session; linkName = c.name;
 }
 async function session() {

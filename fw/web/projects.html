@@ -210,7 +210,7 @@ function setTarget(t) {
 $("to-fm1").addEventListener("click", () => setTarget("fm1"));
 $("to-emu").addEventListener("click", () => setTarget("emu"));
 function disconnect() { if (sess) sess.close(); sess = null; linkName = ""; last = null; draw(); }
-async function connect() { const c = await L.connect(target); sess = c.session; linkName = c.name; }
+async function connect() { const c = await L.connect(target, { say: status }); sess = c.session; linkName = c.name; }
 async function refresh() {
   if (!sess) { status("Connecting…"); await connect(); }
   last = await sess.list();
