@@ -32,6 +32,9 @@ def check(path, whole=True):
                 for n in known:
                     if cls == "MidiNoteEvent" and n in ("VelocityDeviation", "OffVelocity", "Probability", "IsEnabled"): continue   # (defaults)
                     if n not in e.attrib and e.find(n) is None and not n.startswith("KeyMidi"): bad.append(f"{where}: {cls} without {n}")
+        elif e is not root:                              # a list or a slot: Live refuses a Set when "Not all list members have Ids"
+            for c in e:                                  # (but for the small ones with their fields in attributes: notes, slices)
+                if c.tag in sch and "Id" not in c.attrib and not any(a in sch[c.tag] for a in c.attrib): bad.append(f"{where}: a {c.tag} with no Id")
         for c in e:
             if c.tag == "NoteAlgorithms": continue       # (the MIDI tools' settings: Ableton's own blank Set differs there)
             k = (known or {}).get(c.tag, "")             # a field of a class; or a list or a slot, whose items are named by theirs

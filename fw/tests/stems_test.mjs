@@ -99,7 +99,7 @@ const tempo = [...set.xml.matchAll(/<FloatEvent Id="\d+" Time="([^"]*)" Value="(
 want(tempo.length >= 5 && tempo[0][1] === 130 && Math.abs(tempo[1][0] - 243 / 24) < 1e-6 && tempo[1][1] === 130 && tempo[2][1] === 97, "the tempo's automation: " + JSON.stringify(tempo));
 // the held note is on in both of its chains
 same(set.tracks.find((t) => t.name === "T2 ARPER MIDI").song.slice(1, 3).map((c) => [c.name, (c.x.match(/<MidiNoteEvent/g) || []).length]), [["CHAIN 04", 1], ["CHAIN 05", 1]], "a note held over a chain");
-want(set.tracks.filter((t) => t.kind === "Midi").every((t) => /<Drift>/.test(t.x)), "a Drift on each MIDI track");
+want(set.tracks.filter((t) => t.kind === "Midi").every((t) => /<Devices><Drift Id="\d+">/.test(t.x)), "a Drift on each MIDI track, with the Id Live wants of a list's items");
 same(set.tracks.filter((t) => t.kind === "Midi" && !/<Speaker><LomId Value="0" \/><Manual Value="false"/.test(t.x)).map((t) => t.name), ["T5 OUT MIDI"], "MIDI tracks left on: MIDI OUT's");
 const main = set.xml.slice(set.xml.indexOf("<MainTrack")).match(/<Volume><LomId Value="0" \/><Manual Value="([^"]*)"/);
 let loud = 0; for (const v of all) loud = Math.max(loud, Math.abs(v));

@@ -116,7 +116,7 @@
     if (t.synth) {                                    /* (the track's devices: the last list, after its sequencers') */
       const i = x.lastIndexOf("<Devices />");
       if (i < 0) throw new Error("a blank track has no list of devices");
-      x = x.slice(0, i) + `<Devices>${number(DRIFT, set.ids)}</Devices>` + x.slice(i + 11);
+      x = x.slice(0, i) + `<Devices>${number(DRIFT, set.ids).replace("<Drift>", '<Drift Id="0">')}</Devices>` + x.slice(i + 11);
     }
     if (song) x = swap(x, "<Events />", `<Events>${song}</Events>`, x.indexOf("<ArrangerAutomation>", x.indexOf("<MainSequencer>")));
     return x;
