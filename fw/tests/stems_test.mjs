@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
+import { createRequire } from "node:module";
 import "../web/als.js";
 import "../web/stems.js";
 const [wasm, out] = process.argv.slice(2), { scan, render } = globalThis.F8_stems;
@@ -99,11 +100,28 @@ want(tempo.length >= 5 && tempo[0][1] === 130 && Math.abs(tempo[1][0] - 243 / 24
 // the held note is on in both of its chains
 same(set.tracks.find((t) => t.name === "T2 ARPER MIDI").song.slice(1, 3).map((c) => [c.name, (c.x.match(/<MidiNoteEvent/g) || []).length]), [["CHAIN 04", 1], ["CHAIN 05", 1]], "a note held over a chain");
 want(set.tracks.filter((t) => t.kind === "Midi").every((t) => /<Drift>/.test(t.x)), "a Drift on each MIDI track");
-same(set.tracks.filter((t) => t.kind === "Midi" && !/<Speaker><LomId Value="0" \/><Manual Value="false"/.test(t.x)).map((t) => t.name), ["T5 OUT MIDI", "T7 GONE MIDI"], "MIDI tracks left on: the ones with no sound of their own");
+same(set.tracks.filter((t) => t.kind === "Midi" && !/<Speaker><LomId Value="0" \/><Manual Value="false"/.test(t.x)).map((t) => t.name), ["T5 OUT MIDI"], "MIDI tracks left on: MIDI OUT's");
+const main = set.xml.slice(set.xml.indexOf("<MainTrack")).match(/<Volume><LomId Value="0" \/><Manual Value="([^"]*)"/);
+let loud = 0; for (const v of all) loud = Math.max(loud, Math.abs(v));
+want(loud > 32767 && +main[1] * loud <= 32767 && +main[1] * loud > 24000, `Main comes down for tracks that add up to ${loud}: ${main[1]}`);
 
 // Live Intro's: no more scenes than it keeps; audio alone for Lite
 const few = unpack(await render(s, "FEW", { scenes: 2, midi: false }));
 same([(few.xml.match(/<Scene Id=/g) || []).length, few.tracks.filter((t) => t.kind === "Midi").length], [2, 0], "two scenes, no MIDI");
+
+// a sample of one's own: with the bank read in over the transfer it is there and heard, without it it is missing
+const need = createRequire(import.meta.url), X = need("../web/xfer.js"), BK = need("../web/bank.js");
+const slots = new Array(16).fill(null), saw = Int16Array.from({ length: 6000 }, (_, i) => ((i * 37) % 2000) * 16 - 16000);
+slots[0] = { name: "mine", rate: 22050, frames: 6000, adpcm: BK.encode(saw), slices: [] };
+const project = new Uint8Array(fs.readFileSync(new URL("../demo/F8-DEMO.f8prj", import.meta.url)));
+const mine = (image) => async (ex) => { globalThis.F8_stems.flashed(image)(ex); ex.web_test_song(); ex.web_test_sid(0); };
+const [bare, full] = [await globalThis.F8_stems.flash(mod, X, project, null), await globalThis.F8_stems.flash(mod, X, project, BK.build(slots))];
+same((await scan(mod, mine(bare))).missing, ["GONE"], "no bank: its sample is missing");
+const own = await scan(mod, mine(full));
+same(own.missing, [], "the bank read: nothing missing");
+const t7 = unpack(await render(own, "OWN")).pcm["Samples/T7 GONE from row 00.wav"];
+want(t7 && t7.some((v) => Math.abs(v) > 1000), "a sample of one's own is heard");
+same((await scan(mod, globalThis.F8_stems.flashed(full))).takes.map((t) => t.end), [1536], "a saved project beside a bank opens");
 
 // the demo song, and a song with nothing in it
 const demo = await scan(mod, (ex) => { ex.web_init(); ex.web_song_demo(); });

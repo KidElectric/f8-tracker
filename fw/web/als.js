@@ -5,7 +5,7 @@
 // steps).
 //
 //   alsBlank()   a blank Set of ours: one audio and one MIDI track, a scene, no returns (Live 12.1's format)
-//   alsSet(blank, { tempo, tempos: [{ beat, bpm }], scenes: [name | { name, tempo }], tracks: [{ kind: "audio" | "midi",
+//   alsSet(blank, { tempo, volume (Main's, 1: 0 dB), tempos: [{ beat, bpm }], scenes: [name | { name, tempo }], tracks: [{ kind: "audio" | "midi",
 //                   name, color, muted, synth, session: [clip | null, one a scene], song: [clip, each with its `at`] }] })
 //   tempos: the changes after the start, if any; synth: a plain Drift on a MIDI track, so that unmuted it is heard
 //   an audio clip: { name, file: { path, bytes, frames, rate, warp: [{ sec, beat }] }, start, length }
@@ -155,6 +155,7 @@
     const target = /<Tempo>[\s\S]*?<AutomationTarget Id="(\d+)"/.exec(m)[1];
     const ev = m.indexOf(`<PointeeId Value="${target}" />`);
     if (ev < 0) throw new Error("the blank Set's tempo has no automation");
+    if (set.volume) m = m.replace(/(<Volume><LomId Value="0" \/><Manual Value=")[^"]*"/, (_, a) => `${a}${num(set.volume)}"`);
     let bpm = set.tempo, n = 1;                       /* (a change is two events at one time: a step, not a ramp) */
     const steps = (set.tempos || []).map((c) => [bpm, bpm = c.bpm].map((b) =>
       `<FloatEvent Id="${n++}" Time="${num(c.beat)}" Value="${num(b)}" />`).join("")).join("");

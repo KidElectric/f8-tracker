@@ -102,6 +102,7 @@ const PAGES = /*PAGES*/;
     f.title = { install: "install F8 Tracker on the FM-1", samples: "the sample bank", projects: "the projects, the library and backups" }[tab] || "the FM-1, emulated";
     f.allow = "midi; autoplay; clipboard-write; microphone";  // (Web MIDI, the emulator's sound and SAMPLES' RECORD inside the frame)
     f.srcdoc = text(PAGES[tab]);
+    f.hidden = at.hidden;                     // (firmware() makes the EMULATOR tab without showing it)
     at.replaceWith(f);
   }
   function show(tab) {

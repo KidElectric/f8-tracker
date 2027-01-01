@@ -200,6 +200,11 @@
     });
     return { parts, peak, frames: Math.max(full, n - Math.max(0, quiet - 1024)) };
   }
+  async function level(s, take) {
+    let peak = 0;
+    await pass(s, take.row, 8, take.end, { put(pcm) { for (let i = 0; i < pcm.length; i++) { const x = pcm[i] < 0 ? -pcm[i] : pcm[i]; if (x > peak) peak = x; } }, done: (at) => at >= take.frames + RATE });
+    return peak;
+  }
   function pcm16(snd, gain, lead = LEAD) {
     const out = new Int16Array(2 * (snd.frames + lead));
     let at = 2 * lead;
@@ -228,7 +233,7 @@
   async function render(s, name, { scenes: most = Infinity, midi = true, progress = () => {} } = {}) {
     const safe = (x) => x.replace(/[^A-Za-z0-9 ._+-]/g, "").trim() || "F8", files = [], title = safe(name);
     const playing = [...Array(TRACKS).keys()].filter((t) => s.takes.some((k) => k.tracks[t].notes.length));
-    const jobs = s.takes.length * (playing.length + 1);
+    const jobs = s.takes.length * (playing.length + 2);
     let done = 0;
     const label = (t) => {                                /* the track's instrument, the one it plays most */
       const u = {};
@@ -240,6 +245,9 @@
     const mixes = [], stems = new Map();                  /* (the mix by itself first: it says how long the tails are) */
     for (const k of s.takes) mixes.push(await step("Playing the whole mix…", () => sound(s, k, -1)));
     for (const t of playing) for (const k of s.takes) stems.set(t + ":" + s.takes.indexOf(k), await step(`Playing track ${t + 1}…`, () => sound(s, k, t)));
+    /* the tracks together, with no limiter to hold them: over full scale, Live's Main comes down by as much */
+    let sum = 1;
+    for (const k of s.takes) sum = Math.max(sum, await step("Setting the level…", () => level(s, k)));
     /* one gain for all, so the balance stays: 1, unless a track alone goes over 16 bits (the limiter held the mix) */
     const top = Math.max(1, ...[...stems.values()].map((x) => x.peak)), gain = top > 32767 ? 32767 / top : 1;
 
@@ -259,7 +267,7 @@
     const clipName = (c) => "CHAIN " + hex(c.chain);
     for (const t of playing) {
       const color = COLORS[t], of = new Map(), song = [];
-      let heard = false;
+      const out = s.takes.every((k) => Object.keys(k.tracks[t].uses).every((i) => s.types[i] === "MIDI OUT"));   /* (left on: it has no sound but this) */
       s.takes.forEach((k, i) => {
         const snd = stems.get(t + ":" + i), last = k.tracks[t].chains[k.tracks[t].chains.length - 1];
         if (!snd.peak || !last) return;
@@ -268,7 +276,6 @@
         warp.push({ sec: k.frame(far) / RATE, beat: far / PPQ });
         const file = { path, bytes: bytes.length, frames: pcm.length / 2, rate: RATE, warp, gain: 1 / gain }, whole = k.beat(pcm.length / 2);
         files.push({ name: path, bytes });
-        heard = true;
         for (const c of k.tracks[t].chains) {
           const a = Math.floor(k.frame(c.at)), e = Math.min(pcm.length / 2, Math.ceil(k.frame(c.end)));
           const tail = c === last && !k.tracks[t].over ? Math.min(whole, starts[i].beats) - c.end / PPQ : 0;      /* (the song's last notes ring out) */
@@ -278,7 +285,7 @@
           song.push({ ...clip, length: clip.length + Math.max(0, tail), at: starts[i].beat + c.at / PPQ });
         }
       });
-      if (heard) tracks.push({ kind: "audio", name: label(t), color, session: rows.map((r) => of.get(r.clips[t]) || null), song });
+      if (song.length) tracks.push({ kind: "audio", name: label(t), color, session: rows.map((r) => of.get(r.clips[t]) || null), song });
       stems.forEach((_, key) => { if (key.startsWith(t + ":")) stems.delete(key); });      /* (its memory back) */
 
       const mo = new Map(), ms = [];
@@ -295,7 +302,7 @@
           ms.push({ ...clip, at: starts[i].beat + c.at / PPQ });
         }
       });
-      if (midi && ms.length) notes.push({ kind: "midi", name: label(t) + " MIDI", color, muted: heard, synth: true, session: rows.map((r) => mo.get(r.clips[t]) || null), song: ms });
+      if (midi && ms.length) notes.push({ kind: "midi", name: label(t) + " MIDI", color, muted: !out, synth: true, session: rows.map((r) => mo.get(r.clips[t]) || null), song: ms });
     }
 
     /* the mix, as the FM-1's output has it: beside the Set, as long as the Arrangement */
@@ -303,7 +310,7 @@
     s.takes.forEach((_, i) => mix.set(pcm16(mixes[i], 1), 2 * starts[i].frame));
     files.push({ name: title + " - mix.wav", bytes: wav(mix) });
 
-    const set = root.alsSet(root.alsBlank(), { tempo: s.tempo, tempos, tracks: [...tracks, ...notes],
+    const set = root.alsSet(root.alsBlank(), { tempo: s.tempo, volume: Math.min(1, 32700 / sum), tempos, tracks: [...tracks, ...notes],
       scenes: rows.map((r) => ({ name: r.name, tempo: tempos.length ? r.bpm : 0 })) });
     files.unshift({ name: title + ".als", bytes: await gzip(set) });
     files.push({ name: "Ableton Project Info/", bytes: new Uint8Array(0) });     /* (what makes it a Live project: its samples are found from here) */

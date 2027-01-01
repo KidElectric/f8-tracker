@@ -21,6 +21,8 @@ static void inst(int i, int type, const char *name)
     memset(prj.insts[i].name, '-', F8_NAME);
     memcpy(prj.insts[i].name, name, strlen(name));
 }
+/* GONE's sample: whatever is in the bank's first slot (id 0), or the one of that id */
+EXPORT("web_test_sid") void web_test_sid(uint32_t id) { prj.insts[5].p[SP_SID] = (uint8_t)id; prj.insts[5].p[SP_SID + 1] = (uint8_t)(id >> 8); }
 EXPORT("web_test_song") void web_test_song(void)
 {
     model_new();
