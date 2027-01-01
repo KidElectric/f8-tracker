@@ -99,6 +99,37 @@ Your first beat:
 6. **SEQ**, then **PRESETS** to pick track 2, then **EDIT** again for the next part.
 7. **SEQ**, then **PLAY** plays the song. **SAVE**, then **SEL**, keeps it.
 
+## Perform it live
+
+**Performance mode** turns the keys into effects you hold: filter sweeps, wobbles, chops, retrigs, reverse, echo throws.
+Press a key and the sound changes; let go and the song carries on as if you had never touched it.
+
+1. Play the song, and put the cursor on the track you want to play with (**PRESETS** picks it).
+2. Hold **SEL**, or the pad's **SHIFT**, and press the **keys' switch** (the last black key). The top line says **PERF**.
+3. **Hold the keys**, one or several. The bottom line names the effects you are holding.
+4. Press the same pair again to leave.
+
+| Keys | Hold for |
+|---|---|
+| G-3, G#-3, A-3 | delay, reverb, chorus: the track sent to it in full |
+| A#-3, B-3 | two octaves down, up |
+| C-4, C#-4, D-4 | bend down, bend up, the next scale |
+| D#-4, E-4, F-4 | reverse, gate, mute |
+| F#-4, G-4 | low-pass, high-pass: a one-bar sweep over the whole mix |
+| G#-4, A-4, A#-4 | wobble on the track's filter: 1/4, 1/8, 1/16 |
+| B-4 | chop: the track on and off in 1/16s |
+| C-5 to F-5 | retrig: 1/32, 1/16, 1/8, 1/8 triplets, 1/4, 1/4 triplets |
+
+The keyboard starts at F-3. **Hold HOME** in the mode for this list on the FM-1.
+
+**Go wild, then go back.** Entering the mode saves a snapshot: the tempo, the mutes, the mixer and effects, the
+instruments in use and the song's phrases. The first black key (**OP1**) brings it back. Hold the first white key for
+half a second to save a new one.
+
+**Record the performance:** press **SHIFT + REC** in the mode, and your moves are written into the phrases as effect
+commands (all but the mute). They play back with the song, and you can edit them like any other. OP1 undoes a take you
+do not like.
+
 ## Play it live, then rotate it into place
 
 Record a phrase by ear without waiting for the downbeat. If it comes out in the wrong place, **rotate** the phrase until
@@ -127,7 +158,7 @@ its first note is on step 0. Nothing is lost: a step that leaves the top comes b
 Press **OPTION** only twice, and only the column under the cursor rotates (move across to take in more): turn the notes
 against their effects, or a drum part against the beat, for a new groove from the same phrase.
 
-The [full guide](QUICKSTART.md) has the rest: chords, scales, performance mode, MIDI and every shortcut.
+The [full guide](QUICKSTART.md) has the rest: chords, scales, MIDI and every shortcut.
 
 ## Finding your way around
 
@@ -150,7 +181,7 @@ there. The small map at the bottom right of the screen shows where you are.
 | REC | clear the cell; **SHIFT + REC**, or REC held in a phrase: recording on or off |
 | PLAY | play what the view shows; **SEL + PLAY**: the song |
 | SAVE / SAVE held | save / load a project |
-| the last black key | the keys as pad, plain notes or chords; with **SHIFT** or **SEL** held: performance mode |
+| the last black key | the keys as pad, plain notes or chords; with **SHIFT** or **SEL** held: [performance mode](#perform-it-live) |
 
 ## What's in it
 
@@ -165,8 +196,8 @@ there. The small map at the bottom right of the screen shows where you are.
 - **Your samples**: up to sixteen, sliced by hand, evenly or at the hits, loaded from the page's SAMPLES tab.
 - **Mixer**: real meters; chorus, delay and reverb sends; a three-band EQ, limiter, DJ filter and OTT.
 - **Scales and chords**: sixteen editable scales, a chord bank, and a mode where each key plays a chord.
-- **Performance mode**: held effect keys (filter sweeps and beat-locked wobbles, chops, retrigs, bends) that can be recorded into the
-  phrase, and a snapshot one key recalls.
+- **[Performance mode](#perform-it-live)**: held effect keys (filter sweeps and beat-locked wobbles, chops, retrigs,
+  bends) that can be recorded into the phrase, and a snapshot one key recalls.
 - **MIDI in and out**, over USB and Bluetooth: clock, transport, note recording, and any controller mapped to any setting.
 - **Saves**: eight projects and 120 instruments on the FM-1, kept through updates; backups on the computer.
 
