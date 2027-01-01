@@ -198,4 +198,19 @@ void player_view(player_view_t *v);
 void player_cpu_reset(void);            /* the split's maxima, cleared (with plat_cpu's MAX) */
 void player_peak_clear(void);           /* the meters' peak: the mixer's, started again */
 
+#ifdef F8_STEMS
+/* The Ableton export's (fw/web/stems.js; the emulator's build alone: the FM-1's has none of it). What the player does,
+ * told as it does it, each with its tick from the start, and a track on its own: every voice runs in every pass (so
+ * what one does to another stays, and a random song's takes are one), and only player_stem's reaches the mix and the
+ * sends. It is taken after the EQ, the DJ filter and MIX, which treat each track alike, and before the limiter, OTT
+ * and the ceiling, which answer to the whole mix. */
+/* ON and AGAIN: the note, its velocity and (from bit 8) its instrument; CHORD: another note of the same tick's ON, from
+ * its root; MOVE: the note it is now; CHAIN: the song's row, the chain; WRAP: back at that row; END: no chain there */
+enum { PT_ON, PT_CHORD, PT_AGAIN, PT_MOVE, PT_OFF, PT_CHAIN, PT_WRAP, PT_END, PT_TEMPO, PT_STOP };
+extern void (*player_tap)(int what, uint32_t tick, int track, int a, int b);
+extern void (*player_stem_out)(const int32_t *lr, int n);
+extern int player_stem;                 /* the track alone, 0-7; 8: all, taken where one is; -1: all, as ever */
+extern uint32_t player_end_tick;        /* the song stops as this tick would play; 0: it does not */
+#endif
+
 #endif

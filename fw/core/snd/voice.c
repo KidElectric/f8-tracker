@@ -1407,6 +1407,12 @@ static uint32_t v2_lag;                 /* us << 4, smoothed */
 static uint8_t v2_now = V2_FIXED, v2_timed;
 int snd_split_test = -1;
 
+#ifdef F8_STEMS                          /* (player.h: one track's stem. The others render too, into nothing) */
+extern int player_stem;
+static int32_t stem_mix[2 * SND_BLOCK], stem_send[FXE_COUNT][2 * SND_BLOCK];
+#define voice_block(v, lr, send) do { const int away = player_stem >= 0 && player_stem < 8 && (v) != &vc[player_stem]; \
+    (voice_block)(v, away ? stem_mix : (lr), away ? stem_send : (send)); } while (0)
+#endif
 static void pl_v2_job(uint32_t j)       /* j: PLAT_C2_VOICE_JOB and the tracks, a bit each */
 {
     memset(v2_mix, 0, sizeof v2_mix);

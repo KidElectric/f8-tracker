@@ -3,7 +3,7 @@
      Copyright (C) 2026 F8 Tracker contributors
      F8 Tracker's PROJECTS page (PLAN.md, F8 TRACKER step 3): what the FM-1 (or the emulator) keeps -- its 8 project slots,
      the old slots of earlier versions, its sample bank and its instrument library -- to and from files over the transfer
-     (xfer.js, link.js): a project downloaded (.f8prj) or uploaded into a slot, erased; everything backed up as one file
+     (xfer.js, link.js): a project downloaded (.f8prj), made into an Ableton Live Set (stems.js, als.js) or uploaded into a slot, erased; everything backed up as one file
      (.f8bak) and restored from it. fw/tools/make_page.py writes xfer.js, bank.js and link.js in for the one page; opened
      alone (file://) it loads them from beside it. -->
 <html lang="en">
@@ -144,6 +144,9 @@ details b { color: var(--white); font-weight: 400; }
     <ul>
       <li>Stop playback first: the FM-1 writes nothing while it plays (but the custom theme can be loaded while it plays).</li>
       <li>A downloaded project is the save as the FM-1 wrote it: <b>UPLOAD</b> puts it into any slot, on this FM-1 or another.</li>
+      <li><b>ABLETON</b> makes a Live Set of a saved project: an audio track for each F8 track, as the FM-1 plays it, and its
+        notes on a MIDI track beside it, muted, with a plain synth of Live's. The Arrangement has the song, a clip a chain; the Session
+        view has each row as a scene. A mix of it all comes as a WAV. The limiter and OTT are in the mix alone.</li>
       <li>Uploading into the slot the FM-1 has open does not change the song it is playing: LOAD the slot to hear the upload,
         and do not SAVE the old song over it.</li>
       <li><b>RESTORE</b> shows what it will change before it changes anything. It writes the projects into their own slots,
@@ -159,6 +162,8 @@ details b { color: var(--white); font-weight: 400; }
 <script src="xfer.js"></script>
 <script src="bank.js"></script>
 <script src="link.js"></script>
+<script src="als.js"></script>
+<script src="stems.js"></script>
 <script>
 "use strict";
 (() => {
@@ -175,7 +180,7 @@ function status(t, kind) { const s = $("status"); s.textContent = t; s.className
 function progress(done, total) { const p = $("prog"); if (total) { p.hidden = false; p.max = total; p.value = done; } else p.hidden = true; }
 function download(bytes, name) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  a.href = URL.createObjectURL(bytes instanceof Blob ? bytes : new Blob([bytes], { type: "application/octet-stream" }));
   a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
@@ -270,6 +275,7 @@ function draw() {
       <span class="acts">
         ${e.old ? "" : `<button class="btn small" data-do="rename" ${has && e.state === "ok" && !busy ? "" : "disabled"}>RENAME…</button>`}
         <button class="btn small" data-do="down" ${has && !busy ? "" : "disabled"}>DOWNLOAD</button>
+        ${e.old ? "" : `<button class="btn small" data-do="live" title="an Ableton Live Set of the song, with its sound and its notes" ${has && e.state === "ok" && !busy ? "" : "disabled"}>ABLETON</button>`}
         ${e.old ? "" : `<button class="btn small" data-do="up" ${busy ? "disabled" : ""}>UPLOAD…</button>`}
         <button class="btn small danger" data-do="erase" ${has && !busy ? "" : "disabled"}>ERASE</button>
       </span></div>`;
@@ -300,6 +306,7 @@ document.addEventListener("click", (ev) => {
   if (!btn || btn.disabled) return;
   const r = btn.closest("[data-slot]"), slot = r ? +r.dataset.slot : -1;
   if (btn.dataset.do === "down") run(() => downloadSlot(slot));
+  else if (btn.dataset.do === "live") run(() => liveSet(slot));
   else if (btn.dataset.do === "up") { pendingSlot = slot; $("prjfile").click(); }
   else if (btn.dataset.do === "erase") run(() => eraseSlot(slot));
   else if (btn.dataset.do === "rename") run(() => renameSlot(slot));
@@ -315,6 +322,37 @@ async function downloadSlot(slot) {
   const f = await sess.read(slot, (d, t) => progress(d, t));
   download(f, prjName(e));
   status(`Downloaded slot ${slot + 1}${e.name ? " (" + e.name + ")" : ""}: ${prjName(e)}.`, "done");
+}
+/* the slot's song as an Ableton Live Set: the save is read, and played on an FM-1 in this page's memory (stems.js) */
+async function liveSet(slot) {
+  const l = await refresh(), e = l.slots[slot], name = e.name || "PROJECT " + (slot + 1), S = window.F8_stems;
+  const edited = l.unsaved && slot === l.current;
+  const P = (() => { try { return window.parent !== window && window.parent.F8_page; } catch (_) { return null; } })();
+  status("Getting the firmware that plays it…");
+  const wasm = P && P.firmware ? await P.firmware() : null;
+  if (!wasm) throw new Error("This works in the one F8 Tracker page, with its EMULATOR tab.");
+  status(`Reading slot ${slot + 1}…`);
+  const file = await sess.read(slot, progress), say = (t, k) => { status(t); progress(k, 1); };
+  const scan = async (bank) => S.scan(wasm, S.flashed(await S.flash(wasm, X, file, bank)), { progress: say });
+  let s = await scan(null);
+  if (s.missing.length && l.bank.claimed && l.bank.count) {       // (it plays your own samples: then they are read too)
+    status("Reading the sample bank…");
+    s = await scan(await sess.readBank(progress));
+  }
+  let scenes = 16, midi = true;
+  if (s.rows.length > 16) {
+    const v = await ask(`<h2>Which Ableton Live do you have?</h2><p>This song has ${s.rows.length} different rows. Live Intro and Lite can save a Set with 16 scenes at most:
+      the Session view gets the first 16. The Arrangement has the whole song either way.</p>`,
+      [{ label: "CANCEL", value: null }, { label: "LITE", value: "lite" }, { label: "INTRO", value: "intro" }, { label: "STANDARD OR SUITE", value: "all" }]);
+    if (!v) { status("No Live Set made.", ""); return; }
+    if (v === "all") scenes = Infinity;
+    if (v === "lite") midi = false;                                // (8 tracks in all: the sound's)
+  }
+  const files = await S.render(s, name, { scenes, midi, progress: say });
+  const zip = `${fileName(name)} - Ableton Live.zip`;
+  download(S.zip(files), zip);
+  status(`Made ${zip}: unzip it, then open the .als in Ableton Live 12.1 or later.` + (edited ? " It has the song as last saved, not your unsaved edits." : "") +
+    (s.missing.length ? ` No sample for ${s.missing.join(", ")}: silent in it.` : "") + (s.capped ? " The song goes on for more than 20 minutes: cut there." : ""), s.missing.length || s.capped || edited ? "warn" : "done");
 }
 async function eraseSlot(slot) {
   const l = await refresh(), e = l.slots[slot];

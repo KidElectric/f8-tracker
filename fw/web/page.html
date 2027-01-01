@@ -189,6 +189,12 @@ const PAGES = /*PAGES*/;
     // one transfer at a time across the tabs (link.js runs each request through it): two tabs talking to the same
     // FM-1 would take each other's answers
     serial(fn) { const r = xferQ.then(fn, fn); xferQ = r.then(() => {}, () => {}); return r; },
+    // the firmware the EMULATOR tab carries (PROJECTS' ABLETON plays the song on one of its own): the tab is made, not switched on
+    async firmware() {
+      open("emulator");
+      for (let i = 0; i < 200; i++) { const e = this.emulator(); if (e && e.fw) return e.fw.wasm; await new Promise((r) => setTimeout(r, 100)); }
+      return null;
+    },
     emulator() { const f = document.querySelector("iframe#p-emulator"); try { return f && f.contentWindow && f.contentWindow.emu || null; } catch (_) { return null; } },
   };
   show(location.hash.slice(1));

@@ -16,7 +16,7 @@ gv.setUint32(8, 1, true); gv.setUint32(12, stream.length, true); gv.setUint32(16
 gf.fill(0, 24, 36); gf.set([...Buffer.from("GOLDEN")], 24); gv.setUint32(36, X.crc32(gf, 0, 36), true);
 const GOLDEN = Buffer.from(gf).toString("base64");
 fs.rmSync(`${out}/chrome`, { recursive: true, force: true });   // (a new browser: the emulator's flash empty)
-const chrome = spawn("google-chrome", ["--headless=new", "--remote-debugging-port=9335", `--user-data-dir=${out}/chrome`,
+const chrome = spawn(process.env.CHROME || "google-chrome", ["--headless=new", "--remote-debugging-port=9335", `--user-data-dir=${out}/chrome`,
   "--autoplay-policy=no-user-gesture-required", "--window-size=1300,1100", "--no-first-run", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let ws, id = 0; const pend = {};
@@ -57,6 +57,16 @@ const PF = `const W = document.querySelector("iframe#p-projects").contentWindow,
   await until(PF + `return !P.busy && P.last.slots[2].name === "AMEN JAM"`, 15000);
   r.renamed = await ev(PF + `return P.last.slots[2].name + " / " + D.getElementById("status").textContent`);
   await shot("projects-1");
+  // ABLETON: the demo song in slot 5, its Live Set made and downloaded as a zip; the slot emptied again
+  await ev(PF + `await P.uploadSlot(4, new W.File([Uint8Array.from(atob("${fs.readFileSync(__dirname + "/../demo/F8-DEMO.f8prj").toString("base64")}"), (c) => c.charCodeAt(0))], "demo.f8prj"));`);
+  await ev(PF + `D.querySelector('.row[data-slot="4"] [data-do="live"]').click();`);
+  await until(PF + `return W.__dl.length > 0 && !P.busy`, 60000);
+  await shot("projects-ableton");
+  r.ableton = await ev(PF + `const d = W.__dl.shift(); return (d ? d.name + ": " + d.bytes.length + " B" : "no download") + " / " + D.getElementById("status").textContent`);
+  await ev(PF + `D.querySelector('.row[data-slot="4"] [data-do="erase"]').click();`);
+  await until(PF + `return !D.getElementById("ask").hidden`);
+  await ev(PF + `D.querySelector("#ask .btns .danger, #ask .btns .go").click();`);
+  await until(PF + `return !P.busy && P.last.slots[4].state === "empty"`);
   // back up
   await ev(PF + `D.getElementById("backup").click();`);
   await until(PF + `return W.__dl.length > 0 && !P.busy`);

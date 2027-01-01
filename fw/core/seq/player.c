@@ -341,11 +341,25 @@ static uint8_t rnd_around(int v, int lo, int hi)
     return (uint8_t)r;
 }
 
+#ifdef F8_STEMS
+void (*player_tap)(int what, uint32_t tick, int track, int a, int b);
+void (*player_stem_out)(const int32_t *lr, int n);
+int player_stem = -1;
+uint32_t player_end_tick;
+static uint8_t tap_on[F8_TRACKS], tap_note[F8_TRACKS];   /* the track's note is out; the note it is on */
+#define TAP(what, t, a, b) do { if (player_tap) player_tap(what, play_tick_n, t, a, b); } while (0)
+static void tap_off(int t) { if (tap_on[t]) { tap_on[t] = 0; TAP(PT_OFF, t, 0, 0); } }
+#else
+#define TAP(what, t, a, b) ((void)0)
+#define tap_off(t) ((void)0)
+#endif
+
 static void set_tempo(int bpm)
 {
     if (bpm < 20) bpm = 20;
     if (bpm > 400) bpm = 400;
     prj.tempo = (uint16_t)bpm;
+    TAP(PT_TEMPO, 0, bpm, 0);
     tick_frames_q8 = (uint32_t)(((uint64_t)PLAT_RATE * 60 * 256) / ((uint32_t)bpm * F8_PPQ));
     snd_tick_frames(tick_frames_q8);
     fx_tempo(tick_frames_q8);       /* the delay's TIME is beats, so its frames move with the tempo */
@@ -385,8 +399,8 @@ static void co_silence(chord_out_t *co)
 }
 static void chord_silence(int t) { co_silence(&tr[t].co); }
 
-static void track_note_off(int t)  { chord_silence(t); snd_note_off(t); }
-static void track_note_kill(int t) { chord_silence(t); snd_kill(t); }
+static void track_note_off(int t)  { tap_off(t); chord_silence(t); snd_note_off(t); }
+static void track_note_kill(int t) { tap_off(t); chord_silence(t); snd_kill(t); }
 
 /* ---- the tracks ---- */
 static void track_silence(int t)
@@ -575,6 +589,7 @@ static void chord_play(chord_out_t *co, int t, const f8_inst_t *in, int root, in
         if (seen) continue;                   /* (a chord's third and fifth can be the same tone: an offset of 0,
                                                * two columns agreeing, a scale that steps onto the root again) */
         co->note[co->n++] = note[i];
+        if (t < F8_TRACKS && co == &tr[t].co) TAP(PT_CHORD, t, note[i] - root, v);
         snd_midi_send(0x90 | ch, note[i], v);
     }
 }
@@ -625,6 +640,7 @@ static void hyper_chord_on(int vi, int t, const f8_inst_t *in, int root, const i
         for (int j = 0; j < k; j++) if (kept[j] == note[i]) { seen = 1; break; }
         if (seen) continue;
         kept[k] = note[i];
+        if (vi == t) TAP(PT_CHORD, t, (int)note[i] - note[0], 0);
         /* (from the root as it sounds: its own detune is the voice's pitch already) */
         d[k++] = (int16_t)(((int)note[i] - note[0]) * 256 + ((int)det[i] - det[0]) * 256 / 100);
     }
@@ -714,6 +730,10 @@ static void trigger(int t, int note, int vel, const int8_t *chd, int chd_n, int 
                                            * place is a new chord or none, and the old voices cannot be left out) */
     if (!(s->mute || s->perf_mute || (solo != F8_NONE && solo != t))) {
         snd_note_on(t, in, s->inst, n, vel);
+#ifdef F8_STEMS
+        tap_off(t);
+        if (in->type != IT_NONE) { tap_on[t] = 1; tap_note[t] = (uint8_t)n; TAP(PT_ON, t, n, vel | s->inst << 8); }
+#endif
         for (int k = 0; k < s->ovr_n; k++) snd_param(t, s->ovr_cmd[k], s->ovr_val[k]);   /* (the held parameters) */
         if (in->type == IT_MIDIOUT && chd_n > 1) chord_play(&s->co, t, in, n, hyper_root(t, n), chd, chd_n, vel);
         if (in->type == IT_HYPERSYN) hyper_chord_on(t, t, in, hyper_root(t, n), chd, chd_n, crd);
@@ -1256,9 +1276,11 @@ static int next_phrase_row(int t)
     int row = s->song_row + 1;
     if (s->sng_on) { s->sng_on = 0; row = s->song_row + s->sng_rows; if (row < 0 || row >= F8_SONG_ROWS) row = s->song_row + 1; }
     if (row >= F8_SONG_ROWS || prj.song[row][t] == F8_NONE) row = s->song_top;
+    if (row <= s->song_row) TAP(PT_WRAP, t, row, 0);
     s->song_row = (uint8_t)row;
     s->chain = prj.song[row][t];
-    if (s->chain == F8_NONE) { s->playing = 0; track_note_off(t); return 0; }
+    TAP(PT_CHAIN, t, row, s->chain);
+    if (s->chain == F8_NONE) { s->playing = 0; TAP(PT_END, t, 0, 0); track_note_off(t); return 0; }
     s->chain_pos = 0;
     s->phrase = prj.chains[s->chain].phrase[0];
     s->tsp = prj.chains[s->chain].tsp[0];
@@ -1341,9 +1363,17 @@ static void tick_track(int t)
             s->vel = (uint8_t)(v < 0 ? 0 : v > 127 ? 127 : v);
             snd_retrig(t, s->vel);
             if (snd_active(t)) chord_retrig(t, s->vel);
+#ifdef F8_STEMS
+            if (snd_active(t)) { tap_on[t] = 1; TAP(PT_AGAIN, t, tap_note[t], s->vel | s->inst << 8); }
+#endif
         }
     } else if (s->ret_single) {
-        if (--s->ret_single == 0) { snd_retrig(t, s->vel); if (snd_active(t)) chord_retrig(t, s->vel); }
+        if (--s->ret_single == 0) {
+            snd_retrig(t, s->vel); if (snd_active(t)) chord_retrig(t, s->vel);
+#ifdef F8_STEMS
+            if (snd_active(t)) { tap_on[t] = 1; TAP(PT_AGAIN, t, tap_note[t], s->vel | s->inst << 8); }
+#endif
+        }
     }
     /* kill and off */
     if (s->kill_on) { if (s->kill_ticks == 0) { s->kill_on = 0; track_note_kill(t); s->arp_on = 0; } else s->kill_ticks--; }
@@ -1510,6 +1540,7 @@ static void track_start_song(int t, int row)
     s->tsp = s->chain == F8_NONE ? 0 : prj.chains[s->chain].tsp[0];
     s->step = eff_rot(s);
     s->playing = s->phrase != F8_NONE || s->chain != F8_NONE;   /* (an empty chain is a rest, still playing) */
+    TAP(s->playing ? PT_CHAIN : PT_END, t, row, s->chain);
     if (s->playing) start_step(t);
 }
 
@@ -2180,6 +2211,23 @@ static int32_t ext_tick_step(void)
     return (int32_t)(((uint64_t)ext_tick_q8 * (uint32_t)(65536 - c)) >> 16);
 }
 
+#ifdef F8_STEMS
+/* after a tick: the notes whose voices have ended, and the ones an arpeggio, a table or PIT has moved (the whole note: no
+ * bend, no vibrato, no glide). A drum's or a sample's pitch is part of its sound: one hit stays one note */
+static void tap_poll(void)
+{
+    for (int t = 0; t < F8_TRACKS; t++) {
+        int det, ty = prj.insts[tr[t].inst].type;
+        if (!tap_on[t]) continue;
+        if (!snd_active(t)) { tap_off(t); continue; }
+        if (ty == IT_DRUMSYN || ty == IT_SAMPLER) continue;
+        int n = track_pitch(t, &det);
+        n = n < 0 ? 0 : n > 127 ? 127 : n;
+        if (n != tap_note[t]) { tap_note[t] = (uint8_t)n; TAP(PT_MOVE, t, n, 0); }
+    }
+}
+#endif
+
 static uint32_t st_max[5], st_worst;
 static volatile uint8_t st_reset;
 void player_cpu_reset(void) { st_reset = 1; }   /* (the audio context clears them, at its next half) */
@@ -2203,7 +2251,13 @@ void player_audio(int16_t *lr, int frames)
                 /* the metronome: every quarter (24 ticks, F8_PPQ) from the transport's start, the bar's first
                  * (every fourth) higher; into the analog out alone, never USB audio (plat_metro) */
                 if (metro_lv && play_tick_n % 24u == 0) plat_metro(metro_lv, play_tick_n % 96u == 0);
+#ifdef F8_STEMS
+                if (player_end_tick && play_tick_n >= player_end_tick) { TAP(PT_STOP, 0, 0, 0); stop_all(); player_perf_off(); break; }
+#endif
                 if (tick_start) tick_start = 0; else tick();
+#ifdef F8_STEMS
+                tap_poll();
+#endif
                 play_tick_n++; tick_acc_q8 += tq8;
             }
             int any = 0;
@@ -2223,6 +2277,15 @@ void player_audio(int16_t *lr, int frames)
         eq_mix(b, SND_BLOCK);           /* (the main mix's EQ: before the limiter, so its boosts stay under the ceiling) */
         uint32_t tm = plat_us();
         us_eq += tm - te;
+#ifdef F8_STEMS
+        if (player_stem >= 0) {         /* (one track's: MIX, and out, none of what answers to the whole) */
+            const int32_t sg = (int32_t)(VOL_DB_Q16[prj.vol_main] >> 8);
+            dj_filter(b);
+            for (int i = 0; i < SND_BLOCK * 2; i++) b[i] = (b[i] * sg) >> 8;
+            if (player_stem_out) player_stem_out(b, SND_BLOCK);
+            continue;
+        }
+#endif
         master_stage(b);                /* (the DJ filter and the limiter, in place) */
         int32_t g = (int32_t)(VOL_DB_Q16[prj.vol_main] >> 8);   /* (the fader's taper, Q8 now: 0 dB at FF) */
         int32_t ott = prj.ott;

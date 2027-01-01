@@ -30,7 +30,7 @@ def inputs(release):
         ROOT / "build" / "fw" / "f8tracker.html"
 
 
-SCRIPTS = {"samples": ("xfer.js", "bank.js", "link.js"), "projects": ("xfer.js", "bank.js", "link.js")}
+SCRIPTS = {"samples": ("xfer.js", "bank.js", "link.js"), "projects": ("xfer.js", "bank.js", "link.js", "als.js", "stems.js")}
 
 
 def web_page(tab):

@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "fw" / "core"
 EMU = ROOT / "emulator"
 CFLAGS = ["--target=wasm32", "-O2", "-std=gnu11", "-ffreestanding", "-fno-builtin", "-nostdlib",
-          "-Wall", "-Wno-unused-function"]
+          "-Wall", "-Wno-unused-function", "-DF8_STEMS"]   # (F8_STEMS: the Ableton export's ears, player.h)
 LDFLAGS = ["-Wl,--no-entry", "-Wl,--initial-memory=33554432", "-Wl,-z,stack-size=1048576"]
 HEADER = "/* SPDX-License-Identifier: GPL-3.0-only\n * Copyright (C) 2026 Vasily Kazantsev */\n"
 

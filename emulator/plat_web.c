@@ -21,6 +21,9 @@
 #include "app.h"
 uint32_t app_unsaved(void);           /* (F8 Tracker: unsaved changes) */
 #include "../fw/device/out.h"
+#include "seq/player.h"
+#include "snd/voice.h"
+#include "store/save.h"
 
 #ifdef WEB_NATIVE
 #define WEB_EXPORT(name)
@@ -613,6 +616,73 @@ WEB_EXPORT("web_rec") void web_rec(uint32_t on)
 WEB_EXPORT("web_rec_at") int16_t *web_rec_at(void) { return web_rec_buf; }
 WEB_EXPORT("web_rec_len") uint32_t web_rec_len(void) { return web_rec_n; }
 WEB_EXPORT("web_rec_take") void web_rec_take(void) { web_rec_n = 0; }
+
+/* THE ABLETON EXPORT (fw/web/stems.js, player.h's F8_STEMS): the song from a row, one track of it or all (-1 the mix, 8 before
+ * its limiter), up to a tick (0: on).
+ * web_take starts it: what the player does goes to web_log (5 words each: what, tick, track, a, b), what it sounds to
+ * web_pcm: a track's as it is before the 16 bits are made of it, the mix's as USB audio has it. web_take_render makes n
+ * frames and returns how many are there; web_log_len the events since the last web_log_take */
+#define WEB_LOG 65536u
+static int32_t web_log[WEB_LOG * 5u], web_pcm[2u * 8192u];
+static uint32_t web_log_n, web_pcm_n;
+static void web_log_put(int what, uint32_t tick, int track, int a, int b)
+{
+    int32_t *e = web_log + 5u * web_log_n;
+    if (web_log_n >= WEB_LOG) return;
+    e[0] = what; e[1] = (int32_t)tick; e[2] = track; e[3] = a; e[4] = b;
+    web_log_n++;
+}
+static void web_pcm_put(const int32_t *lr, int n)
+{
+    if (n <= 0 || web_pcm_n + (uint32_t)n > 8192u) return;
+    memcpy(web_pcm + 2u * web_pcm_n, lr, (uint32_t)n * 8u);
+    web_pcm_n += (uint32_t)n;
+}
+static void web_pcm_mix(const int32_t *lr, const int16_t *click, int n)
+{
+    uint32_t i = 2u * web_pcm_n;
+    (void)click;
+    web_pcm_put(lr, n);
+    for (; i < 2u * web_pcm_n; i++) {        /* (the outputs' own ceiling, as the speaker has it at 0 dB) */
+        int32_t v = web_pcm[i] < -131072 ? -131072 : web_pcm[i] > 131071 ? 131071 : web_pcm[i];
+        web_pcm[i] = out_ceiling(v * 256) >> 8;
+    }
+}
+WEB_EXPORT("web_take") void web_take(uint32_t row, int32_t track, uint32_t end_tick)
+{
+    player_tap = web_log_put; player_stem = track < 0 || track > 8 ? -1 : track; player_end_tick = end_tick;
+    player_stem_out = web_pcm_put; player_usb = web_pcm_mix;
+    web_log_n = web_pcm_n = 0;
+    player_play_song((int)row);
+}
+WEB_EXPORT("web_take_render") uint32_t web_take_render(uint32_t n)
+{
+    uint32_t k;
+    web_pcm_n = 0;
+    for (k = 0; k < n && web_pcm_n < 8192u - PLAT_HALF; k += PLAT_HALF) web_one_half();
+    web_ring_r = web_ring_w;
+    return web_pcm_n;
+}
+WEB_EXPORT("web_log_at") int32_t *web_log_at(void) { return web_log; }
+WEB_EXPORT("web_log_len") uint32_t web_log_len(void) { return web_log_n; }
+WEB_EXPORT("web_log_take") void web_log_take(void) { web_log_n = 0; }
+WEB_EXPORT("web_pcm_at") int32_t *web_pcm_at(void) { return web_pcm; }
+/* the song's rows that have a chain (a bit a track each), the project's tempo, and the SAMPLERs of the song whose
+ * sample is not in the bank; the demo song opened (it is in no slot until saved) */
+WEB_EXPORT("web_song_row") uint32_t web_song_row(uint32_t r)
+{
+    uint32_t m = 0;
+    int t;
+    for (t = 0; r < F8_SONG_ROWS && t < F8_TRACKS; t++) m |= prj.song[r][t] != F8_NONE ? 1u << t : 0u;
+    return m;
+}
+WEB_EXPORT("web_song_cell") uint32_t web_song_cell(uint32_t r, uint32_t t) { return r < F8_SONG_ROWS && t < F8_TRACKS ? prj.song[r][t] : 255u; }
+WEB_EXPORT("web_song_tempo") uint32_t web_song_tempo(void) { return prj.tempo; }
+WEB_EXPORT("web_song_demo") int32_t web_song_demo(void) { return save_demo(); }
+WEB_EXPORT("web_song_slot") int32_t web_song_slot(void) { return save_current(); }
+WEB_EXPORT("web_inst_missing") uint32_t web_inst_missing(uint32_t i) { return i < F8_INSTS ? (uint32_t)snd_sample_missing(&prj.insts[i]) : 0u; }
+WEB_EXPORT("web_inst_type") uint32_t web_inst_type(uint32_t i) { return i < F8_INSTS ? prj.insts[i].type : 0u; }
+WEB_EXPORT("web_inst_name") const char *web_inst_name(uint32_t i) { return prj.insts[i < F8_INSTS ? i : 0u].name; }
 
 /* DOWNLOAD DISK: the user area's live records, as seeding's layout lists them (fw/core/store/seed.c), but asked
  * whatever is not saved (seeding refuses then). web_disk fills web_disk_at with n entries of 3 words (kind | num << 8
