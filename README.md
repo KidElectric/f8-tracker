@@ -160,6 +160,31 @@ against their effects, or a drum part against the beat, for a new groove from th
 
 The [full guide](QUICKSTART.md) has the rest: chords, scales, MIDI and every shortcut.
 
+## Take it to Ableton Live
+
+Start a song on the FM-1, finish it on the computer. The page's PROJECTS tab turns a saved project into an
+**Ableton Live Set**, with each F8 track in it twice: as sound, and as notes.
+
+> **Coming in the next version.** The public page (0.1.7) does not have this button yet.
+
+1. Save the song on the FM-1, open **[PROJECTS](https://kidelectric.github.io/f8-tracker/#projects)** and press **CONNECT**.
+2. Press **ABLETON** beside the project. The page plays the song through by itself, in silence, and downloads a zip.
+3. Unzip it, and open the `.als` in **Ableton Live 12.1 or later**. Live Intro is enough.
+
+| In the Set | What it is |
+|---|---|
+| **Audio tracks** | each F8 track as the FM-1 plays it: its synth, effects, tables and grooves |
+| **MIDI tracks** | the same notes, to edit. They start muted: unmute one and mute its audio track to hear it |
+| Drums and sliced samples | a **Drum Rack**, each pad a recording of that F8 sound, without the reverb and delay |
+| A sample played at several pitches | a **Simpler** with that sample |
+| Synths | a plain synth of Live's, to replace with your own |
+| **Arrangement view** | the whole song, a clip for each chain |
+| **Session view** | a scene for each different row of the song |
+
+A mix of the whole song, as it leaves the FM-1, comes beside the Set as a WAV. Your own samples are read from the FM-1 by
+themselves. Live Intro and Lite save at most 16 scenes, so with more rows than that the page asks which Live you have; the
+Arrangement has the whole song either way.
+
 ## Finding your way around
 
 Hold the pad's **SHIFT** and press an **arrow** to step from view to view, or press a view's button to go straight
@@ -200,6 +225,8 @@ there. The small map at the bottom right of the screen shows where you are.
   bends) that can be recorded into the phrase, and a snapshot one key recalls.
 - **MIDI in and out**, over USB and Bluetooth: clock, transport, note recording, and any controller mapped to any setting.
 - **Saves**: eight projects and 120 instruments on the FM-1, kept through updates; backups on the computer.
+- **[Ableton Live export](#take-it-to-ableton-live)**: a song as a Live Set, with its sound, its notes and its drums
+  (in the next version).
 
 ## Building
 
