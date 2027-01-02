@@ -177,7 +177,7 @@ Start a song on the FM-1, finish it on the computer. The page's PROJECTS tab tur
 | **MIDI tracks** | the same notes, to edit. They start muted: unmute one and mute its audio track to hear it |
 | Drums and sliced samples | a **Drum Rack**, each pad a recording of that F8 sound, without the reverb and delay |
 | A sample played at several pitches | a **Simpler** with that sample |
-| Synths | a plain synth of Live's, to replace with your own |
+| Synths, and a track that mixes a synth with drums | a plain synth of Live's, to replace with your own |
 | **Arrangement view** | the whole song, a clip for each chain |
 | **Session view** | a scene for each different row of the song |
 
