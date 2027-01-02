@@ -21,6 +21,38 @@ static void inst(int i, int type, const char *name)
     memset(prj.insts[i].name, '-', F8_NAME);
     memcpy(prj.insts[i].name, name, strlen(name));
 }
+/* a song of drums and samples, for what the MIDI tracks play. T1: the sliced KIT, by its notes, a note that wraps round to
+ * the same slice, SLI beside a note and alone, PIT, and a hit that is cut; T2: DRUMSYNs, one that DMD makes another, two
+ * pitches, VOL; T3: one sample at three pitches; T4: a loop; T5: a drum and a synth on one track; T6: a sample by STA;
+ * T7: SLICE on and no slices, so that every note is the same */
+EXPORT("web_test_kit") void web_test_kit(void)
+{
+    model_new();
+    prj.tempo = 120;
+    inst(0, IT_SAMPLER, "MY KIT"); inst(1, IT_DRUMSYN, "BOOM"); inst(2, IT_DRUMSYN, ""); inst(3, IT_SAMPLER, "BELL");
+    inst(4, IT_SAMPLER, "ROUND"); inst(5, IT_FMSYNTH, "LEAD"); inst(6, IT_SAMPLER, "CHOP"); inst(7, IT_SAMPLER, "SAME");
+    for (int i = 0; i < 8; i++) {
+        prj.insts[i].cho = prj.insts[i].del = prj.insts[i].rev = 0;
+        memset(prj.insts[i].mod, 0, sizeof prj.insts[i].mod);
+    }
+    prj.insts[0].p[SP_SAMPLE] = 13; prj.insts[0].p[SP_SLICE] = 1;
+    prj.insts[2].p[DP_MODEL] = 3;
+    prj.insts[3].p[SP_SAMPLE] = 10; prj.insts[3].p[SP_SLICE] = 0;
+    prj.insts[7].p[SP_SAMPLE] = 10; prj.insts[7].p[SP_SLICE] = 1;
+    prj.insts[4].p[SP_SAMPLE] = 9; prj.insts[4].p[SP_PLAY] = SM_FWDLOOP;
+    prj.insts[6].p[SP_SAMPLE] = 9;
+    note(0, 0, 53, 0, 0, 0); note(0, 2, 55, 0, 0, 0); note(0, 4, 53 + 13, 0, 0, 0); note(0, 6, 60, 0, FX_SLI, 5);
+    prj.phrases[0].s[7].fx[0].cmd = FX_SLI; prj.phrases[0].s[7].fx[0].val = 10;
+    note(0, 8, 61, 0, FX_PIT, 5); note(0, 10, 61, 0, 0, 0); note(0, 12, 62, 0, FX_KIL, 4);
+    note(1, 0, 48, 1, 0, 0); note(1, 4, 55, 1, 0, 0); note(1, 8, 48, 2, 0, 0); note(1, 10, 48, 2, FX_DMD, 5);
+    note(1, 12, 48, 1, FX_VOL, 0x7F);
+    note(2, 0, 48, 3, 0, 0); note(2, 4, 55, 3, 0, 0); note(2, 8, 48, 3, 0, 0); note(2, 12, 43, 3, 0, 0);
+    note(3, 0, 48, 4, 0, 0); note(3, 12, F8_NOTE_OFF, F8_NONE, 0, 0); prj.phrases[3].s[12].vel = F8_NONE;
+    note(4, 0, 48, 1, 0, 0); note(4, 8, 60, 5, 0, 0);
+    note(5, 0, 48, 6, 0, 0); note(5, 8, 48, 6, FX_STA, 0x40);
+    note(6, 0, 48, 7, 0, 0); note(6, 8, 60, 7, 0, 0);
+    for (int t = 0; t < 7; t++) { chain(t, t, -1); prj.song[0][t] = (uint8_t)t; }
+}
 /* GONE's sample: whatever is in the bank's first slot (id 0), or the one of that id */
 EXPORT("web_test_sid") void web_test_sid(uint32_t id) { prj.insts[5].p[SP_SID] = (uint8_t)id; prj.insts[5].p[SP_SID + 1] = (uint8_t)(id >> 8); }
 EXPORT("web_test_song") void web_test_song(void)

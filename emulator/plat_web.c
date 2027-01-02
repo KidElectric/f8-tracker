@@ -23,6 +23,7 @@ uint32_t app_unsaved(void);           /* (F8 Tracker: unsaved changes) */
 #include "../fw/device/out.h"
 #include "seq/player.h"
 #include "snd/voice.h"
+#include "snd/drum.h"
 #include "store/save.h"
 
 #ifdef WEB_NATIVE
@@ -625,8 +626,31 @@ WEB_EXPORT("web_rec_take") void web_rec_take(void) { web_rec_n = 0; }
 #define WEB_LOG 65536u
 static int32_t web_log[WEB_LOG * 5u], web_pcm[2u * 8192u];
 static uint32_t web_log_n, web_pcm_n;
+/* the sounds the take's drums and samples made: each another instrument, as the commands on its step left it, without the
+ * sends. A SOUND's b in the log: which, and from bit 16 the velocity */
+typedef struct { uint8_t inst, pit, fin; f8_inst_t in; } web_sound_t;
+#define WEB_SOUNDS 512u
+static web_sound_t web_sounds[WEB_SOUNDS];
+static uint32_t web_sound_n;
+static int web_sound_put(int t, int b)
+{
+    web_sound_t x;
+    int slice, vel, again;
+    uint32_t i;
+    memset(&x, 0, sizeof x);
+    x.in = *snd_tap(t, &slice, &vel, &again);
+    x.in.cho = x.in.del = x.in.rev = 0;
+    x.inst = (uint8_t)(b >> 23 & 127); x.pit = (uint8_t)b; x.fin = (uint8_t)(b >> 8);
+    for (i = 0; i < web_sound_n; i++) if (!memcmp(&web_sounds[i], &x, sizeof x)) break;
+    if (i == WEB_SOUNDS) for (i = 0; i + 1 < WEB_SOUNDS && web_sounds[i].inst != x.inst; i++) { }   /* (no more: one of that instrument) */
+    else if (i == web_sound_n) web_sounds[web_sound_n++] = x;
+    return (int)i | (b >> 16 & 127) << 16;
+}
+WEB_EXPORT("web_sound_at") web_sound_t *web_sound_at(uint32_t i) { return &web_sounds[i < WEB_SOUNDS ? i : 0u]; }
+WEB_EXPORT("web_sound_size") uint32_t web_sound_size(void) { return (uint32_t)sizeof(web_sound_t); }
 static void web_log_put(int what, uint32_t tick, int track, int a, int b)
 {
+    if (what == PT_SOUND) b = web_sound_put(track, b);
     int32_t *e = web_log + 5u * web_log_n;
     if (web_log_n >= WEB_LOG) return;
     e[0] = what; e[1] = (int32_t)tick; e[2] = track; e[3] = a; e[4] = b;
@@ -652,8 +676,36 @@ WEB_EXPORT("web_take") void web_take(uint32_t row, int32_t track, uint32_t end_t
 {
     player_tap = web_log_put; player_stem = track < 0 || track > 8 ? -1 : track; player_end_tick = end_tick;
     player_stem_out = web_pcm_put; player_usb = web_pcm_mix;
-    web_log_n = web_pcm_n = 0;
+    web_log_n = web_pcm_n = web_sound_n = 0;
     player_play_song((int)row);
+}
+/* one hit of a sound, put at web_sound_at(0) (of another instance's take), as track t has it, by itself and dry, for a pad:
+ * the project is made into that (this instance has no other use after). note: as the log has it, transposed already; slice:
+ * or less than 0; vel: its velocity. The hit is at the take's first tick, alone for sixteen bars */
+WEB_EXPORT("web_hit") void web_hit(int32_t track, uint32_t note, int32_t slice, uint32_t vel)
+{
+    const web_sound_t x = web_sounds[0];
+    const int p = F8_PHRASES - 1, c = F8_CHAINS - 1, r = F8_SONG_ROWS - 1, t = track & 7;
+    f8_step_t *s = prj.phrases[p].s;
+    int i, k;
+    prj.insts[x.inst] = x.in;
+    if (!x.in.dry) prj.insts[x.inst].dry = 255;
+    prj.transpose = 0;
+    for (i = 0; i < 2; i++) {
+        prj.phrases[p - i].rot = 0;
+        for (k = 0; k < F8_STEPS; k++) {
+            f8_step_t *e = &prj.phrases[p - i].s[k];
+            e->note = e->vel = e->inst = F8_NONE;
+            memset(e->fx, 0, sizeof e->fx);
+        }
+    }
+    s->note = (uint8_t)note; s->vel = (uint8_t)vel; s->inst = x.inst;
+    if (slice >= 0) { s->fx[0].cmd = FX_SLI; s->fx[0].val = (uint8_t)slice; }
+    if (x.pit) { s->fx[1].cmd = FX_PIT; s->fx[1].val = x.pit; }
+    if (x.fin) { s->fx[2].cmd = FX_FIN; s->fx[2].val = x.fin; }
+    for (k = 0; k < F8_STEPS; k++) { prj.chains[c].phrase[k] = (uint8_t)(k ? p - 1 : p); prj.chains[c].tsp[k] = 0; }
+    for (i = 0; i < 2; i++) for (k = 0; k < F8_TRACKS; k++) prj.song[r - i][k] = !i && k == t ? (uint8_t)c : F8_NONE;
+    web_take((uint32_t)r, t, 0);
 }
 WEB_EXPORT("web_take_render") uint32_t web_take_render(uint32_t n)
 {
@@ -682,6 +734,15 @@ WEB_EXPORT("web_song_demo") int32_t web_song_demo(void) { return save_demo(); }
 WEB_EXPORT("web_song_slot") int32_t web_song_slot(void) { return save_current(); }
 WEB_EXPORT("web_inst_missing") uint32_t web_inst_missing(uint32_t i) { return i < F8_INSTS ? (uint32_t)snd_sample_missing(&prj.insts[i]) : 0u; }
 WEB_EXPORT("web_inst_type") uint32_t web_inst_type(uint32_t i) { return i < F8_INSTS ? prj.insts[i].type : 0u; }
+WEB_EXPORT("web_inst_slices") uint32_t web_inst_slices(uint32_t i) { return i < F8_INSTS && prj.insts[i].type == IT_SAMPLER ? (uint32_t)snd_sample_slices(prj.insts[i].p[SP_SAMPLE]) : 0u; }
+/* what an instrument's sound is called: a drum its model, a sample its name, and a slice of KIT (the built-ins, one after
+ * another) that built-in's */
+WEB_EXPORT("web_sound_name") const char *web_sound_name(uint32_t i, int32_t slice)
+{
+    const f8_inst_t *in = &prj.insts[i < F8_INSTS ? i : 0u];
+    if (in->type == IT_DRUMSYN) return drum_model_name(in->p[DP_MODEL]);
+    return in->type != IT_SAMPLER ? "" : snd_sample_name(in->p[SP_SAMPLE] == SMP_GONE - 1 && slice >= 0 ? slice : in->p[SP_SAMPLE]);
+}
 WEB_EXPORT("web_inst_name") const char *web_inst_name(uint32_t i) { return prj.insts[i < F8_INSTS ? i : 0u].name; }
 
 /* DOWNLOAD DISK: the user area's live records, as seeding's layout lists them (fw/core/store/seed.c), but asked

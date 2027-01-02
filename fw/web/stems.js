@@ -20,14 +20,20 @@
 //
 // The takes. A song plays from row 00 until every track has come round once. A row it does not reach on some track (one
 // below an empty row, or a track whose first chain is further down) starts a take of its own, from there, after it.
+//
+// What the MIDI tracks play. A track of drums and samples: each sound it makes, as the commands on its step have it, played
+// once by the emulator and recorded, is a pad of a Drum Rack; one sample at several pitches is a Simpler. A synth is Live's Drift, and so is a track that has
+// both kinds: its notes alone are the F8's.
 "use strict";
 (function (root) {
   const RATE = 44100, PPQ = 24, LEAD = 64, LIMIT = 20 * 60, HALF = 256, TRACKS = 8, BAR = 4;
   /* LEAD: a tick is played at the start of the 64-frame block that holds it, so up to 64 frames early. The files start
    * with as many frames of silence, and no attack is cut off by a clip that starts on its beat */
-  const [ON, CHORD, AGAIN, MOVE, OFF, CHAIN, WRAP, END, TEMPO] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  const [ON, CHORD, AGAIN, MOVE, OFF, CHAIN, WRAP, END, TEMPO, SOUND] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10];
+  const PAD = 36, LONG = 30;                              /* (the first pad's note, Live's C1; the longest sound recorded, in seconds) */
   const COLORS = [14, 1, 3, 20, 9, 11, 25, 12];          /* (Live's palette) */
   const TYPES = ["", "WAV", "FM", "SAMPLE", "MACRO", "DRUM", "MIDI OUT", "HYPER"];      /* (model.h's IT_*: a name for an instrument without one) */
+  const NOTES = ["C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"], noteName = (k) => NOTES[k % 12] + Math.floor(k / 12);
   const hex = (n) => n.toString(16).toUpperCase().padStart(2, "0");
   const tickFrames = (bpm) => Math.floor(RATE * 60 * 256 / (bpm * PPQ)) / 256;      /* (player.c's set_tempo) */
 
@@ -37,6 +43,7 @@
     await s.load(ex);
     return ex;
   }
+  const text = (ex, at, max) => { const b = new Uint8Array(ex.memory.buffer, at, max), z = b.indexOf(0); return String.fromCharCode(...b.subarray(0, z < 0 ? max : z)).replace(/[-\s]+$/, ""); };
   let rested = 0;
   const rest = async () => { const n = Date.now(); if (n - rested > 40) { await new Promise((r) => setTimeout(r, 0)); rested = Date.now(); } };   /* (the page's turn) */
 
@@ -57,7 +64,7 @@
   }
 
   async function scan(wasm, load, { progress = () => {} } = {}) {
-    const s = { mod: wasm instanceof WebAssembly.Module ? wasm : await WebAssembly.compile(wasm), load, takes: [], rows: [], missing: [], capped: false, insts: {}, types: {} };
+    const s = { mod: wasm instanceof WebAssembly.Module ? wasm : await WebAssembly.compile(wasm), load, takes: [], rows: [], missing: [], capped: false, insts: {}, types: {}, slices: {}, names: {}, sounds: [] };   /* (names: of what a sampler or a drum plays) */
     const ex = await boot(s), cells = [];
     s.tempo = ex.web_song_tempo() || 120;
     for (let r = 0; r < 256; r++) cells.push(Array.from({ length: TRACKS }, (_, t) => ex.web_song_cell(r, t)));
@@ -69,7 +76,7 @@
     while (left.size && !s.capped) {
       const row = Math.min(...left) >> 3, take = { row, log: [], end: 0 }, first = Array(TRACKS).fill(-1);
       let cap = 0;
-      await pass(s, row, -1, 0, {
+      const at_ = await pass(s, row, -1, 0, {
         event(e) {
           const [what, tick, t] = e;
           take.log.push(e.slice());
@@ -84,6 +91,15 @@
           return cap;
         },
       });
+      const size = at_.web_sound_size(), known = new Map();     /* (a take numbers its sounds, a song's are s.sounds) */
+      for (const e of take.log) if (e[0] === SOUND) {
+        const i = e[4] & 65535;
+        if (!known.has(i)) {
+          const b = new Uint8Array(at_.memory.buffer, at_.web_sound_at(i), size).slice(), same = s.sounds.findIndex((x) => x.every((y, k) => y === b[k]));
+          known.set(i, same < 0 ? s.sounds.push(b) - 1 : same);
+        }
+        e[4] = known.get(i) | e[4] & 0x7F0000;
+      }
       for (const e of take.log) if (e[0] === CHAIN) left.delete(e[3] * TRACKS + e[2]);
       const last = take.log.length ? take.log[take.log.length - 1][1] : 0;
       if (cap) s.capped = true;
@@ -95,10 +111,11 @@
       s.takes.push(take);
     }
     for (const i of played) {
-      const at = ex.web_inst_name(i), b = new Uint8Array(ex.memory.buffer, at, 12), z = b.indexOf(0);
-      const name = String.fromCharCode(...b.subarray(0, z < 0 ? 12 : z)).replace(/[-\s]+$/, "");
+      const name = text(ex, ex.web_inst_name(i), 12);
+      s.names[i] = text(ex, ex.web_sound_name(i, -1), 24);
       s.insts[i] = name;
       s.types[i] = TYPES[ex.web_inst_type(i)] || "";
+      s.slices[i] = ex.web_inst_slices(i);
       if (ex.web_inst_missing(i)) s.missing.push(name || "INST " + hex(i));
     }
     s.takes.forEach(follow);
@@ -124,23 +141,24 @@
   /* each track's chains and notes, from what the player did */
   function follow(take) {
     take.tracks = Array.from({ length: TRACKS }, () => ({ chains: [], notes: [], uses: {} }));
-    const now = Array(TRACKS).fill(null), chord = {};
+    const now = Array(TRACKS).fill(null), chord = {}, struck = new Set(take.log.filter((e) => e[0] === ON || e[0] === AGAIN).map((e) => e[2] + ":" + e[1]));
     for (const [what, tick, t, a] of take.log) if (what === CHORD) (chord[t + ":" + tick] = chord[t + ":" + tick] || []).push(a);
     const end = (t, tick) => {
       const n = now[t];
       now[t] = null;
       if (n) for (const d of [0, ...n.chord]) if (n.key + d >= 0 && n.key + d < 128)
-        take.tracks[t].notes.push({ key: n.key + d, at: n.at, end: Math.max(tick, n.at + .5), velocity: n.velocity });
+        take.tracks[t].notes.push({ key: n.key + d, at: n.at, end: Math.max(tick, n.at + .5), velocity: n.velocity, inst: n.inst, slice: n.slice, sound: n.sound, off: n.off });
     };
     for (const [what, tick, t, a, b] of take.log) {
       const k = take.tracks[t], was = k.chains[k.chains.length - 1];
       if (what === ON || what === AGAIN) {
         end(t, tick);
-        now[t] = { key: a, at: tick, velocity: Math.max(1, Math.min(127, b & 255)), chord: [...new Set(chord[t + ":" + tick] || (what === AGAIN && k.chord) || [])] };
+        now[t] = { key: a, at: tick, inst: b >> 8, velocity: Math.max(1, Math.min(127, b & 255)), chord: [...new Set(chord[t + ":" + tick] || (what === AGAIN && k.chord) || [])] };
         k.chord = now[t].chord;
         k.uses[b >> 8] = (k.uses[b >> 8] || 0) + 1;
-      } else if (what === MOVE && now[t]) { const n = now[t]; end(t, tick); now[t] = { ...n, key: a, at: tick }; }
-      else if (what === OFF) end(t, tick);
+      } else if (what === SOUND && now[t]) { now[t].slice = a; now[t].sound = b & 65535; now[t].velocity = Math.max(1, Math.min(127, b >> 16)); }   /* (VOL on its step is in) */
+      else if (what === MOVE && now[t]) { const n = now[t]; end(t, tick); now[t] = { ...n, key: a, at: tick }; }
+      else if (what === OFF) { if (now[t]) now[t].off = !struck.has(t + ":" + tick); end(t, tick); }     /* (off: the song ends it, and not the next note) */
       else if (what === CHAIN || what === END) {
         if (was && was.end === undefined) was.end = tick;
         if (what === CHAIN && b !== 255) k.chains.push({ row: a, chain: b, at: tick });
@@ -225,6 +243,87 @@
     return b;
   }
 
+  /* ---- what the MIDI tracks play ---- */
+  /* one sound by itself: as the track has it, at the velocity it has most, without the sends, from the note's first tick until
+   * it is over. Its file is as loud as at 127, as the velocity is the level, or at full scale and `gain` more. One that goes
+   * on and on (a loop, or as good as) is as long as the longest note it has, `long` frames: loop */
+  async function hit(s, t, h, long) {
+    const ex = await boot(s), parts = [], most = Math.min(Math.max(long, 10 * RATE), LONG * RATE, Math.floor(60 * PPQ * tickFrames(s.tempo)));
+    new Uint8Array(ex.memory.buffer, ex.web_sound_at(0), s.sounds[h.sound].length).set(s.sounds[h.sound]);
+    ex.web_hit(t, h.key, h.slice, h.velocity);
+    let at = 0, last = 0, peak = 0, over = false, loop = false;
+    while (at - last < (over ? RATE / 10 : 2 * RATE)) {
+      if (at >= most) { loop = true; last = Math.ceil(Math.min(most, Math.max(long, 2 * RATE))); break; }
+      const n = ex.web_take_render(4096), pcm = new Int32Array(ex.memory.buffer, ex.web_pcm_at(), 2 * n).slice();
+      if (!n) throw new Error("a sound did not play");
+      const l = new Int32Array(ex.memory.buffer, ex.web_log_at(), 5 * ex.web_log_len());
+      for (let i = 0; i < l.length; i += 5) if (l[i] === OFF && l[i + 2] === t) over = true;
+      ex.web_log_take();
+      for (let i = 0; i < pcm.length; i++) { const x = pcm[i] < 0 ? -pcm[i] : pcm[i]; if (x > 3) { last = at + (i >> 1) + 1; if (x > peak) peak = x; } }
+      parts.push(pcm);
+      at += n;
+      await rest();
+    }
+    const full = 127 / h.velocity, gain = Math.min(full, 32767 / (peak || 1));
+    return { name: text(ex, ex.web_sound_name(h.inst, h.slice), 24), gain: full / gain, loop, frames: last, pcm: peak ? pcm16({ parts, frames: last }, gain, 0) : null };
+  }
+  /* which sound a note is: its pitch is no part of a slice (the note picks it: -1 is no slice, -2 none and the note says
+   * nothing). `loose`: whatever its commands did to it */
+  const which = (n, loose) => [n.inst, n.slice, n.slice === -1 ? n.key : "", loose ? "" : n.sound].join();
+
+  /* the track's: { plays (als.js's), key(note): the key that plays it, or null, struck: a note's start is its sound, and one
+   * held over from the chain before is not struck again }; put(name, pcm): a file of it */
+  async function plays(s, t, label, put) {
+    const all = s.takes.flatMap((k) => k.tracks[t].notes.map((n) => ({ ...n, long: k.frame(n.end) - k.frame(n.at) })));
+    const insts = [...new Set(all.map((n) => n.inst))], drift = { plays: { drift: true }, key: (n) => n.key };
+    if (!insts.length || !insts.every((i) => s.types[i] === "SAMPLE" || s.types[i] === "DRUM") || all.some((n) => n.sound === undefined)) return drift;
+    /* the sounds of it: each once, as often as it is played and as long as its longest note; the most played first */
+    const sort = (id) => {
+      const m = new Map();
+      for (const n of all) { const k = id(n), x = m.get(k); if (x) { x.long = Math.max(x.long, n.long); x.n++; } else m.set(k, { ...n, n: 1, vel: {} }); const u = m.get(k).vel; u[n.velocity] = (u[n.velocity] || 0) + 1; }
+      for (const x of m.values()) x.velocity = +Object.keys(x.vel).reduce((a, b) => (x.vel[b] >= x.vel[a] ? b : a));      /* (the louder of two: they go up) */
+      return new Map([...m].sort(([, a], [, b]) => b.n - a.n));
+    };
+    const file = (name, r) => ({ ...put(name, r.pcm), gain: r.gain });
+    /* a sound stops with its note when it would not by itself, or when the song ends one early (KIL, an OFF) */
+    const stops = (r, notes, rate = () => 1) => r.loop || notes.some((n) => n.off && n.long < r.frames / rate(n) - 2048);
+
+    /* one sample, whole, at several pitches: as it is played most, and from there up and down */
+    const exact = sort((n) => which(n)), keys = new Set(all.filter((n) => n.slice === -1).map((n) => n.key));
+    if (insts.length === 1 && s.types[insts[0]] === "SAMPLE" && all.every((n) => n.slice < 0) && (keys.size > 1 || exact.size === 1)) {
+      const root = exact.values().next().value, key = (n) => (n.slice === -1 ? n.key : root.key), rate = (n) => 2 ** ((key(n) - root.key) / 12), r = await hit(s, t, root, Math.max(...all.map((n) => n.long * rate(n))));
+      if (!r.pcm) return drift;
+      const name = s.insts[root.inst] || r.name;
+      return { plays: { name, file: file(name, r), root: root.key, held: stops(r, all, rate) }, key, struck: !r.loop };
+    }
+
+    /* a pad each. More of them than there are keys from the first pad's up: without what the commands did */
+    const loose = exact.size > 128 - PAD, id = (n) => which(n, loose), sounds = loose ? sort(id) : exact, seen = new Map();
+    if (sounds.size > 128 - PAD) return drift;
+    for (const x of sounds.values()) { const k = which(x, true); x.more = seen.get(k) || 0; seen.set(k, x.more + 1); }      /* (the same one with other commands: after the rest) */
+    /* a sliced sample: every slice of it, those not played too */
+    for (const i of insts) {
+      const one = [...sounds.values()].find((x) => x.inst === i && x.slice >= 0), idle = [];
+      if (one) for (let k = 0; k < s.slices[i]; k++) if (!seen.has(which({ ...one, slice: k }, true))) idle.push({ ...one, slice: k, long: 0, n: 0, more: 0 });
+      if (sounds.size + idle.length <= 128 - PAD) for (const x of idle) sounds.set(id(x), x);
+    }
+    const pads = [], at = new Map(), named = new Set();
+    for (const [k, x] of [...sounds].sort(([, a], [, b]) => a.more - b.more || a.inst - b.inst || a.slice - b.slice || a.key - b.key)) {
+      const r = await hit(s, t, x, x.long), like = [...sounds.values()].filter((y) => y.inst === x.inst), own = s.insts[x.inst];
+      if (!r.pcm) continue;                               /* (an empty sample: no pad) */
+      const other = r.name !== s.names[x.inst];           /* (a slice of KIT, which has a name; a drum that DMD made another) */
+      let name = (!other && own) || r.name;
+      if (x.slice >= 0 && !other) name += " " + hex(x.slice);
+      if (x.slice === -1 && like.some((y) => y.key !== x.key)) name += " " + noteName(x.key);
+      for (let i = 2, base = name; named.has(name); i++) name = base + " " + i;
+      named.add(name);
+      at.set(k, PAD + pads.length);
+      pads.push({ key: PAD + pads.length, name, file: file(name, r), held: stops(r, all.filter((n) => id(n) === k)) });
+    }
+    if (!pads.length) return drift;
+    return { plays: { name: label, pads }, key: (n) => at.get(id(n)) ?? null, struck: true };
+  }
+
   async function gzip(text) {
     const z = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
     return new Uint8Array(await new Response(z).arrayBuffer());
@@ -233,7 +332,7 @@
   async function render(s, name, { scenes: most = Infinity, midi = true, progress = () => {} } = {}) {
     const safe = (x) => x.replace(/[^A-Za-z0-9 ._+-]/g, "").trim() || "F8", files = [], title = safe(name);
     const playing = [...Array(TRACKS).keys()].filter((t) => s.takes.some((k) => k.tracks[t].notes.length));
-    const jobs = s.takes.length * (playing.length + 2);
+    const jobs = s.takes.length * (playing.length + 2) + (midi ? playing.length : 0);
     let done = 0;
     const label = (t) => {                                /* the track's instrument, the one it plays most */
       const u = {};
@@ -288,13 +387,22 @@
       if (song.length) tracks.push({ kind: "audio", name: label(t), color, session: rows.map((r) => of.get(r.clips[t]) || null), song });
       stems.forEach((_, key) => { if (key.startsWith(t + ":")) stems.delete(key); });      /* (its memory back) */
 
-      const mo = new Map(), ms = [];
+      if (!midi) continue;
+      const mo = new Map(), ms = [], paths = new Set();
+      const voice = await step(`Recording track ${t + 1}'s sounds…`, () => plays(s, t, label(t), (what, pcm) => {
+        let path = `Samples/${label(t)} sounds/${safe(what)}`;
+        while (paths.has(path.toLowerCase())) path += "'";
+        paths.add(path.toLowerCase()); path += ".wav";
+        const bytes = wav(pcm);
+        files.push({ name: path, bytes });
+        return { path, bytes: bytes.length, frames: pcm.length / 2, rate: RATE };
+      }));
       s.takes.forEach((k, i) => {
         for (const c of k.tracks[t].chains) {
           const own = [];
-          for (const n of k.tracks[t].notes) if (n.at < c.end && n.end > c.at) {             /* (one held over from the chain before: on, here too) */
-            const at = Math.max(n.at, c.at);
-            own.push({ key: n.key, at: (at - c.at) / PPQ, length: (Math.min(n.end, c.end) - at) / PPQ, velocity: n.velocity });
+          for (const n of k.tracks[t].notes) if (n.at < c.end && n.end > c.at && (n.at >= c.at || !voice.struck)) {      /* (one held over from the chain before: on, here too) */
+            const at = Math.max(n.at, c.at), key = voice.key(n);
+            if (key !== null) own.push({ key, at: (at - c.at) / PPQ, length: (Math.min(n.end, c.end) - at) / PPQ, velocity: n.velocity });
           }
           if (!own.length) continue;
           const clip = { name: clipName(c), length: (c.end - c.at) / PPQ, notes: own };
@@ -302,7 +410,7 @@
           ms.push({ ...clip, at: starts[i].beat + c.at / PPQ });
         }
       });
-      if (midi && ms.length) notes.push({ kind: "midi", name: label(t) + " MIDI", color, muted: !out, synth: true, session: rows.map((r) => mo.get(r.clips[t]) || null), song: ms });
+      if (ms.length) notes.push({ kind: "midi", name: label(t) + " MIDI", color, muted: !out, plays: voice.plays, session: rows.map((r) => mo.get(r.clips[t]) || null), song: ms });
     }
 
     /* the mix, as the FM-1's output has it: beside the Set, as long as the Arrangement */

@@ -1283,6 +1283,25 @@ void snd_vol_track(int vi, int t) { vc[vi].vt = (uint8_t)(t >= 0 && t < F8_TRACK
 void snd_vol(int vi, int vel, int tvel) { vc[vi].vel = vel; vc[vi].tvel = tvel == 0xFF ? 255 : tvel; }
 const f8_inst_t *snd_voice_inst(int vi) { return &vc[vi].in; }
 int snd_active(int vi) { return vc[vi].on; }
+#ifdef F8_STEMS
+static uint8_t tap_struck[SND_VOICES];
+const f8_inst_t *snd_tap(int vi, int *slice, int *vel, int *again)
+{
+    const voice_t *v = &vc[vi];
+    *again = tap_struck[vi] || (v->in.type == IT_SAMPLER && v->sseek);
+    tap_struck[vi] = 0;
+    *vel = v->vel;
+    *slice = -1;
+    if (v->in.type != IT_SAMPLER) return &v->in;
+    const int n = snd_sample_slices(v->in.p[SP_SAMPLE]), one = v->scue != F8_NONE || v->in.p[SP_SLICE];
+    if (one || v->in.p[SP_PLAY] >= SM_REPBPM) *slice = -2;      /* (sampler()'s nonote) */
+    if (n && one) {
+        int k = (v->scue != F8_NONE ? v->scue : v->note - SMP_SLICE0) % n;     /* (smp_region's) */
+        *slice = k < 0 ? k + n : k;
+    }
+    return &v->in;
+}
+#endif
 int snd_note(int vi) { return vc[vi].on ? vc[vi].note : -1; }
 int32_t snd_pitch_q8(int vi) { return vc[vi].pitch_q8; }   /* (for player_test: the pitch a voice was set, Q8) */
 uint8_t snd_level(int vi) { return vc[vi].on ? vc[vi].level : 0; }
@@ -1312,6 +1331,9 @@ int snd_param(int vi, int cmd, int val)
                                          * the new one (the model is the strike's: beside its note, the command
                                          * came after the strike and was never heard) */
         in->p[DP_MODEL] = (uint8_t)(val % DRUM_MODES);
+#ifdef F8_STEMS
+        tap_struck[v - vc] = v->on && !v->sdone && !v->killing;
+#endif
         if (v->on && !v->sdone && !v->killing)
             drum_strike((int)(v - vc), in->p[DP_MODEL], v->note, v->vel, in->p[DP_DECAY], in->p[DP_TONE],
                         in->p[DP_EXTRA], in->p[DP_LEVEL]);

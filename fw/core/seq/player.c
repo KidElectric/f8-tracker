@@ -346,7 +346,8 @@ void (*player_tap)(int what, uint32_t tick, int track, int a, int b);
 void (*player_stem_out)(const int32_t *lr, int n);
 int player_stem = -1;
 uint32_t player_end_tick;
-static uint8_t tap_on[F8_TRACKS], tap_note[F8_TRACKS];   /* the track's note is out; the note it is on */
+static uint8_t tap_on[F8_TRACKS], tap_note[F8_TRACKS], tap_new[F8_TRACKS];   /* the track's note is out; the note it is on; struck in this tick */
+static int8_t tap_pit[F8_TRACKS];       /* the PIT that is in that note already (one kept from an earlier step) */
 #define TAP(what, t, a, b) do { if (player_tap) player_tap(what, play_tick_n, t, a, b); } while (0)
 static void tap_off(int t) { if (tap_on[t]) { tap_on[t] = 0; TAP(PT_OFF, t, 0, 0); } }
 #else
@@ -732,7 +733,7 @@ static void trigger(int t, int note, int vel, const int8_t *chd, int chd_n, int 
         snd_note_on(t, in, s->inst, n, vel);
 #ifdef F8_STEMS
         tap_off(t);
-        if (in->type != IT_NONE) { tap_on[t] = 1; tap_note[t] = (uint8_t)n; TAP(PT_ON, t, n, vel | s->inst << 8); }
+        if (in->type != IT_NONE) { tap_on[t] = tap_new[t] = 1; tap_note[t] = (uint8_t)n; tap_pit[t] = s->pit; TAP(PT_ON, t, n, vel | s->inst << 8); }
 #endif
         for (int k = 0; k < s->ovr_n; k++) snd_param(t, s->ovr_cmd[k], s->ovr_val[k]);   /* (the held parameters) */
         if (in->type == IT_MIDIOUT && chd_n > 1) chord_play(&s->co, t, in, n, hyper_root(t, n), chd, chd_n, vel);
@@ -1364,14 +1365,14 @@ static void tick_track(int t)
             snd_retrig(t, s->vel);
             if (snd_active(t)) chord_retrig(t, s->vel);
 #ifdef F8_STEMS
-            if (snd_active(t)) { tap_on[t] = 1; TAP(PT_AGAIN, t, tap_note[t], s->vel | s->inst << 8); }
+            if (snd_active(t)) { tap_on[t] = tap_new[t] = 1; TAP(PT_AGAIN, t, tap_note[t], s->vel | s->inst << 8); }
 #endif
         }
     } else if (s->ret_single) {
         if (--s->ret_single == 0) {
             snd_retrig(t, s->vel); if (snd_active(t)) chord_retrig(t, s->vel);
 #ifdef F8_STEMS
-            if (snd_active(t)) { tap_on[t] = 1; TAP(PT_AGAIN, t, tap_note[t], s->vel | s->inst << 8); }
+            if (snd_active(t)) { tap_on[t] = tap_new[t] = 1; TAP(PT_AGAIN, t, tap_note[t], s->vel | s->inst << 8); }
 #endif
         }
     }
@@ -2217,7 +2218,14 @@ static int32_t ext_tick_step(void)
 static void tap_poll(void)
 {
     for (int t = 0; t < F8_TRACKS; t++) {
-        int det, ty = prj.insts[tr[t].inst].type;
+        int det, again, ty = prj.insts[tr[t].inst].type, fresh = tap_new[t];
+        tap_new[t] = 0;
+        if (snd_active(t) && (ty == IT_DRUMSYN || ty == IT_SAMPLER)) {
+            int slice, vel;
+            snd_tap(t, &slice, &vel, &again);
+            if (again && !fresh) { fresh = tap_on[t] = 1; TAP(PT_AGAIN, t, tap_note[t], vel | tr[t].inst << 8); }   /* (a SLI, a STA, a DMD with no note) */
+            if (fresh && tap_on[t]) TAP(PT_SOUND, t, slice, ((tr[t].pit - tap_pit[t]) & 255) | (tr[t].fine_q8 / 2 & 255) << 8 | (vel & 127) << 16 | tr[t].inst << 23);
+        }
         if (!tap_on[t]) continue;
         if (!snd_active(t)) { tap_off(t); continue; }
         if (ty == IT_DRUMSYN || ty == IT_SAMPLER) continue;

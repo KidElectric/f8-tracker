@@ -30,7 +30,7 @@ same([...new Set(T[1].notes.filter((n) => n.at < 192).map((n) => n.key))].sort()
 same(T[1].notes.filter((n) => n.at >= 192 && n.at < 576).map((n) => [n.key, n.at, n.end]), [[48, 192, 576]], "the held note");
 same(T[2].chains.length, 6, "T3's one chain, round and round");
 want(T[2].notes.filter((n) => n.at === 24).length >= 3, "a chord is its notes: " + JSON.stringify(T[2].notes.slice(0, 5)));
-same(T[4].notes.slice(0, 2), [{ key: 64, at: 0, end: 48, velocity: 100 }, { key: 64, at: 96, end: 144, velocity: 100 }], "MIDI OUT's note");
+same(T[4].notes.slice(0, 2).map(({ key, at, end, velocity }) => ({ key, at, end, velocity })), [{ key: 64, at: 0, end: 48, velocity: 100 }, { key: 64, at: 96, end: 144, velocity: 100 }], "MIDI OUT's note");
 same(T[5].chains.length, 0, "T6 from the top");
 same(s.takes[1].tracks[5].chains[0].chain, 12, "T6 from row 02");
 same(s.rows.map((r) => r.name + ": " + r.chains.map((c) => c ?? "-").join(" ")), [
@@ -99,7 +99,9 @@ const tempo = [...set.xml.matchAll(/<FloatEvent Id="\d+" Time="([^"]*)" Value="(
 want(tempo.length >= 5 && tempo[0][1] === 130 && Math.abs(tempo[1][0] - 243 / 24) < 1e-6 && tempo[1][1] === 130 && tempo[2][1] === 97, "the tempo's automation: " + JSON.stringify(tempo));
 // the held note is on in both of its chains
 same(set.tracks.find((t) => t.name === "T2 ARPER MIDI").song.slice(1, 3).map((c) => [c.name, (c.x.match(/<MidiNoteEvent/g) || []).length]), [["CHAIN 04", 1], ["CHAIN 05", 1]], "a note held over a chain");
-want(set.tracks.filter((t) => t.kind === "Midi").every((t) => /<Devices><Drift Id="\d+">/.test(t.x)), "a Drift on each MIDI track, with the Id Live wants of a list's items");
+same(set.tracks.filter((t) => t.kind === "Midi").map((t) => t.name + ": " + t.x.match(/<Devices><(\w+) Id="\d+">/)[1]), ["T1 KICK +1 MIDI: Drift", "T2 ARPER MIDI: Drift",
+  "T3 PAD MIDI: Drift", "T4 DICE MIDI: Drift", "T5 OUT MIDI: Drift", "T6 ARPER MIDI: Drift", "T7 GONE MIDI: Drift", "T8 KICK MIDI: DrumGroupDevice"],
+  "what each MIDI track plays (T1 has a synth too, and T7's sample is not there)");
 same(set.tracks.filter((t) => t.kind === "Midi" && !/<Speaker><LomId Value="0" \/><Manual Value="false"/.test(t.x)).map((t) => t.name), ["T5 OUT MIDI"], "MIDI tracks left on: MIDI OUT's");
 const main = set.xml.slice(set.xml.indexOf("<MainTrack")).match(/<Volume><LomId Value="0" \/><Manual Value="([^"]*)"/);
 let loud = 0; for (const v of all) loud = Math.max(loud, Math.abs(v));
@@ -119,14 +121,60 @@ const [bare, full] = [await globalThis.F8_stems.flash(mod, X, project, null), aw
 same((await scan(mod, mine(bare))).missing, ["GONE"], "no bank: its sample is missing");
 const own = await scan(mod, mine(full));
 same(own.missing, [], "the bank read: nothing missing");
-const t7 = unpack(await render(own, "OWN")).pcm["Samples/T7 GONE from row 00.wav"];
+const owned = unpack(await render(own, "OWN")), t7 = owned.pcm["Samples/T7 GONE from row 00.wav"];
+want(/<Devices><OriginalSimpler /.test(owned.tracks.find((t) => t.name === "T7 GONE MIDI").x), "a sample of one's own is in a Simpler");
 want(t7 && t7.some((v) => Math.abs(v) > 1000), "a sample of one's own is heard");
 same((await scan(mod, globalThis.F8_stems.flashed(full))).takes.map((t) => t.end), [1536], "a saved project beside a bank opens");
+
+// a song of drums and samples: what its MIDI plays in Live, a pad's file at each note's beat, is what the F8 plays there
+const kit = await scan(mod, (ex) => { ex.web_init(); ex.web_test_kit(); }), kits = await render(kit, "KIT"), live = unpack(kits), K = kit.takes[0];
+save(kits);
+const val = (x, tag) => +x.match(new RegExp(`<${tag}><LomId Value="0" /><Manual Value="([^"]*)"`))[1];
+const sample = (x) => ({ name: attr(x.slice(x.indexOf("<MultiSamplePart")), "Name"), pcm: live.pcm[attr(x, "RelativePath")], root: +attr(x, "RootKey"), held: !!val(x, "SustainMode"),
+  gain: 10 ** ((val(x.slice(x.indexOf("<VolumeAndPan>")), "Volume") + 5.7) / 20) });
+const midi = (n) => live.tracks.find((t) => t.kind === "Midi" && t.name.startsWith(n + " ")).x, pads = {};
+for (const n of ["T1", "T2", "T6"]) pads[n] = Object.fromEntries([...midi(n).matchAll(/<DrumBranch [^]*?<\/DrumBranch>/g)]
+  .map((m) => [128 - attr(m[0], "ReceivingNote"), { ...sample(m[0]), choke: attr(m[0], "ChokeGroup"), sends: attr(m[0], "SendingNote") }]));
+const padList = (n) => Object.entries(pads[n]).map(([k, p]) => k + " " + p.name);
+same(padList("T1"), ["KICK", "KICK 808", "SNARE", "CLAP", "RIM", "CL HAT", "OP HAT", "TOM LO", "TOM HI", "CRASH", "COWBELL", "SHAKER", "CLAVE", "TOM HI 2"]
+  .map((n, i) => 36 + i + " " + n), "the sliced KIT's pads, from C1: a drum each, and the one that PIT moved");
+same(padList("T2").slice(0, 2), ["36 BOOM C-4", "37 BOOM G-4"], "a pad a pitch of a DRUMSYN");
+want(padList("T2").length === 4 && pads.T2[38].name !== pads.T2[39].name, "a pad a model, called by it: " + padList("T2"));
+same(Object.values(pads.T6).map((p) => p.name), ["CHOP", "CHOP 2"], "a sample by its starts");
+want(Object.values(pads).every((t) => Object.values(t).every((p) => p.choke === "1" && p.sends === "60" && p.root === 60)), "a pad plays its file as it is, and ends the last one");
+same(Object.values(pads.T1).filter((p) => p.held).map((p) => p.name), ["CRASH"], "the pads that stop with their note: the hit that KIL ends");
+const simpler = (n) => sample(midi(n).match(/<OriginalSimpler [^]*?<\/OriginalSimpler>/)[0]), bell = simpler("T3"), round = simpler("T4");
+same([bell.name, bell.root, bell.held, round.name, round.held], ["BELL", 48, false, "ROUND", true], "one sample at three pitches, and a loop: each a Simpler");
+same([...new Set([...midi("T3").matchAll(/<MidiKey Value="(\d+)"/g)].map((m) => +m[1]))].sort(), [43, 48, 55], "the pitches");
+same([simpler("T7").name, [...new Set([...midi("T7").matchAll(/<MidiKey Value="(\d+)"/g)].map((m) => +m[1]))]], ["SAME", [simpler("T7").root]], "a sample that ignores its note: one key, its own");
+want(/<Devices><Drift /.test(midi("T5")), "a drum and a synth on one track: Drift");
+const wrong = (n, pad, count) => {                       // each hit until the next: the track's own sound against its pad's
+  const stem = live.pcm[Object.keys(live.pcm).find((f) => f.startsWith(`Samples/${n} `) && !f.includes("sounds/"))], hits = [];
+  for (const c of live.tracks.find((t) => t.kind === "Midi" && t.name.startsWith(n + " ")).song) for (const k of c.x.matchAll(/<KeyTrack [^]*?<\/KeyTrack>/g))
+    for (const m of k[0].matchAll(/Time="([^"]*)" Duration="([^"]*)" Velocity="(\d+)"/g)) hits.push({ at: (c.at + +m[1]) * 24, long: +m[2] * 24, key: +attr(k[0], "MidiKey"), vel: +m[3] });
+  hits.sort((a, b) => a.at - b.at);
+  want(hits.length === count, `${n}'s hits: ${hits.length}, not ${count}`);
+  return hits.map((h, i) => {                            /* (past the first 2 ms: what the last hit fades out over) */
+    const p = pad(h.key), f = Math.round(K.frame(h.at)), next = i + 1 < hits.length ? K.frame(hits[i + 1].at) : Infinity;
+    const to = Math.min(next, K.frame(p.held ? h.at + h.long : 1e6), f + p.pcm.length / 2) - f - 300;
+    let best = Infinity;
+    for (let d = 0; d <= 64; d++) {
+      let e = 0, x = 0;
+      for (let j = 100; j < to; j += 7) { const a = stem[2 * (f + d + j)], b = p.pcm[2 * j] * p.gain * h.vel / 127; e += (a - b) ** 2; x += a * a; }
+      best = Math.min(best, Math.sqrt(e / x));
+    }
+    return [p.name, +(100 * best).toFixed(1)];
+  });
+};
+const offs = { T1: wrong("T1", (k) => pads.T1[k], 8), T2: wrong("T2", (k) => pads.T2[k], 5), T6: wrong("T6", (k) => pads.T6[k], 2), T4: wrong("T4", () => round, 1), T7: wrong("T7", () => simpler("T7"), 2) };
+for (const [n, l] of Object.entries(offs)) same(l.filter((x) => !(x[1] < 1)), [], n + "'s pads against its own sound, off by %");
 
 // the demo song, and a song with nothing in it
 const demo = await scan(mod, (ex) => { ex.web_init(); ex.web_song_demo(); });
 same([demo.takes.length, demo.rows.length, demo.missing.length, demo.capped], [1, 2, 0, false], "the demo song");
-save(await render(demo, "F8 DEMO"));
+const demos = await render(demo, "F8 DEMO"), T1 = unpack(demos).tracks.find((t) => t.name === "T1 HAT CL MIDI");
+save(demos);
+want(/<Devices><DrumGroupDevice /.test(T1.x) && !/<Drift /.test(T1.x), "the demo's drums are a Drum Rack");
 let empty = ""; try { await scan(mod, (ex) => ex.web_init()); } catch (e) { empty = e.message; }
 want(/empty/.test(empty), "an empty song says so: " + empty);
 console.log(`stems_test: ${checks} checks, ${fails} failed`);

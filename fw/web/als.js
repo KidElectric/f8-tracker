@@ -6,8 +6,11 @@
 //
 //   alsBlank()   a blank Set of ours: one audio and one MIDI track, a scene, no returns (Live 12.1's format)
 //   alsSet(blank, { tempo, volume (Main's, 1: 0 dB), tempos: [{ beat, bpm }], scenes: [name | { name, tempo }], tracks: [{ kind: "audio" | "midi",
-//                   name, color, muted, synth, session: [clip | null, one a scene], song: [clip, each with its `at`] }] })
-//   tempos: the changes after the start, if any; synth: a plain Drift on a MIDI track, so that unmuted it is heard
+//                   name, color, muted, plays, session: [clip | null, one a scene], song: [clip, each with its `at`] }] })
+//   tempos: the changes after the start, if any
+//   plays: what a MIDI track plays, so that unmuted it is heard: { drift: true }, a plain synth; { name, pads: [{ key, name, file,
+//          held }] }, a Drum Rack, each pad a sound that cuts the others; { name, file, root, held }, one sound at every pitch,
+//          in a Simpler. file: { path, bytes, frames, rate, gain (1: as it is) }; held: it stops with its note
 //   an audio clip: { name, file: { path, bytes, frames, rate, warp: [{ sec, beat }] }, start, length }
 //                  start: where in the file; warp: where its beats are, when that is not one tempo from its start
 //   a MIDI clip:   { name, length, notes: [{ key, at, length, velocity }] }
@@ -33,6 +36,9 @@
   const GRID = (fixed) => v("FixedNumerator", 1) + v("FixedDenominator", 16) + v("GridIntervalPixel", 20) + v("Ntoles", 2) +
     v("SnapToGrid", true) + v("Fixed", fixed);
 
+  const METER = '<TimeSignature><TimeSignatures><RemoteableTimeSignature Id="0">' + v("Numerator", 4) + v("Denominator", 4) + v("Time", 0) +
+    "</RemoteableTimeSignature></TimeSignatures></TimeSignature>";
+
   /* what the two kinds of clip share, in Live's order, up to what is their own. `at`: null in a Session slot */
   function clipHead(c, at, color, start, whole) {
     const from = at === null ? 0 : at, loop = at === null;
@@ -40,8 +46,7 @@
       "<Loop>" + v("LoopStart", num(start)) + v("LoopEnd", num(start + c.length)) + v("StartRelative", 0) + v("LoopOn", loop) +
       v("OutMarker", num(loop ? start + c.length : whole)) + v("HiddenLoopStart", 0) + v("HiddenLoopEnd", num(whole)) + "</Loop>" +
       v("Name", c.name) + v("Annotation", "") + v("Color", color) + v("LaunchMode", 0) + v("LaunchQuantisation", 0) +
-      '<TimeSignature><TimeSignatures><RemoteableTimeSignature Id="0">' + v("Numerator", 4) + v("Denominator", 4) + v("Time", 0) +
-      "</RemoteableTimeSignature></TimeSignatures></TimeSignature><Envelopes><Envelopes /></Envelopes>" +
+      METER + "<Envelopes><Envelopes /></Envelopes>" +
       "<ScrollerTimePreserver>" + v("LeftTime", 0) + v("RightTime", num(whole)) + "</ScrollerTimePreserver>" +
       "<TimeSelection>" + v("AnchorTime", 0) + v("OtherTime", 0) + "</TimeSelection>" + v("Legato", false) + v("Ram", false) +
       "<GrooveSettings>" + v("GrooveId", -1) + "</GrooveSettings>" + v("Disabled", false) + v("VelocityAmount", 0) +
@@ -50,6 +55,9 @@
       v("FollowActionEnabled", false) + "</FollowAction><Grid>" + GRID(false) + "</Grid>" + v("FreezeStart", 0) + v("FreezeEnd", 0) +
       v("IsWarped", true) + v("TakeId", 0);
   }
+  /* a file, by its place beside the Set alone: a page cannot know where its download is unpacked */
+  const sampleRef = (f) => "<SampleRef><FileRef>" + v("RelativePathType", 3) + v("RelativePath", f.path) + v("Path", "") + v("Type", 1) + v("LivePackName", "") + v("LivePackId", "") +
+    v("OriginalFileSize", f.bytes) + v("OriginalCrc", 0) + "</FileRef>" + v("LastModDate", 0) + "<SourceContext />" + v("SampleUsageHint", 0) + v("DefaultDuration", f.frames) + v("DefaultSampleRate", f.rate) + "</SampleRef>";
   const SCALE = "<ScaleInformation>" + v("Root", 0) + v("Name", 0) + "</ScaleInformation>";
 
   function audioClip(c, id, at, color, tempo) {
@@ -57,11 +65,7 @@
     const w = f.warp || [{ sec: 0, beat: 0 }, { sec: 0.03125 * 60 / tempo, beat: 0.03125 }], z = w[w.length - 1], y = w[w.length - 2];
     const whole = z.beat + (f.frames / f.rate - z.sec) * (z.beat - y.beat) / (z.sec - y.sec);
     return `<AudioClip Id="${id}" Time="${num(at === null ? 0 : at)}">` + clipHead(c, at, color, start, whole) +
-      v("IsInKey", false) + SCALE + "<SampleRef><FileRef>" +
-      /* the file by its place beside the Set alone: a page cannot know where its download is unpacked */
-      v("RelativePathType", 3) + v("RelativePath", f.path) + v("Path", "") + v("Type", 1) + v("LivePackName", "") + v("LivePackId", "") +
-      v("OriginalFileSize", f.bytes) + v("OriginalCrc", 0) + "</FileRef>" + v("LastModDate", 0) + "<SourceContext />" +
-      v("SampleUsageHint", 0) + v("DefaultDuration", f.frames) + v("DefaultSampleRate", f.rate) + "</SampleRef><Onsets><UserOnsets />" +
+      v("IsInKey", false) + SCALE + sampleRef(f) + "<Onsets><UserOnsets />" +
       v("HasUserOnsets", false) + "</Onsets>" +
       v("WarpMode", 0) +                              /* (Beats: at its own tempo the sound is left as it is) */
       v("GranularityTones", 30) + v("GranularityTexture", 65) + v("FluctuationTexture", 25) + v("TransientResolution", 6) +
@@ -113,10 +117,10 @@
     x = x.replace(/<ClipSlotList>[\s\S]*?<\/ClipSlotList>/g, () => slots(n++ ? session.map(() => null) : session));
     if (n !== 2) throw new Error(`a blank track has ${n} lists of slots, not 2`);
     const song = (t.song || []).map((c, i) => make(c, i, c.at, color, set.tempo)).join("");
-    if (t.synth) {                                    /* (the track's devices: the last list, after its sequencers') */
+    if (t.plays) {                                    /* (the track's devices: the last list, after its sequencers') */
       const i = x.lastIndexOf("<Devices />");
       if (i < 0) throw new Error("a blank track has no list of devices");
-      x = x.slice(0, i) + `<Devices>${number(DRIFT, set.ids).replace("<Drift>", '<Drift Id="0">')}</Devices>` + x.slice(i + 11);
+      x = x.slice(0, i) + `<Devices>${number(item(t.plays.pads ? rack(t.plays) : t.plays.file ? simpler(t.plays) : DRIFT), set.ids)}</Devices>` + x.slice(i + 11);
     }
     if (song) x = swap(x, "<Events />", `<Events>${song}</Events>`, x.indexOf("<ArrangerAutomation>", x.indexOf("<MainSequencer>")));
     return x;
@@ -174,10 +178,10 @@
   const pick = (tag, val) => box(tag, v("LomId", 0), v("Manual", val), target("AutomationTarget"));
   const flip = (tag, val) => box(tag, v("LomId", 0), v("Manual", val), target("AutomationTarget"), range("MidiCCOnOffThresholds", 64, 127));
 
-  const device = (view) => v("LomId", 0) + v("LomIdView", 0) + v("IsExpanded", true) + v("BreakoutIsExpanded", false) + flip("On", true) +
+  const device = (view, name = "") => v("LomId", 0) + v("LomIdView", 0) + v("IsExpanded", true) + v("BreakoutIsExpanded", false) + flip("On", true) +
     v("ModulationSourceCount", 0) + lom("ParametersListWrapper") + '<Pointee Id="#" />' + v("LastSelectedTimeableIndex", view) +
     v("LastSelectedClipEnvelopeIndex", 0) + "<LastPresetRef><Value /></LastPresetRef><LockedScripts />" + v("IsFolded", false) +
-    v("ShouldShowPresetName", false) + v("UserName", "") + v("Annotation", "") + "<SourceContext><Value /></SourceContext>";
+    v("ShouldShowPresetName", false) + v("UserName", name) + v("Annotation", "") + "<SourceContext><Value /></SourceContext>";
   const mixer = (volume, width, more) => box("Mixer", device(0), "<Sends />", flip("Speaker", true), v("SoloSink", false), v("PanMode", 0),
     knob("Pan", 0, -1, 1), knob("SplitStereoPanL", -1, -1, 1), knob("SplitStereoPanR", 1, -1, 1), knob("Volume", volume, 0.0003162277571, 1.99526238),
     v("ViewStateSessionTrackWidth", width), pick("CrossFadeState", 1), lom("SendsListWrapper"), more || "");
@@ -272,6 +276,67 @@
     pick("Global_Envelope2Mode", 0), v("Global_VoiceMode", 0), unit("Global_PolyVoiceDepth", 0), unit("Global_StereoVoiceDepth", 0.1), unit("Global_UnisonVoiceDepth", 0.05),
     unit("Global_MonoVoiceDepth", 0), v("Global_PitchBendRange", 2), v("Global_SerialNumber", 1), unit("Global_DriftDepth", 0.05), v("Global_VoiceCount", 4), flip("Global_Legato", false),
     flip("Global_NotePitchBend", true), knob("Global_Glide", 0, 0, 2), unit("Global_Volume", 0.5), knob("Global_Transpose", 0, -48, 48));
+
+  /* a list's item: its first tag with an Id, which Live wants of each */
+  const item = (x, id = 0) => x.replace(/^<([\w.]+)/, (m) => `${m} Id="${id}"`);
+  const LEVEL = 0.0003162277571, times = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join("");
+
+  /* Simpler with one file in it, one shot: to its end, or its note's when held, and a new note cuts the last, as on an F8
+   * track. `root`: the note that plays it as it is. Its filter and the rest are off. The velocity: an F8 voice's level goes
+   * with it. Live's VOL < VEL turns a note up as well as down, 127 by 5.7 dB at 25%, so the volume takes that back */
+  function simpler({ name, file: f, root: key, held }) {
+    const last = f.frames - 1, dst = (tag, more = "") => box(tag, ...[0, 1].map((i) => box("ModConnections." + i, v("Amount", 0), v("Connection", 0))), more);
+    const off = (tag) => box(tag, flip("IsOn", false), "<Slot><Value /></Slot>"), zone = (tag, lo) => box(tag, v("Min", lo), v("Max", 127), v("CrossfadeMin", lo), v("CrossfadeMax", 127));
+    const loop = (tag, mode) => box(tag, v("Start", 0), v("End", last), v("Mode", mode), v("Crossfade", 0), v("Detune", 0));
+    const level = (tag, val) => knob(tag, val, LEVEL, 1), slope = (tag, val) => knob(tag, val, -1, 1), ms = (tag, val, lo, hi) => knob(tag, val, lo, hi);
+    const part = box("MultiSamplePart", v("LomId", 0), v("Name", name), v("Selection", true), v("IsActive", true), v("Solo", false), zone("KeyRange", 0), zone("VelocityRange", 1),
+      zone("SelectorRange", 0), v("RootKey", key), v("Detune", 0), v("TuneScale", 100), v("Panorama", 0), v("Volume", 1), v("Link", false), v("SampleStart", 0), v("SampleEnd", last),
+      loop("SustainLoop", 0), loop("ReleaseLoop", 3), sampleRef(f), v("SlicingThreshold", 100), v("SlicingBeatGrid", 4), v("SlicingRegions", 8), v("SlicingStyle", 0),
+      box("SampleWarpProperties", '<WarpMarkers><WarpMarker Id="0" SecTime="0" BeatTime="0" /><WarpMarker Id="1" SecTime="0.5" BeatTime="1" /></WarpMarkers>', v("WarpMode", 0),
+        v("GranularityTones", 30), v("GranularityTexture", 65), v("FluctuationTexture", 25), v("ComplexProFormants", 100), v("ComplexProEnvelope", 128), v("TransientResolution", 6),
+        v("TransientLoopMode", 2), v("TransientEnvelope", 100), v("IsWarped", false), box("Onsets", "<UserOnsets />", v("HasUserOnsets", false)), METER, box("BeatGrid", GRID(false))),
+      "<InitialSlicePointsFromOnsets /><SlicePoints /><ManualSlicePoints /><BeatSlicePoints /><RegionSlicePoints />", v("UseDynamicBeatSlices", true), v("UseDynamicRegionSlices", true),
+      v("AreSlicesFromOnsetsEditable", true));
+    return box("OriginalSimpler", device(0, name), v("OverwriteProtectionNumber", 3072),
+      box("Player", box("MultiSampleMap", box("SampleParts", item(part).replace(">", ' InitUpdateAreSlicesFromOnsetsEditableAfterRead="false" HasImportedSlicePoints="false" NeedsAnalysisData="false">')), v("LoadInRam", false), v("LayerCrossfade", 0), "<SourceContext />", v("RoundRobin", false), v("RoundRobinMode", 0),
+        v("RoundRobinResetPeriod", 0), v("RoundRobinRandomSeed", 1)),
+        box("LoopModulators", v("IsModulated", true), unit("SampleStart", 0), unit("SampleLength", 1), flip("LoopOn", false), unit("LoopLength", 1), unit("LoopFade", 0)),
+        flip("Reverse", false), flip("Snap", false), knob("SampleSelector", 0, 0, 127), off("SubOsc"), v("InterpolationMode", 3), v("UseConstPowCrossfade", true)),
+      box("Pitch", knob("TransposeKey", 0, -48, 48), knob("TransposeFine", 0, -50, 50), unit("PitchLfoAmount", 0), box("Envelope", flip("IsOn", false), "<Slot><Value /></Slot>"), v("ScrollPosition", -1073741824)),
+      off("Filter"), off("Shaper"),
+      box("VolumeAndPan", knob("Volume", num(20 * Math.log10(f.gain || 1) - 5.7), -36, 36), unit("VolumeVelScale", 0.25), slope("VolumeKeyScale", 0), unit("VolumeLfoAmount", 0), slope("Panorama", 0), slope("PanoramaKeyScale", 0),
+        unit("PanoramaRnd", 0), unit("PanoramaLfoAmount", 0),
+        box("Envelope", ms("AttackTime", 0.1000000015, 0.1000000015, 20000), level("AttackLevel", LEVEL), slope("AttackSlope", 0), ms("DecayTime", 600, 1, 60000), level("DecayLevel", 1), slope("DecaySlope", 1),
+          level("SustainLevel", 1), ms("ReleaseTime", 10, 1, 60000), level("ReleaseLevel", LEVEL), slope("ReleaseSlope", 1), pick("LoopMode", 0), ms("LoopTime", 100, 0.200000003, 20000), knob("RepeatTime", 3, 0, 14),
+          knob("TimeVelScale", 0, -100, 100), v("CurrentOverlay", 0)),
+        box("OneShotEnvelope", ms("FadeInTime", 0, 0, 2000), pick("SustainMode", held ? 1 : 0), ms("FadeOutTime", held ? 5 : 0, 0, 2000))),
+      off("AuxEnv"), off("Lfo"), off("AuxLfos.0"), off("AuxLfos.1"), dst("KeyDst"), dst("VelDst"), dst("RelVelDst"), times(6, (i) => dst("MidiCtrl." + i, v("Feedback", 0))),
+      box("Globals", v("NumVoices", 0), v("NumVoicesEnvTimeControl", false), v("RetriggerMode", true), v("ModulationResolution", 2), knob("SpreadAmount", 0, 0, 100), knob("KeyZoneShift", 0, -48, 48),
+        pick("PortamentoMode", 0), knob("PortamentoTime", 50, 0.1000000015, 10000), v("PitchBendRange", 5), v("MpePitchBendRange", 48), v("ScrollPosition", 0),
+        box("EnvScale", knob("EnvTime", 0, -100, 100), knob("EnvTimeKeyScale", 0, -100, 100), flip("EnvTimeIncludeAttack", true)), v("IsSimpler", true), v("PlaybackMode", 1), v("LegacyMode", false)),
+      box("ViewSettings", v("SelectedPage", 0), v("ZoneEditorVisible", false), v("Seconds", false), v("SelectedSampleChannel", 0), v("VerticalSampleZoom", 1), v("IsAutoSelectEnabled", false), v("SimplerBreakoutVisible", false)),
+      box("SimplerSlicing", v("PlaybackMode", 0)));
+  }
+
+  /* a Drum Rack: a chain a pad, all in one choke group, as an F8 track plays one sound at a time */
+  function rack({ name, pads }) {
+    const pad = (p, i) => item(box("DrumBranch", v("LomId", 0), box("Name", v("EffectiveName", p.name), v("UserName", p.name), v("Annotation", ""), v("MemorizedFirstClipName", "")), v("IsSelected", !i),
+      box("DeviceChain", item(box("MidiToAudioDeviceChain", box("Devices", item(simpler({ ...p, root: 60 }))), "<SignalModulations />"))),
+      box("BranchSelectorRange", v("Min", 0), v("Max", 0), v("CrossfadeMin", 0), v("CrossfadeMax", 0)), v("IsSoloed", false), v("SessionViewBranchWidth", 55), v("IsHighlightedInSessionView", false),
+      "<SourceContext><Value /></SourceContext>", v("Color", 0), v("AutoColored", true), v("AutoColorScheme", 0), v("SoloActivatedInSessionMixer", false), lom("DevicesListWrapper"),
+      box("MixerDevice", device(0), v("OverwriteProtectionNumber", 3072), flip("Speaker", true), knob("Volume", 1, LEVEL, 1.99526238), knob("Panorama", 0, -1, 1), "<SendInfos />",
+        box("RoutingHelper", route("Routable", "AudioOut/None", "No Output", ""), v("TargetEnum", 0)), lom("SendsListWrapper")),
+      box("BranchInfo", v("ReceivingNote", 128 - p.key), v("SendingNote", 60), v("ChokeGroup", 1))), i);       /* (Live counts a pad's note from the top) */
+    const all = (tag, fn) => times(16, (i) => fn(`${tag}.${i}`, i));
+    return box("DrumGroupDevice", device(0, name), v("OverwriteProtectionNumber", 3072), box("Branches", pads.map(pad).join("")), v("IsBranchesListVisible", false), v("IsReturnBranchesListVisible", false),
+      v("IsRangesEditorVisible", false), v("AreDevicesVisible", true), v("NumVisibleMacroControls", 8), all("MacroControls", (k) => knob(k, 0, 0, 127)), all("MacroDisplayNames", (k, i) => v(k, "Macro " + (i + 1))),
+      all("MacroDefaults", (k) => v(k, -1)), all("MacroAnnotations", (k) => v(k, "")), all("ForceDisplayGenericValue", (k) => v(k, false)), v("AreMacroControlsVisible", false), v("IsAutoSelectEnabled", false),
+      knob("ChainSelector", 0, 0, 127), v("ChainSelectorRelativePosition", -1073741824), v("ViewsToRestoreWhenUnfolding", 0), "<ReturnBranches />", v("BranchesSplitterProportion", 0.5), v("ShowBranchesInSessionMixer", false),
+      all("MacroColor", (k) => v(k, -1)), v("LockId", 1001), v("LockSeal", -1413080392), lom("ChainsListWrapper", "ReturnChainsListWrapper"), box("MacroVariations", "<MacroSnapshots />"),
+      all("ExcludeMacroFromRandomization", (k) => v(k, false)), all("ExcludeMacroFromSnapshots", (k) => v(k, false)), v("AreMacroVariationsControlsVisible", false), v("ChainSelectorFilterMidiCtrl", false),
+      v("RangeTypeIndex", 1), v("ShowsZonesInsteadOfNoteNames", true), v("IsMidiSectionVisible", false), v("AreSendsVisible", false), v("ArePadsVisible", true), v("PadScrollPosition", 19),
+      lom("DrumPadsListWrapper", "VisibleDrumPadsListWrapper"));
+  }
 
   root.alsBlank = alsBlank;
   root.alsSet = alsSet;

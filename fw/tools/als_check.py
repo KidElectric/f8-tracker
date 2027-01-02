@@ -6,7 +6,7 @@
     python3 -I fw/tools/als_check.py SET.als [...]        (LIVE=/Applications/Ableton....app to name another Live)
 
 It passes Ableton's own Sets. A pass says the Set is well formed, not that Live opens it."""
-import collections, glob, gzip, os, re, sys
+import collections, glob, gzip, os, re, sys, wave
 import xml.etree.ElementTree as ET
 
 def app():
@@ -62,11 +62,27 @@ def check(path, whole=True):
         n = [int(e.get("NoteId")) for e in c.iter("MidiNoteEvent")]
         if len(set(n)) != len(n): bad.append("a clip with two notes of one NoteId")
         if n and max(n) >= int(c.find("Notes/NoteIdGenerator/NextId").get("Value")): bad.append("a clip whose NextId is taken")
-    files = {f.find("RelativePath").get("Value") for c in root.iter("AudioClip") for f in c.iter("FileRef") if f.find("RelativePathType").get("Value") == "3"}
+    refs = [(f, int(r.find("DefaultDuration").get("Value")), r) for r in root.iter("SampleRef") for f in r.iter("FileRef") if f.find("RelativePathType").get("Value") == "3"]
+    files = {f.find("RelativePath").get("Value") for f, _, _ in refs}          # (the clips' and the Simplers')
+    for f, n, _ in refs:
+        p = os.path.join(os.path.dirname(path), f.find("RelativePath").get("Value"))
+        if os.path.isfile(p) and p.endswith(".wav"):
+            with wave.open(p) as w:
+                if w.getnframes() != n: bad.append(f"{os.path.basename(p)} has {w.getnframes()} frames, the Set says {n}")
+    for m in root.iter("MultiSamplePart"):
+        if float(m.find("SampleEnd").get("Value")) >= int(m.find("SampleRef/DefaultDuration").get("Value")): bad.append(f"{m.find('Name').get('Value')}: a sample that ends after its file")
+    pads = 0
+    for t in tracks:                                     # a track that plays a Drum Rack: a pad for each of its notes (a pad's note: from the top)
+        for d in t.findall("DeviceChain/DeviceChain/Devices/DrumGroupDevice"):
+            on = [int(b.find("BranchInfo/ReceivingNote").get("Value")) for b in d.find("Branches")]
+            pads += len(on)
+            if len(set(on)) != len(on): bad.append("two pads on one note")
+            keys = {int(k.get("Value")) for k in t.iter("MidiKey")}
+            if root.get("Creator") == "F8 Tracker" and keys - {128 - n for n in on}: bad.append(f"{t.find('Name/EffectiveName').get('Value')}: no pad for {sorted(keys - {128 - n for n in on})}")
     bad += [f"no file {f}" for f in sorted(files) if not os.path.isfile(os.path.join(os.path.dirname(path), f))]
     kinds = collections.Counter(t.tag for t in tracks)
     print(f"{'ok  ' if not bad else 'FAIL'} {os.path.basename(path)}: {root.get('MinorVersion')}, {dict(kinds)}, {scenes} scenes, "
-          f"{sum(1 for _ in root.iter('AudioClip'))} audio and {sum(1 for _ in root.iter('MidiClip'))} MIDI clips, {len(files)} files beside it")
+          f"{sum(1 for _ in root.iter('AudioClip'))} audio and {sum(1 for _ in root.iter('MidiClip'))} MIDI clips, {pads} pads, {len(files)} files beside it")
     for b, n in collections.Counter(bad).most_common(12): print(f"     {n} x {b}")
     return not bad
 

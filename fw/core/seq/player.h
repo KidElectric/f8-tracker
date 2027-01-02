@@ -205,8 +205,11 @@ void player_peak_clear(void);           /* the meters' peak: the mixer's, starte
  * sends. It is taken after the EQ, the DJ filter and MIX, which treat each track alike, and before the limiter, OTT
  * and the ceiling, which answer to the whole mix. */
 /* ON and AGAIN: the note, its velocity and (from bit 8) its instrument; CHORD: another note of the same tick's ON, from
- * its root; MOVE: the note it is now; CHAIN: the song's row, the chain; WRAP: back at that row; END: no chain there */
-enum { PT_ON, PT_CHORD, PT_AGAIN, PT_MOVE, PT_OFF, PT_CHAIN, PT_WRAP, PT_END, PT_TEMPO, PT_STOP };
+ * its root; MOVE: the note it is now; CHAIN: the song's row, the chain; WRAP: back at that row; END: no chain there;
+ * SOUND: after an ON or an AGAIN of a SAMPLER or a DRUMSYN, once the row's commands are in: the slice (-1, -2: the
+ * whole sample, as snd_tap has it), then PIT's byte (what of it the note has not in it yet), FIN's, from bit 16 the
+ * velocity and from bit 23 the instrument's number (snd_tap has the instrument as they left it) */
+enum { PT_ON, PT_CHORD, PT_AGAIN, PT_MOVE, PT_OFF, PT_CHAIN, PT_WRAP, PT_END, PT_TEMPO, PT_STOP, PT_SOUND };
 extern void (*player_tap)(int what, uint32_t tick, int track, int a, int b);
 extern void (*player_stem_out)(const int32_t *lr, int n);
 extern int player_stem;                 /* the track alone, 0-7; 8: all, taken where one is; -1: all, as ever */
