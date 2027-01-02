@@ -26,7 +26,7 @@ MIDI in and out, and a performance mode.
 > FM-1 work ([credits](#license-and-credits)), and it is not affiliated with Dirtywave. If you want an M8,
 > [buy an M8](https://dirtywave.com).
 
-> **Status: beta (0.1.7).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
+> **Status: beta (0.1.8).** It runs on the FM-1. Install custom firmware at your own risk, and back up your work first.
 > What each version adds and fixes is in the [version history](CHANGELOG.md).
 
 ## Install
@@ -47,7 +47,8 @@ saving in it can overwrite them. The same goes the other way: back up with the p
 - **Going back:** install another FM-1 firmware with its own installer, from USB RESCUE if need be.
 
 The page is one file that works offline and sends nothing anywhere. Its other tabs are the **emulator** (this same
-firmware, running in the browser), **projects** (back up and restore) and **samples** (load your own sounds).
+firmware, running in the browser), **projects** (back up, restore, and take a
+song to Ableton Live) and **samples** (load your own sounds).
 
 ## Samples and backups, by cable or Bluetooth
 
@@ -165,8 +166,6 @@ The [full guide](QUICKSTART.md) has the rest: chords, scales, MIDI and every sho
 Start a song on the FM-1, finish it on the computer. The page's PROJECTS tab turns a saved project into an
 **Ableton Live Set**, with each F8 track in it twice: as sound, and as notes.
 
-> **Coming in the next version.** The public page (0.1.7) does not have this button yet.
-
 1. Save the song on the FM-1, open **[PROJECTS](https://kidelectric.github.io/f8-tracker/#projects)** and press **CONNECT**.
 2. Press **ABLETON** beside the project. The page plays the song through by itself, in silence, and downloads a zip.
 3. Unzip it, and open the `.als` in **Ableton Live 12.1 or later**. Live Intro is enough.
@@ -225,8 +224,7 @@ there. The small map at the bottom right of the screen shows where you are.
   bends) that can be recorded into the phrase, and a snapshot one key recalls.
 - **MIDI in and out**, over USB and Bluetooth: clock, transport, note recording, and any controller mapped to any setting.
 - **Saves**: eight projects and 120 instruments on the FM-1, kept through updates; backups on the computer.
-- **[Ableton Live export](#take-it-to-ableton-live)**: a song as a Live Set, with its sound, its notes and its drums
-  (in the next version).
+- **[Ableton Live export](#take-it-to-ableton-live)**: a song as a Live Set, with its sound, its notes and its drums.
 
 ## Building
 

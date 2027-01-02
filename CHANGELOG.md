@@ -3,6 +3,18 @@
 What each version of F8 Tracker adds and fixes. Update from [the installer](https://kidelectric.github.io/f8-tracker/#install)
 or The Firmware Hub: your songs, samples and settings are kept.
 
+## 0.1.8 (2027-01-01)
+
+**Take a song to Ableton Live**
+- PROJECTS has **ABLETON** beside each saved project: it downloads the song as a Live Set, for Live 12.1 or later, Intro
+  included.
+- Each F8 track is in the Set twice: as sound, the way the FM-1 plays it, and as notes on a muted MIDI track.
+- Drums and sliced samples play in a Drum Rack, each pad a recording of that F8 sound. A sample played at several pitches
+  is in a Simpler. Synths play one of Live's.
+- The Arrangement has the whole song, the Session view a scene for each different row, and a mix comes beside the Set as a WAV.
+
+The export is all in the web page, so it works with an FM-1 on 0.1.7 too. On the FM-1 itself, nothing else has changed.
+
 ## 0.1.7 (2026-12-29)
 
 **Changed shortcuts**
